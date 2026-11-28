@@ -7,7 +7,7 @@ import {ethernetPortReachable,observeEthernetNetworkPing} from "./ethernet-switc
 const copy=v=>JSON.parse(JSON.stringify(v));
 const error=(code,message)=>({success:false,code,message});
 const validName=n=>typeof n==="string"&&n.trim().length>0&&n.trim().length<=120;
-const validPin=pin=>typeof pin==="string"&&/^\\d{4}$/.test(pin);
+const validPin=pin=>typeof pin==="string"&&/^\d{4}$/.test(pin);
 const securePending=j=>j.security?.released===false;
 const orderOf=(j,index)=>j.readyOrder??index;
 const validJob=j=>!!j&&typeof j.id==="string"&&/^job-[1-9]\d*$/.test(j.id)&&
