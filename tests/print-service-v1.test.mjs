@@ -165,3 +165,88 @@ test("Impression V1.7 : restauration des niveaux et compatibilité des anciennes
  const legacy=structuredClone(saved);delete legacy.assets.find(a=>a.id===f.printer.id).printerConsumables;
  assert.deepEqual(restoreAssetRegistry(legacy).getAsset(f.printer.id).printerConsumables,{toner:100,drum:100});
 });
+
+
+test("Impression V1.8 : un PIN non libéré ne bloque pas les documents normaux",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ const a=spool.submit({sourceAssetId:f.pc.id,document:"prive.pdf",pages:1,secure:true,pin:"0427"});ok(a);
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"public2.pdf",pages:1}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"public3.pdf",pages:1}));
+ assert.equal(a.job.security.pin,undefined);
+ assert.equal(spool.getJobs()[0].security.released,false);
+ assert.equal(spool.advance().job.id,"job-2");ok(spool.advance());
+ assert.equal(spool.advance().job.id,"job-3");ok(spool.advance());
+ assert.equal(spool.advance().code,"pin_required");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["en_attente","imprime","imprime"]);
+ assert.equal(spool.release("job-1","1111").code,"incorrect_pin");
+ assert.equal(spool.getJobs()[0].security.released,false);
+ ok(spool.release("job-1","0427"));
+ assert.equal(spool.advance().job.id,"job-1");
+ assert.equal(spool.advance().job.status,"imprime");
+});
+test("Impression V1.8 : libération du PIN rejoint la fin de la file prête",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"prive.pdf",pages:1,secure:true,pin:"0427"}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"normal2.pdf",pages:1}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"normal3.pdf",pages:1}));
+ assert.equal(spool.release("job-1","0427").code,"job_released");
+ assert.equal(spool.advance().job.id,"job-2");ok(spool.advance());
+ assert.equal(spool.advance().job.id,"job-3");ok(spool.advance());
+ assert.equal(spool.advance().job.id,"job-1");ok(spool.advance());
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["imprime","imprime","imprime"]);
+});
+test("Impression V1.8 : contrôle du PIN, zéros initiaux et confidentialité de la liste",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ for(const pin of ["427","12345","1abc",427,""])assert.equal(spool.submit({sourceAssetId:f.pc.id,document:"test.pdf",pages:1,secure:true,pin}).code,"invalid_pin");
+ assert.equal(spool.getJobs().length,0);
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"secret.pdf",pages:1,secure:true,pin:"0001"}));
+ assert.equal(JSON.stringify(spool.getJobs()).includes("0001"),false);
+ assert.equal(spool.release("job-1","001").code,"incorrect_pin");
+ assert.equal(spool.release("job-1","0001").success,true);
+ assert.equal(spool.release("job-1","0001").code,"not_protected");
+});
+test("Impression V1.8 : export/restauration avant et après libération, ancienne file V1.7",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"secret.pdf",pages:1,secure:true,pin:"0427"}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"normal.pdf",pages:1}));
+ const copyOfRegistry=restoreAssetRegistry(f.registry.exportState());
+ const before=spool.exportState();
+ const restored=createPrintServiceV1({registry:copyOfRegistry,printerAssetId:f.printer.id,saved:before});
+ assert.deepEqual(restored.exportState(),before);
+ assert.equal(restored.getJobs()[0].security.pin,undefined);
+ assert.equal(restored.release("job-1","0427").success,true);
+ const after=restored.exportState();
+ const restoredAgain=createPrintServiceV1({registry:copyOfRegistry,printerAssetId:f.printer.id,saved:after});
+ assert.deepEqual(restoredAgain.exportState(),after);
+ assert.equal(restoredAgain.advance().job.id,"job-2");
+ ok(restoredAgain.advance());
+ assert.equal(restoredAgain.advance().job.id,"job-1");
+ const legacy={version:1,printerAssetId:f.printer.id,enabled:true,nextJobId:3,jobs:[
+  {id:"job-1",sourceAssetId:f.pc.id,document:"ancien1",pages:1,status:"en_attente",error:null},
+  {id:"job-2",sourceAssetId:f.pc.id,document:"ancien2",pages:1,status:"en_attente",error:null}
+ ]};
+ const old=createPrintServiceV1({registry:copyOfRegistry,printerAssetId:f.printer.id,saved:legacy});
+ assert.deepEqual(old.exportState(),legacy);
+ ok(old.submit({sourceAssetId:f.pc.id,document:"nouveau",pages:1,secure:true,pin:"9876"}));
+ ok(old.release("job-3","9876"));
+ assert.equal(old.advance().job.id,"job-1");ok(old.advance());
+ assert.equal(old.advance().job.id,"job-2");ok(old.advance());
+ assert.equal(old.advance().job.id,"job-3");
+});
+test("Impression V1.8 : suspension pour consommable vide, PIN et reprise",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"protege.pdf",pages:1,secure:true,pin:"0427"}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"normal.pdf",pages:1}));
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:0,drum:90}));
+ assert.equal(spool.advance().code,"consumable_empty");
+ assert.equal(spool.release("job-1","0427").success,true);
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["en_attente","en_attente"]);
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:100,drum:90}));
+ assert.equal(spool.advance().job.id,"job-2");ok(spool.advance());
+ assert.equal(spool.advance().job.id,"job-1");
+});
