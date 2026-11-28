@@ -61,8 +61,9 @@ test("Impression 9100 : refus adresse manquante ou document invalide",()=>{
 test("Impression 9100 : erreur après réception si imprimante hors service, reprise",()=>{
  const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
  const spool=f.service();const job=spool.submit({sourceAssetId:f.pc.id,document:"plan.pdf",pages:2});ok(job);
+ ok(spool.advance());
  ok(f.registry.updateAsset(f.printer.id,{status:"Hors service"}));
- const fail=spool.advance();assert.equal(fail.code,"printer_offline");assert.equal(fail.job.status,"erreur");
+ const fail=spool.syncPrinterState();assert.equal(fail.code,"printer_offline");assert.equal(fail.job.status,"erreur");
  assert.equal(spool.retry(job.job.id).code,"printer_unavailable");
  ok(f.registry.updateAsset(f.printer.id,{status:"En service"}));
  ok(spool.retry(job.job.id));ok(spool.advance());ok(spool.advance());
@@ -80,4 +81,40 @@ test("Impression 9100 : conservation de la file après export et restauration",(
  assert.equal(spool.getJobs()[0].status,"en_cours");
  const wrong=structuredClone(saved);wrong.jobs.push({...wrong.jobs[0]});
  assert.throws(()=>createPrintServiceV1({registry:f.registry,printerAssetId:f.printer.id,saved:wrong}));
+});
+
+test("Impression V1.4 : panne avant traitement conserve tous les travaux en attente et reprise FIFO",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"premier.pdf",pages:2}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"second.pdf",pages:4}));
+ ok(f.registry.updateAsset(f.printer.id,{status:"Hors service"}));
+ assert.equal(spool.syncPrinterState().code,"queue_paused");
+ assert.equal(spool.advance().code,"queue_paused");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["en_attente","en_attente"]);
+ ok(f.registry.updateAsset(f.printer.id,{status:"En service"}));
+ assert.equal(spool.syncPrinterState().code,"printer_ready");
+ assert.equal(spool.advance().job.id,"job-1");
+ assert.equal(spool.advance().job.status,"imprime");
+ assert.equal(spool.advance().job.id,"job-2");
+ assert.equal(spool.advance().job.status,"imprime");
+});
+test("Impression V1.4 : travail en cours échoue, le suivant reste en attente",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"premier.pdf",pages:2}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"second.pdf",pages:4}));
+ assert.equal(spool.advance().job.status,"en_cours");
+ ok(f.registry.updateAsset(f.printer.id,{status:"Hors service"}));
+ const stopped=spool.syncPrinterState();
+ assert.equal(stopped.code,"printer_offline");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["erreur","en_attente"]);
+ assert.equal(spool.advance().code,"queue_paused");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["erreur","en_attente"]);
+ ok(f.registry.updateAsset(f.printer.id,{status:"En service"}));
+ assert.equal(spool.advance().job.id,"job-2");
+ assert.equal(spool.advance().job.status,"imprime");
+ ok(spool.retry("job-1"));
+ assert.equal(spool.advance().job.id,"job-1");
+ assert.equal(spool.advance().job.status,"imprime");
 });
