@@ -5,6 +5,8 @@ const trim=x=>String(x??"").trim();
 const result=(success,code,message,extra={})=>({success,code,message,...extra});
 const types=["text","number","boolean","select","date"];
 const common=["name","manufacturer","model","serialNumber","status","location","reservable"];
+const validPrinterLevel=n=>Number.isInteger(n)&&n>=0&&n<=100;
+const validPrinterConsumables=c=>!!c&&validPrinterLevel(c.toner)&&validPrinterLevel(c.drum);
 // Capacités métier connues. Les champs descriptifs ne déclenchent jamais une simulation.
 const supportedNetworkCapabilities=["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server","ipv4-router","wifi-ap","box-internet"];
 const wifiDefault=a=>({assetId:a.id,enabled:true,radios:defaultWifiRadios(),ssids:[{id:"ssid-1",name:"WIFI-01",enabled:true,security:"open",password:"",bands:["2.4","5"],clientIsolation:false}]});
@@ -431,6 +433,9 @@ export function createAssetRegistry(saved){
      throw Error("Profil composite de box invalide");
  }
  for(const a of s.assets){
+   const isPrinter=s.profiles.find(p=>p.id===a.profileId)?.name==="Imprimante laser monochrome";
+   if(isPrinter)a.printerConsumables??={toner:100,drum:100};
+   if(a.printerConsumables!==undefined&&(!isPrinter||!validPrinterConsumables(a.printerConsumables)))throw Error("Consommables d’imprimante invalides");
    // Compatibilité des trois anciennes entrées cellulaires désormais regroupées.
   for(const port of a.ports||[])if(["4g","5g","6g"].includes(port.type))
    port.type="cellular";
@@ -1123,6 +1128,7 @@ export function createAssetRegistry(saved){
   const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(p.portGroups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe:p.poe};
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
+  if(p.name==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
   if(a.networkCapabilities.includes("vlan")){
    a.vlanConfig=vlanDefault(a);
    a.managementConfig=managementDefault(a);
@@ -1477,6 +1483,13 @@ export function createAssetRegistry(saved){
    return result(false,"invalid_value","Format incorrect pour ce champ.");
   a.values[key]=empty(value)?null:value;s.revision++;return result(true,"value_updated","Valeur enregistrée.");
  }
+ function setAssetPrinterConsumables(id,levels){
+  const a=getA(id);if(!a)return result(false,"not_found","Imprimante introuvable.");
+  if(getP(a.profileId)?.name!=="Imprimante laser monochrome")return result(false,"invalid_profile","Ce matériel n’est pas une imprimante laser monochrome.");
+  if(!validPrinterConsumables(levels))return result(false,"invalid_consumables","Pourcentages entiers de 0 à 100 requis.");
+  a.printerConsumables={toner:levels.toner,drum:levels.drum};s.revision++;
+  return result(true,"consumables_updated","Consommables enregistrés.",{consumables:clone(a.printerConsumables)});
+ }
  function updateAsset(id,info){
   const a=getA(id);if(!a)return result(false,"not_found","Matériel introuvable.");
   if(!info||typeof info!=="object")return result(false,"invalid_asset","Données de matériel invalides.");
@@ -1485,7 +1498,7 @@ export function createAssetRegistry(saved){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
- return {createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,updateAsset,
+ return {createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 
