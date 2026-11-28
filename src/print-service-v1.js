@@ -100,6 +100,8 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
    }
    return error("queue_paused","Service TCP 9100 désactivé : les travaux en attente sont conservés.");
   }
+  const supplies=registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100};
+  if(supplies.toner===0||supplies.drum===0)return error("consumable_empty",supplies.toner===0&&supplies.drum===0?"Toner noir et tambour à remplacer : impression suspendue. Les travaux sont conservés.":supplies.toner===0?"Toner noir à remplacer : impression suspendue. Les travaux sont conservés.":"Tambour à remplacer : impression suspendue. Les travaux sont conservés.");
   if(job.status==="en_attente"){
    job.status="en_cours";
    return {success:true,code:"job_processing",job:copy(job)};
@@ -115,5 +117,5 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
   job.status="en_attente";job.error=null;
   return {success:true,code:"job_requeued",job:copy(job)};
  }
- return {submit,advance,syncPrinterState,retry,setEnabled,getJobs,exportState:view,getStatus:()=>({printerAssetId,port:9100,enabled:state.enabled,waiting:state.jobs.filter(j=>j.status==="en_attente").length})};
+ return {submit,advance,syncPrinterState,retry,setEnabled,getJobs,exportState:view,getStatus:()=>({printerAssetId,port:9100,enabled:state.enabled,waiting:state.jobs.filter(j=>j.status==="en_attente").length,consumables:copy(registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100})})};
 }
