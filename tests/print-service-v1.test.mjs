@@ -118,3 +118,50 @@ test("Impression V1.4 : travail en cours échoue, le suivant reste en attente",(
  assert.equal(spool.advance().job.id,"job-1");
  assert.equal(spool.advance().job.status,"imprime");
 });
+
+
+test("Impression V1.7 : pourcentages, alertes et traitement sans usure automatique",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ for(const level of [100,11,10,1]){
+  ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:level,drum:level}));
+  ok(spool.submit({sourceAssetId:f.pc.id,document:"niveau-"+level+".pdf",pages:3}));
+  assert.equal(spool.advance().code,"job_processing");
+  assert.equal(spool.advance().code,"job_printed");
+  assert.deepEqual(f.registry.getAsset(f.printer.id).printerConsumables,{toner:level,drum:level});
+ }
+ const before=f.registry.getAsset(f.printer.id).printerConsumables;
+ for(const invalid of [-1,101,2.5,NaN]){
+  assert.equal(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:invalid,drum:50}).success,false);
+ }
+ assert.deepEqual(f.registry.getAsset(f.printer.id).printerConsumables,before);
+});
+test("Impression V1.7 : toner vide puis tambour vide suspendent sans perdre les travaux",()=>{
+ const f=fixture();f.cable();f.ip(f.pc,"192.168.10.10");f.ip(f.printer,"192.168.10.20");
+ const spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"un.pdf",pages:1}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"deux.pdf",pages:2}));
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:0,drum:80}));
+ assert.equal(spool.advance().code,"consumable_empty");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["en_attente","en_attente"]);
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:50,drum:0}));
+ assert.equal(spool.advance().code,"consumable_empty");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["en_attente","en_attente"]);
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:50,drum:40}));
+ assert.equal(spool.advance().job.id,"job-1");
+ assert.equal(spool.advance().job.status,"imprime");
+ assert.equal(spool.advance().job.id,"job-2");
+ assert.equal(spool.advance().job.status,"imprime");
+});
+test("Impression V1.7 : restauration des niveaux et compatibilité des anciennes sauvegardes",()=>{
+ const f=fixture();
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:7,drum:0}));
+ const saved=f.registry.exportState(),spool=f.service(),queue=spool.exportState();
+ const restored=restoreAssetRegistry(saved);
+ assert.deepEqual(restored.getAsset(f.printer.id).printerConsumables,{toner:7,drum:0});
+ assert.deepEqual(createPrintServiceV1({registry:restored,printerAssetId:f.printer.id,saved:queue}).exportState(),queue);
+ const invalid=structuredClone(saved);invalid.assets.find(a=>a.id===f.printer.id).printerConsumables.toner=101;
+ assert.throws(()=>restoreAssetRegistry(invalid));
+ const legacy=structuredClone(saved);delete legacy.assets.find(a=>a.id===f.printer.id).printerConsumables;
+ assert.deepEqual(restoreAssetRegistry(legacy).getAsset(f.printer.id).printerConsumables,{toner:100,drum:100});
+});
