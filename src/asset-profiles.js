@@ -6,7 +6,8 @@ const result=(success,code,message,extra={})=>({success,code,message,...extra});
 const types=["text","number","boolean","select","date"];
 const common=["name","manufacturer","model","serialNumber","status","location","reservable"];
 const validPrinterLevel=n=>Number.isInteger(n)&&n>=0&&n<=100;
-const validPrinterConsumables=c=>!!c&&validPrinterLevel(c.toner)&&validPrinterLevel(c.drum);
+const printerProfiles=["Imprimante laser monochrome","Imprimante laser couleur"];
+const validPrinterConsumables=(c,color=false)=>!!c&&validPrinterLevel(c.toner)&&validPrinterLevel(c.drum)&&(!color||["cyan","magenta","yellow"].every(k=>validPrinterLevel(c[k])));
 // Capacités métier connues. Les champs descriptifs ne déclenchent jamais une simulation.
 const supportedNetworkCapabilities=["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server","ipv4-router","wifi-ap","box-internet"];
 const wifiDefault=a=>({assetId:a.id,enabled:true,radios:defaultWifiRadios(),ssids:[{id:"ssid-1",name:"WIFI-01",enabled:true,security:"open",password:"",bands:["2.4","5"],clientIsolation:false}]});
@@ -433,9 +434,10 @@ export function createAssetRegistry(saved){
      throw Error("Profil composite de box invalide");
  }
  for(const a of s.assets){
-   const isPrinter=s.profiles.find(p=>p.id===a.profileId)?.name==="Imprimante laser monochrome";
-   if(isPrinter)a.printerConsumables??={toner:100,drum:100};
-   if(a.printerConsumables!==undefined&&(!isPrinter||!validPrinterConsumables(a.printerConsumables)))throw Error("Consommables d’imprimante invalides");
+   const printerType=s.profiles.find(p=>p.id===a.profileId)?.name;
+   const isPrinter=printerProfiles.includes(printerType);
+   if(isPrinter)a.printerConsumables??=printerType==="Imprimante laser couleur"?{toner:100,cyan:100,magenta:100,yellow:100,drum:100}:{toner:100,drum:100};
+   if(a.printerConsumables!==undefined&&(!isPrinter||!validPrinterConsumables(a.printerConsumables,printerType==="Imprimante laser couleur")))throw Error("Consommables d’imprimante invalides");
    // Compatibilité des trois anciennes entrées cellulaires désormais regroupées.
   for(const port of a.ports||[])if(["4g","5g","6g"].includes(port.type))
    port.type="cellular";
@@ -1129,6 +1131,7 @@ export function createAssetRegistry(saved){
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
   if(p.name==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
+  if(p.name==="Imprimante laser couleur")a.printerConsumables={toner:100,cyan:100,magenta:100,yellow:100,drum:100};
   if(a.networkCapabilities.includes("vlan")){
    a.vlanConfig=vlanDefault(a);
    a.managementConfig=managementDefault(a);
@@ -1485,9 +1488,10 @@ export function createAssetRegistry(saved){
  }
  function setAssetPrinterConsumables(id,levels){
   const a=getA(id);if(!a)return result(false,"not_found","Imprimante introuvable.");
-  if(getP(a.profileId)?.name!=="Imprimante laser monochrome")return result(false,"invalid_profile","Ce matériel n’est pas une imprimante laser monochrome.");
-  if(!validPrinterConsumables(levels))return result(false,"invalid_consumables","Pourcentages entiers de 0 à 100 requis.");
-  a.printerConsumables={toner:levels.toner,drum:levels.drum};s.revision++;
+  const color=getP(a.profileId)?.name==="Imprimante laser couleur";
+  if(!printerProfiles.includes(getP(a.profileId)?.name))return result(false,"invalid_profile","Ce matériel n’est pas une imprimante laser.");
+  if(!validPrinterConsumables(levels,color))return result(false,"invalid_consumables","Pourcentages entiers de 0 à 100 requis.");
+  a.printerConsumables=color?{toner:levels.toner,cyan:levels.cyan,magenta:levels.magenta,yellow:levels.yellow,drum:levels.drum}:{toner:levels.toner,drum:levels.drum};s.revision++;
   return result(true,"consumables_updated","Consommables enregistrés.",{consumables:clone(a.printerConsumables)});
  }
  function updateAsset(id,info){
@@ -1700,6 +1704,19 @@ export function installMonochromePrinterProfile(registry){
  }
  const port=registry.addPortGroup(created.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:2});
  if(!port.success)throw Error("Port Ethernet Imprimante impossible.");
+ return {success:true,code:"created",profile:registry.getProfile(created.profile.id)};
+}
+export function installColorPrinterProfile(registry){
+ const existing=registry.listProfiles().find(p=>p.name==="Imprimante laser couleur");
+ if(existing)return {success:true,code:"already_present",profile:existing};
+ const created=registry.createProfile("Imprimante laser couleur");
+ if(!created.success)return created;
+ for(const f of printerFieldDefinitions){
+  const added=registry.addField(created.profile.id,f);
+  if(!added.success)throw Error("Champ Imprimante couleur impossible : "+f.key);
+ }
+ const port=registry.addPortGroup(created.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:2});
+ if(!port.success)throw Error("Port Ethernet Imprimante couleur impossible.");
  return {success:true,code:"created",profile:registry.getProfile(created.profile.id)};
 }
 export const restoreAssetRegistry=saved=>createAssetRegistry(saved);
