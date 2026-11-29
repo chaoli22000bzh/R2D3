@@ -15,7 +15,7 @@ test("Scan V1 : les quatre destinations sont reconnues mais aucun transfert n'es
  assert.deepEqual(SCAN_DESTINATION_TYPES,["usb_key","smb","smtp","cloud"]);
  for(const destination of SCAN_DESTINATION_TYPES){
   const r=scan.submit({...request,destination});
-  assert.equal(r.success,false);assert.equal(r.code,"destination_not_implemented");
+  assert.equal(r.success,false);assert.equal(r.code,destination==="usb_key"?"usb_absent":"destination_not_implemented");
   assert.equal(r.attempt.status,"erreur");
  }
  assert.equal(scan.getAttempts().length,4);
@@ -34,7 +34,7 @@ test("Scan V1 : absence du composant Scanner et réinstallation",()=>{
  assert.equal(registry.removeAssetComponent(mfc.id,"scanner","scanner-1").success,true);
  assert.equal(scan.submit(request).code,"scanner_missing");
  assert.equal(registry.addAssetComponent(mfc.id,"scanner").success,true);
- assert.equal(scan.submit(request).code,"destination_not_implemented");
+ assert.equal(scan.submit(request).code,"usb_absent");
 });
 test("Scan V1 : état matériel lu à chaque tentative",()=>{
  const {registry,mfc,scan}=fixture();
@@ -59,7 +59,7 @@ test("Scan V1 : export/restauration sans rejouer les tentatives",()=>{
 test("Scan V1 : sauvegardes incohérentes et succès fictifs refusés",()=>{
  const {registry,mfc,scan}=fixture();scan.submit(request);
  const saved=scan.exportState();
- for(const patch of [{nextScanId:7},{mfcAssetId:"other"},{version:2},{attempts:[{...saved.attempts[0],status:"termine"}]}]){
+ for(const patch of [{nextScanId:7},{mfcAssetId:"other"},{version:3},{attempts:[{...saved.attempts[0],status:"termine"}]}]){
   assert.throws(()=>createScanServiceV1({registry,mfcAssetId:mfc.id,saved:{...saved,...patch}}),/invalide/);
  }
 });
@@ -69,7 +69,7 @@ test("Scan V1 : isolation des instances et copies d'état",()=>{
  const r=scan.submit(request);r.attempt.code="fake";
  const history=scan.getAttempts();history[0].document="changed.pdf";
  assert.equal(scan.getAttempts()[0].document,request.document);
- assert.equal(scan.getAttempts()[0].code,"destination_not_implemented");
+ assert.equal(scan.getAttempts()[0].code,"usb_absent");
  assert.equal(second.getAttempts().length,0);
 });
 test("Scan V1 : aucune mutation de l'impression ni du registre",()=>{
@@ -85,7 +85,7 @@ test("Scan V1 : multifonction hors service",()=>{
  assert.equal(registry.updateAsset(mfc.id,{status:"Hors service"}).success,true);
  assert.equal(scan.submit(request).code,"asset_offline");
  assert.equal(registry.updateAsset(mfc.id,{status:"En service"}).success,true);
- assert.equal(scan.submit(request).code,"destination_not_implemented");
+ assert.equal(scan.submit(request).code,"usb_absent");
 });
 
 test("Scan V1 : PC USB exclu, même avec un identifiant de PC",()=>{
@@ -101,4 +101,66 @@ test("Scan V1 : ancienne sauvegarde PC USB refusée sans perte silencieuse",()=>
  const saved=scan.exportState();
  saved.attempts[0]={id:"scan-1",document:"scan001.pdf",destination:"pc_usb",status:"termine",code:"scan_completed",message:"Document numérisé vers le PC USB.",targetAssetId:"pc-1"};
  assert.throws(()=>createScanServiceV1({registry,mfcAssetId:mfc.id,saved}),/Historique de numérisation invalide/);
+});
+
+function usbFixture(){
+ const f=fixture();
+ const r=f.registry.addExtension(f.mfc.id,{type:"usb-a",prefix:"USB",start:1,count:1,digits:2});
+ assert.equal(r.success,true);
+ return {...f,port:r.ports[0]};
+}
+test("Clé USB : port requis, insertion directe, retrait et documents",()=>{
+ const {registry,mfc,scan}=fixture();
+ assert.equal(scan.insertUsbKey().code,"usb_port_missing");
+ const ext=registry.addExtension(mfc.id,{type:"usb-a",prefix:"USB",start:1,count:1,digits:2});
+ assert.equal(ext.success,true);
+ assert.equal(scan.submit(request).code,"usb_absent");
+ assert.equal(scan.insertUsbKey().code,"usb_inserted");
+ assert.equal(scan.insertUsbKey().code,"usb_already_inserted");
+ assert.equal(scan.submit(request).code,"scan_completed");
+ assert.deepEqual(scan.getUsbKey().documents,[{scanId:"scan-2",document:"scan001.pdf"}]);
+ assert.equal(scan.removeUsbKey().code,"usb_removed");
+ assert.equal(scan.submit(request).code,"usb_absent");
+ assert.equal(scan.getUsbKey().documents.length,1);
+ assert.equal(scan.insertUsbKey().success,true);
+ assert.equal(scan.getUsbKey().documents.length,1);
+});
+test("Clé USB : port occupé par un câble, aucun transfert",()=>{
+ const {registry,port,scan}=usbFixture();
+ const cable=registry.createCable({connectors:["usb-a-plug","usb-b-plug"]}).cable;
+ assert.equal(registry.connectCableEnd(cable.id,0,port.id).success,true);
+ assert.equal(scan.insertUsbKey().code,"usb_port_occupied");
+ assert.equal(registry.disconnectCableEnd(cable.id,0).success,true);
+ assert.equal(scan.insertUsbKey().success,true);
+ assert.equal(registry.connectCableEnd(cable.id,0,port.id).success,true);
+ assert.equal(scan.submit(request).code,"usb_port_occupied");
+ assert.equal(scan.getUsbKey().documents.length,0);
+});
+test("Clé USB : état du MFC et présence du Scanner contrôlés",()=>{
+ const {registry,mfc,scan}=usbFixture();
+ assert.equal(scan.insertUsbKey().success,true);
+ registry.updateAsset(mfc.id,{status:"Hors service"});
+ assert.equal(scan.submit(request).code,"asset_offline");
+ registry.updateAsset(mfc.id,{status:"En service"});
+ registry.removeAssetComponent(mfc.id,"scanner","scanner-1");
+ assert.equal(scan.submit(request).code,"scanner_missing");
+ assert.equal(scan.getUsbKey().documents.length,0);
+});
+test("Clé USB : sauvegarde et restauration, aucun rejeu",()=>{
+ const {registry,mfc,scan}=usbFixture();
+ scan.insertUsbKey();scan.submit(request);
+ const saved=scan.exportState();
+ const restored=createScanServiceV1({registry:restoreAssetRegistry(registry.exportState()),mfcAssetId:mfc.id,saved});
+ assert.deepEqual(restored.exportState(),saved);
+ assert.deepEqual(restored.getUsbKey(),scan.getUsbKey());
+ assert.equal(restored.submit({...request,document:"scan002.pdf"}).success,true);
+ assert.equal(restored.getUsbKey().documents.length,2);
+ assert.equal(scan.getUsbKey().documents.length,1);
+});
+test("Clé USB : reprise du socle V1 sans travaux ni support inventés",()=>{
+ const {registry,mfc,scan}=fixture();
+ const saved=scan.exportState();saved.version=1;delete saved.usbPortId;
+ const restored=createScanServiceV1({registry,mfcAssetId:mfc.id,saved});
+ assert.equal(restored.getUsbKey().inserted,false);
+ assert.equal(restored.exportState().version,2);
 });
