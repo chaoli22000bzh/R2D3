@@ -6,7 +6,7 @@ const result=(success,code,message,extra={})=>({success,code,message,...extra});
 const types=["text","number","boolean","select","date"];
 const common=["name","manufacturer","model","serialNumber","status","location","reservable"];
 const validPrinterLevel=n=>Number.isInteger(n)&&n>=0&&n<=100;
-const printerProfiles=["Imprimante laser monochrome","Imprimante laser couleur"];
+const printerProfiles=["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"];
 const validPrinterConsumables=(c,color=false)=>!!c&&validPrinterLevel(c.toner)&&validPrinterLevel(c.drum)&&(!color||["cyan","magenta","yellow"].every(k=>validPrinterLevel(c[k])));
 // Capacités métier connues. Les champs descriptifs ne déclenchent jamais une simulation.
 const supportedNetworkCapabilities=["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server","ipv4-router","wifi-ap","box-internet"];
@@ -1131,7 +1131,8 @@ export function createAssetRegistry(saved){
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
   if(p.name==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
-  if(p.name==="Imprimante laser couleur")a.printerConsumables={toner:100,cyan:100,magenta:100,yellow:100,drum:100};
+  if(["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(p.name))a.printerConsumables={toner:100,cyan:100,magenta:100,yellow:100,drum:100};
+  if(p.name==="Photocopieur multifonction laser couleur")a.scanner=scannerComponentData();
   if(a.networkCapabilities.includes("vlan")){
    a.vlanConfig=vlanDefault(a);
    a.managementConfig=managementDefault(a);
@@ -1491,7 +1492,7 @@ export function createAssetRegistry(saved){
  }
  function setAssetPrinterConsumables(id,levels){
   const a=getA(id);if(!a)return result(false,"not_found","Imprimante introuvable.");
-  const color=getP(a.profileId)?.name==="Imprimante laser couleur";
+  const color=["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(getP(a.profileId)?.name);
   if(!printerProfiles.includes(getP(a.profileId)?.name))return result(false,"invalid_profile","Ce matériel n’est pas une imprimante laser.");
   if(!validPrinterConsumables(levels,color))return result(false,"invalid_consumables","Pourcentages entiers de 0 à 100 requis.");
   a.printerConsumables=color?{toner:levels.toner,cyan:levels.cyan,magenta:levels.magenta,yellow:levels.yellow,drum:levels.drum}:{toner:levels.toner,drum:levels.drum};s.revision++;
@@ -1720,6 +1721,23 @@ export function installColorPrinterProfile(registry){
  }
  const port=registry.addPortGroup(created.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:2});
  if(!port.success)throw Error("Port Ethernet Imprimante couleur impossible.");
+ return {success:true,code:"created",profile:registry.getProfile(created.profile.id)};
+}
+/* Multifonction : une imprimante couleur et un composant Scanner dans un même actif.
+ * Le Scanner ne crée ni port ni adresse réseau.
+ */
+export function installColorMfcProfile(registry){
+ const name="Photocopieur multifonction laser couleur";
+ const existing=registry.listProfiles().find(p=>p.name===name);
+ if(existing)return {success:true,code:"already_present",profile:existing};
+ const created=registry.createProfile(name);
+ if(!created.success)return created;
+ for(const f of printerFieldDefinitions){
+  const added=registry.addField(created.profile.id,f);
+  if(!added.success)throw Error("Champ MFC impossible : "+f.key);
+ }
+ const port=registry.addPortGroup(created.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:2});
+ if(!port.success)throw Error("Port Ethernet MFC impossible.");
  return {success:true,code:"created",profile:registry.getProfile(created.profile.id)};
 }
 export const restoreAssetRegistry=saved=>createAssetRegistry(saved);
