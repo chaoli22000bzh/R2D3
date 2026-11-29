@@ -1452,6 +1452,9 @@ export function createAssetRegistry(saved){
  function setAssetInterfaceIpv4(assetId,portId,configuration){
   const a=getA(assetId);
   if(!a)return result(false,"not_found","Équipement introuvable.");
+  // La box composite utilise ses configurations dédiées LAN et WAN.
+  if(a.networkCapabilities?.includes("box-internet"))
+   return result(false,"unsupported_interface","Utiliser les paramètres LAN ou WAN de la box.");
   if(!a.ports.some(p=>p.id===portId&&["ethernet-rj45","wifi"].includes(p.type)))
    return result(false,"unsupported_interface","Interface IPv4 Ethernet ou Wi-Fi introuvable.");
   if(configuration===null){
