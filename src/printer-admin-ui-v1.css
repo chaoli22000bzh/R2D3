@@ -1,0 +1,36 @@
+/* R2D3 : interface réutilisable d'administration des imprimantes V1.9 */
+.r2-print-admin{--pr-bg:#fff;--pr-fg:#21364b;--pr-line:#c6d4e2;--pr-soft:#f0f5fa;--pr-input:#fff;--pr-accent:#176b9f;--pr-muted:#52687c;color:var(--pr-fg);font:14px/1.45 "Segoe UI",Arial,sans-serif;max-width:100%;overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){.r2-print-admin{--pr-bg:#1e2b39;--pr-fg:#e9f0f8;--pr-line:#617489;--pr-soft:#293e51;--pr-input:#263b4d;--pr-accent:#227eb6;--pr-muted:#c3d1dd}}
+.r2-print-admin *{box-sizing:border-box}
+.r2-print-admin>header,.r2-print-admin>form,.r2-print-admin>section{background:var(--pr-bg);border:1px solid var(--pr-line);border-radius:9px;padding:13px;margin-bottom:11px}
+.r2-print-admin h2,.r2-print-admin h3{margin:0 0 8px;font-size:17px}
+.r2-print-admin h2{font-size:19px}.r2-print-admin header p{margin:0;color:var(--pr-muted)}
+.r2-print-admin label{display:grid;gap:4px;font-weight:600;font-size:13px}
+.r2-print-admin input,.r2-print-admin select{width:100%;max-width:220px;min-height:34px;padding:6px 9px;border:1px solid var(--pr-line);border-radius:7px;background:var(--pr-input);color:var(--pr-fg);font:inherit}
+.r2-print-admin input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.r2-print-admin input[type=number]::-webkit-inner-spin-button,.r2-print-admin input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.r2-print-admin button{border:0;border-radius:7px;background:var(--pr-accent);color:white;font:inherit;font-weight:600;cursor:pointer;min-height:35px;padding:7px 11px}
+.r2-print-admin button:hover{filter:brightness(1.1)}
+.r2-print-admin button:focus-visible,.r2-print-admin input:focus-visible,.r2-print-admin select:focus-visible{outline:2px solid #4ca0e5;outline-offset:2px}
+.r2-print-admin .r2-print-levels{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:11px}
+.r2-print-admin .r2-print-level{display:flex;align-items:center;gap:8px;background:var(--pr-soft);border:1px solid var(--pr-line);border-radius:8px;padding:8px;min-width:135px}
+.r2-print-admin .r2-print-level span:not(.r2-print-swatch){display:grid;gap:3px}
+.r2-print-admin .r2-print-level small{font-size:11px;color:var(--pr-muted)}
+.r2-print-admin .r2-print-level input{width:74px;min-height:30px}
+.r2-print-admin .r2-print-swatch{background:var(--swatch);width:13px;align-self:stretch;min-height:35px;border-radius:3px;border:1px solid #7775}
+.r2-print-admin .r2-print-fields{display:flex;gap:9px;flex-wrap:wrap;align-items:end;margin-bottom:11px}
+.r2-print-admin .r2-print-fields label{min-width:90px}
+.r2-print-admin .r2-print-fields label:first-child{min-width:175px}
+.r2-print-admin .r2-print-check{display:flex;flex-direction:row;align-items:center}
+.r2-print-admin .r2-print-check input{min-height:auto;width:auto}
+.r2-print-admin .r2-print-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.r2-print-admin .r2-print-table{overflow-x:auto}
+.r2-print-admin table{border-collapse:collapse;width:100%;font-size:13px}
+.r2-print-admin th,.r2-print-admin td{padding:7px;text-align:left;border-bottom:1px solid var(--pr-line)}
+.r2-print-admin th{color:var(--pr-muted)}
+.r2-print-admin .r2-print-pin{display:inline-flex;align-items:center;gap:6px;margin-right:6px}
+.r2-print-admin .r2-print-pin input{width:96px}
+.r2-print-admin .r2-print-feedback{min-height:22px;font-weight:600;margin:8px}
+.r2-print-admin .r2-print-feedback[data-ok=false]{color:#b23f54}
+@media(prefers-color-scheme:dark){.r2-print-admin .r2-print-feedback[data-ok=false]{color:#ff9ca9}}
+@media(max-width:540px){.r2-print-admin .r2-print-level{width:calc(50% - 5px);min-width:0}.r2-print-admin .r2-print-fields label:first-child{min-width:125px}.r2-print-admin .r2-print-actions button{flex-grow:1}}
