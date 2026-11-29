@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry,restoreAssetRegistry,installColorMfcProfile,installColorPrinterProfile} from "../src/asset-profiles.js";
+import {createAssetRegistry,restoreAssetRegistry,installColorMfcProfile,installColorPrinterProfile,installDesktopProfile} from "../src/asset-profiles.js";
 import {createScanServiceV1,SCAN_DESTINATION_TYPES} from "../src/scan-service-v1.js";
 import {createPrintServiceV1} from "../src/print-service-v1.js";
 function fixture(){
@@ -90,8 +90,8 @@ test("Scan V1 : multifonction hors service",()=>{
 
 test("Scan PC USB : connexion physique, déconnexion, reconnexion, restauration",()=>{
  const {registry,mfc,scan}=fixture();
- const p=registry.createProfile("Ordinateur USB").profile;
- assert.equal(registry.addPortGroup(p.id,{type:"usb-a",prefix:"USB",start:1,count:1,digits:2}).success,true);
+ const p=installDesktopProfile(registry).profile;
+ if(!p.portGroups.some(g=>g.type==="usb-a"))assert.equal(registry.addPortGroup(p.id,{type:"usb-a",prefix:"USB",start:1,count:1,digits:2}).success,true);
  const pc=registry.createAsset(p.id,{name:"PC-USB"}).asset;
  const input={...request,targetAssetId:pc.id};
  assert.equal(scan.submit(input).code,"usb_port_missing");
@@ -100,11 +100,11 @@ test("Scan PC USB : connexion physique, déconnexion, reconnexion, restauration"
  assert.equal(scan.submit(input).code,"usb_disconnected");
  const cable=registry.createCable({connectors:["usb-b-plug","usb-a-plug"]}).cable;
  assert.equal(registry.connectCableEnd(cable.id,0,ext.ports[0].id).success,true);
- assert.equal(registry.connectCableEnd(cable.id,1,pc.ports[0].id).success,true);
+ assert.equal(registry.connectCableEnd(cable.id,1,pc.ports.find(p=>p.type==="usb-a").id).success,true);
  assert.equal(scan.submit(input).code,"scan_completed");
  assert.equal(registry.disconnectCableEnd(cable.id,1).success,true);
  assert.equal(scan.submit(input).code,"usb_disconnected");
- assert.equal(registry.connectCableEnd(cable.id,1,pc.ports[0].id).success,true);
+ assert.equal(registry.connectCableEnd(cable.id,1,pc.ports.find(p=>p.type==="usb-a").id).success,true);
  assert.equal(registry.updateAsset(pc.id,{status:"Hors service"}).success,true);
  assert.equal(scan.submit(input).code,"pc_offline");
  assert.equal(registry.updateAsset(pc.id,{status:"En service"}).success,true);
