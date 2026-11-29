@@ -36,3 +36,19 @@
 .mfc-scan-good{color:#176638;font-weight:600}.mfc-scan-bad{color:#a12b2b;font-weight:600}
 @media(prefers-color-scheme:dark){.mfc-scan-good{color:#94e8ab}.mfc-scan-bad{color:#ffb0b0}}
 @media(max-width:520px){.mfc-scanner-fields{display:flex;align-items:end}.mfc-scanner-fields input[name=adfFeuilles]{width:94px!important}.mfc-scanner-fields select[name=rectoVerso]{width:125px!important}.mfc-scanner-fields select[name=format]{width:125px!important}.mfc-scanner-fields select[name=resolution]{width:145px!important}.mfc-scanner-fields select[name=type]{width:145px!important}}
+
+/* Aperçu compact et progression commune, sans bibliothèque externe. */
+.mfc-scan-progress{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:10px 0;max-width:520px}
+.mfc-scan-preview{width:176px;max-width:100%;height:auto;display:block}
+.mfc-scan-frame{fill:#526575}.mfc-scan-glass{fill:#bfd2df}
+.mfc-scan-meter{flex:1 1 150px;min-width:0;max-width:260px}
+.mfc-scan-meter-label{display:flex;justify-content:space-between;gap:8px;font-size:13px;align-items:center;margin-bottom:5px}
+.mfc-scan-meter progress{display:block;appearance:none;width:100%;height:9px;border:0;border-radius:9px;overflow:hidden;background:var(--mfc-line);color:var(--mfc-accent);accent-color:var(--mfc-accent)}
+.mfc-scan-meter progress::-webkit-progress-bar{background:var(--mfc-line);border-radius:9px}
+.mfc-scan-meter progress::-webkit-progress-value{background:currentColor;border-radius:9px}
+.mfc-scan-meter progress::-moz-progress-bar{background:currentColor;border-radius:9px}
+.mfc-scan-progress[data-phase=success] progress{color:#269958;accent-color:#269958}
+.mfc-scan-progress[data-phase=error] progress{color:#b64040;accent-color:#b64040}
+@media(prefers-color-scheme:dark){.mfc-scan-frame{fill:#425767}.mfc-scan-glass{fill:#829bad}.mfc-scan-progress[data-phase=error] progress{color:#e57a7a;accent-color:#e57a7a}}
+@media(max-width:380px){.mfc-scan-preview{width:144px}.mfc-scan-progress{gap:8px}}
+@media(prefers-reduced-motion:reduce){.mfc-scan-preview [data-scan-light]{display:none}}
