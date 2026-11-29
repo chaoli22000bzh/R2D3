@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry,installMonochromePrinterProfile,restoreAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,installMonochromePrinterProfile,installColorPrinterProfile,restoreAssetRegistry} from "../src/asset-profiles.js";
 import {createPrintServiceV1} from "../src/print-service-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
@@ -249,4 +249,70 @@ test("Impression V1.8 : suspension pour consommable vide, PIN et reprise",()=>{
  ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:100,drum:90}));
  assert.equal(spool.advance().job.id,"job-2");ok(spool.advance());
  assert.equal(spool.advance().job.id,"job-1");
+});
+
+function colorFixture(){
+ const registry=createAssetRegistry();
+ const printerProfile=installColorPrinterProfile(registry).profile;
+ const pcProfile=registry.createProfile("PC test couleur").profile;
+ ok(registry.addPortGroup(pcProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:2}));
+ const printer=registry.createAsset(printerProfile.id,{name:"IMP-COLOR"}).asset;
+ const pc=registry.createAsset(pcProfile.id,{name:"PC-COULEUR"}).asset;
+ const wire=registry.createCable().cable;
+ ok(registry.connectCableEnd(wire.id,0,pc.ports[0].id));
+ ok(registry.connectCableEnd(wire.id,1,printer.ports[0].id));
+ for(const [asset,address] of [[pc,"192.168.10.10"],[printer,"192.168.10.20"]]){
+  ok(registry.setAssetInterfaceIpv4(asset.id,asset.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ }
+ return {registry,printer,pc,service:()=>createPrintServiceV1({registry,printerAssetId:printer.id})};
+}
+test("Impression V1.9 : profil couleur, quatre toners et tambour indépendants",()=>{
+ const f=colorFixture(),a=f.registry.getAsset(f.printer.id);
+ assert.deepEqual(a.printerConsumables,{toner:100,cyan:100,magenta:100,yellow:100,drum:100});
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:80,cyan:5,magenta:35,yellow:0,drum:75}));
+ assert.deepEqual(f.service().getStatus().consumables,{toner:80,cyan:5,magenta:35,yellow:0,drum:75});
+ const invalid={toner:80,cyan:101,magenta:35,yellow:0,drum:75};
+ assert.equal(f.registry.setAssetPrinterConsumables(f.printer.id,invalid).success,false);
+});
+test("Impression V1.9 : toner couleur vide ne bloque pas noir et blanc",()=>{
+ const f=colorFixture(),spool=f.service();
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:70,cyan:0,magenta:20,yellow:35,drum:90}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"photo.pdf",pages:2,printMode:"color"}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"lettre.pdf",pages:1,printMode:"mono"}));
+ assert.equal(spool.advance().job.id,"job-2");
+ assert.equal(spool.advance().job.status,"imprime");
+ assert.equal(spool.advance().code,"color_toner_empty");
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["en_attente","imprime"]);
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:70,cyan:1,magenta:20,yellow:35,drum:90}));
+ assert.equal(spool.advance().job.id,"job-1");ok(spool.advance());
+ assert.deepEqual(spool.getJobs().map(j=>j.status),["imprime","imprime"]);
+});
+test("Impression V1.9 : toner noir et tambour vides bloquent les deux modes",()=>{
+ const f=colorFixture(),spool=f.service();
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"photo.pdf",pages:1,printMode:"color",secure:true,pin:"0427"}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"texte.pdf",pages:1,printMode:"mono"}));
+ assert.equal(spool.release("job-1","0427").success,true);
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:0,cyan:100,magenta:100,yellow:100,drum:80}));
+ assert.equal(spool.advance().code,"consumable_empty");
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:60,cyan:100,magenta:100,yellow:100,drum:0}));
+ assert.equal(spool.advance().code,"consumable_empty");
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:60,cyan:100,magenta:100,yellow:100,drum:80}));
+ assert.equal(spool.advance().job.id,"job-2");ok(spool.advance());
+ assert.equal(spool.advance().job.id,"job-1");ok(spool.advance());
+});
+test("Impression V1.9 : sauvegardes couleur, PIN et sauvegardes monochromes V1.8",()=>{
+ const f=colorFixture(),spool=f.service();
+ ok(f.registry.setAssetPrinterConsumables(f.printer.id,{toner:55,cyan:4,magenta:0,yellow:30,drum:77}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"confidentiel.pdf",pages:1,printMode:"color",secure:true,pin:"0427"}));
+ ok(spool.submit({sourceAssetId:f.pc.id,document:"normal.pdf",pages:1}));
+ const reg=restoreAssetRegistry(f.registry.exportState());
+ const saved=spool.exportState();
+ const copy=createPrintServiceV1({registry:reg,printerAssetId:f.printer.id,saved});
+ assert.deepEqual(copy.exportState(),saved);
+ assert.deepEqual(reg.getAsset(f.printer.id).printerConsumables,{toner:55,cyan:4,magenta:0,yellow:30,drum:77});
+ assert.equal(copy.advance().job.id,"job-2");
+ assert.equal(copy.release("job-1","0427").success,true);
+ const mono=fixture();mono.cable();mono.ip(mono.pc,"192.168.10.10");mono.ip(mono.printer,"192.168.10.20");
+ assert.equal(mono.service().submit({sourceAssetId:mono.pc.id,document:"photo.pdf",pages:1,printMode:"color"}).code,"color_unavailable");
+ ok(mono.service().submit({sourceAssetId:mono.pc.id,document:"texte.pdf",pages:1}));
 });
