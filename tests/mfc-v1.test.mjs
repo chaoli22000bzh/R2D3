@@ -35,20 +35,20 @@ test("MFC V1 : modifier cinq propriétés Scanner sans effet sur consommables",(
  const f=fixture(),component=f.registry.getAsset(f.mfc.id).scanner;
  const levels={toner:70,cyan:60,magenta:50,yellow:40,drum:90};
  ok(f.registry.setAssetPrinterConsumables(f.mfc.id,levels));
- ok(f.registry.updateAssetScanner(f.mfc.id,component.id,{type:"Mixte",adfFeuilles:25,rectoVerso:true,resolution:"600 dpi",format:"A4 et A3"}));
+ ok(f.registry.updateAssetComponent(f.mfc.id,"scanner",component.id,{type:"Mixte",adfFeuilles:25,rectoVerso:true,resolution:"600 dpi",format:"A4 et A3"}));
  assert.deepEqual(f.registry.getAsset(f.mfc.id).scanner,{id:"scanner-1",type:"Mixte",adfFeuilles:25,rectoVerso:true,resolution:"600 dpi",format:"A4 et A3"});
  assert.deepEqual(f.registry.getAsset(f.mfc.id).printerConsumables,levels);
- assert.equal(f.registry.updateAssetScanner(f.mfc.id,component.id,{type:"Mixte",adfFeuilles:-1}).success,false);
+ assert.equal(f.registry.updateAssetComponent(f.mfc.id,"scanner",component.id,{type:"Mixte",adfFeuilles:-1}).success,false);
 });
 test("MFC V1 : suppression et ajout du Scanner préservent imprimante et réseau",()=>{
  const f=fixture(),id=f.mfc.id,port=f.mfc.ports[0].id;
- ok(f.registry.removeAssetScanner(id,"scanner-1"));
+ ok(f.registry.removeAssetComponent(id,"scanner","scanner-1"));
  assert.equal(f.registry.getAsset(id).scanner,undefined);
  assert.equal(f.registry.getAsset(id).interfaceIpv4[port].address,"192.168.10.20");
- ok(f.registry.addAssetScanner(id,{type:"À plat",adfFeuilles:0,rectoVerso:false,resolution:"300 dpi",format:"A4"}));
+ ok(f.registry.addAssetComponent(id,"scanner",{type:"À plat",adfFeuilles:0,rectoVerso:false,resolution:"300 dpi",format:"A4"}));
  assert.equal(f.registry.getAsset(id).scanner.adfFeuilles,0);
  assert.equal(f.registry.getAsset(id).printerConsumables.cyan,100);
- assert.equal(f.registry.addAssetScanner(id).code,"scanner_exists");
+ assert.equal(f.registry.addAssetComponent(id,"scanner").code,"scanner_exists");
 });
 test("MFC V1 : travaux mono et couleur, code PIN et compatibilité service partagé",()=>{
  const f=fixture(),spool=f.service();
@@ -65,7 +65,7 @@ test("MFC V1 : travaux mono et couleur, code PIN et compatibilité service parta
 test("MFC V1 : sauvegarde registre, consommables, Scanner et file",()=>{
  const f=fixture(),spool=f.service();
  ok(f.registry.setAssetPrinterConsumables(f.mfc.id,{toner:80,cyan:70,magenta:60,yellow:50,drum:40}));
- ok(f.registry.updateAssetScanner(f.mfc.id,"scanner-1",{type:"Défilement",adfFeuilles:50,rectoVerso:true,resolution:"1200 dpi",format:"A3"}));
+ ok(f.registry.updateAssetComponent(f.mfc.id,"scanner","scanner-1",{type:"Défilement",adfFeuilles:50,rectoVerso:true,resolution:"1200 dpi",format:"A3"}));
  ok(spool.submit({sourceAssetId:f.pc.id,document:"scan-admin.pdf",pages:2,printMode:"color"}));
  const saved=f.registry.exportState(),queue=spool.exportState(),restored=restoreAssetRegistry(saved);
  assert.deepEqual(restored.exportState(),saved);
