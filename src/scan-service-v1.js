@@ -25,6 +25,7 @@ function validateState(saved,mfcAssetId){
  // Seul le transfert pédagogique PC USB est disponible.
  if(saved.nextScanId!==saved.attempts.length+1||saved.attempts.some((a,i)=>
     !a||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||
+    (a.targetAssetId!==undefined&&(a.destination!=="pc_usb"||typeof a.targetAssetId!=="string"||!a.targetAssetId))||
     (a.status==="termine" ? !(a.destination==="pc_usb"&&a.code==="scan_completed"&&a.message==="Document numérisé vers le PC USB."&&typeof a.targetAssetId==="string"&&a.targetAssetId.length>0) :
     a.status!=="erreur"||!Object.hasOwn(errors,a.code)||a.message!==errors[a.code])))
   throw Error("Historique de numérisation invalide.");
@@ -73,6 +74,10 @@ export function createScanServiceV1({registry,mfcAssetId,saved}={}){
   return {success,code,message,attempt:copy(attempt)};
  }
  function getAttempts(){return copy(state.attempts);}
+ function getReceivedDocuments(targetAssetId){
+  return copy(state.attempts.filter(a=>a.status==="termine"&&a.destination==="pc_usb"&&a.targetAssetId===targetAssetId)
+   .map(a=>({scanId:a.id,document:a.document})));
+ }
  function exportState(){return copy(state);}
- return {submit,getAttempts,exportState};
+ return {submit,getAttempts,getReceivedDocuments,exportState};
 }
