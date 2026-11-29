@@ -82,11 +82,8 @@ test("Scan V1 : aucune mutation de l'impression ni du registre",()=>{
 });
 test("Scan V1 : multifonction hors service",()=>{
  const {registry,mfc,scan}=fixture();
- // Etat de fonctionnement canonique du registre, pas un état propre au Scanner.
- const offline={...registry.getAsset(mfc.id),status:"Hors service"};
- const service=createScanServiceV1({registry:{
-  getProfile:id=>registry.getProfile(id),getAsset:id=>id===mfc.id?offline:registry.getAsset(id)
- },mfcAssetId:mfc.id});
- assert.equal(service.submit(request).code,"asset_offline");
+ assert.equal(registry.updateAsset(mfc.id,{status:"Hors service"}).success,true);
+ assert.equal(scan.submit(request).code,"asset_offline");
+ assert.equal(registry.updateAsset(mfc.id,{status:"En service"}).success,true);
  assert.equal(scan.submit(request).code,"destination_not_implemented");
 });
