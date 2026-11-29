@@ -12,6 +12,7 @@ const errors=Object.freeze({
  scanner_missing:"Composant Scanner absent.",
  pc_missing:"Ordinateur destinataire introuvable.",
  pc_offline:"Ordinateur destinataire hors service.",
+ pc_invalid:"Le destinataire doit être un ordinateur.",
  usb_port_missing:"Ports USB-B du multifonction et USB-A du PC requis.",
  usb_disconnected:"Aucune liaison USB directe entre le multifonction et le PC.",
  destination_not_implemented:"Destination de numérisation non encore disponible."
@@ -32,7 +33,7 @@ function validateState(saved,mfcAssetId){
  }))};
 }
 export function createScanServiceV1({registry,mfcAssetId,saved}={}){
- if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function")
+ if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function"||typeof registry.explorePhysicalPath!=="function")
   throw Error("Registre d'actifs requis.");
  const mfc=registry.getAsset(mfcAssetId);
  if(!mfc||registry.getProfile(mfc.profileId)?.name!=="Photocopieur multifonction laser couleur")
@@ -51,6 +52,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved}={}){
   if(code==="destination_not_implemented"&&destination==="pc_usb"){
    const pc=typeof targetAssetId==="string"&&targetAssetId!==mfcAssetId?registry.getAsset(targetAssetId):null;
    if(!pc)code="pc_missing";
+   else if(!["Ordinateur","PC fixe"].includes(registry.getProfile(pc.profileId)?.name))code="pc_invalid";
    else if(pc.status!=="En service")code="pc_offline";
    else{
     const from=current.ports.filter(p=>p.type==="usb-b"),to=pc.ports.filter(p=>p.type==="usb-a");
