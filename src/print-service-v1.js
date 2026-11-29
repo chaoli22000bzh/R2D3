@@ -8,11 +8,13 @@ const copy=v=>JSON.parse(JSON.stringify(v));
 const error=(code,message)=>({success:false,code,message});
 const validName=n=>typeof n==="string"&&n.trim().length>0&&n.trim().length<=120;
 const validPin=pin=>typeof pin==="string"&&/^\d{4}$/.test(pin);
+const validPrintMode=m=>m===undefined||["mono","color"].includes(m);
+const isColor=j=>j.printMode==="color";
 const securePending=j=>j.security?.released===false;
 const orderOf=(j,index)=>j.readyOrder??index;
 const validJob=j=>!!j&&typeof j.id==="string"&&/^job-[1-9]\d*$/.test(j.id)&&
  typeof j.sourceAssetId==="string"&&j.sourceAssetId.length>0&&
- validName(j.document)&&Number.isInteger(j.pages)&&j.pages>=1&&j.pages<=9999&&
+ validName(j.document)&&Number.isInteger(j.pages)&&j.pages>=1&&j.pages<=9999&&validPrintMode(j.printMode)&&
  ["en_attente","en_cours","imprime","erreur"].includes(j.status)&&
  (j.error===null||typeof j.error==="string")&&
  (j.readyOrder===undefined||j.readyOrder===null||Number.isSafeInteger(j.readyOrder)&&j.readyOrder>=0)&&
@@ -63,8 +65,10 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
  const printer=registry.getAsset(printerAssetId);
  if(!printer||printer.name===" "||!printer.ports?.some(p=>p.type==="ethernet-rj45"))
   throw Error("Imprimante Ethernet introuvable.");
- if(registry.getProfile(printer.profileId)?.name!=="Imprimante laser monochrome")
-  throw Error("Profil Imprimante laser monochrome requis.");
+ const printerType=registry.getProfile(printer.profileId)?.name;
+ if(!["Imprimante laser monochrome","Imprimante laser couleur"].includes(printerType))
+  throw Error("Profil d’imprimante laser requis.");
+ const colorPrinter=printerType==="Imprimante laser couleur";
  const state=saved?validateState(copy(saved),printerAssetId):{
   version:1,printerAssetId,enabled:true,nextJobId:1,jobs:[]
  };
@@ -80,16 +84,18 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
   state.enabled=enabled;
   return {success:true,code:enabled?"service_enabled":"service_disabled",enabled};
  }
- function submit({sourceAssetId,document,pages,secure=false,pin}={}){
+ function submit({sourceAssetId,document,pages,secure=false,pin,printMode="mono"}={}){
   if(!state.enabled)return error("service_disabled","Service TCP 9100 désactivé.");
   if(!validName(document)||!Number.isInteger(pages)||pages<1||pages>9999)
    return error("invalid_document","Nom de document ou nombre de pages incorrect.");
   if(typeof secure!=="boolean"||secure&&!validPin(pin)||!secure&&pin!==undefined)
    return error("invalid_pin","Code PIN requis : exactement quatre chiffres.");
+  if(!["mono","color"].includes(printMode))return error("invalid_print_mode","Mode d’impression incorrect.");
+  if(!colorPrinter&&printMode==="color")return error("color_unavailable","Cette imprimante ne prend pas en charge la couleur.");
   const network=reachable(registry,sourceAssetId,printerAssetId);
   if(!network.success)return network;
   const job={id:"job-"+state.nextJobId++,sourceAssetId,document:document.trim(),pages,status:"en_attente",error:null,
-   readyOrder:secure?null:nextReadyOrder++};
+   readyOrder:secure?null:nextReadyOrder++,printMode};
   if(secure)job.security={pin,released:false};
   state.jobs.push(job);
   return {success:true,code:"job_queued",job:getJobs().at(-1)};
@@ -121,7 +127,9 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
   const inProgress=state.jobs.find(j=>j.status==="en_cours");
   const candidates=state.jobs.map((job,index)=>({job,index})).filter(x=>x.job.status==="en_attente"&&!securePending(x.job));
   candidates.sort((a,b)=>orderOf(a.job,a.index)-orderOf(b.job,b.index));
-  const job=inProgress??candidates[0]?.job;
+  const supplies=registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100};
+  const colorAvailable=!colorPrinter||["cyan","magenta","yellow"].every(k=>supplies[k]>0);
+  const job=inProgress??candidates.find(x=>!isColor(x.job)||colorAvailable)?.job??candidates[0]?.job;
   if(!job){
    if(state.jobs.some(j=>j.status==="en_attente"&&securePending(j)))
     return error("pin_required","Les travaux restants attendent leur code PIN.");
@@ -134,8 +142,12 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
    }
    return error("queue_paused","Service TCP 9100 désactivé : les travaux en attente sont conservés.");
   }
-  const supplies=registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100};
   if(supplies.toner===0||supplies.drum===0)return error("consumable_empty",supplies.toner===0&&supplies.drum===0?"Toner noir et tambour à remplacer : impression suspendue. Les travaux sont conservés.":supplies.toner===0?"Toner noir à remplacer : impression suspendue. Les travaux sont conservés.":"Tambour à remplacer : impression suspendue. Les travaux sont conservés.");
+  if(isColor(job)&&!colorAvailable){
+   const names={cyan:"cyan",magenta:"magenta",yellow:"jaune"};
+   const missing=["cyan","magenta","yellow"].filter(k=>supplies[k]===0).map(k=>names[k]);
+   return error("color_toner_empty","Toner "+missing.join(", ")+" à remplacer : travail couleur suspendu. Les travaux sont conservés.");
+  }
   if(job.status==="en_attente"){
    job.status="en_cours";
    return {success:true,code:"job_processing",job:copy(job)};
@@ -151,5 +163,5 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
   job.status="en_attente";job.error=null;job.readyOrder=nextReadyOrder++;
   return {success:true,code:"job_requeued",job:copy(job)};
  }
- return {submit,release,advance,syncPrinterState,retry,setEnabled,getJobs,exportState:view,getStatus:()=>({printerAssetId,port:9100,enabled:state.enabled,waiting:state.jobs.filter(j=>j.status==="en_attente").length,protectedWaiting:state.jobs.filter(securePending).length,consumables:copy(registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100})})};
+ return {submit,release,advance,syncPrinterState,retry,setEnabled,getJobs,exportState:view,getStatus:()=>({printerAssetId,port:9100,enabled:state.enabled,colorPrinter,waiting:state.jobs.filter(j=>j.status==="en_attente").length,protectedWaiting:state.jobs.filter(securePending).length,consumables:copy(registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100})})};
 }
