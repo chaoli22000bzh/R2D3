@@ -52,12 +52,12 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   if(!button||!root.contains(button))return;
   if(button.dataset.mfcTab){tab(button.dataset.mfcTab);return;}
   if(button.dataset.mfcAction==="add"){
-   const r=registry.addAssetScanner(mfcAssetId);
+   const r=registry.addAssetComponent(mfcAssetId,"scanner");
    scannerView(r.success?"Scanner ajouté.":r.message);
   }else if(button.dataset.mfcAction==="remove"){
    const component=registry.getAsset(mfcAssetId)?.scanner;
    if(!component)return;
-   const r=registry.removeAssetScanner(mfcAssetId,component.id);
+   const r=registry.removeAssetComponent(mfcAssetId,"scanner",component.id);
    scannerView(r.success?"Scanner supprimé.":r.message);
   }
  }
@@ -69,7 +69,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   const d=new FormData(form),rv=d.get("rectoVerso");
   const next={type:String(d.get("type")??""),adfFeuilles:d.get("adfFeuilles")===""?null:Number(d.get("adfFeuilles")),
    rectoVerso:rv===""?null:rv==="Oui",resolution:String(d.get("resolution")??""),format:String(d.get("format")??"")};
-  const r=registry.updateAssetScanner(mfcAssetId,c.id,next);
+  const r=registry.updateAssetComponent(mfcAssetId,"scanner",c.id,next);
   scannerView(r.success?"Caractéristiques du Scanner enregistrées.":r.message);
  }
  root.addEventListener("click",onClick);
