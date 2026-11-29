@@ -1,0 +1,21 @@
+/* Multifonction R2D3 V1 : extension du style partagé de l'impression */
+.mfc-admin{--mfc-bg:#fff;--mfc-fg:#21364b;--mfc-line:#c6d4e2;--mfc-soft:#f0f5fa;--mfc-input:#fff;--mfc-accent:#176b9f;--mfc-muted:#52687c;color:var(--mfc-fg);font:14px/1.45 "Segoe UI",Arial,sans-serif}
+@media(prefers-color-scheme:dark){.mfc-admin{--mfc-bg:#1e2b39;--mfc-fg:#e9f0f8;--mfc-line:#617489;--mfc-soft:#293e51;--mfc-input:#263b4d;--mfc-accent:#227eb6;--mfc-muted:#c3d1dd}}
+.mfc-admin *{box-sizing:border-box}
+.mfc-admin>header,.mfc-admin>[data-mfc-section=scanner]{background:var(--mfc-bg);border:1px solid var(--mfc-line);border-radius:9px;padding:13px;margin-bottom:11px}
+.mfc-admin h2{margin:0 0 5px;font-size:19px}
+.mfc-admin h3{margin:0 0 10px;font-size:17px}
+.mfc-admin>header p{margin:0;color:var(--mfc-muted)}
+.mfc-tabs{display:flex;gap:6px;margin:10px 0}
+.mfc-tabs button,.mfc-scanner-actions button,.mfc-admin [data-mfc-action=add]{font:inherit;font-weight:600;border-radius:7px;border:1px solid var(--mfc-line);background:var(--mfc-soft);color:var(--mfc-fg);cursor:pointer;padding:8px 14px;min-height:35px}
+.mfc-tabs button[aria-selected=true],.mfc-scanner-actions button[type=submit],.mfc-admin [data-mfc-action=add]{background:var(--mfc-accent);border-color:var(--mfc-accent);color:#fff}
+.mfc-admin [hidden]{display:none!important}
+.mfc-scanner-fields{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}
+.mfc-scanner-fields label{display:grid;gap:5px;font-size:13px;font-weight:600}
+.mfc-scanner-fields input,.mfc-scanner-fields select{appearance:none;border:1px solid var(--mfc-line);background:var(--mfc-input);color:var(--mfc-fg);font:inherit;min-height:35px;border-radius:10px;padding:6px 10px;width:155px;max-width:100%}
+.mfc-scanner-fields input[name=adfFeuilles]{width:94px;appearance:textfield;-moz-appearance:textfield}
+.mfc-scanner-fields input[name=adfFeuilles]::-webkit-inner-spin-button,.mfc-scanner-fields input[name=adfFeuilles]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.mfc-scanner-fields select[name=rectoVerso]{width:125px}.mfc-scanner-fields select[name=format]{width:145px}.mfc-scanner-fields select[name=resolution]{width:150px}
+.mfc-scanner-actions{display:flex;gap:9px;flex-wrap:wrap}
+.mfc-admin button:focus-visible,.mfc-admin select:focus-visible,.mfc-admin input:focus-visible{outline:2px solid #62a8df;outline-offset:2px}
+@media(max-width:520px){.mfc-scanner-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.mfc-scanner-fields input,.mfc-scanner-fields select{width:100%!important}.mfc-scanner-actions button{flex-grow:1}}
