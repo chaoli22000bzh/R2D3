@@ -1,8 +1,9 @@
 /* Administration du multifonction R2D3 V1.
  * Composition de l'interface d'impression partagée et du composant Scanner existant.
- * Aucun second actif, port réseau, moteur de numérisation ou file d'impression.
+ * Numérisation et impression séparées ; aucun second actif ni port réseau.
  */
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
+import {createScanServiceV1} from "./scan-service-v1.js";
 
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const choices=(values,current)=>values.map(v=>'<option value="'+esc(v)+'"'+(v===current?' selected':'')+'>'+esc(v)+'</option>').join("");
@@ -24,7 +25,21 @@ function renderScanner(registry,assetId,feedback=""){
   '<button type="button" data-mfc-action="remove">Supprimer le Scanner</button></div></form>'+
   (feedback?'<p role="status">'+esc(feedback)+'</p>':"");
 }
-export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue}={}){
+function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf"){
+ const key=scan.getUsbKey();
+ const status=key.inserted?(key.available?"Clé USB insérée":"Clé USB indisponible"):"Clé USB absente";
+ const rows=scan.getAttempts().slice().reverse().map(a=>'<tr><td>'+esc(a.id)+'</td><td>'+esc(a.document)+'</td><td>'+esc(a.message)+'</td></tr>').join("");
+ return '<section class="mfc-usb-scan"><h3>Numérisation vers clé USB</h3>'+
+  '<div class="mfc-usb-actions"><span role="status">'+esc(status)+'</span>'+
+  '<button type="button" data-mfc-action="'+(key.inserted?"usb-remove":"usb-insert")+'">'+(key.inserted?"Retirer la clé USB":"Insérer la clé USB")+'</button></div>'+
+  '<form data-mfc-form="usb-scan" class="mfc-usb-actions"><label>Document <input name="document" maxlength="120" required value="'+esc(document)+'"></label>'+
+  '<button type="submit">Numériser</button></form>'+
+  (feedback?'<p role="status" class="'+(success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(feedback)+'</p>':"")+
+  '<h4>Documents sur la clé USB</h4>'+
+  (key.inserted?(key.documents.length?'<ul>'+key.documents.map(d=>'<li>'+esc(d.document)+'</li>').join("")+'</ul>':'<p>Aucun document.</p>'):'<p>Insérer la clé pour consulter son contenu.</p>')+
+  '<h4>Historique</h4>'+(rows?'<div class="mfc-scan-table"><table><thead><tr><th>ID</th><th>Document</th><th>Résultat</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>Aucune tentative.</p>')+'</section>';
+}
+export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
@@ -40,7 +55,11 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  const printerRoot=root.querySelector('[data-mfc-section="printing"]');
  const scannerRoot=root.querySelector('[data-mfc-section="scanner"]');
  const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue});
- function scannerView(message=""){scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message);}
+ const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan});
+ let scanMessage="",scanSuccess=true,scanDocument="scan001.pdf";
+ function scannerView(message=""){scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument);}
+ function showScanResult(r){scanMessage=r.message;scanSuccess=r.success;scannerView();}
+
  function tab(target){
   for(const section of root.querySelectorAll("[data-mfc-section]"))section.hidden=section.dataset.mfcSection!==target;
   for(const button of root.querySelectorAll("[data-mfc-tab]"))
@@ -51,6 +70,10 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   const button=e.target.closest?.("[data-mfc-tab],[data-mfc-action]");
   if(!button||!root.contains(button))return;
   if(button.dataset.mfcTab){tab(button.dataset.mfcTab);return;}
+  if(["usb-insert","usb-remove"].includes(button.dataset.mfcAction)){
+   const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;
+   showScanResult(button.dataset.mfcAction==="usb-insert"?scan.insertUsbKey():scan.removeUsbKey());return;
+  }
   if(button.dataset.mfcAction==="add"){
    const r=registry.addAssetComponent(mfcAssetId,"scanner");
    scannerView(r.success?"Scanner ajouté.":r.message);
@@ -63,7 +86,12 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  }
  function onSubmit(e){
   const form=e.target;
-  if(form?.dataset?.mfcForm!=="scanner"||!root.contains(form))return;
+  if(!root.contains(form))return;
+  if(form?.dataset?.mfcForm==="usb-scan"){
+   e.preventDefault();scanDocument=String(new FormData(form).get("document")??"");
+   showScanResult(scan.submit({destination:"usb_key",document:scanDocument}));return;
+  }
+  if(form?.dataset?.mfcForm!=="scanner")return;
   e.preventDefault();
   const c=registry.getAsset(mfcAssetId)?.scanner;if(!c){scannerView("Scanner absent.");return;}
   const d=new FormData(form),rv=d.get("rectoVerso");
@@ -80,6 +108,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   getStatus:()=>printer.getStatus(),
   getJobs:()=>printer.getJobs(),
   exportQueue:()=>printer.exportQueue(),
+  exportScan:()=>scan.exportState(),
   destroy(){root.removeEventListener("click",onClick);root.removeEventListener("submit",onSubmit);printer.destroy();root.replaceChildren();}
  };
 }
