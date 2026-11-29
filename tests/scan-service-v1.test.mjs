@@ -102,6 +102,7 @@ test("Scan PC USB : connexion physique, déconnexion, reconnexion, restauration"
  assert.equal(registry.connectCableEnd(cable.id,0,ext.ports[0].id).success,true);
  assert.equal(registry.connectCableEnd(cable.id,1,pc.ports.find(p=>p.type==="usb-a").id).success,true);
  assert.equal(scan.submit(input).code,"scan_completed");
+ assert.deepEqual(scan.getReceivedDocuments(pc.id),[{scanId:"scan-3",document:request.document}]);
  assert.equal(registry.disconnectCableEnd(cable.id,1).success,true);
  assert.equal(scan.submit(input).code,"usb_disconnected");
  assert.equal(registry.connectCableEnd(cable.id,1,pc.ports.find(p=>p.type==="usb-a").id).success,true);
@@ -111,5 +112,8 @@ test("Scan PC USB : connexion physique, déconnexion, reconnexion, restauration"
  assert.equal(scan.submit(input).success,true);
  const restored=createScanServiceV1({registry:restoreAssetRegistry(registry.exportState()),mfcAssetId:mfc.id,saved:scan.exportState()});
  assert.deepEqual(restored.exportState(),scan.exportState());
+ assert.deepEqual(restored.getReceivedDocuments(pc.id),scan.getReceivedDocuments(pc.id));
+ assert.equal(restored.getReceivedDocuments(pc.id).length,2);
+ assert.deepEqual(restored.getReceivedDocuments("another-pc"),[]);
  assert.equal(restored.submit(input).success,true);
 });
