@@ -5,13 +5,38 @@
  * priorité, élection, temporisation ou nouvelle topologie persistante.
  * Dans ce lot, "administrable" = capacité VLAN existante du profil.
  */
-import {observeEthernetNetworkPing} from "./ethernet-switching-v1.js";
+import {createEngine} from "./r2d3-core.js";
 const no=(reason)=>({status:"unavailable",success:false,reason});
 const eth=p=>p?.type==="ethernet-rj45"&&p.medium==="ethernet"&&p.connector==="RJ45";
 const active=a=>a?.status==="En service";
 const managed=a=>a.networkCapabilities?.includes("vlan");
 const switcher=a=>a.networkCapabilities?.includes("ethernet-switching");
 const cmp=(a,b)=>String(a).localeCompare(String(b), "en");
+// Le contrôle STP a déjà vérifié la continuité L2 et le VLAN 1 Access.
+// Le ping IPv4 s'effectue donc sur un lien logique dérivé, sans modifier le registre.
+// Le moteur Ethernet simplifié n'est pas utilisable ici : il exclut les VLAN administrables.
+function stpLogicalPing(source,target,sourcePort,targetPort,addresses){
+ const a=addresses?.[source.id],b=addresses?.[target.id];
+ if(!a||!b)return no("Configuration IPv4 manquante");
+ const scenario={
+  format:"r2d3-scenario",schemaVersion:1,scenarioId:"stp-validated-path-v01",
+  scenarioVersion:"1.0.0",capabilities:{network:true},
+  objects:[[source,sourcePort,a],[target,targetPort,b]].map(([asset,port,ip])=>({
+   id:asset.id,name:asset.name,kind:"ethernet-endpoint",
+   ports:[{id:port.id,type:"rj45"}],
+   config:{ipv4:{interfaceId:port.id,mode:"static",address:ip.address,prefix:ip.prefix}},
+   runtime:{}
+  })),
+  links:[{
+   id:"derived-stp-connectivity",kind:"ethernet-cable",
+   endpoints:[{objectId:source.id,portId:sourcePort.id},{objectId:target.id,portId:targetPort.id}],
+   connected:true
+  }]
+ };
+ try{return createEngine(scenario).query({type:"network.ping",sourceId:source.id,targetId:target.id});}
+ catch{return no("Configuration IPv4 non prise en charge");}
+}
+
 export function observeStpV01(registry,sourceId,targetId,addresses){
  if(!registry||["getAsset","listAssets","listCables"].some(fn=>typeof registry[fn]!=="function"))
   return no("Registre physique R2 indisponible");
@@ -91,7 +116,7 @@ export function observeStpV01(registry,sourceId,targetId,addresses){
  if(!pass)return {status:"ok",success:false,loop,storm:false,
   stpActive:switches.every(managed),blockedCableIds,loopCableIds:links.map(x=>x.c.id),
   sourceSwitchId:a.id,targetSwitchId:b.id,reason:"Aucun chemin Ethernet actif"};
- const ping=observeEthernetNetworkPing(registry,sourceId,targetId,addresses);
+ const ping=stpLogicalPing(source,target,sp[0],tp[0],addresses);
  return {status:ping.status,success:ping.success,loop,storm:false,
   stpActive:switches.every(managed),blockedCableIds,loopCableIds:links.map(x=>x.c.id),
   sourceSwitchId:a.id,targetSwitchId:b.id,
