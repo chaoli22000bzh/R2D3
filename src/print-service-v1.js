@@ -66,9 +66,9 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
  if(!printer||printer.name===" "||!printer.ports?.some(p=>p.type==="ethernet-rj45"))
   throw Error("Imprimante Ethernet introuvable.");
  const printerType=registry.getProfile(printer.profileId)?.name;
- if(!["Imprimante laser monochrome","Imprimante laser couleur"].includes(printerType))
+ if(!["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(printerType))
   throw Error("Profil d’imprimante laser requis.");
- const colorPrinter=printerType==="Imprimante laser couleur";
+ const colorPrinter=["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(printerType);
  const state=saved?validateState(copy(saved),printerAssetId):{
   version:1,printerAssetId,enabled:true,nextJobId:1,jobs:[]
  };
