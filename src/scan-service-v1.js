@@ -6,6 +6,7 @@ import {createStorageCore} from "./storage-core-v1.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
 export const SCAN_DESTINATION_TYPES=Object.freeze(["usb_key","smb","smtp","cloud"]);
 const validType=v=>SCAN_DESTINATION_TYPES.includes(v);
+const validAuthor=v=>v&&typeof v.accountId==="string"&&v.accountId.length>0&&typeof v.label==="string"&&v.label.length>0&&v.label.length<=256;
 const validDocument=v=>typeof v==="string"&&v.trim()===v&&v.length>4&&v.length<=120&&!/[\\/\x00-\x1f\x7f]/.test(v)&&/\.pdf$/i.test(v);
 const errors=Object.freeze({
  asset_missing:"Multifonction introuvable.",asset_offline:"Multifonction hors service.",
@@ -28,7 +29,7 @@ function validateState(saved,mfcAssetId){
   throw Error("Sauvegarde de numérisation invalide.");
  const attemptErrors=["asset_missing","asset_offline","scanner_missing","destination_not_implemented","usb_port_missing","usb_port_occupied","usb_absent","usb_file_exists","usb_storage_error",...smbErrors];
  if(saved.nextScanId!==saved.attempts.length+1||saved.attempts.some((a,i)=>
- !a||(a.timestamp!==undefined&&!Number.isFinite(Date.parse(a.timestamp)))||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||a.targetAssetId!==undefined||
+ !a||(a.timestamp!==undefined&&!Number.isFinite(Date.parse(a.timestamp)))||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||a.targetAssetId!==undefined||(a.author!==undefined&&(a.destination!=="smb"||!validAuthor(a.author)||Object.keys(a.author).some(k=>!["accountId","label"].includes(k))))||
  (a.status==="termine"?!(saved.version>=2&&a.code==="scan_completed"&&((a.destination==="usb_key"&&a.message===errors.scan_completed)||(saved.version===3&&a.destination==="smb"&&a.message===errors.smb_completed))):
  a.status!=="erreur"||!attemptErrors.includes(a.code)||a.message!==errors[a.code]||
  (a.code.startsWith("usb_")&&a.destination!=="usb_key")||(a.code.startsWith("smb_")&&a.destination!=="smb"))))
@@ -36,7 +37,7 @@ function validateState(saved,mfcAssetId){
  const port=saved.version===2?saved.usbPortId:null;
  if(port!==null&&(typeof port!=="string"||!port.length))throw Error("État de clé USB invalide.");
  return {version:3,mfcAssetId,nextScanId:saved.nextScanId,legacyPort:port,attempts:saved.attempts.map(a=>({
- id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message,...(a.timestamp?{timestamp:a.timestamp}:{})
+ id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message,...(a.timestamp?{timestamp:a.timestamp}:{}),...(a.author?{author:{accountId:a.author.accountId,label:a.author.label}}:{})
  }))};
 }
 export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,now=()=>new Date()}={}){
@@ -83,6 +84,8 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,now=()=
   if(!validType(destination))return fail("invalid_destination","Destination inconnue.");
   const name=typeof document==="string"?document.trim():document;
   if(!validDocument(name))return fail("invalid_document","Nom de document PDF invalide.");
+  const identity=destination==="smb"?smbClient?.getIdentity?.():null;
+  const author=validAuthor(identity)?{accountId:identity.accountId,label:identity.label}:null;
   const current=registry.getAsset(mfcAssetId);
   let code=!current?"asset_missing":current.status!=="En service"?"asset_offline":!current.scanner?"scanner_missing":"destination_not_implemented";
   if(code==="destination_not_implemented"&&destination==="usb_key"){
@@ -94,7 +97,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,now=()=
    code=r.success&&r.code==="smb_file_created"?"smb_completed":smbErrors.includes("smb_"+r.code)?"smb_"+r.code:"smb_transfer_error";
   }
   const success=code==="scan_completed"||code==="smb_completed",message=errors[code];if(code==="smb_completed")code="scan_completed";
-  const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message,timestamp:now().toISOString()};
+  const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message,timestamp:now().toISOString(),...(author?{author}:{})};
   state.attempts.push(attempt);
   return {success,code,message,attempt:copy(attempt)};
  }
