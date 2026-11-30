@@ -23,7 +23,14 @@ export function createSmbScanClient({engine,sourceMachineId,resolveServer,resolv
  }
  function test(config){const t=target(config);if(!t.success)return t;const r=engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"});return r.success?{success:true,code:r.code,message:"Connexion SMB et droits d’écriture validés."}:failure(r.code);}
  function deposit(config,document){const t=target(config);if(!t.success)return t;const r=engine.command({type:"smb.clientFileCreate",params:{...t.params,name:document,content:"Document PDF fictif numérisé."}});return r.success&&r.code==="smb_file_created"?{success:true,code:r.code,message:"Document enregistré dans le dossier réseau."}:failure(r.code);}
- function authenticate({login,password},path){
+ function authenticate({login,password},path,server){
+  if(server!==undefined){
+   active=null;
+   if(typeof server!=="string"||!server.trim()||!Array.isArray(path))return failure("server_not_found");
+   const machineId=resolveServer(server);if(!machineId)return failure("server_not_found");
+   path=path.filter(candidate=>{const unc=parseSmbUnc(candidate);return unc&&unc.server.toLowerCase()===server.toLowerCase()&&resolveServer(unc.server)===machineId;});
+   if(!path.length)return failure("server_not_found");
+  }
   if(Array.isArray(path)){
    active=null;const allowed=new Map();let identity=null;
    for(const candidate of path){
