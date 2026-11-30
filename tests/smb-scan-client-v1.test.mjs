@@ -14,3 +14,5 @@ test("Configuration SMB : contrôle d'écriture via Identity Access sans dépôt
  assert.equal(client.test({...config,password:"bad"}).code,"credential_rejected");
  assert.equal(client.test({...config,path:"S:"}).code,"invalid_unc");
 });
+
+test("Dépôt SMB : commande unique, aucune copie locale",()=>{let sent;const engine={query(){return {success:true,data:{items:[{id:"s1",name:"Scans"}]}};},command(c){sent=c;return {success:true,code:"smb_file_created"};}};const client=createSmbScanClient({engine,sourceMachineId:"mfc1",resolveServer:()=>"srv1",resolveCredential:()=>({accountId:"a1",credentialRevision:0})});assert.equal(client.deposit({path:"\\\\srv\\Scans",login:"a",password:"fictif"},"scan001.pdf").success,true);assert.equal(sent.type,"smb.clientFileCreate");assert.equal(sent.params.name,"scan001.pdf");assert.equal(sent.params.shareId,"s1");assert.equal("password" in sent.params,false);});
