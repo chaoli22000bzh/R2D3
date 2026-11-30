@@ -17,7 +17,7 @@ export function createR2D3IdentityHost({assetRegistry,networkEngine,assetToNetwo
    const asset=assetRegistry.getAsset(id);
    if(!asset)return {status:"not_found"};
    const kind=assetKinds[id];
-   if(!["computer","server"].includes(kind))return {status:"unknown"};
+   if(!["computer","server","mfc"].includes(kind))return {status:"unknown"};
    const netId=assetToNetworkId[id];
    if(typeof netId!=="string"||!netId)return {status:"unknown"};
    const networkObject=networkEngine.getSnapshot().objectsById?.[netId];
@@ -28,7 +28,7 @@ export function createR2D3IdentityHost({assetRegistry,networkEngine,assetToNetwo
  return {
    getMachine:machine,
    getServiceStatus(assetId,service){
-     if(machine(assetId).status!=="ok"||!["ad-ds","smb"].includes(service))return {status:"unknown"};
+     if(machine(assetId).status!=="ok"||machine(assetId).machine.kind==="mfc"||!["ad-ds","smb"].includes(service))return {status:"unknown"};
      const observation=networkEngine.query({type:"network.applicationService",targetId:net(assetId),service});
      return {status:["available","unavailable"].includes(observation?.status)?observation.status:"unknown"};
    },
