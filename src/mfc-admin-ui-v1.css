@@ -56,3 +56,5 @@
 .mfc-tabs{flex-wrap:wrap}
 
 .r2-journal-filter{display:grid;gap:3px;min-width:0}.r2-journal-filter select,.mfc-scan-table [data-journal-sort]{font:inherit;color:var(--mfc-fg);background:var(--mfc-input);border:1px solid var(--mfc-line);border-radius:4px;padding:4px;max-width:100%;cursor:pointer}.r2-journal-filter select{width:100%;max-width:145px}.r2-journal-filter.active select{border:2px solid var(--mfc-accent);font-weight:600}.mfc-scan-table [data-journal-sort]{white-space:nowrap;font-weight:600}
+
+.mfc-smb-fields{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.mfc-smb-fields label{display:grid;gap:4px;max-width:100%;font-size:13px;font-weight:600}.mfc-smb-fields input{font:inherit;border:1px solid var(--mfc-line);background:var(--mfc-input);color:var(--mfc-fg);border-radius:7px;padding:7px 9px;width:18ch;max-width:100%}.mfc-smb-fields input[name=path]{width:34ch}.mfc-smb-fields .mfc-usb-actions{flex-basis:100%;margin:0}
