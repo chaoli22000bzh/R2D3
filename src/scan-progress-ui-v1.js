@@ -29,13 +29,15 @@ export function scanProgressMarkup(){
  '<rect x="37" y="21" width="284" height="198" rx="2" class="mfc-scan-glass"/>'+
  '<g transform="translate(123 21)" data-scan-document="">'+
  '<rect width="198" height="140" fill="#ffffff"/>'+
- '<rect x="12" y="12" width="92" height="5" fill="#526575"/>'+
- '<path d="M12 28H186 M12 37H174 M12 48H69 M12 57H69 M12 66H60 M12 75H69 M12 84H65 M12 93H69 M132 48H186 M132 57H181 M132 66H186 M132 75H186 M132 84H175 M132 93H186 M12 106H186 M12 115H177 M12 124H158" stroke="#9ba9b5" stroke-width="2"/>'+
- '<rect x="78" y="44" width="46" height="53" fill="#c5e1ee"/>'+
- '<circle cx="113" cy="55" r="5" fill="#e7b84d"/>'+
- '<path d="M78 97V78L91 60L105 81L115 69L124 83V97Z" fill="#648b78"/>'+
- '</g>'+
- '<rect data-scan-light x="37" y="21" width="284" height="4" rx="2" fill="#35ed9a" opacity="0"/>'+
+ '<g transform="translate(198 0) rotate(90)" data-scan-content="">'+
+ '<rect x="12" y="12" width="78" height="5" fill="#526575"/>'+
+ '<path d="M12 28H128 M12 38H119 M12 48H128 M12 58H110 M12 68H128 M12 78H119" stroke="#9ba9b5" stroke-width="2"/>'+
+ '<rect x="41" y="89" width="58" height="43" fill="#c5e1ee"/>'+
+ '<circle cx="86" cy="100" r="5" fill="#e7b84d"/>'+
+ '<path d="M41 132V117L56 100L74 121L85 109L99 124V132Z" fill="#648b78"/>'+
+ '<path d="M12 143H128 M12 153H120 M12 163H128 M12 173H128 M12 183H104" stroke="#9ba9b5" stroke-width="2"/>'+
+ '</g></g>'+
+ '<rect data-scan-light x="317" y="21" width="4" height="198" rx="2" fill="#35ed9a" opacity="0"/>'+
  '</svg><div class="mfc-scan-meter"><div class="mfc-scan-meter-label"><span data-scan-label></span><strong data-scan-percent>0 %</strong></div>'+
  '<progress data-scan-bar max="100" value="0" aria-label="Progression de la numérisation"></progress></div></div>';
 }
@@ -46,6 +48,6 @@ export function updateScanProgress(root,state){
  el.querySelector("[data-scan-percent]").textContent=state.percent+" %";
  el.querySelector("[data-scan-bar]").value=state.percent;
  const light=el.querySelector("[data-scan-light]");
- light.setAttribute("y",String(21+194*state.percent/100));
+ light.setAttribute("x",String(317-280*state.percent/100));
  light.setAttribute("opacity",state.phase==="running"?"1":"0");
 }
