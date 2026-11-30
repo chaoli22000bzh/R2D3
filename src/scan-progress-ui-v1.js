@@ -48,6 +48,9 @@ export function updateScanProgress(root,state){
  el.querySelector("[data-scan-percent]").textContent=state.percent+" %";
  el.querySelector("[data-scan-bar]").value=state.percent;
  const light=el.querySelector("[data-scan-light]");
- light.setAttribute("x",String(317-280*state.percent/100));
+ const cycle=state.percent/100;
+ // Deux tiers du cycle à l’aller, un tiers au retour.
+ const travel=cycle<=2/3?cycle*1.5:(1-cycle)*3;
+ light.setAttribute("x",String(317-280*travel));
  light.setAttribute("opacity",state.phase==="running"?"1":"0");
 }
