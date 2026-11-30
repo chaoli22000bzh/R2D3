@@ -11,16 +11,29 @@ const messages={invalid_unc:"Chemin UNC invalide. Format : \\\\serveur\\partage.
 const failure=code=>({success:false,code,message:messages[code]??"Connexion SMB impossible ("+code+")."});
 export function createSmbScanClient({engine,sourceMachineId,resolveServer,resolveCredential}){
  if(!engine?.query||!engine?.command||typeof resolveServer!=="function"||typeof resolveCredential!=="function")throw Error("Dépendances SMB requises.");
- function target(config){
+ let active=null;
+ function target(config,credential){
   const unc=parseSmbUnc(config?.path);if(!unc)return failure("invalid_unc");
   const machineId=resolveServer(unc.server);if(!machineId)return failure("server_not_found");
   const shares=engine.query({type:"share.list",machineId});if(!shares.success)return failure(shares.code);
   const share=shares.data.items.find(x=>x.name.toLowerCase()===unc.share.toLowerCase());if(!share)return failure("share_not_found");
-  const credential=resolveCredential({machineId,login:config.login,password:config.password});
+  credential=credential??resolveCredential({machineId,login:config.login,password:config.password});
   if(!credential?.accountId||!Number.isSafeInteger(credential.credentialRevision))return failure("credential_rejected");
   return {success:true,params:{sourceMachineId,shareId:share.id,credentialAccountId:credential.accountId,credentialRevision:credential.credentialRevision}};
  }
  function test(config){const t=target(config);if(!t.success)return t;const r=engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"});return r.success?{success:true,code:r.code,message:"Connexion SMB et droits d’écriture validés."}:failure(r.code);}
  function deposit(config,document){const t=target(config);if(!t.success)return t;const r=engine.command({type:"smb.clientFileCreate",params:{...t.params,name:document,content:"Document PDF fictif numérisé."}});return r.success&&r.code==="smb_file_created"?{success:true,code:r.code,message:"Document enregistré dans le dossier réseau."}:failure(r.code);}
- return {test,deposit};
+ function authenticate({login,password},path){
+  active=null;const unc=parseSmbUnc(path);if(!unc)return failure("invalid_unc");
+  const machineId=resolveServer(unc.server);if(!machineId)return failure("server_not_found");
+  const credential=resolveCredential({machineId,login,password});
+  if(!credential?.accountId||!Number.isSafeInteger(credential.credentialRevision))return failure("credential_rejected");
+  const t=target({path},credential);if(!t.success)return t;
+  const r=engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"});if(!r.success)return failure(r.code);
+  active={accountId:credential.accountId,credentialRevision:credential.credentialRevision,label:credential.label??login,path};
+  return {success:true,identity:{accountId:active.accountId,label:active.label}};
+ }
+ function disconnect(){active=null;return {success:true};}
+ function depositAuthenticated(config,document){if(!active||active.path!==config?.path)return failure("credential_rejected");const t=target(config,active);if(!t.success)return t;const r=engine.command({type:"smb.clientFileCreate",params:{...t.params,name:document,content:"Document PDF fictif numérisé."}});return r.success&&r.code==="smb_file_created"?{success:true,code:r.code,message:"Document enregistré dans le dossier réseau."}:failure(r.code);}
+ return {test,deposit,authenticate,disconnect,depositAuthenticated};
 }
