@@ -24,19 +24,18 @@ export function createScanProgress({duration=3000,now=()=>Date.now(),schedule=(f
 }
 export function scanProgressMarkup(){
  return '<div class="mfc-scan-progress" data-scan-progress hidden>'+
- '<svg class="mfc-scan-preview" viewBox="0 0 220 132" role="img" aria-label="Document sur la vitre du scanner">'+
- '<rect x="2" y="2" width="216" height="128" rx="10" class="mfc-scan-frame"/>'+
- '<rect x="12" y="12" width="196" height="108" rx="5" class="mfc-scan-glass"/>'+
- '<g transform="translate(62.58 16)" data-scan-document="">'+
- '<rect x="0" y="0" width="141.42" height="100" rx="0" fill="#fff"/>'+
- '<rect x="9" y="9" width="76" height="4" fill="#526575"/>'+
- '<path d="M9 20H132 M9 26H119 M9 34H54 M9 40H51 M9 46H55 M9 52H48 M9 58H54 M9 64H51 M9 70H54 M106 34H132 M106 40H129 M106 46H132 M106 52H126 M106 58H132 M106 64H128 M106 70H132 M9 79H132 M9 85H126 M9 91H112" stroke="#9ba9b5" stroke-width="1.6"/>'+
- '<rect x="60" y="32" width="40" height="40" fill="#c5e1ee"/>'+
- '<circle cx="90" cy="40" r="4" fill="#e7b84d"/>'+
- '<path d="M60 72V60L72 45L84 60L91 51L100 64V72Z" fill="#648b78"/>'+
- '<path d="M60 72V66L77 57L92 69L100 62V72Z" fill="#376d55"/>'+
+ '<svg class="mfc-scan-preview" viewBox="28 12 302 216" role="img" aria-label="Document sur la vitre du scanner">'+
+ '<rect x="28" y="12" width="302" height="216" rx="9" class="mfc-scan-frame"/>'+
+ '<rect x="37" y="21" width="284" height="198" rx="2" class="mfc-scan-glass"/>'+
+ '<g transform="translate(123 21)" data-scan-document="">'+
+ '<rect width="198" height="140" fill="#ffffff"/>'+
+ '<rect x="12" y="12" width="92" height="5" fill="#526575"/>'+
+ '<path d="M12 28H186 M12 37H174 M12 48H69 M12 57H69 M12 66H60 M12 75H69 M12 84H65 M12 93H69 M132 48H186 M132 57H181 M132 66H186 M132 75H186 M132 84H175 M132 93H186 M12 106H186 M12 115H177 M12 124H158" stroke="#9ba9b5" stroke-width="2"/>'+
+ '<rect x="78" y="44" width="46" height="53" fill="#c5e1ee"/>'+
+ '<circle cx="113" cy="55" r="5" fill="#e7b84d"/>'+
+ '<path d="M78 97V78L91 60L105 81L115 69L124 83V97Z" fill="#648b78"/>'+
  '</g>'+
- '<rect data-scan-light x="13" y="15" width="194" height="4" rx="2" fill="#35ed9a" opacity="0"/>'+
+ '<rect data-scan-light x="37" y="21" width="284" height="4" rx="2" fill="#35ed9a" opacity="0"/>'+
  '</svg><div class="mfc-scan-meter"><div class="mfc-scan-meter-label"><span data-scan-label></span><strong data-scan-percent>0 %</strong></div>'+
  '<progress data-scan-bar max="100" value="0" aria-label="Progression de la numérisation"></progress></div></div>';
 }
@@ -47,6 +46,6 @@ export function updateScanProgress(root,state){
  el.querySelector("[data-scan-percent]").textContent=state.percent+" %";
  el.querySelector("[data-scan-bar]").value=state.percent;
  const light=el.querySelector("[data-scan-light]");
- light.setAttribute("y",String(15+100*state.percent/100));
+ light.setAttribute("y",String(21+194*state.percent/100));
  light.setAttribute("opacity",state.phase==="running"?"1":"0");
 }
