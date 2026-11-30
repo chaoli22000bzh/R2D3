@@ -1,3 +1,4 @@
+import {createDeviceJournal} from "./device-journal-v1.js";
 /* Impression réseau pédagogique V1 : travaux fictifs, port RAW TCP 9100.
  * Aucune socket réelle, aucun pilote ni moteur de rendu papier.
  * La continuité L2/IPv4 provient des moteurs réseau partagés.
@@ -60,7 +61,7 @@ function validateState(v,printerId){
  if(new Set(orders).size!==orders.length)throw Error("Ordre des travaux dupliqué.");
  return v;
 }
-export function createPrintServiceV1({registry,printerAssetId,saved}={}){
+export function createPrintServiceV1({registry,printerAssetId,saved,now}={}){
  if(!registry||typeof registry.getAsset!=="function")throw Error("Registre d'actifs requis.");
  const printer=registry.getAsset(printerAssetId);
  if(!printer||printer.name===" "||!printer.ports?.some(p=>p.type==="ethernet-rj45"))
@@ -72,13 +73,14 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
  const state=saved?validateState(copy(saved),printerAssetId):{
   version:1,printerAssetId,enabled:true,nextJobId:1,jobs:[]
  };
+ const journal=createDeviceJournal({saved:state.journal??[],now});
  let nextReadyOrder=Math.max(state.jobs.length,...state.jobs.map((j,i)=>securePending(j)?-1:orderOf(j,i)+1),0);
  const getJobs=()=>state.jobs.map(j=>{
   const visible=copy(j);
   if(visible.security)visible.security={protected:true,released:j.security.released};
   return visible;
  });
- const view=()=>copy(state);
+ const view=()=>copy({...state,...(journal.exportState().length?{journal:journal.exportState()}: {})});
  function setEnabled(enabled){
   if(typeof enabled!=="boolean")return error("invalid_enabled","État du service incorrect.");
   state.enabled=enabled;
@@ -163,5 +165,7 @@ export function createPrintServiceV1({registry,printerAssetId,saved}={}){
   job.status="en_attente";job.error=null;job.readyOrder=nextReadyOrder++;
   return {success:true,code:"job_requeued",job:copy(job)};
  }
- return {submit,release,advance,syncPrinterState,retry,setEnabled,getJobs,exportState:view,getStatus:()=>({printerAssetId,port:9100,enabled:state.enabled,colorPrinter,waiting:state.jobs.filter(j=>j.status==="en_attente").length,protectedWaiting:state.jobs.filter(securePending).length,consumables:copy(registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100})})};
+ const labels={job_queued:"Travail reçu et placé en attente.",job_processing:"Impression en cours.",job_printed:"Document imprimé.",job_released:"Travail libéré.",job_requeued:"Travail relancé.",service_enabled:"Service TCP 9100 activé.",service_disabled:"Service TCP 9100 désactivé."};
+ function log(r,document=""){journal.record({function:"print",destination:"TCP 9100",document:r.job?.document??document,result:r,message:r.message??r.job?.error??labels[r.code]??r.code});return r;}
+ return {submit:req=>log(submit(req),req?.document),release:(id,pin)=>log(release(id,pin),state.jobs.find(j=>j.id===id)?.document),advance:()=>{const r=advance();return ["queue_empty","pin_required"].includes(r.code)?r:log(r);},syncPrinterState:()=>{const r=syncPrinterState();return r.job?log(r):r;},retry:id=>log(retry(id),state.jobs.find(j=>j.id===id)?.document),setEnabled:value=>log(setEnabled(value)),getJournal:journal.exportState,getJobs,exportState:view,getStatus:()=>({printerAssetId,port:9100,enabled:state.enabled,colorPrinter,waiting:state.jobs.filter(j=>j.status==="en_attente").length,protectedWaiting:state.jobs.filter(securePending).length,consumables:copy(registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100})})};
 }

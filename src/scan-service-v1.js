@@ -26,7 +26,7 @@ function validateState(saved,mfcAssetId){
   throw Error("Sauvegarde de numérisation invalide.");
  const attemptErrors=["asset_missing","asset_offline","scanner_missing","destination_not_implemented","usb_port_missing","usb_port_occupied","usb_absent","usb_file_exists","usb_storage_error"];
  if(saved.nextScanId!==saved.attempts.length+1||saved.attempts.some((a,i)=>
- !a||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||a.targetAssetId!==undefined||
+ !a||(a.timestamp!==undefined&&!Number.isFinite(Date.parse(a.timestamp)))||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||a.targetAssetId!==undefined||
  (a.status==="termine"?!(saved.version>=2&&a.destination==="usb_key"&&a.code==="scan_completed"&&a.message===errors.scan_completed):
  a.status!=="erreur"||!attemptErrors.includes(a.code)||a.message!==errors[a.code]||
  (a.code.startsWith("usb_")&&a.destination!=="usb_key"))))
@@ -34,10 +34,10 @@ function validateState(saved,mfcAssetId){
  const port=saved.version===2?saved.usbPortId:null;
  if(port!==null&&(typeof port!=="string"||!port.length))throw Error("État de clé USB invalide.");
  return {version:3,mfcAssetId,nextScanId:saved.nextScanId,legacyPort:port,attempts:saved.attempts.map(a=>({
- id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message
+ id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message,...(a.timestamp?{timestamp:a.timestamp}:{})
  }))};
 }
-export function createScanServiceV1({registry,mfcAssetId,saved}={}){
+export function createScanServiceV1({registry,mfcAssetId,saved,now=()=>new Date()}={}){
  if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function")throw Error("Registre d'actifs requis.");
  const mfc=registry.getAsset(mfcAssetId);
  if(!mfc||registry.getProfile(mfc.profileId)?.name!=="Photocopieur multifonction laser couleur")throw Error("Profil multifonction laser couleur requis.");
@@ -88,7 +88,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved}={}){
    if(!code){const r=storage.writeFile({assetId:mfcAssetId,letter:mount().letter,file:name});code=r.success?"scan_completed":r.code==="file_exists"?"usb_file_exists":"usb_storage_error";}
   }
   const success=code==="scan_completed",message=errors[code];
-  const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message};
+  const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message,timestamp:now().toISOString()};
   state.attempts.push(attempt);
   return {success,code,message,attempt:copy(attempt)};
  }
