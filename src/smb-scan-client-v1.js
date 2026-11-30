@@ -7,7 +7,8 @@ export function parseSmbUnc(value){
  if(!match||[".",".."].includes(match[2])||match[2].trim()!==match[2])return null;
  return {server:match[1],share:match[2]};
 }
-const messages={invalid_unc:"Chemin UNC invalide. Format : \\\\serveur\\partage.",server_not_found:"Serveur introuvable.",share_not_found:"Partage introuvable.",credential_rejected:"Identifiant ou mot de passe incorrect.",identity_not_recognized:"Identité non reconnue.",server_unreachable:"Serveur inaccessible.",service_unavailable:"Service SMB indisponible.",share_insufficient_permission:"Droits de partage insuffisants.",ntfs_insufficient_permission:"Droits NTFS insuffisants."};
+const messages={invalid_unc:"Chemin UNC invalide. Format : \\\\serveur\\partage.",server_not_found:"Serveur introuvable.",share_not_found:"Partage introuvable.",credential_rejected:"Identifiant ou mot de passe incorrect.",identity_not_recognized:"Identité non reconnue.",server_unreachable:"Serveur inaccessible.",service_unavailable:"Service SMB indisponible.",network_status_unknown:"État du réseau inconnu.",service_status_unknown:"État du service SMB inconnu.",domain_controller_unavailable:"Contrôleur de domaine inaccessible.",domain_status_unknown:"État du domaine inconnu.",share_insufficient_permission:"Droits de partage insuffisants.",ntfs_insufficient_permission:"Droits NTFS insuffisants."};
+const incidentCodes=new Set(["server_unreachable","service_unavailable","network_status_unknown","service_status_unknown","domain_controller_unavailable","domain_status_unknown"]);
 const failure=code=>({success:false,code,message:messages[code]??"Connexion SMB impossible ("+code+")."});
 export function createSmbScanClient({engine,sourceMachineId,resolveServer,resolveCredential}){
  if(!engine?.query||!engine?.command||typeof resolveServer!=="function"||typeof resolveCredential!=="function")throw Error("Dépendances SMB requises.");
@@ -32,16 +33,16 @@ export function createSmbScanClient({engine,sourceMachineId,resolveServer,resolv
    if(!path.length)return failure("server_not_found");
   }
   if(Array.isArray(path)){
-   active=null;const allowed=new Map();let identity=null;
+   active=null;const allowed=new Map();let identity=null,incident=null;
    for(const candidate of path){
     const unc=parseSmbUnc(candidate);if(!unc)continue;const machineId=resolveServer(unc.server);if(!machineId)continue;
     const credential=resolveCredential({machineId,login,password});if(!credential?.accountId||!Number.isSafeInteger(credential.credentialRevision))continue;
     const t=target({path:candidate},credential);if(!t.success)continue;
     const r=engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"});if(identity&&identity.accountId!==credential.accountId)continue;
-    if(r.success)identity={accountId:credential.accountId,label:credential.label??login};
+    if(r.success)identity={accountId:credential.accountId,label:credential.label??login};else if(incidentCodes.has(r.code))incident=r.code;
     allowed.set(candidate,{accountId:credential.accountId,credentialRevision:credential.credentialRevision});
    }
-   if(!identity)return failure("credential_rejected");
+   if(!identity)return failure(incident??"credential_rejected");
    for(const [candidate,credential] of allowed)if(credential.accountId!==identity.accountId)allowed.delete(candidate);
    active={...identity,allowed};return {success:true,identity};
   }
@@ -55,8 +56,9 @@ export function createSmbScanClient({engine,sourceMachineId,resolveServer,resolv
   return {success:true,identity:{accountId:active.accountId,label:active.label}};
  }
  function disconnect(){active=null;return {success:true};}
- function destinations(){if(!active)return [];const entries=active.allowed??new Map([[active.path,active]]);return [...entries].filter(([path,credential])=>{const t=target({path},credential);return t.success&&engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"}).success;}).map(([path])=>path);}
+ function destinationStatus(){if(!active)return {paths:[],incident:null};const entries=active.allowed??new Map([[active.path,active]]);const paths=[];let incident=null;for(const [path,credential] of entries){const t=target({path},credential);const r=t.success?engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"}):t;if(r.success)paths.push(path);else if(incidentCodes.has(r.code)&&!incident)incident=failure(r.code);}return {paths,incident};}
+ function destinations(){return destinationStatus().paths;}
  function depositAuthenticated(config,document){const credential=active?.allowed?active.allowed.get(config?.path):active?.path===config?.path?active:null;if(!credential)return failure("credential_rejected");const t=target(config,credential);if(!t.success)return t;const access=engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"});if(!access.success)return failure(access.code);const r=engine.command({type:"smb.clientFileCreate",params:{...t.params,name:document,content:"Document PDF fictif numérisé."}});return r.success&&r.code==="smb_file_created"?{success:true,code:r.code,message:"Document enregistré dans le dossier réseau."}:failure(r.code);}
  function getIdentity(){return active?{accountId:active.accountId,label:active.label}:null;}
- return {test,deposit,authenticate,disconnect,destinations,depositAuthenticated,getIdentity};
+ return {test,deposit,authenticate,disconnect,destinations,depositAuthenticated,getIdentity,destinationStatus};
 }
