@@ -33,7 +33,7 @@ export function renderDeviceJournal(entries,key="timestamp",direction="desc",con
  const header=columns.map(([column,label])=>{
   const active=column===key;
   if(!controls)return "<th>"+label+"</th>";
-  return '<th'+(active?' aria-sort="'+(direction==="asc"?"ascending":"descending")+'"':'')+'><button type="button" data-journal-sort="'+column+'">'+label+(active?(direction==="asc"?" ↑":" ↓"):"")+'</button></th>';
+  return '<th'+(active?' aria-sort="'+(direction==="asc"?"ascending":"descending")+'"':'')+'><button type="button" data-journal-sort="'+column+'">'+label+(active?(direction==="asc"?" ↑":" ↓"):" ↕")+'</button></th>';
  }).join("");
  const rows=journalRows(entries,key,direction).map(e=>'<tr><td>'+esc(e.timestamp?new Date(e.timestamp).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"Non horodaté")+'</td><td>'+esc(journalValue(e,"function"))+'</td><td>'+esc(e.destination)+'</td><td>'+esc(e.document||"")+'</td><td class="'+(e.success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(journalValue(e,"result"))+'</td></tr>').join("");
  return '<div class="mfc-scan-table"><table><thead><tr>'+header+'</tr></thead><tbody>'+(rows||'<tr><td colspan="5">Aucun événement.</td></tr>')+'</tbody></table></div>';
