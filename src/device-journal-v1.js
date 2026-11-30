@@ -11,39 +11,37 @@ export function createDeviceJournal({saved=[],now=()=>new Date()}={}){
  }
  return {record,exportState:()=>clone(entries)};
 }
-const columns=[["function","Fonction"],["destination","Destination"],["document","Document"],["result","Résultat"]];
+const columns=[["timestamp","Date et heure"],["function","Fonction"],["destination","Destination"],["document","Document"],["result","Résultat"]];
 export function journalValue(e,key){
  if(key==="function")return e.function==="print"?"Impression":"Numérisation";
  if(key==="result")return e.success&&e.code==="job_printed"?"Imprimé":e.success&&e.code==="scan_completed"?"Scanné":e.message;
  return String(e[key]??"");
 }
-export function journalRows(entries,filter="all",direction="desc"){
- const filters=typeof filter==="string"?(filter==="all"?{}:{function:filter==="print"?"Impression":"Numérisation"}):filter;
- return entries.filter(isJournalEvent).filter(e=>columns.every(([key])=>!Object.hasOwn(filters,key)||journalValue(e,key)===filters[key])).map((e,i)=>({e,i})).sort((a,b)=>{
- const x=Date.parse(a.e.timestamp),y=Date.parse(b.e.timestamp);
- if(!Number.isFinite(x)||!Number.isFinite(y))return Number.isFinite(x)?-1:Number.isFinite(y)?1:b.i-a.i;
- return (direction==="asc"?x-y:y-x)||(direction==="asc"?a.i-b.i:b.i-a.i);
+export function journalRows(entries,key="timestamp",direction="desc"){
+ return entries.filter(isJournalEvent).map((e,i)=>({e,i})).sort((a,b)=>{
+  let cmp;
+  if(key==="timestamp"){
+   const x=Date.parse(a.e.timestamp),y=Date.parse(b.e.timestamp);
+   if(!Number.isFinite(x)||!Number.isFinite(y))return Number.isFinite(x)?-1:Number.isFinite(y)?1:b.i-a.i;
+   cmp=x-y;
+  }else cmp=journalValue(a.e,key).localeCompare(journalValue(b.e,key),"fr",{sensitivity:"base",numeric:true});
+  return (direction==="asc"?cmp:-cmp)||b.i-a.i;
  }).map(x=>x.e);
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-export function renderDeviceJournal(entries,filter="all",direction="desc",controls=false){
- entries=entries.filter(isJournalEvent);
- const filters=typeof filter==="string"?{}:filter;
- const header=columns.map(([key,label])=>{
- if(!controls)return "<th>"+label+"</th>";
- const values=[...new Set(entries.map(e=>journalValue(e,key)))].sort((a,b)=>a.localeCompare(b,"fr"));
- const active=Object.hasOwn(filters,key);
- return '<th><label class="r2-journal-filter'+(active?' active':'')+'"><span>'+label+'</span><select data-journal-column="'+key+'" aria-label="Filtrer : '+label+'"><option value="">Tout</option>'+values.map(v=>'<option value="'+esc("v:"+v)+'"'+(active&&filters[key]===v?' selected':'')+'>'+esc(v||"(Vide)")+'</option>').join("")+'</select></label></th>';
+export function renderDeviceJournal(entries,key="timestamp",direction="desc",controls=false){
+ const header=columns.map(([column,label])=>{
+  const active=column===key;
+  if(!controls)return "<th>"+label+"</th>";
+  return '<th'+(active?' aria-sort="'+(direction==="asc"?"ascending":"descending")+'"':'')+'><button type="button" data-journal-sort="'+column+'">'+label+(active?(direction==="asc"?" ↑":" ↓"):"")+'</button></th>';
  }).join("");
- const rows=journalRows(entries,filter,direction).map(e=>'<tr><td>'+esc(e.timestamp?new Date(e.timestamp).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"Non horodaté")+'</td><td>'+esc(journalValue(e,"function"))+'</td><td>'+esc(e.destination)+'</td><td>'+esc(e.document||"")+'</td><td class="'+(e.success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(journalValue(e,"result"))+'</td></tr>').join("");
- const date=controls?'<button type="button" data-journal-sort aria-label="Inverser le tri chronologique">Date et heure '+(direction==="asc"?"↑":"↓")+'</button>':"Date et heure";
- return '<div class="mfc-scan-table"><table><thead><tr><th'+(controls?' aria-sort="'+(direction==="asc"?"ascending":"descending")+'"':'')+'>'+date+'</th>'+header+'</tr></thead><tbody>'+(rows||'<tr><td colspan="5">Aucun événement.</td></tr>')+'</tbody></table></div>';
+ const rows=journalRows(entries,key,direction).map(e=>'<tr><td>'+esc(e.timestamp?new Date(e.timestamp).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"Non horodaté")+'</td><td>'+esc(journalValue(e,"function"))+'</td><td>'+esc(e.destination)+'</td><td>'+esc(e.document||"")+'</td><td class="'+(e.success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(journalValue(e,"result"))+'</td></tr>').join("");
+ return '<div class="mfc-scan-table"><table><thead><tr>'+header+'</tr></thead><tbody>'+(rows||'<tr><td colspan="5">Aucun événement.</td></tr>')+'</tbody></table></div>';
 }
 export function mountDeviceJournal({root,getEntries}){
- let filters={},direction="desc";
- function refresh(){root.innerHTML=renderDeviceJournal(getEntries(),filters,direction,true);}
- function change(e){const key=e.target?.dataset?.journalColumn;if(!columns.some(([k])=>k===key))return;if(e.target.value==="")delete filters[key];else filters[key]=e.target.value.slice(2);refresh();root.querySelector('[data-journal-column="'+key+'"]')?.focus();}
- function click(e){if(!e.target.closest?.("[data-journal-sort]"))return;direction=direction==="asc"?"desc":"asc";refresh();root.querySelector("[data-journal-sort]")?.focus();}
- root.addEventListener("change",change);root.addEventListener("click",click);refresh();
- return {refresh,destroy(){root.removeEventListener("change",change);root.removeEventListener("click",click);root.replaceChildren();}};
+ let key="timestamp",direction="desc";
+ function refresh(){root.innerHTML=renderDeviceJournal(getEntries(),key,direction,true);}
+ function click(e){const button=e.target.closest?.("[data-journal-sort]");const next=button?.dataset.journalSort;if(!columns.some(([k])=>k===next))return;direction=next===key?(direction==="asc"?"desc":"asc"):"asc";key=next;refresh();root.querySelector('[data-journal-sort="'+key+'"]')?.focus();}
+ root.addEventListener("click",click);refresh();
+ return {refresh,destroy(){root.removeEventListener("click",click);root.replaceChildren();}};
 }
