@@ -585,17 +585,40 @@ test("CPU : seule la quantité est requise, valeurs préservées",()=>{
  delete legacy.assets.find(a=>a.id===id).processors[0].quantite;
  assert.equal(restoreAssetRegistry(legacy).getAsset(id).processors[0].quantite,1);
 });
-test("Disques : quantité et capacité seules obligatoires",()=>{
- const e=createAssetRegistry(),p=installDesktopProfile(e).profile,a=e.createAsset(p.id,{name:"PC-DISK"}).asset;
- assert.equal(e.addAssetComponent(a.id,"disk",{capaciteGo:500,quantite:2}).success,true);
- assert.equal(e.getAsset(a.id).disks[0].quantite,2);
- assert.equal(e.addAssetComponent(a.id,"disk",{capaciteGo:500}).success,false);
- assert.equal(e.addAssetComponent(a.id,"disk",{quantite:1}).success,false);
- assert.equal(e.addAssetComponent(a.id,"disk",{capaciteGo:500,quantite:0}).success,false);
- assert.equal(e.updateAssetComponent(a.id,"disk","disk-1",{capaciteGo:1000,quantite:1}).success,true);
- assert.equal(e.getAsset(a.id).disks[0].capaciteGo,1000);
- assert.deepEqual(restoreAssetRegistry(e.exportState()).exportState(),e.exportState());
- assert.equal(e.removeAssetComponent(a.id,"disk","disk-1").success,true);
+test("Disques autonomes : identités uniques, modification et suppression ciblées",()=>{
+ const e=createAssetRegistry(),p=installDesktopProfile(e).profile,a=e.createAsset(p.id,{name:"PC-DISK"}).asset,b=e.createAsset(p.id,{name:"PC-02"}).asset;
+ const add=(id,numeroSerie="")=>e.addAssetComponent(id,"disk",{capaciteGo:4000,type:"HDD",numeroSerie}).component;
+ const ds=[add(a.id,"A"),add(a.id,"B"),add(a.id,"C"),add(a.id,"D")],other=add(b.id);
+ assert.equal(new Set([...ds,other].map(d=>d.id)).size,5);
+ assert.equal(ds.every(d=>!Object.hasOwn(d,"quantite")),true);
+ const before=e.exportState();
+ assert.equal(e.updateAssetComponent(a.id,"disk",ds[1].id,{quantite:3}).success,false);
+ assert.equal(e.addAssetComponent(a.id,"disk",{capaciteGo:500,quantite:2}).success,false);
+ assert.equal(e.addAssetComponent(a.id,"disk",{capaciteGo:0}).success,false);
+ assert.deepEqual(e.exportState(),before);
+ assert.equal(e.updateAssetComponent(a.id,"disk",ds[1].id,{capaciteGo:8000,numeroSerie:"B2"}).success,true);
+ assert.deepEqual(e.getAsset(a.id).disks,[ds[0],{...ds[1],capaciteGo:8000,numeroSerie:"B2"},ds[2],ds[3]]);
+ assert.equal(e.removeAssetComponent(a.id,"disk",ds[2].id).success,true);
+ assert.deepEqual(e.getAsset(a.id).disks.map(d=>d.id),[ds[0].id,ds[1].id,ds[3].id]);
+ assert.equal(e.removeAssetComponent(a.id,"disk",other.id).success,false);
+ const restored=restoreAssetRegistry(e.exportState());
+ assert.deepEqual(restored.exportState(),e.exportState());
+ const newest=restored.addAssetComponent(a.id,"disk",{capaciteGo:1000}).component;
+ assert.ok(![...ds,other].some(d=>d.id===newest.id));
+});
+test("Ancien inventaire : conversion en disques autonomes sans inventer de série",()=>{
+ const e=createAssetRegistry(),p=installDesktopProfile(e).profile,a=e.createAsset(p.id,{name:"PC1"}).asset,b=e.createAsset(p.id,{name:"PC2"}).asset;
+ const old=e.exportState(),row={id:"disk-1",marque:"WD",modele:"X",type:"HDD",interface:"SATA",capaciteGo:4000,quantite:4,numeroSerie:"ambigu"};
+ old.assets.find(x=>x.id===a.id).disks=[row];
+ old.assets.find(x=>x.id===b.id).disks=[{...row,quantite:1,numeroSerie:"B"}];
+ const r=restoreAssetRegistry(old),all=r.listAssets().flatMap(x=>x.disks??[]);
+ assert.equal(all.length,5);assert.equal(new Set(all.map(d=>d.id)).size,5);
+ assert.ok(all.every(d=>!Object.hasOwn(d,"quantite")));
+ assert.deepEqual(all.map(d=>d.numeroSerie),["","","","","B"]);
+ assert.equal(all.reduce((sum,d)=>sum+d.capaciteGo,0),20000);
+ assert.deepEqual(restoreAssetRegistry(r.exportState()).exportState(),r.exportState());
+ const broken=r.exportState();broken.assets.find(x=>x.id===b.id).disks[0].id=all[0].id;
+ assert.throws(()=>restoreAssetRegistry(broken),/Identité physique/);
 });
 test("RAM et disques : ajout, modification, suppression, quantités et restauration",()=>{
  const e=createAssetRegistry();
