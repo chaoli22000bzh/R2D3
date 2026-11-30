@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createStorageCore} from "../src/storage-core-v1.js";
+const spaces=[{id:"local",name:"Disque local",type:"local",files:["notes.txt"]},{id:"key",name:"Clé USB",type:"usb",files:[]}];
+const mounts=[{spaceId:"local",assetId:"pc",letter:"C:",portId:null}];
+const checkPort=(a,p)=>["pc","mfc"].includes(a)&&p==="usb1";
+const create=()=>createStorageCore({spaces,mounts,checkPort});
+const mfc={spaceId:"key",assetId:"mfc",portId:"usb1",letter:"D:"};
+const pc={...mfc,assetId:"pc"};
+test("lecteur local et clé absente",()=>{const e=create();assert.equal(e.listReaders("pc")[0].letter,"C:");assert.deepEqual(e.listFiles({assetId:"pc",letter:"C:"}).files,["notes.txt"]);assert.equal(e.listFiles(mfc).success,false)});
+test("dépôt, retrait, transfert de la même clé",()=>{const e=create();assert.equal(e.mountUsb(mfc).success,true);assert.equal(e.writeFile({...mfc,file:"scan001.pdf"}).success,true);assert.equal(e.removeUsb(mfc).success,true);assert.deepEqual(e.listReaders("mfc"),[]);assert.equal(e.listFiles(mfc).success,false);assert.equal(e.mountUsb(pc).success,true);assert.deepEqual(e.listFiles(pc).files,["scan001.pdf"])});
+test("double montage, conflit de lettre et port indisponible sans mutation",()=>{const e=create();const before=e.exportState();assert.equal(e.mountUsb({...pc,letter:"C:"}).code,"letter_conflict");assert.equal(e.mountUsb({...mfc,portId:"bad"}).code,"port_unavailable");assert.deepEqual(e.exportState(),before);e.mountUsb(mfc);assert.equal(e.mountUsb(pc).code,"already_mounted")});
+test("fichier homonyme refusé, aucun écrasement implicite",()=>{const e=create();e.mountUsb(mfc);e.writeFile({...mfc,file:"scan.pdf"});assert.equal(e.writeFile({...mfc,file:"SCAN.PDF"}).code,"file_exists");assert.equal(e.writeFile({...mfc,file:"../x"}).code,"invalid_file");assert.deepEqual(e.listFiles(mfc).files,["scan.pdf"])});
+test("restauration et état isolé",()=>{const e=create();e.mountUsb(mfc);e.writeFile({...mfc,file:"scan.pdf"});const saved=e.exportState();const r=createStorageCore({saved,checkPort});saved.spaces[1].files.length=0;assert.deepEqual(r.listFiles(mfc).files,["scan.pdf"]);assert.throws(()=>createStorageCore({saved:{...saved,mounts:[mfc,pc]},checkPort}))});
+test("perte de disponibilité du port sans perte de fichier",()=>{let connected=true;const e=createStorageCore({spaces,mounts,checkPort:()=>connected});e.mountUsb(mfc);e.writeFile({...mfc,file:"scan.pdf"});connected=false;assert.equal(e.listReaders("mfc")[0].available,false);assert.equal(e.listFiles(mfc).success,false);connected=true;assert.deepEqual(e.listFiles(mfc).files,["scan.pdf"])});
