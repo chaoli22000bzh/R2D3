@@ -787,7 +787,7 @@ export function createAssetRegistry(saved){
   const r=changeStorageVolume(a,action,raw);
   if(!r.success)return r;
   a.storageVolumes=r.state;s.revision++;
-  return result(true,r.code,({create:"Volume créé.",rename:"Volume renommé.",resize:"Volume redimensionné.",remove:"Volume supprimé."})[action],{volume:r.volume});
+  return result(true,r.code,({create:"Volume créé.",rename:"Volume renommé.",resize:"Volume redimensionné.",modify:"Volume modifié.",remove:"Volume supprimé."})[action],{volume:r.volume});
  }
  function renameProfile(id,name){
   const p=getP(id);if(!p)return result(false,"not_found","Profil introuvable.");
