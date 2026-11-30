@@ -15,7 +15,7 @@ const names=["PC01","PC02","SRV-FICHIERS","DC01","DC02"];
 const netIds=["pc-01","pc-02","srv-files","dc-01","dc-02"];
 const templateIds=["asset-pc01","asset-pc02","asset-files","asset-dc01","asset-dc02"];
 const ip=["192.168.10.20","192.168.10.30","192.168.10.40","192.168.10.41","192.168.10.42"];
-function fixture(){
+function fixture({mfc=false}={}){
  const registry=createAssetRegistry(),pc=registry.createProfile("PC Windows"),server=registry.createProfile("Serveur Windows");
  assert.equal(pc.success,true);assert.equal(server.success,true);
  const assetIds=names.map((name,i)=>{
@@ -39,15 +39,24 @@ function fixture(){
   id:"cable-"+netIds[i],kind:"ethernet-cable",
   endpoints:[{objectId:netIds[i],portId:"eth0"},{objectId:"sw-01",portId:port}],connected:true
  });
+ let mfcId;
+ if(mfc){
+  const profile=registry.createProfile("MFC de recette").profile;
+  mfcId=registry.createAsset(profile.id,{name:"MFC01"}).asset.id;
+  networkScenario.objects.push({...structuredClone(existing),id:"mfc-01",name:"MFC01",assetId:mfcId,config:{ipv4:{interfaceId:"eth0",mode:"static",address:"192.168.10.50",prefix:24}}});
+  sw.ports.push({id:"5",type:"rj45"});
+  networkScenario.links.push({id:"cable-mfc",kind:"ethernet-cable",endpoints:[{objectId:"mfc-01",portId:"eth0"},{objectId:"sw-01",portId:"5"}],connected:true});
+ }
  const network=createEngine(networkScenario);
  const assetToNetworkId=Object.fromEntries(assetIds.map((id,i)=>[id,netIds[i]]));
  const assetKinds=Object.fromEntries(assetIds.map((id,i)=>[id,i<2?"computer":"server"]));
+ if(mfc){assetToNetworkId[mfcId]="mfc-01";assetKinds[mfcId]="mfc";}
  let raw=JSON.stringify(identityTemplate);
  for(let i=0;i<assetIds.length;i++)raw=raw.replaceAll('"'+templateIds[i]+'"','"'+assetIds[i]+'"');
  const scenario=JSON.parse(raw);
  const settings={identityModule,scenario,assetRegistry:registry,networkEngine:network,assetToNetworkId,assetKinds};
  const integration=createR2D3IdentityIntegration(settings);
- return {registry,network,networkScenario,scenario,assetToNetworkId,assetKinds,assetIds,...integration};
+ return {registry,network,networkScenario,scenario,assetToNetworkId,assetKinds,assetIds,mfcId,...integration};
 }
 const modify=(network,id,targetId,type,params)=>{
  const result=network.dispatch({commandVersion:1,id,targetId,type,params,expectedRevision:network.getSnapshot().revision});
@@ -101,3 +110,15 @@ test("R2/R3 : restauration des trois états métier sans duplication des identit
  assert.deepEqual(restored.engine.exportState(),savedIdentity);
  assert.equal(restored.engine.query(smb).success,true);
 });
+
+ test("MFC : dépôt SMB natif sans session Windows, câble et service réels du moteur réseau",()=>{
+ const x=fixture({mfc:true});const p={sourceMachineId:x.mfcId,credentialAccountId:"account-2",credentialRevision:0,shareId:"share-1",name:"scan001.pdf",content:"PDF fictif"};
+ const check=()=>x.engine.query({type:"smb.clientEvaluateAccess",...p,operation:"write"});
+ const deposit=()=>x.engine.command({type:"smb.clientFileCreate",params:p});
+ const before=x.engine.exportState();assert.equal(x.host.getMachine(x.mfcId).machine.kind,"mfc");assert.equal(check().success,true,JSON.stringify(check()));
+ modify(x.network,"cut-mfc","cable-mfc","network.setLinkConnected",{connected:false});assert.equal(deposit().code,"server_unreachable");
+ modify(x.network,"repair-mfc","cable-mfc","network.setLinkConnected",{connected:true});
+ modify(x.network,"stop-smb-mfc","srv-files","network.setApplicationService",{service:"smb",enabled:false});assert.equal(deposit().code,"service_unavailable");
+ modify(x.network,"start-smb-mfc","srv-files","network.setApplicationService",{service:"smb",enabled:true});assert.deepEqual(x.engine.exportState(),before);
+ const r=deposit();assert.equal(r.success,true,JSON.stringify(r));assert.equal(r.data.file.name,"scan001.pdf");assert.deepEqual(x.engine.exportState().sessions,before.sessions);assert.deepEqual(x.engine.exportState().profiles,before.profiles);
+ });
