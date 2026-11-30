@@ -43,10 +43,18 @@ test("Progression : rendu SVG et barre réelle, balayage et état de fin",()=>{
  assert.match(scanProgressMarkup(),/<svg /);assert.match(scanProgressMarkup(),/<progress /);
  updateScanProgress(root,{phase:"running",percent:50});
  assert.equal(element.hidden,false);assert.equal(nodes.get("[data-scan-bar]").value,50);
- assert.equal(nodes.get("[data-scan-light]").attributes.y,"65");
+ assert.equal(nodes.get("[data-scan-light]").attributes.y,"118");
  assert.equal(nodes.get("[data-scan-light]").attributes.opacity,"1");
  updateScanProgress(root,{phase:"success",percent:100});
  assert.equal(nodes.get("[data-scan-percent]").textContent,"100 %");
  assert.equal(nodes.get("[data-scan-light]").attributes.opacity,"0");
  assert.equal(element.dataset.phase,"success");
+});
+
+test("Vitre A3 : feuille A4 paysage alignée sur le coin supérieur droit",()=>{
+ const svg=scanProgressMarkup();
+ assert.match(svg,/x="37" y="21" width="284" height="198"/);
+ assert.match(svg,/translate\(123 21\)/);
+ assert.match(svg,/width="198" height="140" fill="#ffffff"/);
+ assert.doesNotMatch(svg,/rotate\(/);
 });
