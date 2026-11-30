@@ -334,6 +334,28 @@ function componentValid(kind,v){
    (typeof v.type==="string"&&(v.frequenceMHz===null||Number.isFinite(v.frequenceMHz)&&v.frequenceMHz>0)));
 }
 
+// Identités physiques persistantes, distinctes des rangs d'affichage.
+function diskSlots(row){
+ return row.physicalSlots??Array.from({length:row.quantite},(_,i)=>({ordinal:i+1,numeroSerie:row.quantite===1?row.numeroSerie:""}));
+}
+function validDiskSlots(row){
+ if(row.physicalSlots===undefined)return row.nextPhysicalSlot===undefined;
+ return Array.isArray(row.physicalSlots)&&row.physicalSlots.length===row.quantite&&
+ row.physicalSlots.every(p=>p&&Number.isSafeInteger(p.ordinal)&&p.ordinal>0&&typeof p.numeroSerie==="string")&&
+ new Set(row.physicalSlots.map(p=>p.ordinal)).size===row.physicalSlots.length&&
+ Number.isSafeInteger(row.nextPhysicalSlot)&&row.nextPhysicalSlot>Math.max(0,...row.physicalSlots.map(p=>p.ordinal));
+}
+function reviseDiskSlots(old,row){
+ const slots=old?diskSlots(old).slice(0,row.quantite):[];
+ let next=old?(old.nextPhysicalSlot??old.quantite+1):1;
+ while(slots.length<row.quantite)slots.push({ordinal:next++,numeroSerie:""});
+ row.physicalSlots=slots.map(p=>({...p}));
+ row.nextPhysicalSlot=next;
+ // Le champ historique reste compatible pour une ligne à un seul disque.
+ if(row.quantite===1&&(!old||row.numeroSerie!==old.numeroSerie))row.physicalSlots[0].numeroSerie=row.numeroSerie;
+}
+const nextDiskRow=a=>Math.max(1,...(a.disks??[]).map(c=>(Number(c.id.split("-").at(-1))||0)+1),a.nextDiskComponent??1);
+
 /* L'écran intégré reste un composant unique de l'ordinateur, sans actif, port ou câble. */
 const integratedScreenTypes=["IPS","TN","VA","OLED","Autre"];
 function integratedScreenData(raw={}){
@@ -451,6 +473,7 @@ export function createAssetRegistry(saved){
      if(a[key].some(c=>!componentValid(kind,c))||new Set(a[key].map(c=>c.id)).size!==a[key].length)
       throw Error("Inventaire de composants invalide");
     }
+    if(a.disks.some(c=>!validDiskSlots(c))||(a.nextDiskComponent!==undefined&&(!Number.isSafeInteger(a.nextDiskComponent)||a.nextDiskComponent<1||a.nextDiskComponent<nextDiskRow({...a,nextDiskComponent:1}))))throw Error("Identités physiques invalides");
     if(a.processors.some(cpu=>!validProcessor(cpu))||new Set(a.processors.map(cpu=>cpu.id)).size!==a.processors.length)
      throw Error("Inventaire processeurs invalide");
    }else{
@@ -718,9 +741,10 @@ export function createAssetRegistry(saved){
   const a=getA(assetId),key=componentCollection(kind);
   if(!a||!key||!getP(a.profileId)?.processorInventory)return result(false,"not_supported","Inventaire non disponible pour ce profil.");
   a[key]??=[];
-  const id=computerComponentSchema[kind].prefix+"-"+(a[key].reduce((n,c)=>Math.max(n,Number(c.id.split("-").at(-1))||0),0)+1);
+  const id=computerComponentSchema[kind].prefix+"-"+(kind==="disk"?nextDiskRow(a):a[key].reduce((n,c)=>Math.max(n,Number(c.id.split("-").at(-1))||0),0)+1);
   const v=componentData(kind,raw,id);
-  if(!componentValid(kind,v))return result(false,"invalid_component",kind==="ram"?"Mémoire RAM invalide : capacité et quantité obligatoires, valeurs positives.":"Disque invalide : capacité et quantité obligatoires, valeurs positives.");
+  if(!componentValid(kind,v)||(kind==="disk"&&v.quantite>99))return result(false,"invalid_component",kind==="ram"?"Mémoire RAM invalide : capacité et quantité obligatoires, valeurs positives.":"Disque invalide : capacité positive et quantité de 1 à 99.");
+  if(kind==="disk"){reviseDiskSlots(null,v);a.nextDiskComponent=nextDiskRow(a)+1;}
   if(!a[key].length&&a.values)a.values[kind==="ram"?"ram_go":"stockage_go"]=null;
   a[key].push(v);s.revision++;return result(true,"component_added","Composant ajouté.",{component:clone(v)});
  }
@@ -731,7 +755,8 @@ export function createAssetRegistry(saved){
   const a=getA(assetId),key=componentCollection(kind),v=a?.[key]?.find(c=>c.id===componentId);
   if(!v||!getP(a.profileId)?.processorInventory)return result(false,"not_found","Composant introuvable.");
   const revised=componentData(kind,raw,componentId);
-  if(!componentValid(kind,revised))return result(false,"invalid_component","Composant invalide : vérifier les valeurs.");
+  if(!componentValid(kind,revised)||(kind==="disk"&&revised.quantite>99))return result(false,"invalid_component","Composant invalide : vérifier les valeurs (disques : quantité de 1 à 99).");
+  if(kind==="disk"){reviseDiskSlots(v,revised);a.nextDiskComponent=nextDiskRow(a);}
   Object.assign(v,revised);s.revision++;return result(true,"component_updated","Composant modifié.",{component:clone(v)});
  }
  function removeAssetComponent(assetId,kind,componentId){
@@ -740,7 +765,19 @@ export function createAssetRegistry(saved){
   if(kind==="scanner")return removeAssetScanner(assetId,componentId);
   const a=getA(assetId),key=componentCollection(kind),i=a?.[key]?.findIndex(c=>c.id===componentId)??-1;
   if(i<0||!getP(a.profileId)?.processorInventory)return result(false,"not_found","Composant introuvable.");
+  if(kind==="disk")a.nextDiskComponent=nextDiskRow(a);
   a[key].splice(i,1);s.revision++;return result(true,"component_removed","Composant supprimé.");
+ }
+ function setPhysicalDiskSerial(assetId,componentId,ordinal,serial){
+  const a=getA(assetId),row=a?.disks?.find(c=>c.id===componentId);
+  if(!row||!Number.isSafeInteger(ordinal)||typeof serial!=="string"||serial.trim().length>120)return result(false,"invalid_disk_serial","Disque ou numéro de série invalide.");
+  const slots=diskSlots(row),index=slots.findIndex(p=>p.ordinal===ordinal);
+  if(index<0)return result(false,"not_found","Disque physique introuvable.");
+  row.physicalSlots=slots.map(p=>({...p}));
+  row.nextPhysicalSlot??=row.quantite+1;
+  row.physicalSlots[index].numeroSerie=serial.trim();
+  if(row.quantite===1)row.numeroSerie=serial.trim();
+  s.revision++;return result(true,"disk_serial_updated","Numéro de série mis à jour.");
  }
  function renameProfile(id,name){
   const p=getP(id);if(!p)return result(false,"not_found","Profil introuvable.");
@@ -1506,7 +1543,7 @@ export function createAssetRegistry(saved){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
- return {createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,setPhysicalDiskSerial,addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 
