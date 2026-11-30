@@ -1,3 +1,4 @@
+import {createStorageCore} from "./storage-core-v1.js";
 /* Socle commun de numérisation R2D3 V1.
  * Clé USB directement insérée : références PDF fictives, aucun fichier réel.
  * Le registre d'actifs reste la source de vérité du matériel.
@@ -13,24 +14,26 @@ const errors=Object.freeze({
  usb_port_occupied:"Port USB occupé par un câble.",
  usb_absent:"Aucune clé USB insérée.",usb_already_inserted:"Clé USB déjà insérée.",
  usb_inserted:"Clé USB insérée.",usb_removed:"Clé USB retirée.",
+ usb_file_exists:"Un document de ce nom existe déjà sur la clé USB.",
+ usb_storage_error:"Le document ne peut pas être enregistré sur la clé USB.",
  scan_completed:"Document enregistré sur la clé USB."
 });
 const fail=(code,message=errors[code])=>({success:false,code,message});
 const good=code=>({success:true,code,message:errors[code]});
 function validateState(saved,mfcAssetId){
- if(!saved||![1,2].includes(saved.version)||saved.mfcAssetId!==mfcAssetId||
+ if(!saved||![1,2,3].includes(saved.version)||saved.mfcAssetId!==mfcAssetId||
  !Number.isSafeInteger(saved.nextScanId)||saved.nextScanId<1||!Array.isArray(saved.attempts))
   throw Error("Sauvegarde de numérisation invalide.");
- const attemptErrors=["asset_missing","asset_offline","scanner_missing","destination_not_implemented","usb_port_missing","usb_port_occupied","usb_absent"];
+ const attemptErrors=["asset_missing","asset_offline","scanner_missing","destination_not_implemented","usb_port_missing","usb_port_occupied","usb_absent","usb_file_exists","usb_storage_error"];
  if(saved.nextScanId!==saved.attempts.length+1||saved.attempts.some((a,i)=>
  !a||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||a.targetAssetId!==undefined||
- (a.status==="termine"?!(saved.version===2&&a.destination==="usb_key"&&a.code==="scan_completed"&&a.message===errors.scan_completed):
+ (a.status==="termine"?!(saved.version>=2&&a.destination==="usb_key"&&a.code==="scan_completed"&&a.message===errors.scan_completed):
  a.status!=="erreur"||!attemptErrors.includes(a.code)||a.message!==errors[a.code]||
  (a.code.startsWith("usb_")&&a.destination!=="usb_key"))))
   throw Error("Historique de numérisation invalide.");
- const port=saved.version===1?null:saved.usbPortId;
+ const port=saved.version===2?saved.usbPortId:null;
  if(port!==null&&(typeof port!=="string"||!port.length))throw Error("État de clé USB invalide.");
- return {version:2,mfcAssetId,nextScanId:saved.nextScanId,usbPortId:port,attempts:saved.attempts.map(a=>({
+ return {version:3,mfcAssetId,nextScanId:saved.nextScanId,legacyPort:port,attempts:saved.attempts.map(a=>({
  id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message
  }))};
 }
@@ -38,30 +41,39 @@ export function createScanServiceV1({registry,mfcAssetId,saved}={}){
  if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function")throw Error("Registre d'actifs requis.");
  const mfc=registry.getAsset(mfcAssetId);
  if(!mfc||registry.getProfile(mfc.profileId)?.name!=="Photocopieur multifonction laser couleur")throw Error("Profil multifonction laser couleur requis.");
- const state=saved===undefined?{version:2,mfcAssetId,nextScanId:1,usbPortId:null,attempts:[]}:validateState(saved,mfcAssetId);
- function usbPorts(){return (registry.getAsset(mfcAssetId)?.ports??[]).filter(p=>p.type==="usb-a");}
+ const state=saved===undefined?{version:3,mfcAssetId,nextScanId:1,attempts:[]}:validateState(saved,mfcAssetId);
+ const keyId="usb-"+mfcAssetId;
+ function usbPorts(assetId=mfcAssetId){return (registry.getAsset(assetId)?.ports??[]).filter(p=>p.type==="usb-a");}
+ function checkPort(assetId,portId){const p=usbPorts(assetId).find(p=>p.id===portId);return !!p&&!p.connectedCableIds?.length;}
+ // Migration unique des anciennes sauvegardes ; les nouveaux fichiers ne sont jamais déduits du journal.
+ const legacyFiles=[...new Map(state.attempts.filter(a=>a.destination==="usb_key"&&a.status==="termine").map(a=>[a.document.toLowerCase(),a.document])).values()];
+ if(saved?.version===3&&!saved.storage)throw Error("Sauvegarde StorageCore invalide.");
+ const storage=createStorageCore({spaces:[{id:keyId,name:"Clé USB",type:"usb",files:legacyFiles}],mounts:state.legacyPort?[{spaceId:keyId,assetId:mfcAssetId,portId:state.legacyPort,letter:"D:"}]:[],saved:saved?.version===3?saved.storage:undefined,checkPort});
+ if(!storage.exportState().spaces.some(s=>s.id===keyId&&s.type==="usb"))throw Error("Clé USB invalide.");
+ delete state.legacyPort;
+ function mount(){return storage.exportState().mounts.find(m=>m.spaceId===keyId&&m.assetId===mfcAssetId);}
  function portError(){
-  const port=usbPorts().find(p=>p.id===state.usbPortId);
+  const m=mount();if(!m)return "usb_absent";
+  const port=usbPorts().find(p=>p.id===m.portId);
   if(!port)return "usb_port_missing";
   if(port.connectedCableIds?.length)return "usb_port_occupied";
   return null;
  }
  function insertUsbKey(){
-  if(state.usbPortId!==null)return fail("usb_already_inserted");
+  if(storage.exportState().mounts.some(m=>m.spaceId===keyId))return fail("usb_already_inserted");
   const ports=usbPorts();
   if(!ports.length)return fail("usb_port_missing");
-  const port=ports.find(p=>!p.connectedCableIds?.length);
+  const port=ports.find(p=>checkPort(mfcAssetId,p.id)&&!storage.exportState().mounts.some(m=>m.assetId===mfcAssetId&&m.portId===p.id));
   if(!port)return fail("usb_port_occupied");
-  state.usbPortId=port.id;return good("usb_inserted");
+  const r=storage.mountUsb({spaceId:keyId,assetId:mfcAssetId,portId:port.id,letter:"D:"});
+  return r.success?good("usb_inserted"):fail("usb_storage_error");
  }
  function removeUsbKey(){
-  if(state.usbPortId===null)return fail("usb_absent");
-  state.usbPortId=null;return good("usb_removed");
+  return storage.removeUsb({spaceId:keyId,assetId:mfcAssetId}).success?good("usb_removed"):fail("usb_absent");
  }
  function getUsbKey(){
-  return {inserted:state.usbPortId!==null,portId:state.usbPortId,
-   available:state.usbPortId!==null&&portError()===null,
-   documents:copy(state.attempts.filter(a=>a.destination==="usb_key"&&a.status==="termine").map(a=>({scanId:a.id,document:a.document})))};
+  const m=mount(),available=!!m&&portError()===null;
+  return {inserted:!!m,portId:m?.portId??null,available,documents:available?storage.listFiles({assetId:mfcAssetId,letter:m.letter}).files.map(document=>({document})):[]};
  }
  function submit(request={}){
   if(!request||typeof request!=="object"||Array.isArray(request))return fail("invalid_request","Demande de numérisation invalide.");
@@ -71,12 +83,14 @@ export function createScanServiceV1({registry,mfcAssetId,saved}={}){
   if(!validDocument(name))return fail("invalid_document","Nom de document PDF invalide.");
   const current=registry.getAsset(mfcAssetId);
   let code=!current?"asset_missing":current.status!=="En service"?"asset_offline":!current.scanner?"scanner_missing":"destination_not_implemented";
-  if(code==="destination_not_implemented"&&destination==="usb_key")
-   code=state.usbPortId===null?"usb_absent":portError()??"scan_completed";
+  if(code==="destination_not_implemented"&&destination==="usb_key"){
+   code=portError();
+   if(!code){const r=storage.writeFile({assetId:mfcAssetId,letter:mount().letter,file:name});code=r.success?"scan_completed":r.code==="file_exists"?"usb_file_exists":"usb_storage_error";}
+  }
   const success=code==="scan_completed",message=errors[code];
   const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message};
   state.attempts.push(attempt);
   return {success,code,message,attempt:copy(attempt)};
  }
- return {submit,insertUsbKey,removeUsbKey,getUsbKey,getAttempts:()=>copy(state.attempts),exportState:()=>copy(state)};
+ return {submit,insertUsbKey,removeUsbKey,getUsbKey,getAttempts:()=>copy(state.attempts),getStorage:()=>storage,getUsbSpaceId:()=>keyId,exportState:()=>copy({...state,storage:storage.exportState()})};
 }
