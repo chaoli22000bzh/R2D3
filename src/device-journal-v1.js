@@ -1,10 +1,12 @@
 /* Journal commun, sans dépendance réseau. */
 const clone=v=>JSON.parse(JSON.stringify(v));
+export const isJournalEvent=e=>e.success?["job_printed","scan_completed"].includes(e.code):!["queue_empty","pin_required"].includes(e.code);
 export function createDeviceJournal({saved=[],now=()=>new Date()}={}){
  if(!Array.isArray(saved)||saved.some(e=>!e||!["print","scan"].includes(e.function)||typeof e.document!=="string"||typeof e.destination!=="string"||typeof e.code!=="string"||typeof e.message!=="string"||typeof e.success!=="boolean"||!Number.isFinite(Date.parse(e.timestamp))))throw Error("Journal invalide.");
  const entries=clone(saved);
  function record({function:kind,destination,document="",result,message}){
   const e={timestamp:now().toISOString(),function:kind,destination,document:String(document??"").slice(0,120),success:!!result.success,code:result.code,message:String(message??result.message??result.job?.error??result.code)};
+  if(!isJournalEvent(e))return null;
   entries.push(e);return clone(e);
  }
  return {record,exportState:()=>clone(entries)};
@@ -17,7 +19,7 @@ export function journalValue(e,key){
 }
 export function journalRows(entries,filter="all",direction="desc"){
  const filters=typeof filter==="string"?(filter==="all"?{}:{function:filter==="print"?"Impression":"Numérisation"}):filter;
- return entries.filter(e=>columns.every(([key])=>!Object.hasOwn(filters,key)||journalValue(e,key)===filters[key])).map((e,i)=>({e,i})).sort((a,b)=>{
+ return entries.filter(isJournalEvent).filter(e=>columns.every(([key])=>!Object.hasOwn(filters,key)||journalValue(e,key)===filters[key])).map((e,i)=>({e,i})).sort((a,b)=>{
  const x=Date.parse(a.e.timestamp),y=Date.parse(b.e.timestamp);
  if(!Number.isFinite(x)||!Number.isFinite(y))return Number.isFinite(x)?-1:Number.isFinite(y)?1:b.i-a.i;
  return (direction==="asc"?x-y:y-x)||(direction==="asc"?a.i-b.i:b.i-a.i);
@@ -25,6 +27,7 @@ export function journalRows(entries,filter="all",direction="desc"){
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export function renderDeviceJournal(entries,filter="all",direction="desc",controls=false){
+ entries=entries.filter(isJournalEvent);
  const filters=typeof filter==="string"?{}:filter;
  const header=columns.map(([key,label])=>{
  if(!controls)return "<th>"+label+"</th>";
