@@ -94,3 +94,38 @@ test("Retrait, réinstallation, transfert et sauvegarde des volumes par support"
  assert.equal(restored.attachPhysicalDisk(id,disk).success,true);
  assert.deepEqual(restored.inspectStorageLayout(id).supports.find(d=>d.id===disk),initial);
 });
+
+test("RAID 5 : capacité Core, volumes sur grappe, membres indisponibles comme supports autonomes",()=>{
+ const {r,id}=setup();
+ const disks=Array.from({length:5},()=>r.addAssetComponent(id,"disk",{capaciteGo:4000,type:"HDD"}).component.id);
+ const members=disks.map((diskId,i)=>({diskId,role:i===4?"spare":"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ assert.equal(r.listAssetRaids(id)[0].calculated.capacitiesTB.usable,12);
+ const support=()=>r.inspectStorageLayout(id).supports.find(d=>d.id===g.id);
+ assert.equal(support().capacityMB,12000000);
+ assert.ok(r.inspectStorageLayout(id).supports.every(d=>!disks.includes(d.id)));
+ assert.equal(r.applyStorageLayout(id,"create",{supportId:disks[0],startMB:0,name:"Interdit",capacity:100}).success,false);
+ const v=r.applyStorageLayout(id,"create",{supportId:g.id,startMB:0,name:"Données",capacity:8,unit:"To"}).volume;
+ assert.equal(support().unallocatedMB,4000000);
+ assert.equal(r.createAssetRaid(id,"1",members.slice(0,2)).success,false);
+ assert.equal(r.removeAssetRaid(id,g.id).success,false);
+ assert.equal(r.detachPhysicalDisk(id,disks[0]).success,true);
+ assert.equal(support().degraded,true);assert.equal(support().available,true);
+ assert.equal(r.detachPhysicalDisk(id,disks[1]).success,true);
+ assert.equal(support().available,false);assert.deepEqual(support().volumes,[v]);
+ assert.equal(r.applyStorageLayout(id,"modify",{volumeId:v.id,name:"X",capacity:9,unit:"To"}).success,false);
+ const restored=restoreAssetRegistry(r.exportState());assert.deepEqual(restored.exportState(),r.exportState());
+ assert.equal(restored.attachPhysicalDisk(id,disks[0]).success,true);
+ assert.equal(restored.attachPhysicalDisk(id,disks[1]).success,true);
+ assert.equal(restored.inspectStorageLayout(id).supports.find(d=>d.id===g.id).available,true);
+});
+test("RAID : refus d'absorber un disque portant un volume, dissolution vide",()=>{
+ const {r,id,disk,other,create}=setup();
+ const a=create("A",250).volume;
+ const members=[disk,other].map(diskId=>({diskId,role:"active"}));
+ assert.equal(r.createAssetRaid(id,"1",members).success,false);
+ r.applyStorageLayout(id,"remove",{volumeId:a.id});
+ const g=r.createAssetRaid(id,"1",members).raid;
+ assert.equal(r.removeAssetRaid(id,g.id).success,true);
+ assert.equal(r.inspectStorageLayout(id).supports.length,2);
+});
