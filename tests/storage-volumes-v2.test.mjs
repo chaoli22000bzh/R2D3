@@ -64,3 +64,11 @@ test("Restauration fidèle, identifiants persistants, anciens états acceptés",
   const bad=JSON.parse(JSON.stringify(saved));modify(bad.assets.find(a=>a.id===id).storageVolumes.volumes[0]);assert.throws(()=>restoreAssetRegistry(bad));
  }
 });
+
+test("Modification combinée atomique du nom et de la capacité",()=>{
+ const {r,list,add,change,disk}=setup(),a=add(disk,"Données",500).volume;
+ const b=change("modify",a.id,{name:"Documents",capacity:700,unit:"Go"});
+ assert.equal(b.success,true);assert.equal(b.volume.id,a.id);assert.equal(b.volume.name,"Documents");assert.equal(b.volume.capacityGo,700);
+ const before=r.exportState();assert.equal(change("modify",a.id,{name:"Archives",capacity:1001,unit:"Go"}).success,false);assert.equal(change("modify",a.id,{name:" ",capacity:600,unit:"Go"}).success,false);assert.deepEqual(r.exportState(),before);
+ assert.equal(change("modify",a.id,{name:"Archives",capacity:700,unit:"Go"}).success,true);assert.equal(change("modify",a.id,{name:"Archives",capacity:600,unit:"Go"}).success,true);assert.equal(list()[0].unallocatedGo,400);
+});
