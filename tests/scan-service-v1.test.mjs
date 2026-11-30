@@ -59,7 +59,7 @@ test("Scan V1 : export/restauration sans rejouer les tentatives",()=>{
 test("Scan V1 : sauvegardes incohérentes et succès fictifs refusés",()=>{
  const {registry,mfc,scan}=fixture();scan.submit(request);
  const saved=scan.exportState();
- for(const patch of [{nextScanId:7},{mfcAssetId:"other"},{version:3},{attempts:[{...saved.attempts[0],status:"termine"}]}]){
+ for(const patch of [{nextScanId:7},{mfcAssetId:"other"},{version:99},{attempts:[{...saved.attempts[0],status:"termine"}]}]){
   assert.throws(()=>createScanServiceV1({registry,mfcAssetId:mfc.id,saved:{...saved,...patch}}),/invalide/);
  }
 });
@@ -118,10 +118,10 @@ test("Clé USB : port requis, insertion directe, retrait et documents",()=>{
  assert.equal(scan.insertUsbKey().code,"usb_inserted");
  assert.equal(scan.insertUsbKey().code,"usb_already_inserted");
  assert.equal(scan.submit(request).code,"scan_completed");
- assert.deepEqual(scan.getUsbKey().documents,[{scanId:"scan-2",document:"scan001.pdf"}]);
+ assert.deepEqual(scan.getUsbKey().documents,[{document:"scan001.pdf"}]);
  assert.equal(scan.removeUsbKey().code,"usb_removed");
  assert.equal(scan.submit(request).code,"usb_absent");
- assert.equal(scan.getUsbKey().documents.length,1);
+ assert.equal(scan.getUsbKey().documents.length,0);
  assert.equal(scan.insertUsbKey().success,true);
  assert.equal(scan.getUsbKey().documents.length,1);
 });
@@ -159,8 +159,31 @@ test("Clé USB : sauvegarde et restauration, aucun rejeu",()=>{
 });
 test("Clé USB : reprise du socle V1 sans travaux ni support inventés",()=>{
  const {registry,mfc,scan}=fixture();
- const saved=scan.exportState();saved.version=1;delete saved.usbPortId;
+ const saved=scan.exportState();saved.version=1;delete saved.storage;
  const restored=createScanServiceV1({registry,mfcAssetId:mfc.id,saved});
  assert.equal(restored.getUsbKey().inserted,false);
- assert.equal(restored.exportState().version,2);
+ assert.equal(restored.exportState().version,3);
+});
+
+test("StorageCore : même clé transférée vers un vrai actif PC et historique indépendant",()=>{
+ const {registry,mfc,scan}=usbFixture();
+ const p=registry.createProfile("PC stockage test").profile;
+ assert.equal(registry.addPortGroup(p.id,{type:"usb-a",prefix:"USB",start:1,count:1,digits:2}).success,true);
+ const pc=registry.createAsset(p.id,{name:"PC-USB"}).asset;
+ scan.insertUsbKey();assert.equal(scan.submit(request).success,true);
+ assert.equal(scan.submit(request).code,"usb_file_exists");
+ assert.equal(scan.removeUsbKey().success,true);
+ const storage=scan.getStorage(),spaceId=scan.getUsbSpaceId();
+ assert.equal(storage.mountUsb({spaceId,assetId:pc.id,portId:pc.ports[0].id,letter:"D:"}).success,true);
+ assert.deepEqual(storage.listFiles({assetId:pc.id,letter:"D:"}).files,["scan001.pdf"]);
+ assert.deepEqual(scan.getUsbKey().documents,[]);
+ assert.equal(scan.getAttempts().length,2);
+ assert.equal(scan.insertUsbKey().code,"usb_already_inserted");
+});
+test("StorageCore : migration V2 ponctuelle puis stockage autonome",()=>{
+ const {registry,mfc,scan,port}=usbFixture();scan.insertUsbKey();scan.submit(request);
+ const saved=scan.exportState();saved.version=2;saved.usbPortId=port.id;delete saved.storage;
+ const r=createScanServiceV1({registry,mfcAssetId:mfc.id,saved});
+ assert.deepEqual(r.getUsbKey().documents,[{document:"scan001.pdf"}]);
+ assert.equal(r.exportState().version,3);
 });
