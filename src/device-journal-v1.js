@@ -29,19 +29,20 @@ export function journalRows(entries,key="timestamp",direction="desc"){
  }).map(x=>x.e);
 }
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-export function renderDeviceJournal(entries,key="timestamp",direction="desc",controls=false){
- const header=columns.map(([column,label])=>{
+const columnsFor=showAuthor=>showAuthor?[...columns.slice(0,3),["author","Utilisateur"],...columns.slice(3)]:columns;
+export function renderDeviceJournal(entries,key="timestamp",direction="desc",controls=false,showAuthor=false){
+ const header=columnsFor(showAuthor).map(([column,label])=>{
   const active=column===key;
   if(!controls)return "<th>"+label+"</th>";
   return '<th'+(active?' aria-sort="'+(direction==="asc"?"ascending":"descending")+'"':'')+'><button type="button" data-journal-sort="'+column+'">'+label+(active?(direction==="asc"?" ↑":" ↓"):" ↕")+'</button></th>';
  }).join("");
- const rows=journalRows(entries,key,direction).map(e=>'<tr><td>'+esc(e.timestamp?new Date(e.timestamp).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"Non horodaté")+'</td><td>'+esc(journalValue(e,"function"))+'</td><td>'+esc(e.destination)+'</td><td>'+esc(e.document||"")+'</td><td class="'+(e.success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(journalValue(e,"result"))+'</td></tr>').join("");
- return '<div class="mfc-scan-table"><table><thead><tr>'+header+'</tr></thead><tbody>'+(rows||'<tr><td colspan="5">Aucun événement.</td></tr>')+'</tbody></table></div>';
+ const rows=journalRows(entries,key,direction).map(e=>'<tr><td>'+esc(e.timestamp?new Date(e.timestamp).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"medium"}):"Non horodaté")+'</td><td>'+esc(journalValue(e,"function"))+'</td><td>'+esc(e.destination)+'</td>'+(showAuthor?'<td>'+esc(e.author??"")+'</td>':"")+'<td>'+esc(e.document||"")+'</td><td class="'+(e.success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(journalValue(e,"result"))+'</td></tr>').join("");
+ return '<div class="mfc-scan-table"><table><thead><tr>'+header+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+columnsFor(showAuthor).length+'">Aucun événement.</td></tr>')+'</tbody></table></div>';
 }
-export function mountDeviceJournal({root,getEntries}){
+export function mountDeviceJournal({root,getEntries,showAuthor=false}){
  let key="timestamp",direction="desc";
- function refresh(){root.innerHTML=renderDeviceJournal(getEntries(),key,direction,true);}
- function click(e){const button=e.target.closest?.("[data-journal-sort]");const next=button?.dataset.journalSort;if(!columns.some(([k])=>k===next))return;direction=next===key?(direction==="asc"?"desc":"asc"):"asc";key=next;refresh();root.querySelector('[data-journal-sort="'+key+'"]')?.focus();}
+ function refresh(){root.innerHTML=renderDeviceJournal(getEntries(),key,direction,true,showAuthor);}
+ function click(e){const button=e.target.closest?.("[data-journal-sort]");const next=button?.dataset.journalSort;if(!columnsFor(showAuthor).some(([k])=>k===next))return;direction=next===key?(direction==="asc"?"desc":"asc"):"asc";key=next;refresh();root.querySelector('[data-journal-sort="'+key+'"]')?.focus();}
  root.addEventListener("click",click);refresh();
  return {refresh,destroy(){root.removeEventListener("click",click);root.replaceChildren();}};
 }
