@@ -187,3 +187,5 @@ test("StorageCore : migration V2 ponctuelle puis stockage autonome",()=>{
  assert.deepEqual(r.getUsbKey().documents,[{document:"scan001.pdf"}]);
  assert.equal(r.exportState().version,3);
 });
+
+test("Scan SMB : dépôt, journal et restauration indépendants de la clé",()=>{const {registry,mfc}=fixture();let calls=0;const smbClient={deposit(config,name){calls++;assert.equal(name,"scan001.pdf");return calls===1?{success:true,code:"smb_file_created"}:{success:false,code:"server_unreachable"};}};const scan=createScanServiceV1({registry,mfcAssetId:mfc.id,smbClient});const req={destination:"smb",document:"scan001.pdf",config:{password:"secret fictif"}};assert.equal(scan.submit(req).code,"scan_completed");assert.equal(scan.submit(req).code,"smb_server_unreachable");assert.equal(scan.getUsbKey().documents.length,0);const saved=scan.exportState();assert.equal(JSON.stringify(saved).includes("secret fictif"),false);assert.deepEqual(createScanServiceV1({registry,mfcAssetId:mfc.id,saved}).exportState(),saved);assert.equal(calls,2);});

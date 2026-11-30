@@ -21,5 +21,6 @@ export function createSmbScanClient({engine,sourceMachineId,resolveServer,resolv
   return {success:true,params:{sourceMachineId,shareId:share.id,credentialAccountId:credential.accountId,credentialRevision:credential.credentialRevision}};
  }
  function test(config){const t=target(config);if(!t.success)return t;const r=engine.query({type:"smb.clientEvaluateAccess",...t.params,operation:"write"});return r.success?{success:true,code:r.code,message:"Connexion SMB et droits d’écriture validés."}:failure(r.code);}
- return {test};
+ function deposit(config,document){const t=target(config);if(!t.success)return t;const r=engine.command({type:"smb.clientFileCreate",params:{...t.params,name:document,content:"Document PDF fictif numérisé."}});return r.success&&r.code==="smb_file_created"?{success:true,code:r.code,message:"Document enregistré dans le dossier réseau."}:failure(r.code);}
+ return {test,deposit};
 }
