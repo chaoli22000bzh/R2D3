@@ -1,4 +1,4 @@
-import {renderDeviceJournal} from "./device-journal-v1.js";
+import {mountDeviceJournal} from "./device-journal-v1.js";
 /* Administration du multifonction R2D3 V1.
  * Composition de l'interface d'impression partagée et du composant Scanner existant.
  * Numérisation et impression séparées ; aucun second actif ni port réseau.
@@ -57,7 +57,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  const printerRoot=root.querySelector('[data-mfc-section="printing"]');
  const scannerRoot=root.querySelector('[data-mfc-section="scanner"]');
  const journalRoot=root.querySelector('[data-mfc-section="journal"]');
- let journalFilter="all";
+
  const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue});
  const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan});
  const explorer=createReaderExplorer({getStorage:scan.getStorage,assetId:mfcAssetId});
@@ -72,10 +72,9 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  function scannerView(message=""){scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument);renderReaderExplorer({explorer,readersRoot:scannerRoot.querySelector("[data-mfc-readers]"),filesRoot:scannerRoot.querySelector("[data-mfc-files]"),showLetters:false,onChange:()=>scannerView()});updateProgress(progress.getState());}
  function showScanResult(r){if(r.success&&r.code==="usb_inserted")explorer.openUsb(scan.getUsbSpaceId());scanMessage=r.message;scanSuccess=r.success;scannerView();}
 
- function journalView(){
- const entries=[...printer.getJournal(),...scan.getAttempts().map(a=>({timestamp:a.timestamp??null,function:"scan",destination:({usb_key:"USB",smb:"SMB",smtp:"SMTP",cloud:"Cloud"})[a.destination],document:a.document,success:a.status==="termine",code:a.code,message:a.message}))];
- journalRoot.innerHTML='<h3>Journal du multifonction</h3><div class="mfc-tabs" aria-label="Filtrer le journal">'+[["all","Tous"],["print","Impression"],["scan","Numérisation"]].map(([v,l])=>'<button type="button" data-mfc-action="journal-filter" data-filter="'+v+'" aria-selected="'+(v===journalFilter)+'">'+l+'</button>').join("")+'</div>'+renderDeviceJournal(entries,journalFilter);
- }
+ journalRoot.innerHTML='<h3>Journal du multifonction</h3><div data-journal-table></div>';
+ const journal=mountDeviceJournal({root:journalRoot.querySelector("[data-journal-table]"),getEntries:()=>[...printer.getJournal(),...scan.getAttempts().map(a=>({timestamp:a.timestamp??null,function:"scan",destination:({usb_key:"USB",smb:"SMB",smtp:"SMTP",cloud:"Cloud"})[a.destination],document:a.document,success:a.status==="termine",code:a.code,message:a.message}))]});
+ function journalView(){journal.refresh();}
  function tab(target){
   for(const section of root.querySelectorAll("[data-mfc-section]"))section.hidden=section.dataset.mfcSection!==target;
   for(const button of root.querySelectorAll("[data-mfc-tab]"))
@@ -86,7 +85,6 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  function onClick(e){
   const button=e.target.closest?.("[data-mfc-tab],[data-mfc-action]");
   if(!button||!root.contains(button))return;
-  if(button.dataset.mfcAction==="journal-filter"){journalFilter=button.dataset.filter;journalView();return;}
   if(button.dataset.mfcTab){tab(button.dataset.mfcTab);return;}
   if(["usb-insert","usb-remove"].includes(button.dataset.mfcAction)){
    const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;
@@ -133,6 +131,6 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   exportScan:()=>scan.exportState(),
   getStorage:scan.getStorage,
   getUsbSpaceId:scan.getUsbSpaceId,
-  destroy(){progress.dispose();root.removeEventListener("click",onClick);root.removeEventListener("submit",onSubmit);printer.destroy();root.replaceChildren();}
+  destroy(){journal.destroy();progress.dispose();root.removeEventListener("click",onClick);root.removeEventListener("submit",onSubmit);printer.destroy();root.replaceChildren();}
  };
 }
