@@ -75,17 +75,18 @@ export function changeStorageVolume(asset,action,raw={}){
   const i=state.volumes.findIndex(v=>v.id===raw.volumeId);
   if(i<0)return fail("volume_not_found","Volume introuvable.");
   volume=state.volumes[i];
-  if(action==="rename"){
+  if(action==="rename"||action==="modify"){
    if(typeof raw.name!=="string"||!validName(raw.name.trim()))return fail("invalid_name","Nom de volume obligatoire (120 caractères maximum).");
    volume.name=raw.name.trim();
-  }else if(action==="resize"){
+  }
+  if(action==="resize"||action==="modify"){
    const mb=requestedMB(raw.capacity,raw.unit);
    if(mb===null)return fail("invalid_capacity","Capacité strictement positive, en Go ou To (précision 1 Mo).");
    volume.capacityGo=mb/1000;
   }else if(action==="remove")state.volumes.splice(i,1);
-  else return fail("invalid_action","Action inconnue.");
+  else if(action!=="rename")return fail("invalid_action","Action inconnue.");
  }
  const checked=analyze(asset,state);
  if(!checked.success)return checked;
- return ok("volume_"+({create:"created",rename:"renamed",resize:"resized",remove:"removed"}[action]),{state,volume:copy(volume)});
+ return ok("volume_"+({create:"created",rename:"renamed",resize:"resized",modify:"modified",remove:"removed"}[action]),{state,volume:copy(volume)});
 }
