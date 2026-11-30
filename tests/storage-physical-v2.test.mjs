@@ -32,3 +32,48 @@ test("Données invalides refusées sans résultat partiel",()=>{
   assert.deepEqual(inspectPhysicalDisks({getAsset:()=>({disks})},"pc"),{success:false,code:"invalid_inventory"});
  }
 });
+
+test("Quantité de 1 à 99 contrôlée dans le registre et la projection",()=>{
+ const {r,id}=setup(),row=r.getAsset(id).disks[1],before=r.exportState();
+ assert.equal(r.updateAssetComponent(id,"disk",row.id,{...row,quantite:100}).success,false);
+ assert.equal(r.addAssetComponent(id,"disk",{quantite:100,capaciteGo:1}).success,false);
+ assert.deepEqual(r.exportState(),before);
+ assert.equal(r.updateAssetComponent(id,"disk",row.id,{...row,quantite:99}).success,true);
+ assert.equal(inspectPhysicalDisks(r,id).disks.length,100);
+ assert.equal(inspectPhysicalDisks({getAsset:()=>({disks:[{id:"disk-1",quantite:100,capaciteGo:1}]})},id).success,false);
+});
+test("Séries individuelles facultatives et sauvegardées",()=>{
+ const {r,id}=setup(),row=r.getAsset(id).disks[1];
+ assert.equal(r.setPhysicalDiskSerial(id,row.id,1,"ABC-01").success,true);
+ assert.equal(r.setPhysicalDiskSerial(id,row.id,2,"ABC-02").success,true);
+ const v=inspectPhysicalDisks(r,id);
+ assert.deepEqual(v.disks.map(d=>d.numeroSerie),["","ABC-01","ABC-02","",""]);
+ assert.deepEqual(inspectPhysicalDisks(restoreAssetRegistry(r.exportState()),id),v);
+ const before=r.exportState();
+ assert.equal(r.setPhysicalDiskSerial(id,row.id,99,"X").success,false);
+ assert.deepEqual(r.exportState(),before);
+});
+test("Identifiants retirés jamais réutilisés après réduction et suppression",()=>{
+ const {r,id}=setup(),row=r.getAsset(id).disks[1],before=inspectPhysicalDisks(r,id);
+ r.updateAssetComponent(id,"disk",row.id,{...row,quantite:2});
+ r.updateAssetComponent(id,"disk",row.id,{...row,quantite:4});
+ const v=inspectPhysicalDisks(r,id);
+ assert.deepEqual(v.disks.slice(0,3),before.disks.slice(0,3));
+ assert.ok(v.disks.slice(3).every(d=>!before.disks.some(x=>x.id===d.id)));
+ r.removeAssetComponent(id,"disk",row.id);
+ const restored=restoreAssetRegistry(r.exportState());
+ restored.addAssetComponent(id,"disk",{quantite:4,capaciteGo:4000});
+ assert.ok(inspectPhysicalDisks(restored,id).disks.slice(1).every(d=>!v.disks.some(x=>x.id===d.id)));
+});
+test("Ancienne sauvegarde sans métadonnées physiques restaurée",()=>{
+ const {r,id}=setup(),saved=r.exportState(),asset=saved.assets.find(a=>a.id===id);
+ delete asset.nextDiskComponent;
+ for(const d of asset.disks){delete d.physicalSlots;delete d.nextPhysicalSlot}
+ const restored=restoreAssetRegistry(saved);
+ assert.deepEqual(restored.exportState(),saved);
+ assert.equal(inspectPhysicalDisks(restored,id).totalGo,17000);
+ const row=restored.getAsset(id).disks[1];
+ restored.updateAssetComponent(id,"disk",row.id,{...row,quantite:2});
+ restored.updateAssetComponent(id,"disk",row.id,{...row,quantite:4});
+ assert.deepEqual(inspectPhysicalDisks(restored,id).disks.map(d=>d.ordinal),[1,1,2,5,6]);
+});
