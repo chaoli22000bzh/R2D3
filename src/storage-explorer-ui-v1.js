@@ -18,3 +18,21 @@ export function renderReaderExplorer({explorer,readersRoot,filesRoot,showLetters
  if(!files.files.length){filesRoot.append("Aucun fichier.");return;}
  const ul=doc.createElement("ul");ul.className="files";for(const name of files.files){const li=doc.createElement("li");li.textContent=name;ul.append(li);}filesRoot.append(ul);
 }
+
+/* Adaptateur de manipulation physique d'un support existant, indépendant du scanner. */
+export function createUsbReaderControl({getStorage,registry,assetId,spaceId,letter="D:"}){
+ const explorer=createReaderExplorer({getStorage,assetId});
+ const mount=()=>getStorage().exportState().mounts.find(m=>m.spaceId===spaceId);
+ function insert(){const storage=getStorage();if(mount())return {success:false,code:"already_mounted"};const ports=(registry.getAsset(assetId)?.ports??[]).filter(p=>p.type==="usb-a"&&!p.connectedCableIds?.length);const port=ports.find(p=>!storage.exportState().mounts.some(m=>m.assetId===assetId&&m.portId===p.id));if(!port)return {success:false,code:"port_unavailable"};const r=storage.mountUsb({spaceId,assetId,portId:port.id,letter});if(r.success)explorer.openUsb(spaceId);return r;}
+ function remove(){const r=getStorage().removeUsb({spaceId,assetId});if(r.success)explorer.reset();return r;}
+ function snapshot(){const m=mount();return {inserted:m?.assetId===assetId,elsewhere:!!m&&m.assetId!==assetId};}
+ return {explorer,insert,remove,snapshot};
+}
+export function mountUsbReader({root,registry,assetId,getStorage,spaceId,onChange=()=>{}}){
+ const control=createUsbReaderControl({getStorage,registry,assetId,spaceId});control.explorer.openUsb(spaceId);
+ let message="";
+ const messages={mounted:"Clé USB insérée.",removed:"Clé USB retirée.",already_mounted:"La clé est déjà insérée dans un équipement.",port_unavailable:"Aucun port USB-A disponible.",not_mounted:"Clé USB absente.",letter_conflict:"Lettre de lecteur déjà utilisée."};
+ function refresh(){const state=control.snapshot();root.innerHTML='<div class="r2-usb-reader"><h3>Explorateur de fichiers</h3><div class="r2-usb-actions"><span>'+ (state.inserted?"Clé USB insérée":state.elsewhere?"Clé USB dans un autre équipement":"Clé USB absente")+'</span><button type="button" data-usb-reader-action="'+(state.inserted?"remove":"insert")+'"'+(state.elsewhere?" disabled":"")+'>'+(state.inserted?"Retirer la clé USB":"Insérer la clé USB")+'</button></div><p role="status" data-usb-reader-status></p><div data-usb-readers></div><div data-usb-files></div></div>';root.querySelector("[data-usb-reader-status]").textContent=message;renderReaderExplorer({explorer:control.explorer,readersRoot:root.querySelector("[data-usb-readers]"),filesRoot:root.querySelector("[data-usb-files]"),onChange:refresh});}
+ function click(e){const b=e.target.closest?.("[data-usb-reader-action]");if(!b||!root.contains(b)||b.disabled)return;const r=b.dataset.usbReaderAction==="remove"?control.remove():control.insert();message=messages[r.code]??"Opération refusée.";refresh();if(r.success)onChange(r);}
+ root.addEventListener("click",click);refresh();return {refresh,destroy(){root.removeEventListener("click",click);root.replaceChildren();}};
+}
