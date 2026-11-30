@@ -41,7 +41,7 @@ function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf"){
   '<div data-mfc-readers></div><div data-mfc-files></div>'+ 
   '</section>';
 }
-export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan}={}){
+export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{}}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
@@ -88,7 +88,8 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   if(button.dataset.mfcTab){tab(button.dataset.mfcTab);return;}
   if(["usb-insert","usb-remove"].includes(button.dataset.mfcAction)){
    const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;
-   showScanResult(button.dataset.mfcAction==="usb-insert"?scan.insertUsbKey():scan.removeUsbKey());return;
+   const result=button.dataset.mfcAction==="usb-insert"?scan.insertUsbKey():scan.removeUsbKey();
+   showScanResult(result);if(result.success)onUsbChange(result);return;
   }
   if(button.dataset.mfcAction==="add"){
    const r=registry.addAssetComponent(mfcAssetId,"scanner");
