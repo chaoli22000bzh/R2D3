@@ -42,8 +42,7 @@ test("Protections par position, pas seulement somme des capacités",()=>{
  const a=create("A",250).volume;create("B",500,250000);remove(a.id);
  const before=r.exportState();
  assert.equal(r.updateAssetComponent(id,"disk",disk,{capaciteGo:600}).code,"capacity_in_use");
- assert.equal(r.removeAssetComponent(id,"disk",disk).code,"disk_in_use");
- assert.equal(r.removeAsset(id).code,"disk_in_use");
+ 
  assert.deepEqual(r.exportState(),before);
  assert.equal(r.updateAssetComponent(id,"disk",disk,{capaciteGo:750}).success,true);
  assert.equal(r.removeAssetComponent(id,"disk",other).success,true);
@@ -56,7 +55,7 @@ test("Restauration fidèle et refus de chevauchements, références et positions
  const saved=r.exportState(),restored=restoreAssetRegistry(saved);
  assert.deepEqual(restored.exportState(),saved);assert.deepEqual(restored.inspectStorageLayout(id).supports,layout());
  for(const corrupt of [v=>v.startMB=50000,v=>v.startMB=-1,v=>v.startMB=900000,v=>v.supportId="missing",v=>v.lengthMB=0,v=>v.id=a.id]){
-  const broken=structuredClone(saved);corrupt(broken.assets.find(x=>x.id===id).storageLayout.volumes.find(x=>x.id===b.id));assert.throws(()=>restoreAssetRegistry(broken));
+  const broken=structuredClone(saved);corrupt(broken.storageLayout.volumes.find(x=>x.id===b.id));assert.throws(()=>restoreAssetRegistry(broken));
  }
 });
 test("Moteur générique : support RAID futur sans inventaire parallèle",()=>{
@@ -70,4 +69,28 @@ test("Refus extension à gauche et capacité invalide, modification atomique",()
  assert.equal(modify(b.id,"Nouveau",800).code,"insufficient_contiguous_space");
  for(const n of [0,-1,0.0001,Infinity])assert.equal(modify(b.id,"Nouveau",n).success,false);
  assert.deepEqual(r.exportState(),before);
+});
+
+test("Retrait, réinstallation, transfert et sauvegarde des volumes par support",()=>{
+ const {r,id,disk,create,layout}=setup();
+ const a=create("Système",250).volume;const b=create("Documents",500,250000).volume;
+ const initial=layout()[0];
+ assert.equal(r.detachPhysicalDisk(id,disk).success,true);
+ assert.equal(layout().some(d=>d.id===disk),false);
+ assert.equal(r.listDetachedDisks()[0].id,disk);
+ assert.equal(r.applyStorageLayout(id,"remove",{volumeId:b.id}).success,false);
+ const saved=r.exportState(), restored=restoreAssetRegistry(saved);
+ assert.deepEqual(restored.exportState(),saved);
+ assert.equal(restored.attachPhysicalDisk(id,disk).success,true);
+ assert.deepEqual(restored.inspectStorageLayout(id).supports.find(d=>d.id===disk),initial);
+ assert.equal(restored.attachPhysicalDisk(id,disk).success,false);
+ const pc2=restored.createAsset(restored.getAsset(id).profileId,{name:"PC02"}).asset.id;
+ assert.equal(restored.detachPhysicalDisk(id,disk).success,true);
+ assert.equal(restored.attachPhysicalDisk(pc2,disk).success,true);
+ assert.deepEqual(restored.inspectStorageLayout(pc2).supports[0],initial);
+ assert.equal(restored.applyStorageLayout(id,"modify",{volumeId:a.id,name:"Interdit",capacity:100}).success,false);
+ assert.equal(restored.removeAsset(pc2).success,true);
+ assert.equal(restored.listDetachedDisks().some(d=>d.id===disk),true);
+ assert.equal(restored.attachPhysicalDisk(id,disk).success,true);
+ assert.deepEqual(restored.inspectStorageLayout(id).supports.find(d=>d.id===disk),initial);
 });
