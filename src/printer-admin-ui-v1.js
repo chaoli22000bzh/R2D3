@@ -99,6 +99,7 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   refresh:render,
   getStatus:()=>spool.getStatus(),
   getJobs:()=>spool.getJobs(),
+  getJournal:()=>spool.getJournal(),
   exportQueue:()=>spool.exportState(),
   setAssetId(nextId,saved){
    const next=createPrintServiceV1({registry,printerAssetId:nextId,saved});

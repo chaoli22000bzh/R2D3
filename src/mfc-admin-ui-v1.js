@@ -1,3 +1,4 @@
+import {renderDeviceJournal} from "./device-journal-v1.js";
 /* Administration du multifonction R2D3 V1.
  * Composition de l'interface d'impression partagée et du composant Scanner existant.
  * Numérisation et impression séparées ; aucun second actif ni port réseau.
@@ -30,7 +31,6 @@ function renderScanner(registry,assetId,feedback=""){
 function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf"){
  const key=scan.getUsbKey();
  const status=key.inserted?(key.available?"Clé USB insérée":"Clé USB indisponible"):"Clé USB absente";
- const rows=scan.getAttempts().slice().reverse().map(a=>'<tr><td>'+esc(a.id)+'</td><td>'+esc(a.document)+'</td><td>'+esc(a.message)+'</td></tr>').join("");
  return '<section class="mfc-usb-scan"><h3>Numérisation vers clé USB</h3>'+
   '<div class="mfc-usb-actions"><span role="status">'+esc(status)+'</span>'+
   '<button type="button" data-mfc-action="'+(key.inserted?"usb-remove":"usb-insert")+'">'+(key.inserted?"Retirer la clé USB":"Insérer la clé USB")+'</button></div>'+
@@ -39,7 +39,7 @@ function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf"){
   (feedback?'<p role="status" class="'+(success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(feedback)+'</p>':"")+
   scanProgressMarkup()+ '<h4>Documents sur la clé USB</h4>'+
   '<div data-mfc-readers></div><div data-mfc-files></div>'+ 
-  '<h4>Historique</h4>'+(rows?'<div class="mfc-scan-table"><table><thead><tr><th>ID</th><th>Document</th><th>Résultat</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>Aucune tentative.</p>')+'</section>';
+  '</section>';
 }
 export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
@@ -51,17 +51,19 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   '<p>Photocopieur multifonction laser couleur | Un seul actif réseau | '+esc(asset.ports.filter(p=>p.type==="ethernet-rj45").map(p=>p.name).join(", "))+'</p></header>'+
   '<nav class="mfc-tabs" aria-label="Administration du multifonction">'+
   '<button type="button" data-mfc-tab="printing" aria-selected="true">Impression</button>'+
-  '<button type="button" data-mfc-tab="scanner" aria-selected="false">Scanner</button></nav>'+
+  '<button type="button" data-mfc-tab="scanner" aria-selected="false">Scanner</button><button type="button" data-mfc-tab="journal" aria-selected="false">Journal</button></nav>'+
   '<section data-mfc-section="printing"></section>'+
-  '<section data-mfc-section="scanner" hidden></section></div>';
+  '<section data-mfc-section="scanner" hidden></section><section data-mfc-section="journal" hidden></section></div>';
  const printerRoot=root.querySelector('[data-mfc-section="printing"]');
  const scannerRoot=root.querySelector('[data-mfc-section="scanner"]');
+ const journalRoot=root.querySelector('[data-mfc-section="journal"]');
+ let journalFilter="all";
  const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue});
  const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan});
  const explorer=createReaderExplorer({getStorage:scan.getStorage,assetId:mfcAssetId});
  explorer.openUsb(scan.getUsbSpaceId());
  let scanMessage="",scanSuccess=true,scanDocument="scan001.pdf";
- const progress=createScanProgress({onChange:state=>{if(state.phase!=="running")scannerView();else updateProgress(state);}});
+ const progress=createScanProgress({onChange:state=>{if(state.phase!=="running"){scannerView();if(!journalRoot.hidden)journalView();}else updateProgress(state);}});
  function updateProgress(state){
   updateScanProgress(scannerRoot,state);
   const busy=state.phase==="running";
@@ -70,15 +72,21 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  function scannerView(message=""){scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument);renderReaderExplorer({explorer,readersRoot:scannerRoot.querySelector("[data-mfc-readers]"),filesRoot:scannerRoot.querySelector("[data-mfc-files]"),showLetters:false,onChange:()=>scannerView()});updateProgress(progress.getState());}
  function showScanResult(r){if(r.success&&r.code==="usb_inserted")explorer.openUsb(scan.getUsbSpaceId());scanMessage=r.message;scanSuccess=r.success;scannerView();}
 
+ function journalView(){
+ const entries=[...printer.getJournal(),...scan.getAttempts().map(a=>({timestamp:a.timestamp??null,function:"scan",destination:({usb_key:"USB",smb:"SMB",smtp:"SMTP",cloud:"Cloud"})[a.destination],document:a.document,success:a.status==="termine",code:a.code,message:a.message}))];
+ journalRoot.innerHTML='<h3>Journal du multifonction</h3><div class="mfc-tabs" aria-label="Filtrer le journal">'+[["all","Tous"],["print","Impression"],["scan","Numérisation"]].map(([v,l])=>'<button type="button" data-mfc-action="journal-filter" data-filter="'+v+'" aria-selected="'+(v===journalFilter)+'">'+l+'</button>').join("")+'</div>'+renderDeviceJournal(entries,journalFilter);
+ }
  function tab(target){
   for(const section of root.querySelectorAll("[data-mfc-section]"))section.hidden=section.dataset.mfcSection!==target;
   for(const button of root.querySelectorAll("[data-mfc-tab]"))
    button.setAttribute("aria-selected",String(button.dataset.mfcTab===target));
   if(target==="printing")printer.refresh();
+  if(target==="journal")journalView();
  }
  function onClick(e){
   const button=e.target.closest?.("[data-mfc-tab],[data-mfc-action]");
   if(!button||!root.contains(button))return;
+  if(button.dataset.mfcAction==="journal-filter"){journalFilter=button.dataset.filter;journalView();return;}
   if(button.dataset.mfcTab){tab(button.dataset.mfcTab);return;}
   if(["usb-insert","usb-remove"].includes(button.dataset.mfcAction)){
    const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;
@@ -118,7 +126,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  root.addEventListener("submit",onSubmit);
  scannerView();
  return {
-  refresh(){printer.refresh();scannerView();},
+  refresh(){printer.refresh();scannerView();if(!journalRoot.hidden)journalView();},
   getStatus:()=>printer.getStatus(),
   getJobs:()=>printer.getJobs(),
   exportQueue:()=>printer.exportQueue(),

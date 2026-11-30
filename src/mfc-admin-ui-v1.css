@@ -2,7 +2,7 @@
 .mfc-admin{--mfc-bg:#fff;--mfc-fg:#21364b;--mfc-line:#c6d4e2;--mfc-soft:#f0f5fa;--mfc-input:#fff;--mfc-accent:#176b9f;--mfc-muted:#52687c;color:var(--mfc-fg);font:14px/1.45 "Segoe UI",Arial,sans-serif}
 @media(prefers-color-scheme:dark){.mfc-admin{--mfc-bg:#1e2b39;--mfc-fg:#e9f0f8;--mfc-line:#617489;--mfc-soft:#293e51;--mfc-input:#263b4d;--mfc-accent:#227eb6;--mfc-muted:#c3d1dd}}
 .mfc-admin *{box-sizing:border-box}
-.mfc-admin>header,.mfc-admin>[data-mfc-section=scanner]{background:var(--mfc-bg);border:1px solid var(--mfc-line);border-radius:9px;padding:13px;margin-bottom:11px}
+.mfc-admin>header,.mfc-admin>[data-mfc-section=scanner],.mfc-admin>[data-mfc-section=journal]{background:var(--mfc-bg);border:1px solid var(--mfc-line);border-radius:9px;padding:13px;margin-bottom:11px}
 .mfc-admin h2{margin:0 0 5px;font-size:19px}
 .mfc-admin h3{margin:0 0 10px;font-size:17px}
 .mfc-admin>header p{margin:0;color:var(--mfc-muted)}
@@ -52,3 +52,5 @@
 @media(prefers-color-scheme:dark){.mfc-scan-frame{fill:#425767}.mfc-scan-glass{fill:#829bad}.mfc-scan-progress[data-phase=error] progress{color:#e57a7a;accent-color:#e57a7a}}
 @media(max-width:380px){.mfc-scan-preview{width:144px}.mfc-scan-progress{gap:8px}}
 @media(prefers-reduced-motion:reduce){.mfc-scan-preview [data-scan-light]{display:none}}
+
+.mfc-tabs{flex-wrap:wrap}
