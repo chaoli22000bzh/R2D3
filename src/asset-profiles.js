@@ -314,12 +314,13 @@ function processorData(raw={},id){
 
 const computerComponentSchema={
  ram:{prefix:"ram",fields:["marque","modele","type","frequenceMHz","capaciteGo","quantite"]},
- disk:{prefix:"disk",fields:["marque","modele","type","interface","capaciteGo","quantite","numeroSerie"]}
+ disk:{prefix:"disk",fields:["marque","modele","type","interface","capaciteGo","numeroSerie"]}
 };
 function componentData(kind,raw,id){
  const v={id,marque:trim(raw.marque),modele:trim(raw.modele),quantite:raw.quantite===""||raw.quantite===null||raw.quantite===undefined?NaN:Number(raw.quantite)};
  if(kind==="ram"){v.type=trim(raw.type);v.frequenceMHz=raw.frequenceMHz===""||raw.frequenceMHz==null?null:Number(raw.frequenceMHz);v.capaciteGo=Number(raw.capaciteGo);}
  else {
+  delete v.quantite;
   v.type=trim(raw.type);
   v.interface=trim(raw.interface); // Champ historique conservé pour les anciennes sauvegardes.
   v.capaciteGo=Number(raw.capaciteGo);v.numeroSerie=trim(raw.numeroSerie);
@@ -328,10 +329,44 @@ function componentData(kind,raw,id){
 }
 function componentValid(kind,v){
  return !!computerComponentSchema[kind]&&v&&typeof v.id==="string"&&v.id.length>0&&
-  Number.isInteger(v.quantite)&&v.quantite>0&&
+  (kind==="disk"?!Object.hasOwn(v,"quantite"):Number.isInteger(v.quantite)&&v.quantite>0)&&
   Number.isFinite(v.capaciteGo)&&v.capaciteGo>0&&
   (kind==="disk"?(typeof v.type==="string"&&typeof v.interface==="string"&&typeof v.numeroSerie==="string"):
    (typeof v.type==="string"&&(v.frequenceMHz===null||Number.isFinite(v.frequenceMHz)&&v.frequenceMHz>0)));
+}
+
+/* Conversion des inventaires antérieurs à V2, uniquement à la restauration.
+ * Le nouveau registre contient des disques autonomes, jamais des groupes.
+ * Identifiants uniques à l'échelle du registre ; compteur persistant.
+ */
+function restorePhysicalDisks(s){
+ const seen=new Set();
+ const assets=s.assets.filter(a=>Array.isArray(a.disks)&&a.disks.length);
+ if(s.nextPhysicalDisk!==undefined&&(!Number.isSafeInteger(s.nextPhysicalDisk)||s.nextPhysicalDisk<1))throw Error("Compteur disque invalide");
+ const modern=s.nextPhysicalDisk!==undefined;
+ if(!modern&&!assets.length)return;
+ let next=s.nextPhysicalDisk??1;
+ if(modern){
+  for(const a of assets)for(const d of a.disks){
+   if(!componentValid("disk",d)||!/^disk-[1-9][0-9]*$/.test(d.id)||!Number.isSafeInteger(Number(d.id.slice(5)))||Number(d.id.slice(5))>=next||seen.has(d.id))throw Error("Identité physique invalide");
+   seen.add(d.id);
+  }
+  return;
+ }
+ for(const a of assets){
+  const legacyIds=new Set(),individual=[];
+  for(const d of a.disks){
+   if(!d||typeof d.id!=="string"||!d.id||legacyIds.has(d.id)||!Number.isSafeInteger(d.quantite)||d.quantite<1||d.quantite>10000||!Number.isFinite(d.capaciteGo)||d.capaciteGo<=0)throw Error("Ancien inventaire disque invalide");
+   legacyIds.add(d.id);
+   for(let i=0;i<d.quantite;i++){
+    const disk=componentData("disk",{...d,numeroSerie:d.quantite===1?d.numeroSerie:""},"disk-"+next++);
+    if(!componentValid("disk",disk))throw Error("Ancien disque invalide");
+    individual.push(disk);
+   }
+  }
+  a.disks=individual;
+ }
+ s.nextPhysicalDisk=next;
 }
 
 /* L'écran intégré reste un composant unique de l'ordinateur, sans actif, port ou câble. */
@@ -433,6 +468,7 @@ export function createAssetRegistry(saved){
         p.portGroups.filter(g=>g.type==="ethernet-rj45").reduce((n,g)=>n+g.count,0)!==9))
      throw Error("Profil composite de box invalide");
  }
+ restorePhysicalDisks(s);
  for(const a of s.assets){
    const printerType=s.profiles.find(p=>p.id===a.profileId)?.name;
    const isPrinter=printerProfiles.includes(printerType);
@@ -718,10 +754,12 @@ export function createAssetRegistry(saved){
   const a=getA(assetId),key=componentCollection(kind);
   if(!a||!key||!getP(a.profileId)?.processorInventory)return result(false,"not_supported","Inventaire non disponible pour ce profil.");
   a[key]??=[];
-  const id=computerComponentSchema[kind].prefix+"-"+(a[key].reduce((n,c)=>Math.max(n,Number(c.id.split("-").at(-1))||0),0)+1);
+  if(kind==="disk"&&raw.quantite!==undefined&&Number(raw.quantite)!==1)return result(false,"invalid_quantity","Ajouter un disque physique à la fois.");
+  const id=kind==="disk"?"disk-"+(s.nextPhysicalDisk??1):computerComponentSchema[kind].prefix+"-"+(a[key].reduce((n,c)=>Math.max(n,Number(c.id.split("-").at(-1))||0),0)+1);
   const v=componentData(kind,raw,id);
-  if(!componentValid(kind,v))return result(false,"invalid_component",kind==="ram"?"Mémoire RAM invalide : capacité et quantité obligatoires, valeurs positives.":"Disque invalide : capacité et quantité obligatoires, valeurs positives.");
+  if(!componentValid(kind,v))return result(false,"invalid_component",kind==="ram"?"Mémoire RAM invalide : capacité et quantité obligatoires, valeurs positives.":"Disque invalide : capacité strictement positive obligatoire.");
   if(!a[key].length&&a.values)a.values[kind==="ram"?"ram_go":"stockage_go"]=null;
+  if(kind==="disk"){const next=(s.nextPhysicalDisk??1)+1;if(!Number.isSafeInteger(next))return result(false,"id_exhausted","Identifiants épuisés.");s.nextPhysicalDisk=next;}
   a[key].push(v);s.revision++;return result(true,"component_added","Composant ajouté.",{component:clone(v)});
  }
  function updateAssetComponent(assetId,kind,componentId,raw={}){
@@ -730,7 +768,8 @@ export function createAssetRegistry(saved){
   if(kind==="scanner")return updateAssetScanner(assetId,componentId,raw);
   const a=getA(assetId),key=componentCollection(kind),v=a?.[key]?.find(c=>c.id===componentId);
   if(!v||!getP(a.profileId)?.processorInventory)return result(false,"not_found","Composant introuvable.");
-  const revised=componentData(kind,raw,componentId);
+  if(kind==="disk"&&raw.quantite!==undefined&&Number(raw.quantite)!==1)return result(false,"invalid_quantity","Modifier uniquement le disque sélectionné.");
+  const revised=componentData(kind,kind==="disk"?{...v,...raw}:raw,componentId);
   if(!componentValid(kind,revised))return result(false,"invalid_component","Composant invalide : vérifier les valeurs.");
   Object.assign(v,revised);s.revision++;return result(true,"component_updated","Composant modifié.",{component:clone(v)});
  }
