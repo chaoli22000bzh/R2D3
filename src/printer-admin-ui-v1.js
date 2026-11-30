@@ -1,3 +1,4 @@
+import {mountDeviceJournal} from "./device-journal-v1.js";
 /* Interface d'administration réutilisable de l'impression R2D3 V1.9.
  * Aucun état réseau ou métier duplicatif : registre d'actifs et service TCP 9100 partagés.
  * Le conteneur HTML et les deux actifs sont fournis par l'application hôte.
@@ -17,9 +18,11 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
  if(typeof sourceAssetId!=="string"||!registry.getAsset(sourceAssetId))
   throw Error("Le PC source de l'impression est introuvable.");
  let printerId=printerAssetId,spool=createPrintServiceV1({registry,printerAssetId:printerId,saved:savedQueue});
- let feedback="",feedbackOk=true;
+ let feedback="",feedbackOk=true,activeTab="printing",journal=null;
+ const standalone=()=>registry.getProfile(registry.getAsset(printerId)?.profileId)?.name!=="Photocopieur multifonction laser couleur";
  function info(){return {printer:registry.getAsset(printerId),status:spool.getStatus(),jobs:spool.getJobs()};}
  function render(){
+  journal?.destroy();journal=null;
   const {printer,status,jobs}=info();
   const levels=status.consumables;
   const keys=status.colorPrinter?["toner","cyan","magenta","yellow","drum"]:["toner","drum"];
@@ -41,6 +44,8 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   }).join("");
   root.innerHTML='<div class="r2-print-admin">'+
    '<header><h2>Imprimante '+(status.colorPrinter?"laser couleur":"laser monochrome")+'</h2><p>'+esc(printer.name)+' | Service TCP 9100 : '+(status.enabled?"actif":"inactif")+' | Imprimante : '+esc(printer.status)+' | File : '+queueStatus+'</p></header>'+
+   (standalone()?'<nav class="r2-print-tabs" aria-label="Administration imprimante"><button type="button" data-print-action="tab-printing" aria-selected="'+(activeTab==="printing")+'">Impression</button><button type="button" data-print-action="tab-journal" aria-selected="'+(activeTab==="journal")+'">Journal</button></nav>':"")+
+   '<div data-print-panel="printing"'+(standalone()&&activeTab==="journal"?' hidden':'')+'>'+
    '<form data-print-form="levels"><h3>Consommables</h3><div class="r2-print-levels">'+fields+'</div><button type="submit">Enregistrer les niveaux</button></form>'+
    '<form data-print-form="submit"><h3>Envoyer un travail</h3><div class="r2-print-fields">'+
    '<label>Document<input name="document" maxlength="120" required value="rapport.pdf"></label>'+
@@ -55,7 +60,8 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
    '<button type="button" data-print-action="printer">'+(printer.status==="En service"?"Mettre hors service":"Remettre en service")+'</button>'+
    '</div><div class="r2-print-table"><table><thead><tr><th>Travail</th><th>Document</th><th>Pages</th><th>Mode</th><th>État</th><th>Action</th></tr></thead><tbody>'+
    (rows||'<tr><td colspan="6">Aucun travail.</td></tr>')+'</tbody></table></div></section>'+
-   '<p class="r2-print-feedback" role="status" aria-live="polite" data-ok="'+feedbackOk+'">'+esc(feedback)+'</p></div>';
+   '<p class="r2-print-feedback" role="status" aria-live="polite" data-ok="'+feedbackOk+'">'+esc(feedback)+'</p></div>'+(standalone()?'<section data-print-panel="journal"'+(activeTab!=="journal"?' hidden':'')+'><h3>Journal de l’imprimante</h3><div data-print-journal></div></section>':"")+'</div>';
+  if(standalone())journal=mountDeviceJournal({root:root.querySelector('[data-print-journal]'),getEntries:()=>spool.getJournal()});
  }
  function report(r,successMessage){
   feedback=r.success?(successMessage??r.message??"Opération effectuée."):errorLabel(r);
@@ -78,6 +84,12 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   const button=e.target.closest?.("button[data-print-action]");
   if(!button||!root.contains(button))return;
   const a=button.dataset.printAction,id=button.dataset.job;
+  if(a==="tab-printing"||a==="tab-journal"){
+   activeTab=a==="tab-journal"?"journal":"printing";
+   for(const panel of root.querySelectorAll("[data-print-panel]"))panel.hidden=panel.dataset.printPanel!==activeTab;
+   for(const tab of root.querySelectorAll(".r2-print-tabs button"))tab.setAttribute("aria-selected",String(tab.dataset.printAction==="tab-"+activeTab));
+   if(activeTab==="journal")journal?.refresh();return;
+  }
   if(a==="advance")return void report(spool.advance());
   if(a==="service")return void report(spool.setEnabled(!spool.getStatus().enabled));
   if(a==="printer"){
@@ -103,8 +115,8 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   exportQueue:()=>spool.exportState(),
   setAssetId(nextId,saved){
    const next=createPrintServiceV1({registry,printerAssetId:nextId,saved});
-   printerId=nextId;spool=next;feedback="";render();
+   printerId=nextId;spool=next;feedback="";activeTab="printing";render();
   },
-  destroy(){root.removeEventListener("submit",onSubmit);root.removeEventListener("click",onClick);root.replaceChildren();}
+  destroy(){journal?.destroy();root.removeEventListener("submit",onSubmit);root.removeEventListener("click",onClick);root.replaceChildren();}
  };
 }

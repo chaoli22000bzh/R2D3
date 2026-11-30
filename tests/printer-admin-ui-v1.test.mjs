@@ -11,7 +11,11 @@ function fixture(color){
  const printer=registry.createAsset(profile.id,{name:"IMP-01"}).asset;
  const pc=registry.createAsset(pcProfile.id,{name:"PC-01"}).asset;
  const handlers={};
- const root={innerHTML:"",handlers,addEventListener(k,cb){handlers[k]=cb;},removeEventListener(k){delete handlers[k];},replaceChildren(){this.innerHTML="";},contains(){return true;}};
+ const journalHandlers={};
+ const journal={innerHTML:"",handlers:journalHandlers,addEventListener(k,cb){journalHandlers[k]=cb;},removeEventListener(k){delete journalHandlers[k];},replaceChildren(){this.innerHTML="";},querySelector(){return null;}};
+ const panels=[{dataset:{printPanel:"printing"},hidden:false},{dataset:{printPanel:"journal"},hidden:true}];
+ const tabs=["printing","journal"].map(t=>({dataset:{printAction:"tab-"+t},setAttribute(k,v){this[k]=v;}}));
+ const root={innerHTML:"",handlers,journal,panels,tabs,querySelector(s){return s==="[data-print-journal]"?journal:null;},querySelectorAll(s){return s==="[data-print-panel]"?panels:s===".r2-print-tabs button"?tabs:[];},addEventListener(k,cb){handlers[k]=cb;},removeEventListener(k){delete handlers[k];},replaceChildren(){this.innerHTML="";},contains(){return true;}};
  return {registry,printer,pc,root};
 }
 test("Intégration V1.9 : montage interface couleur depuis registre R2D3",()=>{
@@ -66,3 +70,5 @@ test("Intégration V1.9 : changement d'actif, vue et état sans contamination",(
  assert.equal(ui.exportQueue().printerAssetId,second.id);
  ui.destroy();
 });
+
+test("Journal autonome : onglets et montage du composant commun",()=>{for(const color of [false,true]){const f=fixture(color);const ui=mountPrinterAdmin({root:f.root,registry:f.registry,printerAssetId:f.printer.id,sourceAssetId:f.pc.id});assert.match(f.root.innerHTML,/data-print-action="tab-journal"/);assert.match(f.root.journal.innerHTML,/Aucun événement/);const button={dataset:{printAction:"tab-journal"},closest(){return this;}};f.root.handlers.click({target:button});assert.equal(f.root.panels[0].hidden,true);assert.equal(f.root.panels[1].hidden,false);assert.equal(f.root.tabs[1]["aria-selected"],"true");ui.destroy();assert.equal(f.root.journal.handlers.click,undefined);}});
