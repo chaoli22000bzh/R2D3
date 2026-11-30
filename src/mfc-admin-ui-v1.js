@@ -60,7 +60,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  const journalRoot=root.querySelector('[data-mfc-section="journal"]');
 
  const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue});
- const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan,smbClient:smbClient?{deposit:(config,document)=>smbClient.depositAuthenticated(config,document)}:undefined});
+ const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan,smbClient:smbClient?{deposit:(config,document)=>smbClient.depositAuthenticated(config,document),getIdentity:()=>smbClient.getIdentity?.()}:undefined});
  const explorer=createReaderExplorer({getStorage:scan.getStorage,assetId:mfcAssetId});
  explorer.openUsb(scan.getUsbSpaceId());
  let scanMessage="",scanSuccess=true,scanDocument="scan001.pdf";
@@ -83,7 +83,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  function showScanResult(r){if(r.success&&r.code==="usb_inserted")explorer.openUsb(scan.getUsbSpaceId());scanMessage=r.message;scanSuccess=r.success;scannerView();}
 
  journalRoot.innerHTML='<h3>Journal du multifonction</h3><div data-journal-table></div>';
- const journal=mountDeviceJournal({root:journalRoot.querySelector("[data-journal-table]"),getEntries:()=>[...printer.getJournal(),...scan.getAttempts().map(a=>({timestamp:a.timestamp??null,function:"scan",destination:({usb_key:"USB",smb:"SMB",smtp:"SMTP",cloud:"Cloud"})[a.destination],document:a.document,success:a.status==="termine",code:a.code,message:a.message}))]});
+ const journal=mountDeviceJournal({root:journalRoot.querySelector("[data-journal-table]"),getEntries:()=>[...printer.getJournal(),...scan.getAttempts().map(a=>({timestamp:a.timestamp??null,function:"scan",destination:({usb_key:"USB",smb:"SMB",smtp:"SMTP",cloud:"Cloud"})[a.destination],document:a.document,success:a.status==="termine",code:a.code,message:a.message,author:a.author?.label}))],showAuthor:true});
  function journalView(){journal.refresh();}
  function tab(target){
   for(const section of root.querySelectorAll("[data-mfc-section]"))section.hidden=section.dataset.mfcSection!==target;
@@ -147,6 +147,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  scannerView();
  return {
   refresh(){printer.refresh();scannerView();if(!journalRoot.hidden)journalView();},
+  refreshSmbDestinations(){updateDestinations();},
   getStatus:()=>printer.getStatus(),
   getJobs:()=>printer.getJobs(),
   exportQueue:()=>printer.exportQueue(),
