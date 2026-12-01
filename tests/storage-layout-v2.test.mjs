@@ -117,7 +117,12 @@ test("RAID 5 : capacité Core, volumes sur grappe, membres indisponibles comme s
  const restored=restoreAssetRegistry(r.exportState());assert.deepEqual(restored.exportState(),r.exportState());
  assert.equal(restored.attachPhysicalDisk(id,disks[0]).success,true);
  assert.equal(restored.attachPhysicalDisk(id,disks[1]).success,true);
- assert.equal(restored.inspectStorageLayout(id).supports.find(d=>d.id===g.id).available,true);
+ assert.equal(restored.inspectStorageLayout(id).supports.find(d=>d.id===g.id).available,false);
+ assert.equal(restored.listAssetRaids(id)[0].failed,true);
+ assert.equal(restored.applyStorageLayout(id,"modify",{volumeId:v.id,name:"X",capacity:9,unit:"To"}).success,false);
+ const again=restoreAssetRegistry(restored.exportState());
+ assert.equal(again.listAssetRaids(id)[0].failed,true);
+ assert.equal(again.inspectStorageLayout(id).supports.find(d=>d.id===g.id).available,false);
 });
 test("RAID : refus d'absorber un disque portant un volume, dissolution vide",()=>{
  const {r,id,disk,other,create}=setup();
@@ -128,4 +133,16 @@ test("RAID : refus d'absorber un disque portant un volume, dissolution vide",()=
  const g=r.createAssetRaid(id,"1",members).raid;
  assert.equal(r.removeAssetRaid(id,g.id).success,true);
  assert.equal(r.inspectStorageLayout(id).supports.length,2);
+});
+
+test("RAID 5 : un retrait toléré ne déclenche pas l'état HS",()=>{
+ const {r,id}=setup();
+ const members=Array.from({length:3},()=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo:4000}).component.id,role:"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ r.detachPhysicalDisk(id,members[0].diskId);
+ assert.equal(r.listAssetRaids(id)[0].failures.degraded,true);
+ assert.equal(r.listAssetRaids(id)[0].failed,false);
+ r.attachPhysicalDisk(id,members[0].diskId);
+ assert.equal(r.listAssetRaids(id)[0].failures.available,true);
+ assert.equal(r.listAssetRaids(id)[0].failed,false);
 });
