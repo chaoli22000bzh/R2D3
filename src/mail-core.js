@@ -68,6 +68,7 @@ export function createMailEngine(scenario,savedState){
     !Array.isArray(state.configured)||!Array.isArray(state.messages)||!Array.isArray(state.events)||!object(state.failures)|| (state.mailboxes!==undefined&&!Array.isArray(state.mailboxes)))
     throw Error("Sauvegarde de messagerie invalide");
   if(state.messages.some(m=>!object(m)||!validAttachments(m.attachments)))throw Error("Pièces jointes de sauvegarde invalides");
+  if(state.messages.some(m=>!["inbox","sent","deleted"].includes(m.folder)||(m.folder==="deleted"?!["inbox","sent"].includes(m.originalFolder):m.originalFolder!==undefined)))throw Error("Dossier de messagerie invalide");
   state.mailboxes??=[];
   state.domains??=[];
   if(!Array.isArray(state.domains))throw Error("Domaines de messagerie invalides");
@@ -198,6 +199,29 @@ export function createMailEngine(scenario,savedState){
     if(!m.read){m.read=true;event("mail.read",{messageId:id,accountEmail:m.accountEmail});}
     return response(true,"read","Courriel marqué comme lu.");
   }
+  function changeMessageFolder({id,accountEmail,action,confirmed=false}={}){
+    const m=state.messages.find(x=>x.id===id&&norm(x.accountEmail)===norm(accountEmail));
+    if(!m)return response(false,"message_not_found","Courriel introuvable pour ce compte.");
+    if(action==="delete"&&["inbox","sent"].includes(m.folder)){
+      m.originalFolder=m.folder;m.folder="deleted";
+    }else if(action==="restore"&&m.folder==="deleted"){
+      m.folder=m.originalFolder;delete m.originalFolder;
+    }else if(action==="purge"&&m.folder==="deleted"){
+      if(confirmed!==true)return response(false,"confirmation_required","Confirmation requise.");
+      state.messages=state.messages.filter(x=>x!==m);
+    }else return response(false,"invalid_action","Action impossible dans ce dossier.");
+    event("mail."+action,{messageId:id,accountEmail:m.accountEmail});
+    return response(true,action,action==="delete"?"Courriel déplacé dans les éléments supprimés.":action==="restore"?"Courriel restauré.":"Courriel supprimé définitivement.");
+  }
+  function emptyTrash({accountEmail,confirmed=false}={}){
+    if(confirmed!==true)return response(false,"confirmation_required","Confirmation requise.");
+    if(!lookup(accountEmail))return response(false,"unknown_account","Compte inconnu.");
+    const before=state.messages.length;
+    state.messages=state.messages.filter(m=>m.folder!=="deleted"||norm(m.accountEmail)!==norm(accountEmail));
+    const count=before-state.messages.length;
+    if(count)event("mail.trashEmptied",{accountEmail,count});
+    return response(true,"trash_emptied","Éléments supprimés vidés.",{count});
+  }
   function setFailure(name,enabled){
     if(!["incomingDown","smtpDown","m365Down"].includes(name)||typeof enabled!=="boolean")
       return response(false,"invalid_failure","Panne simulée inconnue.");
@@ -205,6 +229,6 @@ export function createMailEngine(scenario,savedState){
     return response(true,"updated","État du service modifié.");
   }
   function getSnapshot(){return clone(state);}
-  return {createDomain,listDomains,getServerSettings,createMailbox,listMailboxes,validateAccount,send,receive,markRead,setFailure,getSnapshot,exportState:getSnapshot};
+  return {createDomain,listDomains,getServerSettings,createMailbox,listMailboxes,validateAccount,send,receive,markRead,changeMessageFolder,emptyTrash,setFailure,getSnapshot,exportState:getSnapshot};
 }
 export const restoreMailEngine=(scenario,state)=>createMailEngine(scenario,state);
