@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {createAssetRegistry,restoreAssetRegistry,installDesktopProfile} from "../src/asset-profiles.js";
 import {analyzeLayout,changeLayout} from "../src/storage-layout-v2.js";
 function setup(){
- const r=createAssetRegistry(),p=installDesktopProfile(r).profile,id=r.createAsset(p.id,{name:"PC"}).asset.id;
+ const r=createAssetRegistry(),p=installDesktopProfile(r).profile;
+ assert.equal(r.addPortGroup(p.id,{type:"usb-a",prefix:"USB",start:1,count:2}).success,true);
+ const id=r.createAsset(p.id,{name:"PC"}).asset.id;
  const disk=r.addAssetComponent(id,"disk",{capaciteGo:1000,type:"SSD NVMe"}).component.id;
  const other=r.addAssetComponent(id,"disk",{capaciteGo:4000,type:"HDD"}).component.id;
  const layout=()=>r.inspectStorageLayout(id).supports;
