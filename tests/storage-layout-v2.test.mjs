@@ -224,3 +224,52 @@ test("Hot Spare plus grand avec plusieurs membres de capacité minimale",()=>{
  assert.equal(r.advanceRaidRebuild(id,g.id,100).success,true);
  const next=r.listAssetRaids(id)[0];assert.equal(next.calculated.capacitiesTB.usable,12);assert.equal(next.calculated.capacitiesTB.unused,4);assert.equal(next.calculated.capacitiesTB.rawTotal,20);
 });
+
+test("Lettres : attribution, conflit atomique, modification et retrait sans perte de volume",()=>{
+ const {r,id,create,layout}=setup();
+ const a=create("Documents",250).volume,b=create("Archives",250,250000).volume;
+ assert.equal(r.setVolumeReader(id,a.id,"D").success,true);
+ const before=r.exportState();
+ assert.equal(r.setVolumeReader(id,b.id,"D").code,"letter_in_use");
+ assert.equal(r.setVolumeReader(id,b.id,"DD").code,"invalid_letter");
+ assert.deepEqual(r.exportState(),before);
+ assert.equal(r.setVolumeReader(id,a.id,"E").success,true);
+ assert.equal(r.setVolumeReader(id,b.id,"D").success,true);
+ assert.deepEqual(r.listVolumeReaders(id).map(x=>[x.letter,x.volumeId]),[["D",b.id],["E",a.id]]);
+ assert.deepEqual(restoreAssetRegistry(r.exportState()).exportState(),r.exportState());
+ assert.equal(r.setVolumeReader(id,a.id,null).success,true);
+ assert.deepEqual(layout()[0].volumes,[a,b]);
+ assert.equal(r.applyStorageLayout(id,"remove",{volumeId:b.id}).success,true);
+ assert.deepEqual(r.listVolumeReaders(id),[]);
+});
+test("Lettres indépendantes par équipement, retrait physique et restauration invalide",()=>{
+ const {r,id,disk,create}=setup();
+ const p=installDesktopProfile(r).profile,other=r.createAsset(p.id,{name:"PC2"}).asset.id;
+ const d=r.addAssetComponent(other,"disk",{capaciteGo:1000}).component.id;
+ const a=create("A",250).volume,b=r.applyStorageLayout(other,"create",{supportId:d,startMB:0,name:"B",capacity:250,unit:"Go"}).volume;
+ assert.equal(r.setVolumeReader(id,a.id,"D").success,true);
+ assert.equal(r.setVolumeReader(other,b.id,"D").success,true);
+ const broken=r.exportState();broken.volumeReaders.push({...broken.volumeReaders[0]});
+ assert.throws(()=>restoreAssetRegistry(broken),/Affectation de lecteur/);
+ assert.equal(r.detachPhysicalDisk(id,disk).success,true);
+ assert.deepEqual(r.listVolumeReaders(id),[]);
+ assert.equal(r.attachPhysicalDisk(other,disk).success,true);
+ assert.equal(r.setVolumeReader(other,a.id,"D").code,"letter_in_use");
+ assert.equal(r.setVolumeReader(other,a.id,"E").success,true);
+ assert.equal(r.removeAsset(other).success,true);
+ assert.deepEqual(r.listVolumeReaders(other),[]);
+ assert.deepEqual(restoreAssetRegistry(r.exportState()).exportState(),r.exportState());
+});
+test("Lettres RAID : HS conserve la réservation mais pas l'accès, dissolution libère",()=>{
+ const {r,id,create}=setup();
+ const members=Array.from({length:4},()=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo:4000}).component.id,role:"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ const a=create("RAID",8,0,g.id,"To").volume;
+ assert.equal(r.setVolumeReader(id,a.id,"R").success,true);
+ r.detachPhysicalDisk(id,members[0].diskId);assert.equal(r.listVolumeReaders(id)[0].available,true);
+ r.detachPhysicalDisk(id,members[1].diskId);assert.equal(r.listVolumeReaders(id)[0].available,false);
+ assert.equal(r.setVolumeReader(id,a.id,"T").success,false);
+ const rr=restoreAssetRegistry(r.exportState());assert.equal(rr.listVolumeReaders(id)[0].available,false);
+ assert.equal(rr.removeAssetRaid(id,g.id,{confirmLoss:true}).success,true);
+ assert.deepEqual(rr.listVolumeReaders(id),[]);
+});
