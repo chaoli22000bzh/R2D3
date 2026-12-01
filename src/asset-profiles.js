@@ -541,6 +541,24 @@ export function createAssetRegistry(saved){
   readerKeys.add(key);readerVolumes.add(x.volumeId);
  }
  function clearReaders(predicate){s.volumeReaders=s.volumeReaders.filter(x=>!predicate(x));}
+ const validFileName=n=>typeof n==="string"&&n===n.trim()&&n.length>0&&n.length<=120&&n!=="."&&n!==".."&&!/[\\/\x00-\x1f\x7f]/.test(n);
+ s.volumeFiles??=[];
+ if(!Array.isArray(s.volumeFiles)||new Set(s.volumeFiles.map(x=>x?.volumeId)).size!==s.volumeFiles.length||s.volumeFiles.some(x=>!x||!s.storageLayout.volumes.some(v=>v.id===x.volumeId)||!Array.isArray(x.files)||!x.files.every(validFileName)||new Set(x.files.map(f=>f.toLowerCase())).size!==x.files.length))throw Error("Fichiers de volumes invalides");
+ function clearVolumeFiles(ids){s.volumeFiles=s.volumeFiles.filter(x=>!ids.includes(x.volumeId));}
+ function listVolumeFiles(assetId,letter){
+  const reader=listVolumeReaders(assetId).find(x=>x.letter===letter&&x.available);
+  if(!reader)return result(false,"reader_unavailable","Lecteur inaccessible.");
+  return result(true,"files","Fichiers disponibles.",{files:clone(s.volumeFiles.find(x=>x.volumeId===reader.volumeId)?.files??[])});
+ }
+ function writeVolumeFile(assetId,letter,file){
+  const reader=listVolumeReaders(assetId).find(x=>x.letter===letter&&x.available);
+  if(!reader)return result(false,"reader_unavailable","Lecteur inaccessible.");
+  if(!validFileName(file))return result(false,"invalid_file","Nom de fichier invalide.");
+  let entry=s.volumeFiles.find(x=>x.volumeId===reader.volumeId);
+  if(entry?.files.some(x=>x.toLowerCase()===file.toLowerCase()))return result(false,"file_exists","Fichier déjà présent.");
+  if(!entry){entry={volumeId:reader.volumeId,files:[]};s.volumeFiles.push(entry);}
+  entry.files.push(file);s.revision++;return result(true,"written","Fichier enregistré.");
+ }
  for(const a of s.assets){
    const printerType=s.profiles.find(p=>p.id===a.profileId)?.name;
    const isPrinter=printerProfiles.includes(printerType);
@@ -889,7 +907,7 @@ export function createAssetRegistry(saved){
   if(!support||support.available===false)return result(false,"support_not_accessible","Support indisponible dans cet équipement.");
   const r=changeLayout(allSupports(),s.storageLayout,action,raw);
   if(!r.success)return r;
-  s.storageLayout=r.state;if(action==="remove")clearReaders(x=>x.volumeId===r.volume.id);s.revision++;
+  s.storageLayout=r.state;if(action==="remove"){clearReaders(x=>x.volumeId===r.volume.id);clearVolumeFiles([r.volume.id]);}s.revision++;
   return result(true,r.code,({create:"Volume créé.",modify:"Volume modifié.",remove:"Volume supprimé."})[action],{volume:r.volume});
  }
  function listVolumeReaders(assetId){
@@ -944,7 +962,7 @@ export function createAssetRegistry(saved){
   const g=s.raids[i],volumes=s.storageLayout.volumes.filter(v=>v.supportId===raidId);
   if(!g.failed&&volumes.length)return result(false,"raid_in_use","Supprimer les volumes avant de dissoudre la grappe.");
   if(g.failed&&confirmLoss!==true)return result(false,"confirmation_required","Confirmer la dissolution de la grappe HS et la perte définitive de ses volumes.",{volumeCount:volumes.length});
-  if(g.failed){clearReaders(x=>volumes.some(v=>v.id===x.volumeId));s.storageLayout.volumes=s.storageLayout.volumes.filter(v=>v.supportId!==raidId);}
+  if(g.failed){clearVolumeFiles(volumes.map(v=>v.id));clearReaders(x=>volumes.some(v=>v.id===x.volumeId));s.storageLayout.volumes=s.storageLayout.volumes.filter(v=>v.supportId!==raidId);}
   s.raids.splice(i,1);s.revision++;return result(true,"raid_removed",g.failed?"Grappe HS dissoute. Volumes supprimés.":"Grappe dissoute.",{removedVolumeCount:volumes.length});
  }
  function renameProfile(id,name){
@@ -1714,7 +1732,7 @@ export function createAssetRegistry(saved){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
- return {createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 
