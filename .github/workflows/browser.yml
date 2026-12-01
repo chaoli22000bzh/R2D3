@@ -3,11 +3,12 @@ name: Recette navigateur R2D3 V1
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, storage-core-v2-integration]
     paths:
       - "src/**"
       - "scenarios/**"
       - "tests/browser-smoke.mjs"
+      - "tests/browser-storage-v2.mjs"
       - ".github/workflows/browser.yml"
 
 permissions:
@@ -24,6 +25,7 @@ jobs:
         with:
           repository: chaoli22000bzh/C2-Lab
           path: c2-lab
+          ref: ${{ github.ref_name == 'storage-core-v2-integration' && 'storage-core-v2-integration' || 'main' }}
       - name: Installer Node.js
         uses: actions/setup-node@v4
         with:
@@ -50,3 +52,6 @@ jobs:
           exit 1
       - name: Exécuter la recette dans Chromium
         run: node tests/browser-smoke.mjs
+
+      - name: Recette navigateur StorageCore V2
+        run: node tests/browser-storage-v2.mjs
