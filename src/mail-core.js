@@ -169,6 +169,43 @@ export function createMailEngine(scenario,savedState){
     event("account.validated",{email,type:a.type});
     return response(true,"configured","Le compte a été configuré.",{testMessageSent:false});
   }
+  function validateSmtp(config){
+    if(!object(config)||!emailOk(config.email))return response(false,"invalid_account","Compte SMTP invalide.");
+    const ref=lookup(config.email);
+    if(!ref||ref.type==="m365")return response(false,"unknown_account","Compte SMTP inconnu.");
+    if(state.failures.smtpDown)return response(false,"smtp_unavailable","Serveur SMTP indisponible.");
+    const expected=ref.settings;
+    for(const [key,field] of [["host","outgoingHost"],["port","outgoingPort"],["security","outgoingSecurity"]]){
+      if(norm(config[key])!==norm(expected[field]))return response(false,field,errorText[field]);
+    }
+    for(const [key,field] of [["username","outgoingUsername"],["password","outgoingPassword"]]){
+      if(String(config[key]??"")!==expected[field])return response(false,field,errorText[field]);
+    }
+    return response(true,"smtp_authenticated","Authentification SMTP réussie.");
+  }
+  function distribute(mail,sender,recipients){
+    const receivedIds=[];
+    for(const recipient of new Set(recipients.map(norm))){
+      if(lookup(recipient)){
+        const result=receive({from:sender.email,to:recipient,subject:mail.subject,body:mail.body,...attachmentFields(mail)});
+        receivedIds.push(result.message.id);
+      }
+    }
+    return receivedIds;
+  }
+  function sendSmtp(config,mail){
+    const auth=validateSmtp(config);
+    if(!auth.success)return auth;
+    const sender=lookup(config.email);
+    if(!object(mail)||norm(mail.from)!==norm(sender.email)||typeof mail.to!=="string"||
+      typeof mail.subject!=="string"||!mail.subject.trim()||typeof mail.body!=="string"||!validAttachments(mail.attachments))
+      return response(false,"invalid_message","Expéditeur, destinataire, objet ou contenu invalide.");
+    const recipients=mail.to.split(/[;,]/).map(x=>x.trim());
+    if(recipients.some(x=>!emailOk(x)))return response(false,"invalid_recipient","Adresse du destinataire incorrecte.");
+    const receivedIds=distribute(mail,sender,recipients);
+    event("smtp.submitted",{from:sender.email,to:mail.to,receivedIds:[...receivedIds]});
+    return response(true,"sent","Message envoyé par SMTP (simulation).",{receivedIds});
+  }
   function send(mail){
     if(!object(mail)||!emailOk(mail.from)||typeof mail.to!=="string"||
       typeof mail.subject!=="string"||!mail.subject.trim()||typeof mail.body!=="string"||!validAttachments(mail.attachments))
@@ -183,13 +220,7 @@ export function createMailEngine(scenario,savedState){
     const sent={id:"mail-"+state.nextId++,folder:"sent",accountEmail:sender.email,
       from:sender.email,to:mail.to,subject:mail.subject,body:mail.body,...attachmentFields(mail),read:false,date:new Date().toISOString()};
     state.messages.push(sent);event("mail.sent",{messageId:sent.id,from:sender.email,to:mail.to});
-    const received=[];
-    for(const recipient of new Set(recipients.map(norm))){
-      if(lookup(recipient)){
-        const result=receive({from:sender.email,to:recipient,subject:mail.subject,body:mail.body,...attachmentFields(mail)});
-        received.push(result.message.id);
-      }
-    }
+    const received=distribute(mail,sender,recipients);
     // delivered est volontairement absent : l'interface Outlook ne doit pas créer une deuxième copie.
     return response(true,"sent","Message envoyé (simulation).",{messageId:sent.id,receivedIds:received});
   }
@@ -229,6 +260,6 @@ export function createMailEngine(scenario,savedState){
     return response(true,"updated","État du service modifié.");
   }
   function getSnapshot(){return clone(state);}
-  return {createDomain,listDomains,getServerSettings,createMailbox,listMailboxes,validateAccount,send,receive,markRead,changeMessageFolder,emptyTrash,setFailure,getSnapshot,exportState:getSnapshot};
+  return {createDomain,listDomains,getServerSettings,createMailbox,listMailboxes,validateAccount,validateSmtp,sendSmtp,send,receive,markRead,changeMessageFolder,emptyTrash,setFailure,getSnapshot,exportState:getSnapshot};
 }
 export const restoreMailEngine=(scenario,state)=>createMailEngine(scenario,state);
