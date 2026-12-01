@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSmtpScanClient} from "../src/smtp-scan-client-v1.js";
+import {createMailEngine} from "../src/mail-core.js";
+test("SMTP client checks network, service and credentials before delivery",()=>{
+ const mailEngine=createMailEngine({accounts:[],mailServer:{domain:"cybernet.fr",imap:{port:"993",security:"ssl"},pop3:{port:"995",security:"ssl"},smtp:{port:"587",security:"starttls"}}});
+ for(const email of ["scan@cybernet.fr","technicien@cybernet.fr"])assert.equal(mailEngine.createMailbox({email,password:"demo2026"}).success,true);
+ let reachable=false,available=true;
+ const networkEngine={query:q=>({status:q.type==="network.applicationService"?(available?"available":"unavailable"):(reachable?"reachable":"unreachable")})};
+ const client=createSmtpScanClient({mailEngine,networkEngine,sourceId:"mfc",targetId:"mail",hostNames:["smtp.cybernet.fr"]});
+ const c={email:"scan@cybernet.fr",host:"smtp.cybernet.fr",port:"587",security:"starttls",username:"scan@cybernet.fr",password:"demo2026"};
+ const to="technicien@cybernet.fr";
+ assert.equal(client.send(c,to,"scan.pdf").code,"smtp_unreachable");
+ reachable=true;available=false;assert.equal(client.send(c,to,"scan.pdf").code,"smtp_unavailable");
+ available=true;assert.equal(client.send({...c,password:"bad"},to,"scan.pdf").code,"smtp_auth_failed");
+ assert.equal(mailEngine.getSnapshot().messages.length,0);
+ assert.equal(client.send(c,to,"scan.pdf").success,true);
+ assert.equal(mailEngine.getSnapshot().messages.length,1);
+ assert.equal(mailEngine.getSnapshot().messages[0].attachments[0].name,"scan.pdf");
+});
