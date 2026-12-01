@@ -305,3 +305,21 @@ test("Explorateur V2 : contenu stable, USB sans collision, restauration et mobil
  assert.equal(rr.applyStorageLayout(id,"remove",{volumeId:v.id}).success,true);
  assert.deepEqual(rr.exportState().volumeFiles,[]);
 });
+
+test("Fichiers RAID : accès dégradé, refus HS et suppression ciblée",()=>{
+ const {r,id,create}=setup();
+ const local=create("Local",250).volume;
+ r.setVolumeReader(id,local.id,"C");r.writeVolumeFile(id,"C","local.txt");
+ const members=Array.from({length:4},()=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo:4000,type:"HDD"}).component.id,role:"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ const v=create("RAID",8,0,g.id,"To").volume;
+ assert.equal(r.setVolumeReader(id,v.id,"R").success,true);
+ assert.equal(r.writeVolumeFile(id,"R","raid.txt").success,true);
+ r.detachPhysicalDisk(id,members[0].diskId);assert.deepEqual(r.listVolumeFiles(id,"R").files,["raid.txt"]);
+ r.detachPhysicalDisk(id,members[1].diskId);assert.equal(r.listVolumeFiles(id,"R").success,false);
+ assert.equal(r.writeVolumeFile(id,"R","autre.txt").success,false);
+ const rr=restoreAssetRegistry(r.exportState());
+ assert.equal(rr.listVolumeFiles(id,"R").success,false);
+ assert.equal(rr.removeAssetRaid(id,g.id,{confirmLoss:true}).success,true);
+ assert.deepEqual(rr.exportState().volumeFiles,[{volumeId:local.id,files:["local.txt"]}]);
+});
