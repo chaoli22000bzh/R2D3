@@ -105,3 +105,25 @@ test("dates invalides dans les scénarios refusées",()=>{
  }
  assert.throws(()=>createMailEngine({...scenario,messages:[{...scenario.messages[0],minutesAgo:-2}]}));
 });
+
+test("pièces jointes : copies indépendantes, réception unique et restauration",()=>{
+ const e=createMailEngine(scenario);
+ e.validateAccount(form("agent@example.test"));
+ const attachments=[{name:"scan001.pdf",type:"application/pdf",size:1024},{name:"rapport.txt"}];
+ const result=e.send({from:"agent@example.test",to:"sav@example.test;sav@example.test",subject:"Documents",body:"Bonjour",attachments});
+ assert.equal(result.success,true);assert.equal(result.receivedIds.length,1);
+ const expected=JSON.parse(JSON.stringify(attachments));attachments[0].name="modifié.pdf";
+ const saved=e.exportState();
+ for(const id of [result.messageId,...result.receivedIds])assert.deepEqual(saved.messages.find(m=>m.id===id).attachments,expected);
+ assert.deepEqual(restoreMailEngine(scenario,saved).exportState(),saved);
+ assert.equal(saved.messages[0].attachments,undefined);
+});
+test("pièces jointes invalides refusées sans mutation",()=>{
+ const e=createMailEngine(scenario);e.validateAccount(form("agent@example.test"));
+ const before=e.exportState();
+ for(const attachments of [null,[{name:"../secret"}],[{name:"x",size:-1}],[{name:"x",path:"C:/secret"}]]){
+  assert.equal(e.send({from:"agent@example.test",to:"sav@example.test",subject:"X",body:"Y",attachments}).success,false);
+  assert.equal(e.receive({from:"sav@example.test",to:"agent@example.test",subject:"X",body:"Y",attachments}).success,false);
+  assert.deepEqual(e.exportState(),before);
+ }
+});
