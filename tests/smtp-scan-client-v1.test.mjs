@@ -18,3 +18,17 @@ test("SMTP client checks network, service and credentials before delivery",()=>{
  assert.equal(mailEngine.getSnapshot().messages.length,1);
  assert.equal(mailEngine.getSnapshot().messages[0].attachments[0].name,"scan.pdf");
 });
+
+import {createEngine} from "../src/r2d3-core.js";
+test("SMTP service on actual network engine, link loss and recovery",()=>{
+ const node=(id,kind,address,services)=>({id,kind,name:id,ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address,prefix:24},...(services?{applicationServices:services}:{})},runtime:{}});
+ const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:"smtp-network-test",scenarioVersion:"1.0.0",capabilities:{network:true},objects:[node("mfc","network-printer","192.168.10.20"),node("mail","mail-server","192.168.10.50",{smtp:true})],links:[{id:"cable",kind:"ethernet-cable",endpoints:[{objectId:"mfc",portId:"eth0"},{objectId:"mail",portId:"eth0"}],connected:true}]};
+ const e=createEngine(scenario);
+ const reach=()=>e.query({type:"network.applicationReachability",sourceId:"mfc",targetId:"mail",service:"smtp"}).status;
+ assert.equal(e.query({type:"network.applicationService",targetId:"mail",service:"smtp"}).status,"available");
+ assert.equal(reach(),"reachable");
+ assert.equal(e.dispatch({id:"off",commandVersion:1,type:"network.setLinkConnected",targetId:"cable",params:{connected:false}}).status,"applied");
+ assert.equal(reach(),"unreachable");
+ assert.equal(e.dispatch({id:"on",commandVersion:1,type:"network.setLinkConnected",targetId:"cable",params:{connected:true}}).status,"applied");
+ assert.equal(reach(),"reachable");
+});
