@@ -273,3 +273,33 @@ test("Lettres RAID : HS conserve la réservation mais pas l'accès, dissolution 
  assert.equal(rr.removeAssetRaid(id,g.id,{confirmLoss:true}).success,true);
  assert.deepEqual(rr.listVolumeReaders(id),[]);
 });
+
+test("Explorateur V2 : contenu stable, USB sans collision, restauration et mobilité",async()=>{
+ const {createStorageCore}=await import("../src/storage-core-v1.js");
+ const {createVolumeExplorerStorage}=await import("../src/storage-explorer-adapter-v2.js");
+ const {createReaderExplorer}=await import("../src/storage-explorer-ui-v1.js");
+ const {r,id,disk,create}=setup();
+ const v=create("Documents",250).volume;
+ const usb=createStorageCore({spaces:[{id:"usb-1",name:"USB",type:"usb",files:["usb.txt"]}],checkPort:()=>true});
+ const a=createVolumeExplorerStorage({registry:r,usbStorage:usb});
+ assert.equal(a.setVolumeReader(id,v.id,"D").success,true);
+ assert.equal(a.writeFile({assetId:id,letter:"D:",file:"rapport.txt"}).success,true);
+ assert.equal(a.writeFile({assetId:id,letter:"D:",file:"RAPPORT.TXT"}).success,false);
+ assert.equal(a.writeFile({assetId:id,letter:"D:",file:"../x"}).success,false);
+ const exp=createReaderExplorer({getStorage:()=>a,assetId:id});exp.select("D:");assert.deepEqual(exp.snapshot().files.files,["rapport.txt"]);
+ assert.equal(a.setVolumeReader(id,v.id,"E").success,true);
+ assert.equal(a.listFiles({assetId:id,letter:"D:"}).success,false);
+ assert.deepEqual(a.listFiles({assetId:id,letter:"E:"}).files,["rapport.txt"]);
+ assert.equal(a.insertUsb({assetId:id,spaceId:"usb-1"}).success,true);
+ assert.equal(a.setVolumeReader(id,v.id,"D").success,false);
+ assert.deepEqual(a.listFiles({assetId:id,letter:"D:"}).files,["usb.txt"]);
+ assert.equal(a.removeUsb({assetId:id,spaceId:"usb-1"}).success,true);
+ assert.equal(r.detachPhysicalDisk(id,disk).success,true);
+ assert.equal(a.listFiles({assetId:id,letter:"E:"}).success,false);
+ const rr=restoreAssetRegistry(r.exportState());
+ assert.equal(rr.attachPhysicalDisk(id,disk).success,true);
+ assert.equal(rr.setVolumeReader(id,v.id,"F").success,true);
+ assert.deepEqual(rr.listVolumeFiles(id,"F").files,["rapport.txt"]);
+ assert.equal(rr.applyStorageLayout(id,"remove",{volumeId:v.id}).success,true);
+ assert.deepEqual(rr.exportState().volumeFiles,[]);
+});
