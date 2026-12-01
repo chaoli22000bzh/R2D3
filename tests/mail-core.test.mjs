@@ -127,3 +127,33 @@ test("pièces jointes invalides refusées sans mutation",()=>{
   assert.deepEqual(e.exportState(),before);
  }
 });
+
+test("corbeille : compte propriétaire, conservation, restauration et état sauvegardé",()=>{
+ const e=createMailEngine(scenario),a="agent@example.test";
+ e.validateAccount(form(a));
+ const s=e.send({from:a,to:a,subject:"Corbeille",body:"Test",attachments:[{name:"rapport.pdf"}]});
+ const id=s.messageId, original=e.getSnapshot().messages.find(m=>m.id===id);
+ assert.equal(e.changeMessageFolder({id,accountEmail:"sav@example.test",action:"delete"}).success,false);
+ assert.equal(e.changeMessageFolder({id,accountEmail:a,action:"delete"}).success,true);
+ const deleted=e.getSnapshot().messages.find(m=>m.id===id);
+ assert.deepEqual(deleted,{...original,folder:"deleted",originalFolder:"sent"});
+ const r=restoreMailEngine(scenario,e.exportState());
+ assert.equal(r.changeMessageFolder({id,accountEmail:a,action:"restore"}).success,true);
+ assert.deepEqual(r.getSnapshot().messages.find(m=>m.id===id),original);
+ assert.equal(r.changeMessageFolder({id,accountEmail:a,action:"purge",confirmed:true}).success,false);
+ const broken=e.exportState();delete broken.messages.find(m=>m.id===id).originalFolder;
+ assert.throws(()=>restoreMailEngine(scenario,broken));
+});
+test("suppression définitive et vidage : confirmation et isolation",()=>{
+ const e=createMailEngine(scenario),a="agent@example.test",b="sav@example.test";
+ const one=e.receive({from:b,to:a,subject:"1",body:""}).message.id;
+ const two=e.receive({from:b,to:a,subject:"2",body:""}).message.id;
+ const other=e.receive({from:a,to:b,subject:"3",body:""}).message.id;
+ for(const [id,accountEmail] of [[one,a],[two,a],[other,b]])assert.equal(e.changeMessageFolder({id,accountEmail,action:"delete"}).success,true);
+ assert.equal(e.changeMessageFolder({id:one,accountEmail:a,action:"purge"}).success,false);
+ assert.equal(e.changeMessageFolder({id:one,accountEmail:a,action:"purge",confirmed:true}).success,true);
+ assert.equal(e.emptyTrash({accountEmail:a}).success,false);
+ assert.equal(e.emptyTrash({accountEmail:a,confirmed:true}).count,1);
+ assert.ok(e.getSnapshot().messages.some(m=>m.id===other&&m.folder==="deleted"));
+ assert.ok(e.getSnapshot().messages.some(m=>m.folder==="inbox"));
+});
