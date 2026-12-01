@@ -4,6 +4,9 @@ const norm = value => String(value ?? "").trim().toLowerCase();
 const domainOk = value => /^(?=.{4,253}$)[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)+$/.test(norm(value));
 const emailOk = value => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(value ?? "").trim());
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+// Une pièce jointe est une copie de métadonnées fictives, jamais un chemin hôte ni un flux binaire.
+const validAttachments = value => value === undefined || (Array.isArray(value) && value.length <= 100 && value.every(a => object(a) && Object.keys(a).every(k=>["name","type","size"].includes(k)) && typeof a.name==="string" && a.name.trim().length>0 && a.name.length<=255 && !/[\\/\x00-\x1f]/.test(a.name) && (a.type===undefined || typeof a.type==="string" && a.type.length<=100) && (a.size===undefined || Number.isSafeInteger(a.size) && a.size>=0)));
+const attachmentFields = mail => mail.attachments===undefined ? {} : {attachments:clone(mail.attachments)};
 const types = new Set(["pop3", "imap", "m365"]);
 const fields = ["incomingHost","incomingPort","incomingSecurity","outgoingHost","outgoingPort","outgoingSecurity"];
 const errorText = {
@@ -46,7 +49,7 @@ function checkScenario(scenario){
     if(required.some(key=>typeof a.settings[key]!=="string"||!a.settings[key].trim()))
       throw Error("Paramètres de référence incomplets");
   }
-  if(scenario.messages!==undefined&&(!Array.isArray(scenario.messages)||scenario.messages.some(m=>!object(m)||!emailOk(m.to)||!emailOk(m.from)||typeof m.subject!=="string"||typeof m.body!=="string"||
+  if(scenario.messages!==undefined&&(!Array.isArray(scenario.messages)||scenario.messages.some(m=>!object(m)||!emailOk(m.to)||!emailOk(m.from)||typeof m.subject!=="string"||typeof m.body!=="string"||!validAttachments(m.attachments)||
     (m.date!==undefined&&!validDate(m.date))||
     (m.minutesAgo!==undefined&&(!Number.isInteger(m.minutesAgo)||m.minutesAgo<0||m.minutesAgo>5256000))||
     (m.date!==undefined&&m.minutesAgo!==undefined))))
@@ -64,6 +67,7 @@ export function createMailEngine(scenario,savedState){
   if(!object(state)||!Number.isInteger(state.revision)||state.revision<0||!Number.isInteger(state.nextId)||state.nextId<1||
     !Array.isArray(state.configured)||!Array.isArray(state.messages)||!Array.isArray(state.events)||!object(state.failures)|| (state.mailboxes!==undefined&&!Array.isArray(state.mailboxes)))
     throw Error("Sauvegarde de messagerie invalide");
+  if(state.messages.some(m=>!object(m)||!validAttachments(m.attachments)))throw Error("Pièces jointes de sauvegarde invalides");
   state.mailboxes??=[];
   state.domains??=[];
   if(!Array.isArray(state.domains))throw Error("Domaines de messagerie invalides");
@@ -98,10 +102,10 @@ export function createMailEngine(scenario,savedState){
   const lookup=email=>[...reference.accounts,...state.mailboxes].find(a=>norm(a.email)===norm(email));
   function event(type,info){state.revision++;state.events.push({id:state.revision,type,...info});}
   function receive(mail,initialDate){
-    if(!object(mail)||!emailOk(mail.to)||!emailOk(mail.from)||typeof mail.subject!=="string"||typeof mail.body!=="string"||!lookup(mail.to))
+    if(!object(mail)||!emailOk(mail.to)||!emailOk(mail.from)||typeof mail.subject!=="string"||typeof mail.body!=="string"||!validAttachments(mail.attachments)||!lookup(mail.to))
       return response(false,"invalid_message","Courriel entrant invalide ou destinataire inconnu.");
     const msg={id:"mail-"+state.nextId++,folder:"inbox",accountEmail:lookup(mail.to).email,from:mail.from,to:mail.to,
-      subject:mail.subject,body:mail.body,read:false,date:initialDate??new Date().toISOString()};
+      subject:mail.subject,body:mail.body,...attachmentFields(mail),read:false,date:initialDate??new Date().toISOString()};
     state.messages.push(msg);event("mail.received",{messageId:msg.id,to:msg.accountEmail});
     return response(true,"received","Courriel reçu.",{message:clone(msg)});
   }
@@ -166,7 +170,7 @@ export function createMailEngine(scenario,savedState){
   }
   function send(mail){
     if(!object(mail)||!emailOk(mail.from)||typeof mail.to!=="string"||
-      typeof mail.subject!=="string"||!mail.subject.trim()||typeof mail.body!=="string")
+      typeof mail.subject!=="string"||!mail.subject.trim()||typeof mail.body!=="string"||!validAttachments(mail.attachments))
       return response(false,"invalid_message","Destinataire, objet ou contenu invalide.");
     const sender=lookup(mail.from);
     if(!sender||!state.configured.includes(sender.email))
@@ -176,12 +180,12 @@ export function createMailEngine(scenario,savedState){
     const recipients=mail.to.split(/[;,]/).map(x=>x.trim());
     if(recipients.some(x=>!emailOk(x)))return response(false,"invalid_recipient","Adresse du destinataire incorrecte.");
     const sent={id:"mail-"+state.nextId++,folder:"sent",accountEmail:sender.email,
-      from:sender.email,to:mail.to,subject:mail.subject,body:mail.body,read:false,date:new Date().toISOString()};
+      from:sender.email,to:mail.to,subject:mail.subject,body:mail.body,...attachmentFields(mail),read:false,date:new Date().toISOString()};
     state.messages.push(sent);event("mail.sent",{messageId:sent.id,from:sender.email,to:mail.to});
     const received=[];
     for(const recipient of new Set(recipients.map(norm))){
       if(lookup(recipient)){
-        const result=receive({from:sender.email,to:recipient,subject:mail.subject,body:mail.body});
+        const result=receive({from:sender.email,to:recipient,subject:mail.subject,body:mail.body,...attachmentFields(mail)});
         received.push(result.message.id);
       }
     }
