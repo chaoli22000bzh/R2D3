@@ -18,21 +18,23 @@ const errors=Object.freeze({
  usb_file_exists:"Un document de ce nom existe déjà sur la clé USB.",
  usb_storage_error:"Le document ne peut pas être enregistré sur la clé USB.",
  scan_completed:"Document enregistré sur la clé USB.",
+ smtp_completed:"Document envoyé par e-mail.",smtp_unreachable:"Serveur SMTP inaccessible.",smtp_unavailable:"Service SMTP indisponible.",smtp_auth_failed:"Identifiant ou mot de passe SMTP incorrect.",smtp_invalid_config:"Configuration SMTP incorrecte.",smtp_invalid_recipient:"Adresse du destinataire incorrecte.",smtp_transfer_error:"Envoi SMTP impossible.",
  smb_completed:"Document enregistré dans le dossier réseau.",smb_invalid_unc:"Chemin UNC invalide.",smb_server_not_found:"Serveur introuvable.",smb_share_not_found:"Partage introuvable.",smb_credential_rejected:"Identifiant ou mot de passe incorrect.",smb_identity_not_recognized:"Identité non reconnue.",smb_server_unreachable:"Serveur inaccessible.",smb_service_unavailable:"Service SMB indisponible.",smb_network_status_unknown:"État du réseau inconnu.",smb_service_status_unknown:"État du service SMB inconnu.",smb_domain_controller_unavailable:"Contrôleur de domaine inaccessible.",smb_domain_status_unknown:"État du domaine inconnu.",smb_share_insufficient_permission:"Droits de partage insuffisants.",smb_ntfs_insufficient_permission:"Droits NTFS insuffisants.",smb_invalid_file:"Document déjà existant ou nom invalide.",smb_transfer_error:"Dépôt SMB impossible."
 });
 const fail=(code,message=errors[code])=>({success:false,code,message});
 const good=code=>({success:true,code,message:errors[code]});
+const smtpErrors=Object.keys(errors).filter(k=>k.startsWith("smtp_")&&k!=="smtp_completed");
 const smbErrors=Object.keys(errors).filter(k=>k.startsWith("smb_")&&k!=="smb_completed");
 function validateState(saved,mfcAssetId){
  if(!saved||![1,2,3].includes(saved.version)||saved.mfcAssetId!==mfcAssetId||
  !Number.isSafeInteger(saved.nextScanId)||saved.nextScanId<1||!Array.isArray(saved.attempts))
   throw Error("Sauvegarde de numérisation invalide.");
- const attemptErrors=["asset_missing","asset_offline","scanner_missing","destination_not_implemented","usb_port_missing","usb_port_occupied","usb_absent","usb_file_exists","usb_storage_error",...smbErrors];
+ const attemptErrors=["asset_missing","asset_offline","scanner_missing","destination_not_implemented","usb_port_missing","usb_port_occupied","usb_absent","usb_file_exists","usb_storage_error",...smbErrors,...smtpErrors];
  if(saved.nextScanId!==saved.attempts.length+1||saved.attempts.some((a,i)=>
  !a||(a.timestamp!==undefined&&!Number.isFinite(Date.parse(a.timestamp)))||a.id!=="scan-"+(i+1)||!validDocument(a.document)||!validType(a.destination)||a.targetAssetId!==undefined||(a.author!==undefined&&(a.destination!=="smb"||!validAuthor(a.author)||Object.keys(a.author).some(k=>!["accountId","label"].includes(k))))||
- (a.status==="termine"?!(saved.version>=2&&a.code==="scan_completed"&&((a.destination==="usb_key"&&a.message===errors.scan_completed)||(saved.version===3&&a.destination==="smb"&&a.message===errors.smb_completed))):
+ (a.status==="termine"?!(saved.version>=2&&a.code==="scan_completed"&&((a.destination==="usb_key"&&a.message===errors.scan_completed)||(saved.version===3&&a.destination==="smb"&&a.message===errors.smb_completed)||(saved.version===3&&a.destination==="smtp"&&a.message===errors.smtp_completed))):
  a.status!=="erreur"||!attemptErrors.includes(a.code)||a.message!==errors[a.code]||
- (a.code.startsWith("usb_")&&a.destination!=="usb_key")||(a.code.startsWith("smb_")&&a.destination!=="smb"))))
+ (a.code.startsWith("usb_")&&a.destination!=="usb_key")||(a.code.startsWith("smb_")&&a.destination!=="smb")||(a.code.startsWith("smtp_")&&a.destination!=="smtp"))))
   throw Error("Historique de numérisation invalide.");
  const port=saved.version===2?saved.usbPortId:null;
  if(port!==null&&(typeof port!=="string"||!port.length))throw Error("État de clé USB invalide.");
@@ -40,7 +42,7 @@ function validateState(saved,mfcAssetId){
  id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message,...(a.timestamp?{timestamp:a.timestamp}:{}),...(a.author?{author:{accountId:a.author.accountId,label:a.author.label}}:{})
  }))};
 }
-export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,now=()=>new Date()}={}){
+export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpClient,now=()=>new Date()}={}){
  if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function")throw Error("Registre d'actifs requis.");
  const mfc=registry.getAsset(mfcAssetId);
  if(!mfc||registry.getProfile(mfc.profileId)?.name!=="Photocopieur multifonction laser couleur")throw Error("Profil multifonction laser couleur requis.");
@@ -96,7 +98,11 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,now=()=
    const r=smbClient.deposit(request.config,name);
    code=r.success&&r.code==="smb_file_created"?"smb_completed":smbErrors.includes("smb_"+r.code)?"smb_"+r.code:"smb_transfer_error";
   }
-  const success=code==="scan_completed"||code==="smb_completed",message=errors[code];if(code==="smb_completed")code="scan_completed";
+  if(code==="destination_not_implemented"&&destination==="smtp"&&smtpClient?.send){
+   const r=smtpClient.send(request.config,request.to,name);
+   code=r.success?"smtp_completed":smtpErrors.includes(r.code)?r.code:"smtp_transfer_error";
+  }
+  const success=["scan_completed","smb_completed","smtp_completed"].includes(code),message=errors[code];if(code==="smb_completed"||code==="smtp_completed")code="scan_completed";
   const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message,timestamp:now().toISOString(),...(author?{author}:{})};
   state.attempts.push(attempt);
   return {success,code,message,attempt:copy(attempt)};
