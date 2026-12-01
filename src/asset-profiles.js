@@ -479,9 +479,12 @@ export function createAssetRegistry(saved){
  const physical=()=>[...s.assets.flatMap(a=>(a.disks??[]).map(d=>({...d,assetId:a.id}))),...s.detachedDisks.map(d=>({...d,assetId:null}))];
  const raidMember=id=>s.raids.find(g=>g.members.some(m=>m.diskId===id));
  function raidInfo(g){
-  const ds=physical(),members=g.members.map(m=>({id:m.diskId,capacityTB:ds.find(d=>d.id===m.diskId)?.capaciteGo/1000,role:m.role}));
+  const ds=physical(),actual=g.members.map(m=>({id:m.diskId,capacityTB:ds.find(d=>d.id===m.diskId)?.capaciteGo/1000,role:m.role}));
+  const members=actual.map(m=>m.role==="active"&&g.memberCapacityTB!==undefined?{...m,capacityTB:Math.min(m.capacityTB,g.memberCapacityTB)}:m);
+  const excess=actual.reduce((sum,m,i)=>sum+m.capacityTB-members[i].capacityTB,0);
   const missing=g.members.filter(m=>ds.find(d=>d.id===m.diskId)?.assetId!==g.assetId).map(m=>m.diskId);
   const r=inspectAssetRaid(g.assetId,{format:"raid-configuration",schemaVersion:1,level:g.level,disks:members},missing);
+  if(r.ok&&excess>0){const c=r.value.calculated.capacitiesTB;for(const k of ["rawTotal","rawActive","unused"])c[k]=Math.round((c[k]+excess)*1e9)/1e9;}
   if(r.ok&&g.failed===true)r.value.failures={...r.value.failures,available:false,degraded:false};
   return r;
  }
@@ -512,7 +515,9 @@ export function createAssetRegistry(saved){
   raidIds.add(g.id);
   for(const m of g.members){const d=physical().find(d=>d.id===m.diskId);if(memberIds.has(m.diskId)||!d||(d.assetId!==null&&d.assetId!==g.assetId))throw Error("Appartenance RAID invalide");memberIds.add(m.diskId);}
   if(g.failed!==undefined&&typeof g.failed!=="boolean")throw Error("État RAID invalide");
+  if(g.memberCapacityTB!==undefined&&(!Number.isFinite(g.memberCapacityTB)||g.memberCapacityTB<=0||g.members.some(m=>m.role==="active"&&physical().find(d=>d.id===m.diskId).capaciteGo/1000<g.memberCapacityTB)))throw Error("Capacité RAID invalide");
   const info=raidInfo(g);if(!info.ok)throw Error("Configuration RAID invalide");
+  g.memberCapacityTB??=Math.min(...info.value.configuration.disks.filter(d=>d.role==="active").map(d=>d.capacityTB));
   g.failed=g.failed===true||!info.value.failures.available;
   if(g.rebuild!==undefined){const b=g.rebuild;if(!b||g.failed||!Number.isInteger(b.progress)||b.progress<0||b.progress>=100||!info.value.failures.activeFailures.includes(b.target)||!info.value.calculated.spareDiskIds.includes(b.spare)||info.value.failures.spareFailures.includes(b.spare)||!raidInfo(replacement(g,b.target,b.spare)).ok||raidInfo(replacement(g,b.target,b.spare)).value.calculated.capacitiesTB.usable!==info.value.calculated.capacitiesTB.usable)throw Error("Reconstruction RAID invalide");}
  }
@@ -884,6 +889,7 @@ export function createAssetRegistry(saved){
   if(!Number.isSafeInteger(s.nextRaid+1))return result(false,"id_exhausted","Identifiants épuisés.");
   const g={id:"raid-"+s.nextRaid,assetId,level,failed:false,members:members.map(m=>({diskId:m.diskId,role:m.role}))};
   const r=raidInfo(g);if(!r.ok)return result(false,"invalid_raid",r.errors[0].message);
+  g.memberCapacityTB=Math.min(...r.value.configuration.disks.filter(d=>d.role==="active").map(d=>d.capacityTB));
   s.raids.push(g);s.nextRaid++;s.revision++;return result(true,"raid_created","Grappe RAID créée.",{raid:clone(g)});
  }
  function advanceRaidRebuild(assetId,raidId,step){
