@@ -177,3 +177,50 @@ test("Dissolution HS confirmée : volumes ciblés, disques préservés, recréat
  assert.ok(![v.id,w.id,local.id].includes(fresh.id));
  assert.deepEqual(restoreAssetRegistry(r.exportState()).exportState(),r.exportState());
 });
+
+test("Hot Spare automatique : progression persistante et capacité figée même si le plus petit membre est remplacé",()=>{
+ const {r,id,create}=setup();
+ const members=[4000,8000,8000,8000,8000].map((capaciteGo,i)=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo,type:"HDD"}).component.id,role:i===4?"spare":"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ const v=create("Documents",8,0,g.id,"To").volume;
+ r.detachPhysicalDisk(id,members[0].diskId);
+ assert.deepEqual(r.listAssetRaids(id)[0].rebuild,{target:members[0].diskId,spare:members[4].diskId,progress:0});
+ assert.equal(r.advanceRaidRebuild(id,g.id,40).success,true);
+ const restored=restoreAssetRegistry(r.exportState());
+ assert.equal(restored.listAssetRaids(id)[0].rebuild.progress,40);
+ assert.equal(restored.advanceRaidRebuild(id,g.id,60).success,true);
+ const next=restored.listAssetRaids(id)[0];
+ assert.equal(next.rebuild,undefined);assert.equal(next.failures.degraded,false);
+ assert.equal(next.calculated.capacitiesTB.usable,12);
+ assert.equal(next.calculated.capacitiesTB.rawActive,32);
+ assert.equal(next.calculated.capacitiesTB.unused,16);
+ assert.equal(next.members[0].diskId,members[4].diskId);
+ assert.equal(next.members[0].role,"active");
+ const layout=restored.inspectStorageLayout(id).supports.find(d=>d.id===g.id);
+ assert.deepEqual(layout.volumes,[v]);assert.equal(layout.unallocatedMB,4000000);
+ assert.deepEqual(restoreAssetRegistry(restored.exportState()).exportState(),restored.exportState());
+ const spare=restored.addAssetComponent(id,"disk",{capaciteGo:4000,type:"HDD"}).component.id;
+ assert.equal(restored.addRaidSpare(id,g.id,spare).success,true);
+ assert.equal(restored.listAssetRaids(id)[0].calculated.counts.spare,1);
+});
+test("Hot Spare : deuxième panne RAID 5 pendant reconstruction, HS persistant",()=>{
+ const {r,id}=setup();
+ const members=Array.from({length:5},(_,i)=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo:4000,type:"HDD"}).component.id,role:i===4?"spare":"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ r.detachPhysicalDisk(id,members[0].diskId);
+ assert.equal(r.advanceRaidRebuild(id,g.id,30).success,true);
+ r.detachPhysicalDisk(id,members[1].diskId);
+ assert.equal(r.listAssetRaids(id)[0].failed,true);
+ assert.equal(r.listAssetRaids(id)[0].rebuild,undefined);
+ assert.equal(r.advanceRaidRebuild(id,g.id,70).success,false);
+ r.attachPhysicalDisk(id,members[0].diskId);r.attachPhysicalDisk(id,members[1].diskId);
+ assert.equal(restoreAssetRegistry(r.exportState()).listAssetRaids(id)[0].failed,true);
+});
+test("Hot Spare plus grand avec plusieurs membres de capacité minimale",()=>{
+ const {r,id}=setup();
+ const members=[4000,4000,4000,4000,8000].map((capaciteGo,i)=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo,type:"HDD"}).component.id,role:i===4?"spare":"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ r.detachPhysicalDisk(id,members[0].diskId);
+ assert.equal(r.advanceRaidRebuild(id,g.id,100).success,true);
+ const next=r.listAssetRaids(id)[0];assert.equal(next.calculated.capacitiesTB.usable,12);assert.equal(next.calculated.capacitiesTB.unused,4);assert.equal(next.calculated.capacitiesTB.rawTotal,20);
+});
