@@ -481,7 +481,9 @@ export function createAssetRegistry(saved){
  function raidInfo(g){
   const ds=physical(),members=g.members.map(m=>({id:m.diskId,capacityTB:ds.find(d=>d.id===m.diskId)?.capaciteGo/1000,role:m.role}));
   const missing=g.members.filter(m=>ds.find(d=>d.id===m.diskId)?.assetId!==g.assetId).map(m=>m.diskId);
-  return inspectAssetRaid(g.assetId,{format:"raid-configuration",schemaVersion:1,level:g.level,disks:members},missing);
+  const r=inspectAssetRaid(g.assetId,{format:"raid-configuration",schemaVersion:1,level:g.level,disks:members},missing);
+  if(r.ok&&g.failed===true)r.value.failures={...r.value.failures,available:false,degraded:false};
+  return r;
  }
  const allSupports=()=>{
   const disks=physical().filter(d=>!raidMember(d.id)).map(d=>({id:d.id,capacityMB:capacityMB(d.capaciteGo),type:d.type}));
@@ -492,7 +494,9 @@ export function createAssetRegistry(saved){
   if(!g||!/^raid-[1-9]\d*$/.test(g.id)||Number(g.id.slice(5))>=s.nextRaid||raidIds.has(g.id)||!s.assets.some(a=>a.id===g.assetId)||!Array.isArray(g.members)||!g.members.every(m=>m&&typeof m.diskId==="string"&&["active","spare"].includes(m.role)))throw Error("Grappe RAID invalide");
   raidIds.add(g.id);
   for(const m of g.members){const d=physical().find(d=>d.id===m.diskId);if(memberIds.has(m.diskId)||!d||(d.assetId!==null&&d.assetId!==g.assetId))throw Error("Appartenance RAID invalide");memberIds.add(m.diskId);}
-  if(!raidInfo(g).ok)throw Error("Configuration RAID invalide");
+  if(g.failed!==undefined&&typeof g.failed!=="boolean")throw Error("État RAID invalide");
+  const info=raidInfo(g);if(!info.ok)throw Error("Configuration RAID invalide");
+  g.failed=g.failed===true||!info.value.failures.available;
  }
  if(s.storageLayout===undefined){
   const volumes=[];let nextId=1;
@@ -825,8 +829,8 @@ export function createAssetRegistry(saved){
  function detachPhysicalDisk(assetId,diskId){
   const a=getA(assetId),i=a?.disks?.findIndex(d=>d.id===diskId)??-1;
   if(i<0)return result(false,"not_found","Disque introuvable dans cet équipement.");
-  const [disk]=a.disks.splice(i,1);s.detachedDisks.push(disk);s.revision++;
-  return result(true,"disk_detached","Disque retiré. Volumes conservés.",{component:clone(disk)});
+  const [disk]=a.disks.splice(i,1);s.detachedDisks.push(disk);const g=raidMember(diskId);if(g&&!raidInfo(g).value.failures.available)g.failed=true;s.revision++;
+  return result(true,"disk_detached",g?.failed?"Disque retiré. Grappe RAID HS.":g?"Disque RAID retiré.":"Disque retiré. Volumes conservés.",{component:clone(disk)});
  }
  function attachPhysicalDisk(assetId,diskId){
   const a=getA(assetId),i=s.detachedDisks.findIndex(d=>d.id===diskId);
@@ -835,7 +839,7 @@ export function createAssetRegistry(saved){
   const member=raidMember(diskId);if(member&&member.assetId!==assetId)return result(false,"raid_member","Ce disque appartient à une grappe RAID d’un autre équipement.");
   const [disk]=s.detachedDisks.splice(i,1);a.disks??=[];a.disks.push(disk);
   if(a.values)a.values.stockage_go=null;
-  s.revision++;return result(true,"disk_attached","Disque installé. Volumes conservés.",{component:clone(disk)});
+  s.revision++;return result(true,"disk_attached",member?.failed?"Disque installé. Grappe RAID toujours HS.":member?"Disque RAID installé.":"Disque installé. Volumes conservés.",{component:clone(disk)});
  }
  function inspectStorageLayout(assetId){
   const a=getA(assetId);if(!a||!getP(a.profileId)?.processorInventory)return result(false,"not_supported","Inventaire non disponible.");
@@ -859,7 +863,7 @@ export function createAssetRegistry(saved){
   if(!a||!getP(a.profileId)?.processorInventory||!Array.isArray(members))return result(false,"invalid_raid","Configuration RAID invalide.");
   if(members.some(m=>!m||!a.disks?.some(d=>d.id===m.diskId)||raidMember(m.diskId)||s.storageLayout.volumes.some(v=>v.supportId===m.diskId)))return result(false,"disk_in_use","Sélectionner des disques autonomes installés, sans volume.");
   if(!Number.isSafeInteger(s.nextRaid+1))return result(false,"id_exhausted","Identifiants épuisés.");
-  const g={id:"raid-"+s.nextRaid,assetId,level,members:members.map(m=>({diskId:m.diskId,role:m.role}))};
+  const g={id:"raid-"+s.nextRaid,assetId,level,failed:false,members:members.map(m=>({diskId:m.diskId,role:m.role}))};
   const r=raidInfo(g);if(!r.ok)return result(false,"invalid_raid",r.errors[0].message);
   s.raids.push(g);s.nextRaid++;s.revision++;return result(true,"raid_created","Grappe RAID créée.",{raid:clone(g)});
  }
