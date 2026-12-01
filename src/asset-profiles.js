@@ -868,11 +868,14 @@ export function createAssetRegistry(saved){
   s.raids.push(g);s.nextRaid++;s.revision++;return result(true,"raid_created","Grappe RAID créée.",{raid:clone(g)});
  }
  function listAssetRaids(assetId){return s.raids.filter(g=>g.assetId===assetId).map(g=>({...clone(g),...raidInfo(g).value}));}
- function removeAssetRaid(assetId,raidId){
+ function removeAssetRaid(assetId,raidId,{confirmLoss=false}={}){
   const i=s.raids.findIndex(g=>g.id===raidId&&g.assetId===assetId);
   if(i<0)return result(false,"not_found","Grappe introuvable.");
-  if(s.storageLayout.volumes.some(v=>v.supportId===raidId))return result(false,"raid_in_use","Supprimer les volumes avant de dissoudre la grappe.");
-  s.raids.splice(i,1);s.revision++;return result(true,"raid_removed","Grappe dissoute.");
+  const g=s.raids[i],volumes=s.storageLayout.volumes.filter(v=>v.supportId===raidId);
+  if(!g.failed&&volumes.length)return result(false,"raid_in_use","Supprimer les volumes avant de dissoudre la grappe.");
+  if(g.failed&&confirmLoss!==true)return result(false,"confirmation_required","Confirmer la dissolution de la grappe HS et la perte définitive de ses volumes.",{volumeCount:volumes.length});
+  if(g.failed)s.storageLayout.volumes=s.storageLayout.volumes.filter(v=>v.supportId!==raidId);
+  s.raids.splice(i,1);s.revision++;return result(true,"raid_removed",g.failed?"Grappe HS dissoute. Volumes supprimés.":"Grappe dissoute.",{removedVolumeCount:volumes.length});
  }
  function renameProfile(id,name){
   const p=getP(id);if(!p)return result(false,"not_found","Profil introuvable.");
