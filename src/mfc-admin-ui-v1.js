@@ -42,7 +42,7 @@ function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf",show
   '<div data-mfc-readers></div><div data-mfc-files></div>'+ 
   '</section>';
 }
-export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin}={}){
+export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
@@ -60,11 +60,16 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  const journalRoot=root.querySelector('[data-mfc-section="journal"]');
 
  const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue});
- const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan,smbClient:smbClient?{deposit:(config,document)=>smbClient.depositAuthenticated(config,document),getIdentity:()=>smbClient.getIdentity?.()}:undefined});
+ const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan,smtpClient,smbClient:smbClient?{deposit:(config,document)=>smbClient.depositAuthenticated(config,document),getIdentity:()=>smbClient.getIdentity?.()}:undefined});
  const explorer=createReaderExplorer({getStorage:scan.getStorage,assetId:mfcAssetId});
  explorer.openUsb(scan.getUsbSpaceId());
  let scanMessage="",scanSuccess=true,scanDocument="scan001.pdf";
  let smbConfig={paths:[...new Set((Array.isArray(savedSmbConfig?.paths)?savedSmbConfig.paths:[savedSmbConfig?.path]).filter(p=>parseSmbUnc(p)))]},smbDraft="",smbMessage="",smbSuccess=true,smbDocument="scan001.pdf",activeScan="usb_key",loginUi=null,loginRoot=null,selectedPath="",selectedServer="",smbAuthError="";
+ let smtpConfig={email:"",host:"",port:"587",security:"starttls",username:"",password:"",...savedSmtpConfig},smtpMessage="",smtpSuccess=true,smtpDocument="scan001.pdf",smtpTo="";
+ function renderSmtp(){
+  const field=(key,label,type="text")=>'<label>'+label+' <input name="'+key+'" type="'+type+'" required value="'+esc(smtpConfig[key])+'" '+(key==="port"?'inputmode="numeric" style="width:85px"':'')+'></label>';
+  return '<section class="mfc-usb-scan"><h3>Numérisation vers e-mail</h3><details><summary>Configuration SMTP</summary><form data-mfc-form="smtp-config" class="mfc-smb-fields">'+field("email","Expéditeur","email")+field("host","Serveur")+field("port","Port")+'<label>Sécurité <select name="security">'+choices(["starttls","ssl","none"],smtpConfig.security)+'</select></label>'+field("username","Identifiant")+field("password","Mot de passe","password")+'<button type="submit">Enregistrer</button></form></details><form data-mfc-form="smtp-scan" class="mfc-usb-actions"><label>Destinataire <input type="email" name="to" required value="'+esc(smtpTo)+'"></label><label>Document <input name="document" required maxlength="120" value="'+esc(smtpDocument)+'"></label><button type="submit">Numériser</button></form>'+(smtpMessage?'<p role="status" class="'+(smtpSuccess?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(smtpMessage)+'</p>':"")+(activeScan==="smtp"?scanProgressMarkup():"")+'</section>';
+ }
  function smbServers(){return [...new Map(smbConfig.paths.map(p=>parseSmbUnc(p).server).map(s=>[s.toLowerCase(),s])).values()];}
  function captureSmb(){const f=scannerRoot.querySelector('[data-mfc-form="smb-config"]');if(f){const field=f.querySelector('[name="path"]');if(field)smbDraft=field.value;}const selection=scannerRoot.querySelector('[data-smb-destination]');if(selection)selectedPath=selection.value;}
  function renderSmb(){return '<section class="mfc-usb-scan"><h3>Numérisation vers un dossier réseau</h3><details><summary>Configuration des destinations SMB</summary><form data-mfc-form="smb-config" class="mfc-smb-fields"><label>Chemin réseau SMB<input name="path" required value="'+esc(smbDraft)+'" autocomplete="off"></label><button type="submit">Ajouter</button></form><div>'+smbConfig.paths.map((path,i)=>'<div class="mfc-usb-actions"><span>'+esc(path)+'</span><button type="button" data-mfc-action="smb-remove" data-path-index="'+i+'">Supprimer</button></div>').join("")+'</div></details><div data-smb-login></div><p data-smb-availability role="status" class="mfc-scan-bad" hidden></p>'+(smbMessage?'<p data-smb-feedback role="status" class="'+(smbSuccess?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(smbMessage)+'</p>':"")+'<form data-mfc-form="smb-scan" class="mfc-usb-actions"><label>Dossier de destination <select data-smb-destination name="destination" disabled></select></label><label>Document <input name="document" required maxlength="120" value="'+esc(smbDocument)+'"></label><button type="submit" disabled>Numériser</button></form>'+(activeScan==="smb"?scanProgressMarkup():"")+'</section>';}
@@ -80,10 +85,10 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  function updateProgress(state){
   updateScanProgress(scannerRoot,state);
   const busy=state.phase==="running";
-  for(const el of scannerRoot.querySelectorAll('[data-mfc-form="usb-scan"] button,[data-mfc-form="usb-scan"] input,[data-mfc-form="smb-config"] button,[data-mfc-form="smb-config"] input,[data-mfc-form="smb-scan"] input'))el.disabled=busy;
+  for(const el of scannerRoot.querySelectorAll('[data-mfc-form="usb-scan"] button,[data-mfc-form="usb-scan"] input,[data-mfc-form="smb-config"] button,[data-mfc-form="smb-config"] input,[data-mfc-form="smb-scan"] input,[data-mfc-form="smtp-config"] input,[data-mfc-form="smtp-config"] select,[data-mfc-form="smtp-config"] button,[data-mfc-form="smtp-scan"] input,[data-mfc-form="smtp-scan"] button'))el.disabled=busy;
   updateDestinations();updateServer();
  }
- function scannerView(message=""){captureSmb();scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument,activeScan==="usb_key")+(smbClient?renderSmb():"");renderReaderExplorer({explorer,readersRoot:scannerRoot.querySelector("[data-mfc-readers]"),filesRoot:scannerRoot.querySelector("[data-mfc-files]"),showLetters:false,onChange:()=>scannerView()});updateLogin();updateProgress(progress.getState());}
+ function scannerView(message=""){captureSmb();scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument,activeScan==="usb_key")+(smbClient?renderSmb():"")+(smtpClient?renderSmtp():"");renderReaderExplorer({explorer,readersRoot:scannerRoot.querySelector("[data-mfc-readers]"),filesRoot:scannerRoot.querySelector("[data-mfc-files]"),showLetters:false,onChange:()=>scannerView()});updateLogin();updateProgress(progress.getState());}
  function showScanResult(r){if(r.success&&r.code==="usb_inserted")explorer.openUsb(scan.getUsbSpaceId());scanMessage=r.message;scanSuccess=r.success;scannerView();}
 
  journalRoot.innerHTML='<h3>Journal du multifonction</h3><div data-journal-table></div>';
@@ -119,6 +124,18 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  function onSubmit(e){
   const form=e.target;
   if(!root.contains(form))return;
+  if(form?.dataset?.mfcForm==="smtp-config"){
+   e.preventDefault();if(progress.getState().phase==="running")return;
+   const data=Object.fromEntries(new FormData(form));
+   smtpConfig={email:data.email.trim(),host:data.host.trim(),port:data.port.trim(),security:data.security,username:data.username.trim(),password:data.password};
+   smtpSuccess=true;smtpMessage="Configuration SMTP enregistrée.";scannerView();return;
+  }
+  if(form?.dataset?.mfcForm==="smtp-scan"){
+   e.preventDefault();if(progress.getState().phase==="running")return;
+   const data=new FormData(form);smtpTo=String(data.get("to")??"");smtpDocument=String(data.get("document")??"");activeScan="smtp";smtpMessage="";smtpSuccess=true;
+   const request={destination:"smtp",document:smtpDocument,to:smtpTo,config:{...smtpConfig}};
+   scannerView();progress.start(()=>{const r=scan.submit(request);smtpMessage=r.message;smtpSuccess=r.success;return r;});return;
+  }
   if(form?.dataset?.mfcForm==="smb-config"){
    e.preventDefault();captureSmb();if(progress.getState().phase==="running")return;
    if(!parseSmbUnc(smbDraft)){smbSuccess=false;smbMessage="Chemin UNC invalide.";}else if(smbConfig.paths.some(p=>p.toLowerCase()===smbDraft.toLowerCase())){smbSuccess=false;smbMessage="Destination déjà enregistrée.";}else{loginUi?.logout();smbConfig.paths.push(smbDraft);smbSuccess=true;smbMessage="Destination SMB enregistrée.";}scannerView();return;
@@ -156,6 +173,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   getJobs:()=>printer.getJobs(),
   exportQueue:()=>printer.exportQueue(),
   exportScan:()=>scan.exportState(),
+  exportSmtpConfig:()=>({...smtpConfig}),
   exportSmbConfig:()=>({paths:[...smbConfig.paths]}),
   getStorage:scan.getStorage,
   getUsbSpaceId:scan.getUsbSpaceId,
