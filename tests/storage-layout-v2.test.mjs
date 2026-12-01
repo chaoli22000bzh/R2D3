@@ -146,3 +146,34 @@ test("RAID 5 : un retrait toléré ne déclenche pas l'état HS",()=>{
  assert.equal(r.listAssetRaids(id)[0].failures.available,true);
  assert.equal(r.listAssetRaids(id)[0].failed,false);
 });
+
+test("Dissolution HS confirmée : volumes ciblés, disques préservés, recréation vide",()=>{
+ const {r,id,disk,create}=setup();
+ const local=create("Système",250).volume;
+ const members=Array.from({length:4},()=>({diskId:r.addAssetComponent(id,"disk",{capaciteGo:4000}).component.id,role:"active"}));
+ const g=r.createAssetRaid(id,"5",members).raid;
+ const v=create("Documents",8,0,g.id,"To").volume;
+ const w=create("Archives",2,8000000,g.id,"To").volume;
+ const healthy=r.exportState();
+ assert.equal(r.removeAssetRaid(id,g.id,{confirmLoss:true}).code,"raid_in_use");
+ assert.deepEqual(r.exportState(),healthy);
+ r.detachPhysicalDisk(id,members[0].diskId);r.detachPhysicalDisk(id,members[1].diskId);
+ const before=r.exportState();
+ assert.equal(r.removeAssetRaid(id,g.id).code,"confirmation_required");
+ assert.equal(r.removeAssetRaid(id,g.id,{confirmLoss:false}).code,"confirmation_required");
+ assert.deepEqual(r.exportState(),before);
+ const removed=r.removeAssetRaid(id,g.id,{confirmLoss:true});
+ assert.equal(removed.success,true);assert.equal(removed.removedVolumeCount,2);
+ assert.deepEqual(r.exportState().storageLayout.volumes,[local]);
+ assert.equal(r.listAssetRaids(id).length,0);
+ assert.deepEqual(r.listDetachedDisks().map(d=>d.id),members.slice(0,2).map(m=>m.diskId));
+ for(const m of members.slice(0,2))assert.equal(r.attachPhysicalDisk(id,m.diskId).success,true);
+ const next=r.createAssetRaid(id,"5",members).raid;
+ assert.notEqual(next.id,g.id);
+ const layout=r.inspectStorageLayout(id).supports.find(d=>d.id===next.id);
+ assert.equal(layout.available,true);assert.equal(layout.unallocatedMB,12000000);
+ assert.deepEqual(layout.volumes,[]);
+ const fresh=create("Nouveau",1,0,next.id,"To").volume;
+ assert.ok(![v.id,w.id,local.id].includes(fresh.id));
+ assert.deepEqual(restoreAssetRegistry(r.exportState()).exportState(),r.exportState());
+});
