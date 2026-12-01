@@ -193,3 +193,17 @@ test("Scan SMB : dépôt, journal et restauration indépendants de la clé",()=>
 test("Scan SMB : auteur historique stable et aucun secret, USB sans auteur",()=>{const {registry,mfc}=fixture();let actor={accountId:"a1",label:"CYBERNET\\jmartin",password:"secret"};const smbClient={getIdentity:()=>actor,deposit:()=>({success:true,code:"smb_file_created"})};const scan=createScanServiceV1({registry,mfcAssetId:mfc.id,smbClient});scan.submit({destination:"smb",document:"julie.pdf"});actor={accountId:"a2",label:"CYBERNET\\pdupont"};scan.submit({destination:"smb",document:"pierre.pdf"});scan.submit(request);const saved=scan.exportState();assert.deepEqual(saved.attempts.map(a=>a.author),[{accountId:"a1",label:"CYBERNET\\jmartin"},{accountId:"a2",label:"CYBERNET\\pdupont"},undefined]);assert.equal(JSON.stringify(saved).includes("secret"),false);assert.deepEqual(createScanServiceV1({registry,mfcAssetId:mfc.id,saved}).exportState(),saved);});
 
 test("Scan SMB : incidents journalisés avec auteur et restaurés sans rejeu",()=>{const {registry,mfc}=fixture();let code="server_unreachable",calls=0;const smbClient={getIdentity:()=>({accountId:"a1",label:"CYBERNET\\jmartin"}),deposit:()=>{calls++;return {success:false,code};}};const scan=createScanServiceV1({registry,mfcAssetId:mfc.id,smbClient});for(const value of ["server_unreachable","service_unavailable","network_status_unknown","service_status_unknown","domain_controller_unavailable","domain_status_unknown"]){code=value;const r=scan.submit({destination:"smb",document:"scan.pdf"});assert.equal(r.code,"smb_"+value);assert.equal(r.attempt.status,"erreur");assert.equal(r.attempt.author.label,"CYBERNET\\jmartin");}const saved=scan.exportState();assert.deepEqual(createScanServiceV1({registry,mfcAssetId:mfc.id,saved}).exportState(),saved);assert.equal(calls,6);});
+
+test("SMTP scan : journal final, erreur réseau, reprise et restauration sans rejeu",()=>{
+ const {registry,mfc}=fixture();let calls=0,reachable=false;
+ const smtpClient={send(config,to,document){calls++;assert.equal(to,"technicien@cybernet.fr");assert.equal(document,"scan001.pdf");return reachable?{success:true}:{success:false,code:"smtp_unreachable"};}};
+ const scan=createScanServiceV1({registry,mfcAssetId:mfc.id,smtpClient});
+ const req={destination:"smtp",document:"scan001.pdf",to:"technicien@cybernet.fr",config:{password:"secret"}};
+ assert.equal(scan.submit(req).code,"smtp_unreachable");
+ reachable=true;assert.equal(scan.submit(req).success,true);
+ const saved=scan.exportState();assert.equal(saved.attempts.length,2);
+ assert.equal(saved.attempts[1].message,"Document envoyé par e-mail.");
+ assert.ok(!JSON.stringify(saved).includes("secret"));
+ const restored=createScanServiceV1({registry,mfcAssetId:mfc.id,smtpClient,saved});
+ assert.deepEqual(restored.exportState(),saved);assert.equal(calls,2);
+});
