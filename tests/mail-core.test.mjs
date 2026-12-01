@@ -157,3 +157,34 @@ test("suppression définitive et vidage : confirmation et isolation",()=>{
  assert.ok(e.getSnapshot().messages.some(m=>m.id===other&&m.folder==="deleted"));
  assert.ok(e.getSnapshot().messages.some(m=>m.folder==="inbox"));
 });
+
+const smtpConfig={email:"agent@example.test",host:"smtp.example.test",port:"587",security:"starttls",username:"smtp-agent",password:"smtp-secret"};
+const smtpMail={from:"agent@example.test",to:"sav@example.test",subject:"Scan",body:"Document joint",attachments:[{name:"scan.pdf",type:"application/pdf"}]};
+test("SMTP autonome : sans compte Outlook ni service entrant, livraison unique et sauvegarde",()=>{
+ const e=createMailEngine(scenario);e.setFailure("incomingDown",true);
+ const before=e.getSnapshot().messages.length;
+ assert.equal(e.validateSmtp(smtpConfig).success,true);
+ const r=e.sendSmtp(smtpConfig,{...smtpMail,to:"sav@example.test; SAV@example.test"});
+ assert.equal(r.success,true);assert.equal(r.receivedIds.length,1);
+ const snapshot=e.getSnapshot();assert.deepEqual(snapshot.configured,[]);
+ assert.equal(snapshot.messages.length,before+1);
+ const m=snapshot.messages.find(x=>x.id===r.receivedIds[0]);
+ assert.equal(m.folder,"inbox");assert.equal(m.from,smtpMail.from);assert.deepEqual(m.attachments,smtpMail.attachments);
+ assert.equal(snapshot.messages.filter(m=>m.folder==="sent").length,0);
+ assert.deepEqual(restoreMailEngine(scenario,e.exportState()).getSnapshot(),snapshot);
+ assert.ok(!JSON.stringify(snapshot.events).includes("smtp-secret"));
+});
+test("SMTP autonome : erreurs de configuration et incidents sans création de courriel",()=>{
+ const e=createMailEngine(scenario);
+ for(const [key,value,code] of [["host","wrong.example.test","outgoingHost"],["port","25","outgoingPort"],["security","none","outgoingSecurity"],["username","bad","outgoingUsername"],["password","bad","outgoingPassword"],["email","unknown@example.test","unknown_account"]]){
+  const before=e.getSnapshot();
+  assert.equal(e.sendSmtp({...smtpConfig,[key]:value},smtpMail).code,code);
+  assert.deepEqual(e.getSnapshot(),before);
+ }
+ for(const [patch,code] of [[{from:"sav@example.test"},"invalid_message"],[{to:"bad"},"invalid_recipient"],[{attachments:[{name:"../bad.pdf"}]},"invalid_message"]]){
+  const before=e.getSnapshot();assert.equal(e.sendSmtp(smtpConfig,{...smtpMail,...patch}).code,code);assert.deepEqual(e.getSnapshot(),before);
+ }
+ e.setFailure("smtpDown",true);const before=e.getSnapshot();
+ assert.equal(e.sendSmtp(smtpConfig,smtpMail).code,"smtp_unavailable");assert.deepEqual(e.getSnapshot(),before);
+ e.setFailure("smtpDown",false);assert.equal(e.sendSmtp(smtpConfig,smtpMail).success,true);
+});
