@@ -1,4 +1,5 @@
 import {createStorageCore} from "./storage-core-v1.js";
+import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 /* Socle commun de numérisation R2D3 V1.
  * Clé USB directement insérée : références PDF fictives, aucun fichier réel.
  * Le registre d'actifs reste la source de vérité du matériel.
@@ -53,7 +54,9 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
  // Migration unique des anciennes sauvegardes ; les nouveaux fichiers ne sont jamais déduits du journal.
  const legacyFiles=[...new Map(state.attempts.filter(a=>a.destination==="usb_key"&&a.status==="termine").map(a=>[a.document.toLowerCase(),a.document])).values()];
  if(saved?.version===3&&!saved.storage)throw Error("Sauvegarde StorageCore invalide.");
- const storage=createStorageCore({spaces:[{id:keyId,name:"Clé USB",type:"usb",files:legacyFiles}],mounts:state.legacyPort?[{spaceId:keyId,assetId:mfcAssetId,portId:state.legacyPort,letter:"D:"}]:[],saved:saved?.version===3?saved.storage:undefined,checkPort});
+ const usbStorage=createStorageCore({spaces:[{id:keyId,name:"Clé USB",type:"usb",files:legacyFiles}],mounts:state.legacyPort?[{spaceId:keyId,assetId:mfcAssetId,portId:state.legacyPort,letter:"D:"}]:[],saved:saved?.version===3?saved.storage:undefined,checkPort});
+ const combined=typeof registry.listVolumeReaders==="function"?createVolumeExplorerStorage({registry,usbStorage}):null;
+ const storage=combined?{...combined,mountUsb:combined.mountFirstAvailableUsb}:usbStorage;
  if(!storage.exportState().spaces.some(s=>s.id===keyId&&s.type==="usb"))throw Error("Clé USB invalide.");
  delete state.legacyPort;
  function mount(){return storage.exportState().mounts.find(m=>m.spaceId===keyId&&m.assetId===mfcAssetId);}

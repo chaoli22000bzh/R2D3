@@ -7,7 +7,10 @@ export function createVolumeExplorerStorage({registry,usbStorage}){
  function writeFile({assetId,letter,file}={}){return local(assetId,letter)?registry.writeVolumeFile(assetId,letter.slice(0,1),file):usbStorage.writeFile({assetId,letter,file});}
  function setVolumeReader(assetId,volumeId,letter){if(letter!==null&&usbStorage.listReaders(assetId).some(r=>r.letter===letter+":"))return {...fail("letter_in_use"),message:"Cette lettre est déjà utilisée."};return registry.setVolumeReader(assetId,volumeId,letter);}
  function mountUsb(args={}){if(local(args.assetId,args.letter))return fail("letter_conflict");return usbStorage.mountUsb(args);}
- function insertUsb({assetId,spaceId}={}){const mounts=usbStorage.exportState().mounts,port=(registry.getAsset(assetId)?.ports??[]).find(p=>p.type==="usb-a"&&!p.connectedCableIds?.length&&!mounts.some(m=>m.assetId===assetId&&m.portId===p.id));if(!port)return fail("port_unavailable");const used=new Set(listReaders(assetId).map(r=>r.letter));const letter=[..."DEFGHIJKLMNOPQRSTUVWXYZABC"].map(l=>l+":").find(l=>!used.has(l));if(!letter)return fail("letter_conflict");return mountUsb({assetId,spaceId,portId:port.id,letter});}
+ function firstUsbLetter(assetId){const used=new Set(listReaders(assetId).map(r=>r.letter));return [..."DEFGHIJKLMNOPQRSTUVWXYZ"].map(l=>l+":").find(l=>!used.has(l))??null;}
+ // Compatibilité du contrôleur USB V1 : il demande D:, mais le montage physique choisit la première lettre libre.
+ function mountFirstAvailableUsb(args={}){const letter=firstUsbLetter(args.assetId);return letter?mountUsb({...args,letter}):fail("letter_conflict");}
+ function insertUsb({assetId,spaceId}={}){const mounts=usbStorage.exportState().mounts,port=(registry.getAsset(assetId)?.ports??[]).find(p=>p.type==="usb-a"&&!p.connectedCableIds?.length&&!mounts.some(m=>m.assetId===assetId&&m.portId===p.id));if(!port)return fail("port_unavailable");return mountFirstAvailableUsb({assetId,spaceId,portId:port.id});}
  for(const a of registry.listAssets()){const letters=listReaders(a.id).map(r=>r.letter);if(new Set(letters).size!==letters.length)throw Error("Conflit de lettres USB et volumes");}
- return {listReaders,listFiles,writeFile,setVolumeReader,mountUsb,insertUsb,removeUsb:args=>usbStorage.removeUsb(args),exportState:()=>usbStorage.exportState()};
+ return {listReaders,listFiles,writeFile,setVolumeReader,mountUsb, mountFirstAvailableUsb,insertUsb,removeUsb:args=>usbStorage.removeUsb(args),exportState:()=>usbStorage.exportState()};
 }
