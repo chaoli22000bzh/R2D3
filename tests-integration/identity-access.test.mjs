@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,restoreAssetRegistry,installColorMfcProfile} from "../src/asset-profiles.js";
 import {createEngine,restoreEngine} from "../src/r2d3-core.js";
 import {createR2D3IdentityIntegration} from "../src/identity-access-host.js";
 // Dépendance GitHub distincte et figée, jamais une copie du moteur d'identités.
@@ -41,7 +41,7 @@ function fixture({mfc=false}={}){
  });
  let mfcId;
  if(mfc){
-  const profile=registry.createProfile("MFC de recette").profile;
+  const profile=installColorMfcProfile(registry).profile;
   mfcId=registry.createAsset(profile.id,{name:"MFC01"}).asset.id;
   networkScenario.objects.push({...structuredClone(existing),id:"mfc-01",name:"MFC01",assetId:mfcId,config:{ipv4:{interfaceId:"eth0",mode:"static",address:"192.168.10.50",prefix:24}}});
   sw.ports.push({id:"5",type:"rj45"});
@@ -122,3 +122,28 @@ test("R2/R3 : restauration des trois états métier sans duplication des identit
  modify(x.network,"start-smb-mfc","srv-files","network.setApplicationService",{service:"smb",enabled:true});assert.deepEqual(x.engine.exportState(),before);
  const r=deposit();assert.equal(r.success,true,JSON.stringify(r));assert.equal(r.data.file.name,"scan001.pdf");assert.deepEqual(x.engine.exportState().sessions,before.sessions);assert.deepEqual(x.engine.exportState().profiles,before.profiles);
  });
+
+import {createSmbScanClient} from "../src/smb-scan-client-v1.js";
+import {createScanServiceV1} from "../src/scan-service-v1.js";
+test("TRANS-05 : MFC réel, identité domaine, SMB, journal et restauration coordonnée",()=>{
+ const x=fixture({mfc:true});
+ const share=x.engine.exportState().shares.find(s=>s.id==="share-1"),unc="\\\\\\\\SRV-FICHIERS\\\\"+share.name;
+ const bind=(registry,engine,saved)=>{const client=createSmbScanClient({engine,sourceMachineId:x.mfcId,resolveServer:n=>n==="SRV-FICHIERS"?x.assetIds[2]:null,resolveCredential:({login,password})=>login==="julie"&&password==="demo"?{accountId:"account-2",credentialRevision:0}:null});return {client,scan:createScanServiceV1({registry,mfcAssetId:x.mfcId,smbClient:client,saved})};};
+ const y=bind(x.registry,x.engine);
+ const cfg={path:unc,login:"julie",password:"demo"};
+ assert.ok(y.client.test(cfg).success);
+ const submit=(scan,document)=>scan.submit({destination:"smb",document,config:cfg});
+ assert.ok(submit(y.scan,"transversal1.pdf").success);
+ modify(x.network,"stop-dc1-trans","dc-01","network.setApplicationService",{service:"ad-ds",enabled:false});
+ modify(x.network,"stop-dc2-trans","dc-02","network.setApplicationService",{service:"ad-ds",enabled:false});
+ assert.equal(submit(y.scan,"transversal2.pdf").code,"smb_domain_controller_unavailable");
+ assert.equal(x.engine.exportState().files.filter(f=>f.name==="transversal2.pdf").length,0);
+ const registry=restoreAssetRegistry(x.registry.exportState()),network=restoreEngine(x.networkScenario,x.network.exportState());
+ const restored=createR2D3IdentityIntegration({identityModule,scenario:x.scenario,savedState:x.engine.exportState(),assetRegistry:registry,networkEngine:network,assetToNetworkId:x.assetToNetworkId,assetKinds:x.assetKinds});
+ const z=bind(registry,restored.engine,y.scan.exportState());
+ assert.deepEqual(z.scan.exportState(),y.scan.exportState());
+ modify(network,"start-dc2-trans","dc-02","network.setApplicationService",{service:"ad-ds",enabled:true});
+ assert.ok(submit(z.scan,"transversal2.pdf").success);
+ assert.equal(restored.engine.exportState().files.filter(f=>f.name==="transversal1.pdf").length,1);
+ assert.equal(restored.engine.exportState().files.filter(f=>f.name==="transversal2.pdf").length,1);
+});

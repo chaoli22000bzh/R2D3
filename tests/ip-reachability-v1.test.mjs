@@ -327,3 +327,31 @@ test("TRANS-02 : MFC réel, SMTP et Cloud, incident commun et restauration sans 
  assert.deepEqual(y.cloudClient.listFiles("folder").files,["cloud1.pdf","cloud2.pdf"]);
  assert.equal(y.scan.getAttempts().length,8);
 });
+
+test("TRANS-04 : Outlook, serveurs distincts, pièce jointe locale et reprise sans rejeu",()=>{
+ const registry=createAssetRegistry(),p=registry.createProfile("Poste Ethernet").profile,s=registry.createProfile("Switch Ethernet").profile;
+ assert.ok(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"NIC",start:1,count:1}).success);
+ assert.ok(registry.addPortGroup(s.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}).success);
+ assert.ok(registry.setProfileNetworkCapability(s.id,"ethernet-switching",true).success);
+ const sw=registry.createAsset(s.id,{name:"SW"}).asset;
+ const pc=registry.createAsset(p.id,{name:"PC"}).asset, incoming=registry.createAsset(p.id,{name:"IMAP"}).asset,outgoing=registry.createAsset(p.id,{name:"SMTP"}).asset;
+ const cables=[pc,incoming,outgoing].map((a,i)=>{const c=registry.createCable().cable;assert.ok(registry.connectCableEnd(c.id,0,a.ports[0].id).success);assert.ok(registry.connectCableEnd(c.id,1,sw.ports[i].id).success);assert.ok(registry.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:null,dns:[]}).success);return c;});
+ const h=createIpReachability({registry});
+ const email="julie@entreprise.test",settings={incomingHost:"imap.entreprise.test",incomingPort:"993",incomingSecurity:"ssl",outgoingHost:"smtp.entreprise.test",outgoingPort:"587",outgoingSecurity:"starttls",incomingUsername:email,incomingPassword:"demo",outgoingUsername:email,outgoingPassword:"demo"};
+ const engine=createMailEngine({accounts:[{email,type:"imap",settings}],messages:[{from:"pierre@entreprise.test",to:email,subject:"Initial",body:"Bonjour"}]});
+ const client=createMailNetworkClient({getEngine:()=>engine,observe:q=>h.observe({sourceId:pc.id,targetId:q.host===settings.incomingHost?incoming.id:outgoing.id})});
+ assert.ok(client.validateAccount({email,type:"imap",...settings}).success);
+ const draft={from:email,to:"pierre@entreprise.test",subject:"Document",body:"Bonjour",attachments:[{name:"scan.pdf",type:"application/pdf"}]};
+ assert.ok(registry.disconnectCableEnd(cables[2].id,1).success);
+ assert.equal(client.send(draft).success,false);
+ assert.ok(engine.receive({from:"pierre@entreprise.test",to:email,subject:"Reçu",body:"Bonjour"}).success);assert.equal(client.sync().length,2);
+ assert.ok(registry.connectCableEnd(cables[2].id,1,sw.ports[2].id).success);
+ assert.ok(registry.disconnectCableEnd(cables[1].id,1).success);
+ assert.ok(engine.receive({from:"pierre@entreprise.test",to:email,subject:"En attente",body:"Bonjour"}).success);
+ assert.equal(client.sync().length,2);assert.ok(client.markRead(client.sync()[0].id).success);
+ assert.ok(client.send(draft).success);
+ assert.deepEqual(client.sync().find(m=>m.subject==="Document").attachments,draft.attachments);
+ assert.ok(registry.connectCableEnd(cables[1].id,1,sw.ports[1].id).success);
+ assert.equal(client.sync().length,4);assert.equal(client.sync().filter(m=>m.subject==="Document").length,1);
+ assert.equal(client.sync().find(m=>m.subject==="Initial").read,true);
+});
