@@ -42,15 +42,11 @@ try{
   const cab=page.locator("#cabling"),front=cab.locator("#cabling-frontpanel"),visual=cab.locator("#cabling-visual");
   await visual.locator(".cv-device").filter({hasText:"PC04"}).waitFor();
   await visual.locator(".cv-device").filter({hasText:"PC05"}).waitFor();
-  // Le modèle de ports est lu dans le registre du scénario, jamais déduit du libellé.
-  const ports=await page.evaluate(async()=>{
-   const {createAssetRegistry,installDesktopProfile}=await import("/src/asset-profiles.js");
-   const r=createAssetRegistry();installDesktopProfile(r);
-   const p=r.listProfiles().find(x=>x.name==="Ordinateur");
-   const a=r.createAsset(p.id,{name:"Test"}).asset;
-   return a.ports.filter(x=>x.type==="ethernet-rj45").map(x=>x.name);
-  });
-  assert.ok(ports.length);
+  // Lire le véritable parc exporté par le banc, pas un profil générique sans ports.
+  const topologyDownload=page.waitForEvent("download");await page.locator("#save").click();
+  const topology=JSON.parse(await readFile(await (await topologyDownload).path()));
+  const ports=topology.modules.registry.assets.find(a=>a.name==="PC04").ports.filter(x=>x.type==="ethernet-rj45").map(x=>x.name);
+  assert.ok(ports.length,"Le scénario de câblage doit contenir un port Ethernet");
   const p1=visual.locator(".cv-device").filter({hasText:"PC04"}).getByRole("button",{name:ports[0],exact:true});
   const p2=visual.locator(".cv-device").filter({hasText:"PC05"}).getByRole("button",{name:ports[0],exact:true});
   await p1.click();await p2.click();
