@@ -1723,9 +1723,7 @@ export function createAssetRegistry(saved){
   }
   if(!ipv4InterfaceValid({[portId]:configuration},a.ports))
    return result(false,"invalid_ipv4","Configuration IPv4 de l'interface invalide.");
-  // Conserver deux interfaces distinctes et refuser un doublon IPv4 sur un même équipement.
-  if(Object.entries(a.interfaceIpv4||{}).some(([id,c])=>id!==portId&&configuration.address!==null&&c.address===configuration.address))
-   return result(false,"duplicate_ipv4","Cette adresse IPv4 est déjà attribuée à une autre interface de cet équipement.");
+  // Les conflits IPv4 relèvent du moteur réseau, pas de la saisie.
   a.interfaceIpv4??={};
   a.interfaceIpv4[portId]=clone(configuration);s.revision++;
   return result(true,"interface_ipv4_updated","Configuration IPv4 de l'interface enregistrée.");

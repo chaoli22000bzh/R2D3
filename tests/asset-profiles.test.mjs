@@ -797,7 +797,7 @@ test("Interface cellulaire unique 4G/5G/6G : descriptive et compatible",()=>{
  assert.equal(e.getAsset(pc.id).ports.some(x=>x.type==="cellular"),false);
 });
 
-test("IPv4 multi-interface Ordinateur : deux adresses persistées et aucune collision locale",()=>{
+test("IPv4 multi-interface Ordinateur : deux adresses persistées et doublon statique autorisé",()=>{
  const e=createAssetRegistry(),profile=installDesktopProfile(e).profile;
  const pc=e.createAsset(profile.id,{name:"PORTABLE"}).asset;
  const lan=e.addExtension(pc.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1});
@@ -810,9 +810,9 @@ test("IPv4 multi-interface Ordinateur : deux adresses persistées et aucune coll
  assert.deepEqual(Object.keys(v),[lan.ports[0].id,wifi.ports[0].id]);
  assert.equal(v[lan.ports[0].id].address,"192.168.1.100");
  assert.equal(v[wifi.ports[0].id].address,"192.168.1.101");
- const duplicate=e.setAssetInterfaceIpv4(pc.id,wifi.ports[0].id,config("192.168.1.100"));
- assert.equal(duplicate.code,"duplicate_ipv4");
- assert.equal(e.getAsset(pc.id).interfaceIpv4[wifi.ports[0].id].address,"192.168.1.101");
+ const duplicate=e.setAssetInterfaceIpv4(pc.id,wifi.ports[0].id,{...config("192.168.1.100"),mode:"static"});
+ assert.equal(duplicate.success,true);
+ assert.equal(e.getAsset(pc.id).interfaceIpv4[wifi.ports[0].id].address,"192.168.1.100");
  const previous=e.exportState();
  assert.deepEqual(restoreAssetRegistry(previous).exportState(),previous);
  assert.equal(e.removeExtension(pc.id,wifi.extensionId).success,true);
@@ -995,9 +995,9 @@ test("Interfaces réseau communes : IPv4 indépendante de la catégorie de maté
  assert.equal(e.setAssetInterfaceIpv4(robot.id,wifi.id,ipv4("192.168.1.101")).success,true);
  assert.deepEqual(e.listAssetNetworkInterfaces(robot.id).map(p=>[p.id,p.ipv4.address]),[
   [lan.id,"192.168.1.100"],[wifi.id,"192.168.1.101"]]);
- const duplicate=e.setAssetInterfaceIpv4(robot.id,wifi.id,ipv4("192.168.1.100"));
- assert.equal(duplicate.success,false);assert.equal(duplicate.code,"duplicate_ipv4");
- assert.equal(e.getAsset(robot.id).interfaceIpv4[wifi.id].address,"192.168.1.101");
+ const duplicate=e.setAssetInterfaceIpv4(robot.id,wifi.id,{...ipv4("192.168.1.100"),mode:"static"});
+ assert.equal(duplicate.success,true);
+ assert.equal(e.getAsset(robot.id).interfaceIpv4[wifi.id].address,"192.168.1.100");
  const netProfile=installNetCamProfile(e).profile;
  assert.equal(e.addPortGroup(netProfile.id,{type:"wifi",prefix:"WIFI",start:1,count:1}).success,true);
  const net=e.createAsset(netProfile.id,{name:"NETCAM-01"}).asset;
@@ -1022,7 +1022,7 @@ test("NetCam administration : DHCP sans bail, IP fixe, Wi-Fi client et restaurat
  assert.equal(reg.setAssetClientWifi(cam.id,wifi.id,{ssid:"ATELIER",security:"open",password:"secret123"}).success,false);
  const fixed={mode:"static",status:"disconnected",address:"192.168.10.50",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.1"]};
  assert.equal(reg.setAssetInterfaceIpv4(cam.id,lan.id,fixed).success,true);
- assert.equal(reg.setAssetInterfaceIpv4(cam.id,wifi.id,{...fixed}).code,"duplicate_ipv4");
+ assert.equal(reg.setAssetInterfaceIpv4(cam.id,wifi.id,{...fixed}).success,true);
  assert.equal(reg.updateAssetComponent(cam.id,"camera","camera-1",{resolution:"1080p",microphone:true}).success,true);
  assert.equal(reg.getAsset(cam.id).netCamera.resolution,"1080p");
  assert.deepEqual(restoreAssetRegistry(reg.exportState()).exportState(),reg.exportState());

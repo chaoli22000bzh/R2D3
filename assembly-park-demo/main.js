@@ -1,8 +1,8 @@
-import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.2.2";
-import {createAssembly} from "../src/assembly-v1.js?v=1.2.2";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.2.2";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.2.2";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.2.2";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.2.3";
+import {createAssembly} from "../src/assembly-v1.js?v=1.2.3";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.2.3";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.2.3";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.2.3";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
