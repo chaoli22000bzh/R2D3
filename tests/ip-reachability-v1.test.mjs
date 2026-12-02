@@ -174,7 +174,7 @@ import {createCloudCore} from "../src/cloud-core-v1.js";
 import {createCloudNetworkObserver,createCloudScanClient} from "../src/cloud-scan-client-v1.js";
 function applicationFixture(f,source,target,host,dns=[]){
  const map={[source.id]:"client",[target.id]:"server"};
- const objects=[source,target].map((a,i)=>({id:i?"server":"client",assetId:a.id,name:a.name,kind:"ethernet-endpoint",ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address:f.addresses[a.id].address,prefix:24},networkOptions:{gateway:f.addresses[a.id].gateway,dns:i?[]:dns},...(i?{applicationServices:{"ad-ds":true,smb:true,http:true,https:true,smtp:true},dnsEnabled:true,dnsZone:{domain:"entreprise.test",records:[{name:"srv.entreprise.test",type:"A",value:f.addresses[target.id].address,ttl:300}]}}:{})},runtime:{}}));
+ const objects=[source,target].map((a,i)=>({id:i?"server":"client",assetId:a.id,name:a.name,kind:"ethernet-endpoint",ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address:f.addresses[a.id].address,prefix:24},networkOptions:{gateway:f.addresses[a.id].gateway,dns:i?[]:dns},...(i?{applicationServices:{"ad-ds":true,smb:true,http:true,https:true,smtp:true},dnsEnabled:true,dnsZone:{domain:"entreprise.test",records:[{name:"srv.entreprise.test",type:"A",value:f.addresses[target.id].address,ttl:300},{name:"smtp.entreprise.test",type:"A",value:f.addresses[target.id].address,ttl:300}]}}:{})},runtime:{}}));
  const network=createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"vpn-app-complement",scenarioVersion:"1.0.0",capabilities:{network:true},objects,links:[]},host.coreOptions(map));
  return {network,map};
 }
@@ -198,11 +198,15 @@ test("VPN site à site : vrai client SMTP, coupure, authentification, reprise sa
  const mailEngine=createMailEngine({accounts:[],mailServer:{domain:"entreprise.test",imap:{port:"993",security:"ssl"},pop3:{port:"995",security:"ssl"},smtp:{port:"587",security:"starttls"}}});
  for(const email of ["scan@entreprise.test","julie@entreprise.test"])assert.ok(mailEngine.createMailbox({email,password:"demo"}).success);
  const c={email:"scan@entreprise.test",host:"smtp.entreprise.test",port:"587",security:"starttls",username:"scan@entreprise.test",password:"demo"};
- const client=createSmtpScanClient({mailEngine,networkEngine:network,sourceId:"client",targetId:"server",hostNames:[c.host]});
+ const client=createSmtpScanClient({mailEngine,networkEngine:network,sourceId:"client",targetId:"server",hostNames:[c.host],requireDns:true});
  const first=client.send(c,"julie@entreprise.test","one.pdf");assert.equal(first.success,true,JSON.stringify(first));
  assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);assert.equal(client.send(c,"julie@entreprise.test","two.pdf").code,"smtp_unreachable");
  assert.equal(mailEngine.getSnapshot().messages.length,1);
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
+ assert.equal(network.dispatch({commandVersion:1,id:"smtp-dns-off",type:"dns.setServerEnabled",targetId:"server",params:{enabled:false}}).status,"applied");
+ assert.equal(client.send(c,"julie@entreprise.test","two.pdf").code,"smtp_dns_failed");
+ assert.equal(mailEngine.getSnapshot().messages.length,1);
+ assert.equal(network.dispatch({commandVersion:1,id:"smtp-dns-on",type:"dns.setServerEnabled",targetId:"server",params:{enabled:true}}).status,"applied");
  assert.equal(client.send({...c,password:"bad"},"julie@entreprise.test","two.pdf").code,"smtp_auth_failed");
  assert.ok(client.send(c,"julie@entreprise.test","two.pdf").success);assert.equal(mailEngine.getSnapshot().messages.length,2);
 });
