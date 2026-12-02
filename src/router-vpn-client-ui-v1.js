@@ -5,14 +5,15 @@
  */
 import {connectRemoteVpn,disconnectRemoteVpn,observeRemoteVpnPing,observeRemoteVpnPingName,validateRemoteVpnSession} from "./router-vpn-remote-v1.js";
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,targetId,dnsEngine,dnsClientId,dnsAssetId}={}){
- if(!root||!registry?.getAsset||typeof addresses!=="function")throw Error("Client VPN : paramètres manquants");
+export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,targetId,dnsEngine,dnsClientId,dnsAssetId,ipHost,networkSourceId,networkTargetId}={}){
+ if(!root||!registry?.getAsset||(!ipHost&&typeof addresses!=="function"))throw Error("Client VPN : paramètres manquants");
  let session=null,message="VPN déconnecté",error=false;
  const router=()=>registry.getAsset(routerId);
  const running=()=>router()?.status==="En service";
  const active=()=>router()?.routerConfig?.remoteVpn?.enabled===true;
  const connected=()=>session?.connected===true;
  const check=()=>{
+  if(ipHost){const old=session;session=ipHost.getSession(clientId);if(old&&!session){message="VPN coupé. Reconnecte le PC.";error=true;}return;}
   if(!connected())return;
   const valid=validateRemoteVpnSession(registry,session);
   if(!valid.success){
@@ -52,15 +53,21 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
  }
  const doConnect=e=>{
   e.preventDefault();const f=e.target.elements;
-  const result=connectRemoteVpn(registry,routerId,clientId,addresses(),{
-   serverAddress:f.serverAddress.value.trim(),username:f.username.value.trim(),password:f.password.value
-  });
+  const credentials={serverAddress:f.serverAddress.value.trim(),username:f.username.value.trim(),password:f.password.value};
+  const result=ipHost?ipHost.connect({routerId,clientId,credentials}):connectRemoteVpn(registry,routerId,clientId,addresses(),credentials);
   session=result.success?result.session:null;
   message=result.success?"VPN connecté":result.message;error=!result.success;render({clearPassword:result.success});
  };
  const doPing=e=>{
   e.preventDefault();check();const f=e.target.elements;
-  const result=f.mode.value==="name"?
+  let result;
+  if(ipHost){
+   if(f.mode.value==="name"){
+    const answer=dnsEngine?.query({type:"dns.resolve",sourceId:networkSourceId,name:f.name.value.trim()});
+    const target=dnsEngine?.getSnapshot()?.objectsById?.[networkTargetId]?.config?.ipv4?.address;
+    result=answer?.found&&answer.address===target?ipHost.observe({sourceId:clientId,targetId,targetAddress:answer.address}):{success:false,reason:"Résolution DNS impossible ou destination incorrecte"};
+   }else result=ipHost.observe({sourceId:clientId,targetId});
+  }else result=f.mode.value==="name"?
    observeRemoteVpnPingName(registry,session,f.name.value.trim(),targetId,addresses(),{dnsEngine,dnsClientId,dnsAssetId}):
    observeRemoteVpnPing(registry,session,targetId,addresses());
   message=result.success?"Ping réussi"+(result.resolvedAddress?" : "+result.resolvedAddress:""):
@@ -74,13 +81,13 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
  };
  const onClick=e=>{
   if(!root.contains(e.target)||!e.target.closest('[data-vpn-action="disconnect"]'))return;
-  session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();
+  if(ipHost){ipHost.disconnect(clientId);session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();
  };
  root.addEventListener("submit",onSubmit);root.addEventListener("click",onClick);render();
  return {
   refresh:render,
   getSession:()=>{check();return session?{...session}:null;},
-  disconnect(){session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();},
+  disconnect(){if(ipHost){ipHost.disconnect(clientId);session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();},
   destroy(){root.removeEventListener("submit",onSubmit);root.removeEventListener("click",onClick);root.replaceChildren();}
  };
 }

@@ -61,7 +61,7 @@ function validateState(v,printerId){
  if(new Set(orders).size!==orders.length)throw Error("Ordre des travaux dupliqué.");
  return v;
 }
-export function createPrintServiceV1({registry,printerAssetId,saved,now}={}){
+export function createPrintServiceV1({registry,printerAssetId,saved,now,observeIpReachability}={}){
  if(!registry||typeof registry.getAsset!=="function")throw Error("Registre d'actifs requis.");
  const printer=registry.getAsset(printerAssetId);
  if(!printer||printer.name===" "||!printer.ports?.some(p=>p.type==="ethernet-rj45"))
@@ -94,7 +94,8 @@ export function createPrintServiceV1({registry,printerAssetId,saved,now}={}){
    return error("invalid_pin","Code PIN requis : exactement quatre chiffres.");
   if(!["mono","color"].includes(printMode))return error("invalid_print_mode","Mode d’impression incorrect.");
   if(!colorPrinter&&printMode==="color")return error("color_unavailable","Cette imprimante ne prend pas en charge la couleur.");
-  const network=reachable(registry,sourceAssetId,printerAssetId);
+  const observation=typeof observeIpReachability==="function"?observeIpReachability({sourceId:sourceAssetId,targetId:printerAssetId}):null;
+  const network=typeof observeIpReachability!=="function"?reachable(registry,sourceAssetId,printerAssetId):observation?.status==="ok"&&observation.success===true?{success:true}:error("ipv4_unreachable",observation?.reason||"Communication IPv4 non confirmée.");
   if(!network.success)return network;
   const job={id:"job-"+state.nextJobId++,sourceAssetId,document:document.trim(),pages,status:"en_attente",error:null,
    readyOrder:secure?null:nextReadyOrder++,printMode};

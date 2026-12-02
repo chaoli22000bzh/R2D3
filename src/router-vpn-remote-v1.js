@@ -7,6 +7,8 @@
 import {observeRouterPing} from "./router-routing-v01.js";
 const fail=(code,message)=>({success:false,code,message});
 const clone=v=>JSON.parse(JSON.stringify(v));
+// Session identity is tied to this registry instance, never to its saved state.
+const sessionOwners=new WeakMap();
 const ipNum=s=>{
  if(typeof s!=="string"||!/^\d{1,3}(\.\d{1,3}){3}$/.test(s))return null;
  const oct=s.split(".").map(Number);
@@ -94,8 +96,10 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  const offset=index, range=last-first+1;
  const assigned=first+((start-first+offset)%range);
  const dnsServers=cfg.dnsServers??(cfg.dnsServer?[cfg.dnsServer]:[]);
- return {success:true,session:{routerId,clientId,username,serverAddress,vpnAddress:ipText(assigned),
-  dnsServer:dnsServers[0]||"",dnsServers:[...dnsServers],connected:true}};
+ const session={routerId,clientId,username,serverAddress,vpnAddress:ipText(assigned),
+  dnsServer:dnsServers[0]||"",dnsServers:[...dnsServers],connected:true};
+ sessionOwners.set(session,{registry,routerEpoch:registry.getVpnEpoch?.(routerId),clientEpoch:registry.getVpnEpoch?.(clientId),accountEpoch:registry.getVpnAccountEpoch?.(routerId,username)});
+ return {success:true,session};
 }
 /*
  * Vérification de validité à chaque usage du tunnel.
@@ -111,9 +115,12 @@ export function validateRemoteVpnSession(registry,session){
  const accounts=cfg.accounts??(cfg.username?[{username:cfg.username,password:cfg.password,enabled:true}]:[]);
  if(typeof session.username!=="string"||!accounts.some(a=>a.username===session.username&&a.enabled!==false))
   return fail("account_revoked","Compte VPN bloqué ou supprimé");
+ const owner=sessionOwners.get(session);
+ if(registry.getVpnEpoch&&(!owner||owner.registry!==registry||owner.routerEpoch!==registry.getVpnEpoch(session.routerId)||owner.clientEpoch!==registry.getVpnEpoch(session.clientId)||owner.accountEpoch!==registry.getVpnAccountEpoch(session.routerId,session.username)))return fail("session_expired","Session VPN expirée. Reconnexion nécessaire.");
  return {success:true};
 }
 export function disconnectRemoteVpn(session){
+ if(session)sessionOwners.delete(session);
  return {...(session||{}),connected:false};
 }
 /* Le même observateur de routage direct contrôle les deux accès physiques.
