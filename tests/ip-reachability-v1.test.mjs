@@ -25,7 +25,7 @@ function fixture(){
   [nomad.id]:{address:"203.0.113.20",prefix:24,gateway:"203.0.113.10"},
   [server.id]:{address:"192.168.10.10",prefix:24,gateway:"192.168.10.1"}
  };
- for(const a of [nomad,server])assert.ok(registry.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",...addresses[a.id],dns:[]}).success);
+ for(const a of [nomad,server])assert.ok(registry.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",...addresses[a.id],dns:[]}).success);
  const settings={wanPortId:wan,lanPortId:lan,vpnNetwork:"10.8.0.0",vpnPrefix:24,username:"eleve",password:"demo",enabled:true};
  const credentials={serverAddress:"203.0.113.10",username:"eleve",password:"demo"};
  const configure=()=>configureRemoteVpn(registry,router.id,settings);
