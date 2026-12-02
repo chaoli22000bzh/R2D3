@@ -1213,8 +1213,8 @@ export function createAssetRegistry(saved){
   s.cables.push(c);s.revision++;
   return result(true,"cable_created","Câble créé, ses deux extrémités sont libres.",{cable:clone(c)});
  }
- function connectCableEnd(cableId,end,portId){
-  const c=s.cables.find(x=>x.id===cableId),found=findPort(portId);
+ function validateCableEnd(c,end,portId){
+  const found=findPort(portId);
   if(!c)return result(false,"not_found","Câble introuvable.");
   if(end!==0&&end!==1)return result(false,"invalid_end","Extrémité A ou B attendue.");
   if(!found)return result(false,"not_found","Port introuvable.");
@@ -1229,8 +1229,28 @@ export function createAssetRegistry(saved){
   if(!socket)return result(false,"unsupported_port","Ce type de port n'a pas encore de connecteur physique défini pour le raccordement.");
   if(!isCompatible(c.connectors[end],socket))
    return result(false,"incompatible_connector","Le connecteur du câble est incompatible avec ce port.");
-  c.ends[end]={portId};found.port.connectedCableIds=[c.id];s.revision++;
+  return result(true,"connectable","Raccordement possible.");
+ }
+ function connectCableEnd(cableId,end,portId){
+  const c=s.cables.find(x=>x.id===cableId),check=validateCableEnd(c,end,portId);
+  if(!check.success||check.code==="already_connected")return check;
+  c.ends[end]={portId};findPort(portId).port.connectedCableIds=[c.id];s.revision++;
   return result(true,"connected","Extrémité raccordée.",{cable:clone(c)});
+ }
+ // Branchement rapide : aucune mutation avant validation des deux extrémités.
+ function connectNewCable(fromPortId,toPortId,connectors){
+  if(fromPortId===toPortId)return result(false,"same_port","Un câble ne peut pas relier un port à lui-même.");
+  if(!Array.isArray(connectors)||connectors.length!==2||connectors.some(x=>!cableConnectors.includes(x)))
+   return result(false,"invalid_connector","Connecteur inconnu.");
+  const candidate={id:"cable-"+s.nextCable,connectors:[...connectors],ends:[null,null]};
+  const first=validateCableEnd(candidate,0,fromPortId);if(!first.success)return first;
+  candidate.ends[0]={portId:fromPortId};
+  const second=validateCableEnd(candidate,1,toPortId);if(!second.success)return second;
+  candidate.ends[1]={portId:toPortId};
+  s.nextCable++;s.cables.push(candidate);
+  for(const end of candidate.ends)findPort(end.portId).port.connectedCableIds=[candidate.id];
+  s.revision++;
+  return result(true,"connected","Câble "+candidate.id+" raccordé.",{cable:clone(candidate),cableId:candidate.id});
  }
  function disconnectCableEnd(cableId,end){
   const c=s.cables.find(x=>x.id===cableId);
@@ -1743,7 +1763,7 @@ export function createAssetRegistry(saved){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
- return {getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 

@@ -55,6 +55,11 @@ export function createAssembly({scenario,savedState}={}){
    case "place.list":return {status:"ok",places:registry.listPlaces()};
    case "asset.list":return {status:"ok",assets:registry.listAssets()};
    case "profile.list":return {status:"ok",profiles:registry.listProfiles()};
+   case "cable.list":return {status:"ok",cables:registry.listCables()};
+   case "cable.points":return {status:"ok",points:registry.listCablePoints()};
+   case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
+   case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
+   case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
    case "asset.get":{
     const asset=registry.getAsset(q.targetId);
     return asset?{status:"ok",asset}:{status:"unavailable",code:"not_found"};
@@ -105,6 +110,42 @@ export function createAssembly({scenario,savedState}={}){
     }
     break;
    }
+   case "cable.create":
+    if(target!=="registry"||(p.connectors!==undefined&&!Array.isArray(p.connectors)))break;
+    run=()=>registry.createCable(p);break;
+   case "cable.connect":
+    if(target!=="registry"||!id(p.fromPortId)||!id(p.toPortId))break;
+    run=()=>{
+     const points=registry.listCablePoints(),a=points.find(x=>x.portId===p.fromPortId),b=points.find(x=>x.portId===p.toPortId);
+     if(!a||!b)return {success:false,code:"not_found",message:"Port introuvable."};
+     const opposite={female:"male",male:"female",socket:"plug",plug:"socket"};
+     const connectors=[a,b].map(x=>x.socket?.replace(/-(female|male|socket|plug)$/,(_,v)=>"-"+opposite[v]));
+     return registry.connectNewCable(p.fromPortId,p.toPortId,connectors);
+    };break;
+   case "cable.attach":
+    if(![0,1].includes(p.end)||!id(p.portId))break;
+    run=()=>registry.connectCableEnd(target,p.end,p.portId);break;
+   case "cable.detach":
+    if(![0,1].includes(p.end))break;
+    run=()=>registry.disconnectCableEnd(target,p.end);break;
+   case "cable.remove":
+    if(Object.keys(p).length)break;
+    run=()=>registry.deleteCable(target);break;
+   case "cable.update":
+    if(!Array.isArray(p.connectors))break;
+    run=()=>registry.updateCableConnectors(target,p.connectors);break;
+   case "outlet.create":
+    if(target!=="registry"||typeof p.name!=="string"||typeof p.location!=="string")break;
+    run=()=>registry.createWallOutlet(p);break;
+   case "panel.create":
+    if(target!=="registry"||typeof p.name!=="string"||!id(p.placeId))break;
+    run=()=>registry.createPanel(p);break;
+   case "panel.move":
+    if(!id(p.placeId))break;
+    run=()=>registry.movePanelToPlace(target,p.placeId);break;
+   case "panel.remove":
+    if(Object.keys(p).length)break;
+    run=()=>registry.removePanel(target);break;
    case "asset.remove":
     if(Object.keys(p).length)break;
     run=()=>registry.removeAsset(target);break;
