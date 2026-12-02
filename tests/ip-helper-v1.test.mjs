@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js";
 import {addSwitchVlan,setSwitchAccessPort} from "../src/vlan-v1.js";
 import {setSwitchVlanInterface,setSwitchInterVlanRouting} from "../src/inter-vlan-routing-v1.js";
-import {createEngine} from "../src/r2d3-core.js";
+import {createEngine,restoreEngine} from "../src/r2d3-core.js";
 import {getAssetIpHelperConfig,setVlanIpHelper,setInterfaceIpHelper,observeRegisteredRelayedDhcp} from "../src/ip-helper-v1.js";
 
-function fixture(){
+function fixture(injected=false){
  const reg=createAssetRegistry();
  const pcProfile=reg.createProfile("Poste").profile;
  const srvProfile=reg.createProfile("Serveur").profile;
@@ -36,25 +36,26 @@ function fixture(){
  assert.equal(setSwitchVlanInterface(reg,sw.id,20,"192.168.20.1",24).success,true);
  assert.equal(setSwitchInterVlanRouting(reg,sw.id,true).success,true);
  const pools=[20,10].map(n=>({id:"plage"+n,start:"192.168."+n+".100",
-  end:"192.168."+n+".110",prefix:24,gateway:"192.168."+n+".1",dns:[],leaseSeconds:3600}));
+  end:"192.168."+n+".110",prefix:24,gateway:"192.168."+n+".1",dns:injected?["192.168.20.2"]:[],leaseSeconds:3600}));
  const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:"helper-v1",
   scenarioVersion:"1",capabilities:{network:true},
   objects:[
-   {id:pc.id,kind:"pc-windows",name:"PC",ports:[{id:"eth0",type:"rj45"}],
+   {id:pc.id,assetId:pc.id,kind:"pc-windows",name:"PC",ports:[{id:"eth0",type:"rj45"}],
     config:{ipv4:{interfaceId:"eth0",mode:"dhcp",address:null,prefix:null,lease:null},
      networkOptions:{gateway:null,dns:[]}}},
-   {id:srv.id,kind:"dhcp-server",name:"SRV",ports:[{id:"eth0",type:"rj45"}],
+   {id:srv.id,assetId:srv.id,kind:"dhcp-server",name:"SRV",ports:[{id:"eth0",type:"rj45"}],
     config:{ipv4:{interfaceId:"eth0",mode:"static",address:"192.168.20.2",prefix:24},
-     dhcpEnabled:true,dhcpPools:pools}}
+     dhcpEnabled:true,dhcpPools:pools,...(injected?{dnsEnabled:true,dnsZone:{domain:"entreprise.test",records:[{name:"srv.entreprise.test",type:"A",value:"192.168.20.2",ttl:300}]},applicationServices:{http:true,smb:true}}:{})}}
   ],
   links:[{id:"service-relay",kind:"relay-service",
    endpoints:[{objectId:pc.id,portId:"eth0"},{objectId:srv.id,portId:"eth0"}],
    connected:true}]};
- const engine=createEngine(scenario);
+ const options=r=>createIpReachability({registry:r}).coreOptions({[pc.id]:pc.id,[srv.id]:srv.id});
+ const engine=createEngine(scenario,injected?options(reg):{});
  const request=(r=reg)=>observeRegisteredRelayedDhcp({
   registry:r,switchId:sw.id,clientId:pc.id,serverId:srv.id,serverAddress:"192.168.20.2",
   dhcpEngine:engine});
- return {reg,pc,srv,sw,sw2,c1,c2,engine,request,l3Profile};
+ return {reg,pc,srv,sw,sw2,c1,c2,engine,request,l3Profile,scenario,options};
 }
 test("V1-01 : capacité IP Helper copiée aux nouveaux équipements, désactivée par défaut",()=>{
  const f=fixture(),a=f.reg.getAsset(f.sw.id);
@@ -152,4 +153,32 @@ test("IP Helper : futur routeur non-switch avec Ethernet reste autorisé",()=>{
  assert.equal(r.setProfileNetworkCapability(p.id,"ip-helper",true).success,true);
  assert.equal(r.setProfileNetworkCapability(p.id,"ethernet-switching",true).code,"capability_dependency");
  assert.equal(r.createAsset(p.id,{name:"Routeur"}).asset.networkCapabilities.includes("ip-helper"),true);
+});
+
+import {createIpReachability} from "../src/ip-reachability-v1.js";
+import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
+test("TRANS-01 : bail relayé, DNS et HTTP/SMB inter-VLAN, filtrage et restauration",()=>{
+ const f=fixture(true);
+ assert.ok(setVlanIpHelper(f.reg,f.sw.id,10,"192.168.20.2",true).success);
+ assert.ok(f.request().success);
+ // The existing relay writes Core state. Project its actual lease to the
+ // registry interface explicitly, at the host boundary; no second allocator.
+ const cfg=f.engine.getSnapshot().objectsById[f.pc.id].config;
+ assert.equal(cfg.ipv4.address,"192.168.10.100");
+ assert.deepEqual(cfg.networkOptions.dns,["192.168.20.2"]);
+ for(const [a,ip] of [[f.pc,{mode:"dhcp",address:cfg.ipv4.address,prefix:cfg.ipv4.prefix,...cfg.networkOptions}],[f.srv,{mode:"static",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}]])
+  assert.ok(f.reg.setAssetInterfaceIpv4(a.id,a.ports[0].id,{...ip,status:"connected"}).success);
+ const dns=e=>e.query({type:"dns.resolve",sourceId:f.pc.id,name:"srv.entreprise.test"});
+ const probe=(e,service)=>e.query({type:"network.applicationReachability",sourceId:f.pc.id,targetId:f.srv.id,service});
+ assert.equal(dns(f.engine).address,"192.168.20.2");
+ for(const service of ["http","smb"])assert.equal(probe(f.engine,service).status,"reachable");
+ assert.ok(setSwitchAccessRule(f.reg,f.sw.id,{id:"deny-client",sourceVlan:10,targetVlan:20,enabled:true}).success);
+ assert.notEqual(dns(f.engine).status,"ok");
+ for(const service of ["http","smb"])assert.equal(probe(f.engine,service).status,"unreachable");
+ const registry=restoreAssetRegistry(f.reg.exportState());
+ const engine=restoreEngine(f.scenario,f.engine.exportState(),f.options(registry));
+ assert.equal(probe(engine,"http").status,"unreachable");
+ assert.deepEqual(engine.getSnapshot().objectsById[f.pc.id].config.ipv4,cfg.ipv4);
+ assert.ok(setSwitchAccessRule(registry,f.sw.id,{id:"deny-client",sourceVlan:10,targetVlan:20,enabled:false}).success);
+ assert.equal(dns(engine).address,"192.168.20.2");assert.equal(probe(engine,"smb").status,"reachable");
 });
