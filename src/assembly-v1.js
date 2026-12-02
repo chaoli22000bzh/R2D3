@@ -60,6 +60,11 @@ export function createAssembly({scenario,savedState}={}){
    case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
    case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
+   case "network.interfaces":{
+    const asset=registry.getAsset(q.targetId);
+    if(!asset)return {status:"unavailable",code:"not_found"};
+    return {status:"ok",interfaces:registry.listAssetNetworkInterfaces(q.targetId)};
+   }
    case "asset.get":{
     const asset=registry.getAsset(q.targetId);
     return asset?{status:"ok",asset}:{status:"unavailable",code:"not_found"};
@@ -90,6 +95,14 @@ export function createAssembly({scenario,savedState}={}){
    case "asset.move":
     if(!own(p,"placeId")||(p.placeId!==null&&!id(p.placeId)))break;
     run=()=>registry.moveAssetToPlace(target,p.placeId);break;
+   case "network.ipv4.set":
+    if(!id(p.portId)||!own(p,"configuration")||!(p.configuration===null||obj(p.configuration)))break;
+    // Cette commande configure le client ; une acquisition DHCP appartient au moteur.
+    if(p.configuration?.mode==="dhcp"&&(p.configuration.address!==null||p.configuration.prefix!==null||p.configuration.gateway!==null||!Array.isArray(p.configuration.dns)||p.configuration.dns.length!==0))break;
+    run=()=>registry.setAssetInterfaceIpv4(target,p.portId,p.configuration);break;
+   case "network.wifi.set":
+    if(!id(p.portId)||!own(p,"configuration")||!(p.configuration===null||obj(p.configuration)))break;
+    run=()=>registry.setAssetClientWifi(target,p.portId,p.configuration);break;
    case "asset.field":
     if(!id(p.key)||!own(p,"value"))break;
     run=()=>registry.setAssetField(target,p.key,p.value);break;
