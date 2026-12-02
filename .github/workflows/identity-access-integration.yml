@@ -6,6 +6,11 @@ on:
       - 'src/identity-access-host.js'
       - 'src/r2d3-core.js'
       - 'src/asset-profiles.js'
+      - 'src/scan-service-v1.js'
+      - 'src/smb-scan-client-v1.js'
+      - 'src/storage-core-v1.js'
+      - 'src/storage-explorer-adapter-v2.js'
+      - 'scenarios/**'
       - 'tests-integration/**'
       - '.github/workflows/identity-access-integration.yml'
   pull_request:
@@ -13,6 +18,11 @@ on:
       - 'src/identity-access-host.js'
       - 'src/r2d3-core.js'
       - 'src/asset-profiles.js'
+      - 'src/scan-service-v1.js'
+      - 'src/smb-scan-client-v1.js'
+      - 'src/storage-core-v1.js'
+      - 'src/storage-explorer-adapter-v2.js'
+      - 'scenarios/**'
       - 'tests-integration/**'
       - '.github/workflows/identity-access-integration.yml'
   workflow_dispatch:
