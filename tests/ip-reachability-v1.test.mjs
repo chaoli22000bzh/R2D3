@@ -311,14 +311,15 @@ test("TRANS-02 : MFC réel, SMTP et Cloud, incident commun et restauration sans 
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
  assert.deepEqual(x.cloudClient.listFiles("folder").files,["cloud1.pdf"]);
  assert.equal(network.dispatch({commandVersion:1,id:"dns-off-trans",type:"dns.setServerEnabled",targetId:"server",params:{enabled:false}}).status,"applied");
- assert.equal(smtp(x.scan,"dns.pdf").code,"smtp_dns_failed");
+ const dnsFailure=smtp(x.scan,"dns.pdf");
+ assert.equal(dnsFailure.code,"smtp_dns_failed");assert.equal(dnsFailure.attempt.message,"Résolution DNS impossible.");assert.equal(dnsFailure.attempt.status,"erreur");
  assert.equal(cloud(x.scan,"dns.pdf").code,"cloud_dns_failed");
  assert.equal(network.dispatch({commandVersion:1,id:"dns-on-trans",type:"dns.setServerEnabled",targetId:"server",params:{enabled:true}}).status,"applied");
  const registry=restoreAssetRegistry(f.registry.exportState()),restoredHost=createIpReachability({registry});
  const restoredNetwork=restoreEngine(scenario,network.exportState(),restoredHost.coreOptions(map));
  const restoredMail=createMailEngine(mailScenario,mail.exportState());
  const y=bind(registry,restoredNetwork,restoredMail,x.cloud.exportState(),x.scan.exportState());
- assert.deepEqual(y.scan.exportState(),x.scan.exportState());assert.equal(restoredMail.getSnapshot().messages.length,1);
+ assert.deepEqual(y.scan.exportState(),x.scan.exportState());assert.equal(y.scan.getAttempts().find(a=>a.code==="smtp_dns_failed").message,"Résolution DNS impossible.");assert.equal(restoredMail.getSnapshot().messages.length,1);
  assert.equal(y.cloudClient.getIdentity(),null);assert.ok(login(y.cloudClient).success);
  assert.deepEqual(y.cloudClient.listFiles("folder").files,["cloud1.pdf"]);
  assert.ok(smtp(y.scan,"mail2.pdf").success);assert.ok(cloud(y.scan,"cloud2.pdf").success);
