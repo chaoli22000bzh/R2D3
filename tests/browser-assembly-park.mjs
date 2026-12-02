@@ -37,6 +37,42 @@ try{
   assert.equal(await inventory.locator('[name="capaciteGo"]').inputValue(),"16");
   await inventory.locator('[name="asset-name"]').fill("PC04");await inventory.getByRole("button",{name:"Enregistrer",exact:true}).click();
   await places.getByRole("button",{name:"PC04 · En service",exact:true}).waitFor();
+  // Créer un deuxième poste puis utiliser les véritables vues partagées.
+  await inventory.locator('[name="new-name"]').fill("PC05");await inventory.getByRole("button",{name:"Ajouter un équipement",exact:true}).click();
+  const cab=page.locator("#cabling"),front=cab.locator("#cabling-frontpanel"),visual=cab.locator("#cabling-visual");
+  await visual.locator(".cv-device").filter({hasText:"PC04"}).waitFor();
+  await visual.locator(".cv-device").filter({hasText:"PC05"}).waitFor();
+  // Le modèle de ports est lu dans le registre du scénario, jamais déduit du libellé.
+  const ports=await page.evaluate(async()=>{
+   const {createAssetRegistry,installDesktopProfile}=await import("/src/asset-profiles.js");
+   const r=createAssetRegistry();installDesktopProfile(r);
+   const p=r.listProfiles().find(x=>x.name==="Ordinateur");
+   const a=r.createAsset(p.id,{name:"Test"}).asset;
+   return a.ports.filter(x=>x.type==="ethernet-rj45").map(x=>x.name);
+  });
+  assert.ok(ports.length);
+  const p1=visual.locator(".cv-device").filter({hasText:"PC04"}).getByRole("button",{name:ports[0],exact:true});
+  const p2=visual.locator(".cv-device").filter({hasText:"PC05"}).getByRole("button",{name:ports[0],exact:true});
+  await p1.click();await p2.click();
+  await visual.locator(".cv-wire-complete").waitFor();
+  assert.equal(await visual.locator(".cv-wire-complete").count(),1);
+  await front.locator(".cf-port.cf-occupied").first().waitFor();
+  await visual.getByRole("button",{name:"cable-1",exact:true}).click();
+  await visual.getByRole("button",{name:"Débrancher B",exact:true}).click();
+  await visual.locator(".cv-wire-incomplete").waitFor();
+  await visual.getByRole("button",{name:"Raccorder B",exact:true}).click();await p2.click();
+  await visual.locator(".cv-wire-complete").waitFor();
+  const cableDownload=page.waitForEvent("download");await page.locator("#save").click();
+  const cableSaved=await readFile(await (await cableDownload).path());
+  assert.equal(JSON.parse(cableSaved).modules.registry.cables.length,1);
+  await visual.getByRole("button",{name:"cable-1",exact:true}).click();
+  page.once("dialog",d=>d.accept());await visual.getByRole("button",{name:"Supprimer",exact:true}).click();
+  await visual.locator(".cv-connection").waitFor({state:"detached"});
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-a2.json",mimeType:"application/json",buffer:cableSaved});
+  await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  await visual.locator(".cv-wire-complete").waitFor();
+  await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
+  assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
 }finally{await browser.close();}

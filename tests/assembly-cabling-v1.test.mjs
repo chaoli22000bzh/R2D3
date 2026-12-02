@@ -53,3 +53,23 @@ test("A2.1 - câble libre et raccordement séparé",()=>{
  assert.equal(command(h,3,"cable.attach",id,{end:1,portId:y}).status,"applied");
  assert.equal(h.query({type:"cable.path",fromPortId:x,toPortId:y}).connected,true);
 });
+
+test("A2.1 - adaptateur graphique : une commande atomique et aucune mutation directe",async()=>{
+ const {createCablingAdapter}=await import("../src/assembly-cabling-ui-v1.js");
+ const {connectNewCable}=await import("../assembly-park-demo/shared/cabling-actions.js");
+ const {scenario,x,y}=fixture(),h=createAssembly({scenario});
+ let seq=0;const a=createCablingAdapter(h,()=>`ui-${++seq}`),events=[];
+ h.subscribe(e=>events.push(e));
+ const ok=connectNewCable(a,x,y);assert.equal(ok.success,true);
+ assert.equal(seq,1);assert.equal(events.length,1);assert.equal(h.getSnapshot().revision,1);
+ const before=h.exportState();assert.equal(connectNewCable(a,x,y).success,false);
+ assert.deepEqual(h.exportState(),before);assert.equal(events.length,1);
+ const cables=a.listCables();cables[0].ends[0]=null;
+ assert.equal(a.explorePhysicalPath(x,y).connected,true);
+ assert.equal(a.disconnectCableEnd(ok.cableId,1).success,true);
+ assert.equal(a.explorePhysicalPath(x,y).connected,false);
+ assert.equal(a.connectCableEnd(ok.cableId,1,y).success,true);
+ assert.equal(a.explorePhysicalPath(x,y).connected,true);
+ assert.equal(a.deleteCable(ok.cableId).success,true);
+ assert.equal(a.listCables().length,0);
+});
