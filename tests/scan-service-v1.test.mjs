@@ -207,3 +207,16 @@ test("SMTP scan : journal final, erreur réseau, reprise et restauration sans re
  const restored=createScanServiceV1({registry,mfcAssetId:mfc.id,smtpClient,saved});
  assert.deepEqual(restored.exportState(),saved);assert.equal(calls,2);
 });
+
+test("Cloud scan : auteur, panne pendant dépôt, succès, restauration sans rejeu",()=>{
+ const {registry,mfc}=fixture();let calls=0,reachable=false;
+ const cloudClient={getIdentity:()=>({accountId:"julie",label:"Julie Martin"}),deposit(config,document){calls++;assert.equal(config.folderId,"scan-j");assert.equal(document,"scan001.pdf");return reachable?{success:true,code:"deposited"}:{success:false,code:"network_unreachable",networkCode:"dns_failed"};}};
+ const scan=createScanServiceV1({registry,mfcAssetId:mfc.id,cloudClient});
+ const req={destination:"cloud",document:"scan001.pdf",config:{folderId:"scan-j"}};
+ assert.equal(scan.submit(req).code,"cloud_dns_failed");
+ reachable=true;assert.equal(scan.submit(req).success,true);
+ const saved=scan.exportState();assert.equal(saved.attempts.length,2);
+ assert.deepEqual(saved.attempts[1].author,{accountId:"julie",label:"Julie Martin"});
+ assert.equal(saved.attempts[1].message,"Document enregistré dans le Cloud.");
+ assert.deepEqual(createScanServiceV1({registry,mfcAssetId:mfc.id,cloudClient,saved}).exportState(),saved);assert.equal(calls,2);
+});
