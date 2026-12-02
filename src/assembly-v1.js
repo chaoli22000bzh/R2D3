@@ -1,5 +1,6 @@
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js";
+import {projectAssemblyNetwork} from "./assembly-network-projection-v1.js";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -60,6 +61,7 @@ export function createAssembly({scenario,savedState}={}){
    case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
    case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
+   case "network.projection":return {status:"ok",...projectAssemblyNetwork(registry,definition)};
    case "network.interfaces":{
     const asset=registry.getAsset(q.targetId);
     if(!asset)return {status:"unavailable",code:"not_found"};
