@@ -44,6 +44,7 @@ export function createIpReachability({registry}={}){
   const a=endpoint(sourceId,sourceInterfaceId),b=endpoint(targetId,targetInterfaceId,targetAddress);
   if(!a||!b)return unknown("interface_unsupported","Interface IPv4 absente, ambiguë ou non prise en charge");
   if(!live(a.asset)||!live(b.asset))return blocked("device_down","Équipement hors service");
+  if(a.ip.status!=="connected"||b.ip.status!=="connected")return blocked("interface_down","Interface réseau déconnectée");
   const ips=addresses(a,b),assets=registry.listAssets(),routers=assets.filter(x=>x.routerConfig&&x.networkCapabilities?.includes("ipv4-router"));
   const attached=(e,r,portId)=>registry.explorePhysicalPath(e.port.id,portId).connected;
   const netMatch=(e,i)=>i?.mode==="static"&&inside(e.ip.address,i.address,i.prefix);
