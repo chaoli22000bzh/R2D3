@@ -85,3 +85,16 @@ test("Désactivation interface VLAN et passerelle incorrecte sont détectées pa
  good(setSwitchVlanInterface(f.registry,f.sw.id,20,"192.168.20.254",24,true));
  assert.equal(session.ping().success,false);
 });
+
+import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
+test("TRANS-03 : Wi-Fi invité filtré, baux inchangés et observation sans mutation",()=>{
+ const f=fixture();good(setSwitchInterVlanRouting(f.registry,f.sw.id,true));
+ const session=f.start();good(session);const leases=structuredClone(session.clients);
+ const observe=(direction,expected)=>{const before=f.registry.exportState();assert.equal(session.ping(direction).success,expected);assert.deepEqual(f.registry.exportState(),before);assert.deepEqual(session.clients,leases);};
+ observe(0,true);observe(1,true);
+ good(setSwitchAccessRule(f.registry,f.sw.id,{id:"guest-deny",sourceVlan:20,targetVlan:10,enabled:true}));
+ observe(0,true);observe(1,false);
+ good(f.registry.disconnectCableEnd(f.cable.id,1));observe(0,false);observe(1,false);
+ good(f.registry.connectCableEnd(f.cable.id,1,f.sw.ports[0].id));observe(0,true);observe(1,false);
+ good(setSwitchAccessRule(f.registry,f.sw.id,{id:"guest-deny",sourceVlan:20,targetVlan:10,enabled:false}));observe(1,true);
+});
