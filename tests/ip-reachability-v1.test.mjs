@@ -164,6 +164,7 @@ for(const type of ["imap","pop3","m365"])test("IP-SITE : Outlook "+type+" hors l
  assert.ok(client.markRead(client.sync()[0].id).success);
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
  assert.equal(client.sync().length,2);assert.equal(client.sync().length,2);
+ assert.equal(client.sync().find(m=>m.subject==="Initial").read,true);
  assert.ok(client.send(mail).success);assert.equal(client.sync().length,3);
 });
 
@@ -217,4 +218,18 @@ test("VPN site à site : Cloud réel simulé, dépôt interrompu et reprise",()=
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
  assert.deepEqual(client.listFiles("folder").files,["one.pdf"]);assert.ok(client.deposit({folderId:"folder"},"two.pdf").success);
  assert.equal(client.deposit({folderId:"folder"},"two.pdf").code,"file_exists");
+});
+
+import {addRouterPatRule,observeInboundPat} from "../src/router-pat-v1.js";
+test("VPN : PAT explicite autorisé sans ouvrir le réseau privé",()=>{
+ const f=setup();const {network}=applicationFixture(f,f.nomad,f.server,f.host);
+ const direct=()=>f.host.observe({sourceId:f.nomad.id,targetId:f.server.id});
+ const rule={wanPortId:f.wan,protocol:"tcp",externalPort:8080,internalAddress:"192.168.10.10",internalPort:80,enabled:true};
+ // PAT uses the service object's registry ID, as in its existing contract.
+ const serviceEngine=createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"pat-vpn",scenarioVersion:"1.0.0",capabilities:{network:true},objects:[{id:f.server.id,assetId:f.server.id,kind:"ethernet-endpoint",name:f.server.name,ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address:"192.168.10.10",prefix:24},applicationServices:{http:true}},runtime:{}}],links:[]},f.host.coreOptions({[f.server.id]:f.server.id}));
+ const probe=()=>observeInboundPat(f.registry,f.router.id,f.nomad.id,f.server.id,f.addresses,{wanAddress:"203.0.113.10",protocol:"tcp",port:8080,service:"http"},serviceEngine);
+ assert.equal(direct().success,false);assert.equal(probe().success,false);
+ assert.ok(addRouterPatRule(f.registry,f.router.id,rule).success);assert.equal(probe().success,true);assert.equal(direct().success,false);
+ assert.equal(network.query({type:"network.applicationReachability",sourceId:"client",targetId:"server",service:"http"}).status,"unreachable");
+ assert.ok(f.connect().success);assert.equal(direct().success,true);
 });

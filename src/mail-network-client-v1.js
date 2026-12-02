@@ -5,7 +5,7 @@ const norm=s=>String(s??"").trim().toLowerCase();
 const fail=(code,message)=>({success:false,code,message});
 export function createMailNetworkClient({getEngine,observe,accounts=[]}={}){
  if(typeof getEngine!=="function"||typeof observe!=="function")throw Error("Dépendances client mail requises");
- const known=new Map(),local=new Map();
+ const known=new Map(),local=new Map(),locallyRead=new Set();
  for(const a of accounts)if(a?.email)known.set(norm(a.email),{...a});
  function access(account,direction){
   if(!account)return fail("unknown_account","Compte inconnu.");
@@ -21,7 +21,11 @@ export function createMailNetworkClient({getEngine,observe,accounts=[]}={}){
   for(const [email,a] of known){
    if(!access(a,"incoming").success)continue;
    for(const [id,m] of local)if(norm(m.accountEmail)===email)local.delete(id);
-   for(const m of messages)if(norm(m.accountEmail)===email)local.set(m.id,m);
+   for(const m of messages)if(norm(m.accountEmail)===email){
+    if(m.read)locallyRead.delete(m.id);
+    local.set(m.id,locallyRead.has(m.id)?{...m,read:true}:m);
+   }
+   for(const id of locallyRead)if(!messages.some(m=>m.id===id))locallyRead.delete(id);
   }
   return [...local.values()].map(m=>structuredClone(m));
  }
@@ -44,7 +48,7 @@ export function createMailNetworkClient({getEngine,observe,accounts=[]}={}){
  }
  function markRead(id){
   const m=local.get(id);if(!m)return fail("message_not_found","Courriel indisponible.");
-  if(!access(known.get(norm(m.accountEmail)),"incoming").success){m.read=true;return {success:true,code:"read_local"};}
+  if(!access(known.get(norm(m.accountEmail)),"incoming").success){m.read=true;locallyRead.add(id);return {success:true,code:"read_local"};}
   const r=getEngine().markRead(id);if(r.success)sync();return r;
  }
  function mutate(method,data){
