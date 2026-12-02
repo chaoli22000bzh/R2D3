@@ -127,7 +127,7 @@ import {createSmbScanClient} from "../src/smb-scan-client-v1.js";
 import {createScanServiceV1} from "../src/scan-service-v1.js";
 test("TRANS-05 : MFC réel, identité domaine, SMB, journal et restauration coordonnée",()=>{
  const x=fixture({mfc:true});
- const share=x.engine.exportState().shares.find(s=>s.id==="share-1"),unc="\\\\\\\\SRV-FICHIERS\\\\"+share.name;
+ const share=x.engine.exportState().shares.find(s=>s.id==="share-1"),unc=String.fromCharCode(92,92)+"SRV-FICHIERS"+String.fromCharCode(92)+share.name;
  const bind=(registry,engine,saved)=>{const client=createSmbScanClient({engine,sourceMachineId:x.mfcId,resolveServer:n=>n==="SRV-FICHIERS"?x.assetIds[2]:null,resolveCredential:({login,password})=>login==="julie"&&password==="demo"?{accountId:"account-2",credentialRevision:0}:null});return {client,scan:createScanServiceV1({registry,mfcAssetId:x.mfcId,smbClient:client,saved})};};
  const y=bind(x.registry,x.engine);
  const cfg={path:unc,login:"julie",password:"demo"};
