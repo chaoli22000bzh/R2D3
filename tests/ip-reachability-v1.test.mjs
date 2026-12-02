@@ -4,7 +4,7 @@ import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRemoteVpn,connectRemoteVpn,setRemoteVpnEnabled,validateRemoteVpnSession} from "../src/router-vpn-remote-v1.js";
 import {createIpReachability} from "../src/ip-reachability-v1.js";
-import {createEngine} from "../src/r2d3-core.js";
+import {createEngine,restoreEngine} from "../src/r2d3-core.js";
 function fixture(){
  const registry=createAssetRegistry(),router=createRouter(registry,{name:"RTR-01"}).asset;
  const profile=registry.createProfile("PC RJ45").profile;
@@ -79,13 +79,13 @@ test("IP-VPN: injected Core checks service through host, no fallback",()=>{
 import {installMonochromePrinterProfile} from "../src/asset-profiles.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
 import {createPrintServiceV1} from "../src/print-service-v1.js";
-function siteFixture(printer=false){
+function siteFixture(printer=false,scanner=false){
  const registry=createAssetRegistry();
  const a=createRouter(registry,{name:"SITE-A"}).asset;
  const b=createRouter(registry,{name:"SITE-B"}).asset;
  const profile=registry.createProfile("PC VPN RJ45").profile;
  assert.ok(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"NIC",start:1,count:1}).success);
- const pcA=registry.createAsset(profile.id,{name:"PC-A"}).asset;
+ const pcA=registry.createAsset(scanner?installColorMfcProfile(registry).profile.id:profile.id,{name:scanner?"MFC-A":"PC-A"}).asset;
  const pcB=registry.createAsset(printer?installMonochromePrinterProfile(registry).profile.id:profile.id,{name:"PC-B"}).asset;
  const ports={aw:a.ports[0].id,al:a.ports[1].id,bw:b.ports[0].id,bl:b.ports[1].id};
  const cable=(x,y)=>{
@@ -176,7 +176,7 @@ function applicationFixture(f,source,target,host,dns=[]){
  const map={[source.id]:"client",[target.id]:"server"};
  const objects=[source,target].map((a,i)=>({id:i?"server":"client",assetId:a.id,name:a.name,kind:"ethernet-endpoint",ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address:f.addresses[a.id].address,prefix:24},networkOptions:{gateway:f.addresses[a.id].gateway,dns:i?[]:dns},...(i?{applicationServices:{"ad-ds":true,smb:true,http:true,https:true,smtp:true},dnsEnabled:true,dnsZone:{domain:"entreprise.test",records:[{name:"srv.entreprise.test",type:"A",value:f.addresses[target.id].address,ttl:300},{name:"smtp.entreprise.test",type:"A",value:f.addresses[target.id].address,ttl:300}]}}:{})},runtime:{}}));
  const network=createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"vpn-app-complement",scenarioVersion:"1.0.0",capabilities:{network:true},objects,links:[]},host.coreOptions(map));
- return {network,map};
+ return {network,map,scenario:{format:"r2d3-scenario",schemaVersion:1,scenarioId:"vpn-app-complement",scenarioVersion:"1.0.0",capabilities:{network:true},objects,links:[]}};
 }
 test("VPN nomade : DNS poussé, AD DS hôte et HTTP, sans modifier DNS physique",()=>{
  const f=setup();assert.ok(configureRemoteVpn(f.registry,f.router.id,{...f.settings,dnsServers:["192.168.10.10"]}).success);
@@ -278,4 +278,52 @@ test("Cloud : accès direct Ethernet avec observateur injecté, sans tunnel",()=
  assert.equal(observe({sourceId:"client",url:"https://srv.entreprise.test"}).status,"unreachable");
  assert.ok(registry.connectCableEnd(c.id,1,pcB.ports[0].id).success);
  assert.equal(observe({sourceId:"client",url:"https://srv.entreprise.test"}).status,"reachable");
+});
+
+import {installColorMfcProfile} from "../src/asset-profiles.js";
+import {createScanServiceV1} from "../src/scan-service-v1.js";
+test("TRANS-02 : MFC réel, SMTP et Cloud, incident commun et restauration sans rejeu",()=>{
+ const f=siteFixture(false,true);f.configure();
+ const h=createIpReachability({registry:f.registry});
+ const {network,map,scenario}=applicationFixture(f,f.pcA,f.pcB,h,["192.168.20.10"]);
+ const mailScenario={accounts:[],mailServer:{domain:"entreprise.test",imap:{port:"993",security:"ssl"},pop3:{port:"995",security:"ssl"},smtp:{port:"587",security:"starttls"}}};
+ const mail=createMailEngine(mailScenario);
+ for(const email of ["scan@entreprise.test","julie@entreprise.test"])assert.ok(mail.createMailbox({email,password:"demo"}).success);
+ const config={email:"scan@entreprise.test",host:"smtp.entreprise.test",port:"587",security:"starttls",username:"scan@entreprise.test",password:"demo"};
+ const url="https://srv.entreprise.test";
+ const cloudOptions={service:{url,enabled:true},accounts:[{id:"julie",login:"julie",password:"demo",label:"Julie",enabled:true,folders:[{id:"folder",path:"/Numerisations",files:[]}]}]};
+ function bind(registry,networkEngine,mailEngine,cloudSaved,scanSaved){
+  const cloud=createCloudCore({...cloudOptions,saved:cloudSaved,observe:createCloudNetworkObserver({networkEngine,targetId:"server"})});
+  const cloudClient=createCloudScanClient({cloudEngine:cloud,sourceId:"client"});
+  const smtpClient=createSmtpScanClient({mailEngine,networkEngine,sourceId:"client",targetId:"server",hostNames:[config.host],requireDns:true});
+  const scan=createScanServiceV1({registry,mfcAssetId:f.pcA.id,smtpClient,cloudClient,saved:scanSaved});
+  return {cloud,cloudClient,scan};
+ }
+ const x=bind(f.registry,network,mail);
+ const login=c=>c.authenticate({url,login:"julie",password:"demo"});
+ const smtp=(scan,document)=>scan.submit({destination:"smtp",document,to:"julie@entreprise.test",config});
+ const cloud=(scan,document)=>scan.submit({destination:"cloud",document,config:{folderId:"folder"}});
+ assert.ok(login(x.cloudClient).success);
+ assert.ok(smtp(x.scan,"mail1.pdf").success);assert.ok(cloud(x.scan,"cloud1.pdf").success);
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);
+ assert.equal(smtp(x.scan,"mail2.pdf").code,"smtp_unreachable");assert.equal(cloud(x.scan,"cloud2.pdf").code,"cloud_network_unreachable");
+ assert.equal(mail.getSnapshot().messages.length,1);
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
+ assert.deepEqual(x.cloudClient.listFiles("folder").files,["cloud1.pdf"]);
+ assert.equal(network.dispatch({commandVersion:1,id:"dns-off-trans",type:"dns.setServerEnabled",targetId:"server",params:{enabled:false}}).status,"applied");
+ const dnsFailure=smtp(x.scan,"dns.pdf");
+ assert.equal(dnsFailure.code,"smtp_dns_failed");assert.equal(dnsFailure.attempt.message,"Résolution DNS impossible.");assert.equal(dnsFailure.attempt.status,"erreur");
+ assert.equal(cloud(x.scan,"dns.pdf").code,"cloud_dns_failed");
+ assert.equal(network.dispatch({commandVersion:1,id:"dns-on-trans",type:"dns.setServerEnabled",targetId:"server",params:{enabled:true}}).status,"applied");
+ const registry=restoreAssetRegistry(f.registry.exportState()),restoredHost=createIpReachability({registry});
+ const restoredNetwork=restoreEngine(scenario,network.exportState(),restoredHost.coreOptions(map));
+ const restoredMail=createMailEngine(mailScenario,mail.exportState());
+ const y=bind(registry,restoredNetwork,restoredMail,x.cloud.exportState(),x.scan.exportState());
+ assert.deepEqual(y.scan.exportState(),x.scan.exportState());assert.equal(y.scan.getAttempts().find(a=>a.code==="smtp_dns_failed").message,"Résolution DNS impossible.");assert.equal(restoredMail.getSnapshot().messages.length,1);
+ assert.equal(y.cloudClient.getIdentity(),null);assert.ok(login(y.cloudClient).success);
+ assert.deepEqual(y.cloudClient.listFiles("folder").files,["cloud1.pdf"]);
+ assert.ok(smtp(y.scan,"mail2.pdf").success);assert.ok(cloud(y.scan,"cloud2.pdf").success);
+ assert.equal(restoredMail.getSnapshot().messages.length,2);
+ assert.deepEqual(y.cloudClient.listFiles("folder").files,["cloud1.pdf","cloud2.pdf"]);
+ assert.equal(y.scan.getAttempts().length,8);
 });
