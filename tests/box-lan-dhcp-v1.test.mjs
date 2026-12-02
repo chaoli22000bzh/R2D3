@@ -275,8 +275,10 @@ test("Box DHCP NetCam : Ethernet puis Wi-Fi en sessions distinctes gardent deux 
   mode:"dhcp",status:"connected",address:a.address,prefix:24,gateway:"192.168.1.1",dns:["192.168.1.1"]}));
  good(registry.setAssetInterfaceIpv4(camera.asset.id,wifi.id,{
   mode:"dhcp",status:"connected",address:b.address,prefix:24,gateway:"192.168.1.1",dns:["192.168.1.1"]}));
- err(registry.setAssetInterfaceIpv4(camera.asset.id,wifi.id,{
-  mode:"dhcp",status:"connected",address:a.address,prefix:24,gateway:"192.168.1.1",dns:["192.168.1.1"]}),"duplicate_ipv4");
+ good(registry.setAssetInterfaceIpv4(camera.asset.id,wifi.id,{
+  mode:"static",status:"connected",address:a.address,prefix:24,gateway:"192.168.1.1",dns:["192.168.1.1"]}));
+ assert.equal(registry.getAsset(camera.asset.id).interfaceIpv4[wifi.id].address,a.address);
+ assert.equal(new Set(registry.getAsset(box.asset.id).boxConfig.dhcpState.clients.map(c=>c.address)).size,2);
  assert.deepEqual(restoreAssetRegistry(registry.exportState()).exportState(),registry.exportState());
 });
 
