@@ -166,3 +166,55 @@ for(const type of ["imap","pop3","m365"])test("IP-SITE : Outlook "+type+" hors l
  assert.equal(client.sync().length,2);assert.equal(client.sync().length,2);
  assert.ok(client.send(mail).success);assert.equal(client.sync().length,3);
 });
+
+import {createR2D3IdentityHost} from "../src/identity-access-host.js";
+import {createSmtpScanClient} from "../src/smtp-scan-client-v1.js";
+import {createCloudCore} from "../src/cloud-core-v1.js";
+import {createCloudNetworkObserver,createCloudScanClient} from "../src/cloud-scan-client-v1.js";
+function applicationFixture(f,source,target,host,dns=[]){
+ const map={[source.id]:"client",[target.id]:"server"};
+ const objects=[source,target].map((a,i)=>({id:i?"server":"client",assetId:a.id,name:a.name,kind:"ethernet-endpoint",ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address:f.addresses[a.id].address,prefix:24},networkOptions:{gateway:f.addresses[a.id].gateway,dns:i?[]:dns},...(i?{applicationServices:{"ad-ds":true,smb:true,http:true,https:true,smtp:true},dnsEnabled:true,dnsZone:{domain:"entreprise.test",records:[{name:"srv.entreprise.test",type:"A",value:f.addresses[target.id].address,ttl:300}]}}:{})},runtime:{}}));
+ const network=createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"vpn-app-complement",scenarioVersion:"1.0.0",capabilities:{network:true},objects,links:[]},host.coreOptions(map));
+ return {network,map};
+}
+test("VPN nomade : DNS poussé, AD DS hôte et HTTP, sans modifier DNS physique",()=>{
+ const f=setup();assert.ok(configureRemoteVpn(f.registry,f.router.id,{...f.settings,dnsServers:["192.168.10.10"]}).success);
+ const {network,map}=applicationFixture(f,f.nomad,f.server,f.host);
+ const identity=createR2D3IdentityHost({assetRegistry:f.registry,networkEngine:network,assetToNetworkId:map,assetKinds:{[f.nomad.id]:"computer",[f.server.id]:"server"}});
+ const dns=()=>network.query({type:"dns.resolve",sourceId:"client",name:"srv.entreprise.test"});
+ const ad=()=>identity.getReachability(f.nomad.id,f.server.id,"domain").status;
+ const web=()=>network.query({type:"network.applicationReachability",sourceId:"client",targetId:"server",service:"http"}).status;
+ assert.equal(dns().status,"unavailable");assert.equal(ad(),"unreachable");assert.equal(web(),"unreachable");
+ assert.ok(f.connect().success);assert.equal(dns().address,"192.168.10.10");assert.equal(ad(),"reachable");assert.equal(web(),"reachable");
+ assert.deepEqual(network.getSnapshot().objectsById.client.config.networkOptions.dns,[]);
+ assert.ok(f.registry.disconnectCableEnd(f.wanCable,1).success);assert.equal(dns().status,"unavailable");assert.equal(ad(),"unreachable");
+ assert.ok(f.registry.connectCableEnd(f.wanCable,1,f.wan).success);assert.equal(dns().found,true);assert.equal(ad(),"reachable");
+ f.host.disconnect(f.nomad.id);assert.equal(dns().status,"unavailable");assert.equal(ad(),"unreachable");
+});
+test("VPN site à site : vrai client SMTP, coupure, authentification, reprise sans doublon",()=>{
+ const f=siteFixture();f.configure();const h=createIpReachability({registry:f.registry});
+ const {network}=applicationFixture(f,f.pcA,f.pcB,h,["192.168.20.10"]);
+ const mailEngine=createMailEngine({accounts:[],mailServer:{domain:"entreprise.test",imap:{port:"993",security:"ssl"},pop3:{port:"995",security:"ssl"},smtp:{port:"587",security:"starttls"}}});
+ for(const email of ["scan@entreprise.test","julie@entreprise.test"])assert.ok(mailEngine.createMailbox({email,password:"demo"}).success);
+ const c={email:"scan@entreprise.test",host:"smtp.entreprise.test",port:"587",security:"starttls",username:"scan@entreprise.test",password:"demo"};
+ const client=createSmtpScanClient({mailEngine,networkEngine:network,sourceId:"client",targetId:"server",hostNames:[c.host]});
+ const first=client.send(c,"julie@entreprise.test","one.pdf");assert.equal(first.success,true,JSON.stringify(first));
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);assert.equal(client.send(c,"julie@entreprise.test","two.pdf").code,"smtp_unreachable");
+ assert.equal(mailEngine.getSnapshot().messages.length,1);
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
+ assert.equal(client.send({...c,password:"bad"},"julie@entreprise.test","two.pdf").code,"smtp_auth_failed");
+ assert.ok(client.send(c,"julie@entreprise.test","two.pdf").success);assert.equal(mailEngine.getSnapshot().messages.length,2);
+});
+test("VPN site à site : Cloud réel simulé, dépôt interrompu et reprise",()=>{
+ const f=siteFixture();f.configure();const h=createIpReachability({registry:f.registry});
+ const {network}=applicationFixture(f,f.pcA,f.pcB,h,["192.168.20.10"]);
+ const url="https://srv.entreprise.test";
+ const cloud=createCloudCore({service:{url,enabled:true},accounts:[{id:"julie",login:"julie",password:"demo",label:"Julie",enabled:true,folders:[{id:"folder",path:"/Numerisations",files:[]}]}],observe:createCloudNetworkObserver({networkEngine:network,targetId:"server"})});
+ const client=createCloudScanClient({cloudEngine:cloud,sourceId:"client"});
+ assert.ok(client.authenticate({url,login:"julie",password:"demo"}).success);
+ assert.ok(client.deposit({folderId:"folder"},"one.pdf").success);
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);assert.equal(client.deposit({folderId:"folder"},"two.pdf").code,"network_unreachable");
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
+ assert.deepEqual(client.listFiles("folder").files,["one.pdf"]);assert.ok(client.deposit({folderId:"folder"},"two.pdf").success);
+ assert.equal(client.deposit({folderId:"folder"},"two.pdf").code,"file_exists");
+});
