@@ -4,7 +4,7 @@ name: Recette navigateur R2D3 V1
 on:
   workflow_dispatch:
   push:
-    branches: [main, storage-core-v2-integration]
+    branches: [main, storage-core-v2-integration, 'assembly/**']
     paths:
       - "src/**"
       - "scenarios/**"
@@ -69,5 +69,5 @@ jobs:
       - name: Recette navigateur StorageCore V2
         run: node tests/browser-storage-v2.mjs
 
-      - name: Recette navigateur parc A1.3
+      - name: Recette navigateur du parc assemblé
         run: node tests/browser-assembly-park.mjs
