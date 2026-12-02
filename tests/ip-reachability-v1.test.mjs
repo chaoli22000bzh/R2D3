@@ -144,3 +144,25 @@ test("IP-SITE : DNS réel du client, cache conservé lors de la coupure",()=>{
  assert.equal(engine.query({type:"network.applicationReachability",sourceId:"n0",targetId:"n1",service:"https"}).status,"unreachable");
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);assert.equal(resolve().found,true);
 });
+
+import {createMailEngine} from "../src/mail-core.js";
+import {createMailNetworkClient} from "../src/mail-network-client-v1.js";
+for(const type of ["imap","pop3","m365"])test("IP-SITE : Outlook "+type+" hors ligne et reprise sans doublon",()=>{
+ const f=siteFixture();f.configure();const h=createIpReachability({registry:f.registry});
+ const email="julie@entreprise.test",settings=type==="m365"?{username:email,password:"demo"}:{incomingHost:"mail.entreprise.test",incomingPort:"993",incomingSecurity:"ssl",outgoingHost:"mail.entreprise.test",outgoingPort:"587",outgoingSecurity:"starttls",incomingUsername:email,incomingPassword:"demo",outgoingUsername:email,outgoingPassword:"demo"};
+ const account={email,type,...settings};
+ const engine=createMailEngine({accounts:[{email,type,settings}],messages:[{from:"pierre@entreprise.test",to:email,subject:"Initial",body:"Bonjour"}]});
+ const client=createMailNetworkClient({getEngine:()=>engine,observe:()=>h.observe({sourceId:f.pcA.id,targetId:f.pcB.id})});
+ assert.ok(client.validateAccount(account).success);
+ assert.equal(client.sync().length,1);
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);
+ assert.ok(engine.receive({from:"pierre@entreprise.test",to:email,subject:"Nouveau",body:"Bonjour"}).success);
+ assert.equal(client.sync().length,1);
+ const mail={from:email,to:"pierre@entreprise.test",subject:"Réponse",body:"Bonjour"};
+ assert.equal(client.send(mail).success,false);
+ assert.equal(engine.getSnapshot().messages.length,2);
+ assert.ok(client.markRead(client.sync()[0].id).success);
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
+ assert.equal(client.sync().length,2);assert.equal(client.sync().length,2);
+ assert.ok(client.send(mail).success);assert.equal(client.sync().length,3);
+});
