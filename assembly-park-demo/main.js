@@ -1,5 +1,6 @@
 import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.2.0";
 import {mountParkView} from "../src/assembly-park-ui-v1.js";
 const registry=createAssetRegistry();installDesktopProfile(registry);installScreenProfile(registry);
 const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
@@ -11,13 +12,14 @@ const commandId=()=> "park-"+(++seq);
 function mount(){
  for(const v of views)v.destroy();
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
+ views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
 const status=document.getElementById("save-status"),file=document.getElementById("restore-file");
 function message(text,success){status.textContent=text;status.dataset.success=String(success);}
 document.getElementById("save").onclick=()=>{
  const state=assembly.exportState(),blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
- const a=document.createElement("a");a.href=url;a.download="parc-a1.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const a=document.createElement("a");a.href=url;a.download="parc-a2.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  message("Export JSON préparé.",true);
 };
 file.onchange=async()=>{
