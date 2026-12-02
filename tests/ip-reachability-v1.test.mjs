@@ -75,3 +75,72 @@ test("IP-VPN: injected Core checks service through host, no fallback",()=>{
  assert.equal(probe().status,"unreachable");assert.ok(f.connect().success);assert.equal(probe().status,"reachable");
  f.host.disconnect(f.nomad.id);assert.equal(probe().status,"unreachable");
 });
+
+import {installMonochromePrinterProfile} from "../src/asset-profiles.js";
+import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
+import {createPrintServiceV1} from "../src/print-service-v1.js";
+function siteFixture(printer=false){
+ const registry=createAssetRegistry();
+ const a=createRouter(registry,{name:"SITE-A"}).asset;
+ const b=createRouter(registry,{name:"SITE-B"}).asset;
+ const profile=registry.createProfile("PC VPN RJ45").profile;
+ assert.ok(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"NIC",start:1,count:1}).success);
+ const pcA=registry.createAsset(profile.id,{name:"PC-A"}).asset;
+ const pcB=registry.createAsset(printer?installMonochromePrinterProfile(registry).profile.id:profile.id,{name:"PC-B"}).asset;
+ const ports={aw:a.ports[0].id,al:a.ports[1].id,bw:b.ports[0].id,bl:b.ports[1].id};
+ const cable=(x,y)=>{
+  const c=registry.createCable().cable;
+  assert.ok(registry.connectCableEnd(c.id,0,x).success);
+  assert.ok(registry.connectCableEnd(c.id,1,y).success);
+  return c.id;
+ };
+ const cableA=cable(pcA.ports[0].id,ports.al);
+ const cableWAN=cable(ports.aw,ports.bw);
+ const cableB=cable(pcB.ports[0].id,ports.bl);
+ for(const [r,id,role,address] of [
+  [a,ports.aw,"wan","203.0.113.1"],[a,ports.al,"lan","192.168.10.1"],
+  [b,ports.bw,"wan","203.0.113.2"],[b,ports.bl,"lan","192.168.20.1"]
+ ])assert.ok(configureRouterPort(registry,r.id,id,{role,mode:"static",address,prefix:24}).success);
+ const ca={wanPortId:ports.aw,lanPortId:ports.al,peerAddress:"203.0.113.2",remoteNetwork:"192.168.20.0",remotePrefix:24,enabled:true};
+ const cb={wanPortId:ports.bw,lanPortId:ports.bl,peerAddress:"203.0.113.1",remoteNetwork:"192.168.10.0",remotePrefix:24,enabled:true};
+ const configure=()=>{assert.ok(configureSiteVpn(registry,a.id,ca).success);assert.ok(configureSiteVpn(registry,b.id,cb).success)};
+ const addresses={[pcA.id]:{address:"192.168.10.10",prefix:24,gateway:"192.168.10.1"},
+  [pcB.id]:{address:"192.168.20.10",prefix:24,gateway:"192.168.20.1"}};
+ for(const a of [pcA,pcB])assert.ok(registry.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",...addresses[a.id],dns:a.id===pcA.id?["192.168.20.10"]:[]}).success);
+ const ping=()=>observeSiteVpnPing(registry,a.id,b.id,pcA.id,pcB.id,addresses);
+ return {registry,a,b,pcA,pcB,ports,cableA,cableB,cableWAN,ca,cb,configure,addresses,ping};
+}
+
+test("IP-SITE : deux directions, coupure, rétablissement, configuration miroir",()=>{
+ const f=siteFixture();f.configure();const h=createIpReachability({registry:f.registry});
+ const p=(a=f.pcA,b=f.pcB)=>h.observe({sourceId:a.id,targetId:b.id});
+ assert.equal(p().success,true);assert.equal(p(f.pcB,f.pcA).success,true);
+ assert.ok(configureSiteVpn(f.registry,f.b.id,{...f.cb,enabled:false}).success);
+ assert.equal(p().code,"tunnel_off");
+ assert.ok(configureSiteVpn(f.registry,f.b.id,f.cb).success);
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);assert.equal(p().code,"link_down");
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);assert.equal(p().success,true);
+ assert.ok(configureSiteVpn(f.registry,f.a.id,{...f.ca,peerAddress:"203.0.113.99"}).success);assert.equal(p().code,"mirror_mismatch");
+});
+test("IP-SITE : impression PIN reçue avant coupure, refus nouveau travail",()=>{
+ const f=siteFixture(true);f.configure();const h=createIpReachability({registry:f.registry});
+ const spool=createPrintServiceV1({registry:f.registry,printerAssetId:f.pcB.id,observeIpReachability:h.observe});
+ const submit=()=>spool.submit({sourceAssetId:f.pcA.id,document:"document.pdf",pages:1,secure:true,pin:"1234"});
+ const j=submit();assert.equal(j.success,true,JSON.stringify(j));
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);
+ assert.equal(submit().success,false);assert.equal(spool.getJobs().length,1);
+ assert.ok(spool.release(j.job.id,"1234").success);assert.ok(spool.advance().success);assert.equal(spool.advance().code,"job_printed");
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);assert.ok(submit().success);
+});
+test("IP-SITE : DNS réel du client, cache conservé lors de la coupure",()=>{
+ const f=siteFixture();f.configure();const h=createIpReachability({registry:f.registry});
+ const objects=[f.pcA,f.pcB].map((a,i)=>({id:"n"+i,assetId:a.id,name:a.name,kind:"ethernet-endpoint",ports:[{id:"eth0",type:"rj45"}],config:{ipv4:{interfaceId:"eth0",mode:"static",address:f.addresses[a.id].address,prefix:24},networkOptions:{gateway:f.addresses[a.id].gateway,dns:i?[]:["192.168.20.10"]},...(i?{dnsEnabled:true,dnsZone:{domain:"entreprise.test",negativeTtl:60,records:[{name:"srv.entreprise.test",type:"A",value:"192.168.20.10",ttl:300}]},applicationServices:{https:true}}:{})},runtime:{}}));
+ const engine=createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"ip-site-dns",scenarioVersion:"1.0.0",capabilities:{network:true},objects,links:[]},h.coreOptions({[f.pcA.id]:"n0",[f.pcB.id]:"n1"}));
+ const resolve=()=>engine.query({type:"dns.resolve",sourceId:"n0",name:"srv.entreprise.test"});
+ const cached=id=>engine.dispatch({commandVersion:1,id,type:"dns.clientResolve",targetId:"n0",params:{name:"srv.entreprise.test",recordType:"A"}});
+ assert.equal(resolve().address,"192.168.20.10");assert.equal(cached("one").dnsResult.found,true);
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);
+ assert.equal(resolve().status,"unavailable");assert.equal(cached("two").dnsResult.fromCache,true);
+ assert.equal(engine.query({type:"network.applicationReachability",sourceId:"n0",targetId:"n1",service:"https"}).status,"unreachable");
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);assert.equal(resolve().found,true);
+});
