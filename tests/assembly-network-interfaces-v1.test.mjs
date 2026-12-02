@@ -34,7 +34,7 @@ test("A2.2.1 - refus sans mutation, DHCP sans bail inventé, restauration",()=>{
  const {h,scenario,a,eth,wifi}=fixture();
  assert.equal(cmd(h,1,"network.ipv4.set",a.id,{portId:eth,configuration:fixed("192.168.10.10")}).status,"applied");
  const before=h.exportState();
- for(const [i,params] of [[2,{configuration:fixed("192.168.20.10")}],[3,{portId:wifi,configuration:fixed("192.168.10.10")}],[4,{portId:wifi,configuration:fixed("999.0.0.1")}],[5,{portId:wifi,configuration:{...dhcp,address:"192.168.20.10",prefix:24}}]]){
+ for(const [i,params] of [[2,{configuration:fixed("192.168.20.10")}],[4,{portId:wifi,configuration:fixed("999.0.0.1")}],[5,{portId:wifi,configuration:{...dhcp,address:"192.168.20.10",prefix:24}}]]){
   assert.equal(cmd(h,i,"network.ipv4.set",a.id,params).status,"rejected");
   assert.deepEqual(h.exportState(),before);
  }
@@ -48,3 +48,11 @@ test("A2.2.1 - refus sans mutation, DHCP sans bail inventé, restauration",()=>{
  assert.equal(h.query({type:"network.interfaces",targetId:a.id}).interfaces.find(p=>p.id===wifi).ipv4,null);
  assert.equal(createAssembly({scenario}).query({type:"network.interfaces",targetId:a.id}).interfaces.find(p=>p.id===eth).ipv4,null);
 });
+
+ test("A2.2 - doublon statique accepté et restauré, sans inventer une association Wi-Fi",()=>{
+ const {h,scenario,a,eth,wifi}=fixture();
+ for(const [i,portId] of [[1,eth],[2,wifi]]) assert.equal(cmd(h,i,"network.ipv4.set",a.id,{portId,configuration:fixed("192.168.10.10")}).status,"applied");
+ const restored=createAssembly({scenario,savedState:h.exportState()});
+ assert.deepEqual(restored.exportState(),h.exportState());
+ assert.deepEqual(restored.query({type:"network.interfaces",targetId:a.id}).interfaces.map(p=>p.ipv4.address),["192.168.10.10","192.168.10.10"]);
+ });
