@@ -233,3 +233,45 @@ test("VPN : PAT explicite autorisé sans ouvrir le réseau privé",()=>{
  assert.equal(network.query({type:"network.applicationReachability",sourceId:"client",targetId:"server",service:"http"}).status,"unreachable");
  assert.ok(f.connect().success);assert.equal(direct().success,true);
 });
+
+test("Outlook : chemins entrant et sortant distincts, aucune livraison automatique après reprise",()=>{
+ const f=siteFixture();f.configure();const h=createIpReachability({registry:f.registry});
+ const email="julie@entreprise.test",settings={incomingHost:"imap.entreprise.test",incomingPort:"993",incomingSecurity:"ssl",outgoingHost:"smtp.entreprise.test",outgoingPort:"587",outgoingSecurity:"starttls",incomingUsername:email,incomingPassword:"demo",outgoingUsername:email,outgoingPassword:"demo"};
+ const account={email,type:"imap",...settings};
+ const engine=createMailEngine({accounts:[{email,type:"imap",settings}],messages:[{from:"pierre@entreprise.test",to:email,subject:"Initial",body:"Bonjour"}]});
+ const seen=[];
+ // Verify direction/service/host passed to the observer; both services share one remote server.
+ const client=createMailNetworkClient({getEngine:()=>engine,observe:q=>{
+  seen.push([q.direction,q.service,q.host]);
+  return h.observe({sourceId:f.pcA.id,targetId:f.pcB.id});
+ }});
+ assert.ok(client.validateAccount(account).success);
+ assert.deepEqual(seen.slice(0,2),[["incoming","imap",settings.incomingHost],["outgoing","smtp",settings.outgoingHost]]);
+ assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);
+ const mail={from:email,to:"pierre@entreprise.test",subject:"Réponse",body:"Bonjour"};
+ assert.equal(client.send(mail).success,false);
+ assert.equal(seen.at(-1)[0],"outgoing");
+ assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
+ assert.equal(client.sync().length,1);assert.equal(seen.at(-1)[0],"incoming");
+ assert.equal(engine.getSnapshot().messages.length,1);
+ assert.ok(client.send(mail).success);
+ assert.equal(engine.getSnapshot().messages.length,2);
+});
+test("Cloud : accès direct Ethernet avec observateur injecté, sans tunnel",()=>{
+ const registry=createAssetRegistry(),profile=registry.createProfile("Poste RJ45").profile;
+ assert.ok(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"NIC",start:1,count:1}).success);
+ const pcA=registry.createAsset(profile.id,{name:"CLIENT"}).asset,pcB=registry.createAsset(profile.id,{name:"CLOUD"}).asset;
+ const c=registry.createCable().cable;
+ assert.ok(registry.connectCableEnd(c.id,0,pcA.ports[0].id).success);
+ assert.ok(registry.connectCableEnd(c.id,1,pcB.ports[0].id).success);
+ const addresses={[pcA.id]:{address:"203.0.113.20",prefix:24,gateway:null},[pcB.id]:{address:"203.0.113.60",prefix:24,gateway:null}};
+ for(const a of [pcA,pcB])assert.ok(registry.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",...addresses[a.id],dns:a.id===pcA.id?["203.0.113.60"]:[]}).success);
+ const h=createIpReachability({registry});
+ const {network}=applicationFixture({addresses},pcA,pcB,h,["203.0.113.60"]);
+ const observe=createCloudNetworkObserver({networkEngine:network,targetId:"server"});
+ assert.equal(observe({sourceId:"client",url:"https://srv.entreprise.test"}).status,"reachable");
+ assert.ok(registry.disconnectCableEnd(c.id,1).success);
+ assert.equal(observe({sourceId:"client",url:"https://srv.entreprise.test"}).status,"unreachable");
+ assert.ok(registry.connectCableEnd(c.id,1,pcB.ports[0].id).success);
+ assert.equal(observe({sourceId:"client",url:"https://srv.entreprise.test"}).status,"reachable");
+});
