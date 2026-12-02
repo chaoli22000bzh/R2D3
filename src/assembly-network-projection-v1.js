@@ -1,0 +1,47 @@
+/* A2.2 : projection dérivée du registre, sans seconde topologie éditable. */
+import {createEngine} from "./r2d3-core.js";
+export const interfaceObjectId=(assetId,portId)=>assetId+"/interface/"+portId;
+export function projectAssemblyNetwork(registry,definition){
+ const objects=[],links=[],mapping=[],deferred=[];
+ const endpoints=new Map();
+ for(const asset of registry.listAssets()){
+  // Les équipements actifs d'infrastructure ont leurs propres moteurs.
+  const capabilities=asset.networkCapabilities??[];
+  const infrastructure=!!asset.boxConfig||capabilities.some(c=>/switch|router|routeur|routing|vlan|access-point|wifi-ap|box|stp/i.test(c));
+  if(infrastructure)deferred.push({assetId:asset.id,reason:"active_infrastructure"});
+  for(const port of registry.listAssetNetworkInterfaces(asset.id)){
+   const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
+   const config={};
+   if(v&&!infrastructure){
+    config.ipv4=v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:port.id}:
+     {mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:port.id};
+    config.networkOptions=v.mode==="static"?{gateway:v.gateway??null,dns:[...(v.dns??[])]}:{gateway:null,dns:[]};
+   }
+   objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / "+port.name,
+    ports:[{id:port.id,type:port.type==="wifi"?"wifi":"rj45"}],config});
+   mapping.push({objectId:id,assetId:asset.id,portId:port.id,medium:port.type,
+    administrativeStatus:asset.status,physicalOccupied:port.type==="ethernet-rj45"&&!!port.connectedCableIds?.length,
+    radioAssociation:port.type==="wifi"?"not_evaluated":null,configurationDeferred:infrastructure});
+   if(port.type==="ethernet-rj45")endpoints.set(port.id,{objectId:id,portId:port.id});
+  }
+ }
+ // Un objet passif par emplacement : pas de continuité entre deux slots.
+ for(const item of [...registry.listWallOutlets(),...registry.listPanels()]){
+  for(const slot of item.ports){
+   const id=item.id+"/passive/"+slot.id;
+   const ports=[slot.front,slot.back].map(p=>({id:p.id,type:"rj45"}));
+   objects.push({id,kind:"passive-ethernet",name:item.name+" / "+slot.label,ports,config:{}});
+   for(const p of ports)endpoints.set(p.id,{objectId:id,portId:p.id});
+  }
+ }
+ for(const cable of registry.listCables()){
+  if(cable.internalBoxId)continue;
+  const a=endpoints.get(cable.ends[0]?.portId),b=endpoints.get(cable.ends[1]?.portId);
+  if(a&&b&&cable.connectors.every(c=>c==="rj45-male"))links.push({id:cable.id,connected:true,endpoints:[a,b]});
+ }
+ const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:definition.scenarioId+"/network",
+  scenarioVersion:definition.scenarioVersion,capabilities:{network:true},objects,links};
+ // Même validation que le moteur consommateur ; aucune commande ni état publié.
+ createEngine(scenario);
+ return {scenario,mapping,deferred,coverage:{physicalEthernet:true,ipReachability:false,wifiAssociation:false,services:false}};
+}
