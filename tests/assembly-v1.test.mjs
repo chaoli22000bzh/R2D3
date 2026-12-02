@@ -67,7 +67,7 @@ test("A1 - export restaurable, compteurs et déduplication",()=>{
 });
 test("A1 - restauration incompatible sans altération de l'actif courant",()=>{
  const {scenario}=fixture(),a=createAssembly({scenario}),saved=a.exportState();
- for(const mutate of [s=>s.schemaVersion=2,s=>s.scenarioVersion="2",s=>s.modules.registry.nextAsset=1,
+ for(const mutate of [s=>s.schemaVersion=3,s=>s.scenarioVersion="2",s=>s.modules.registry.nextAsset=1,
  s=>s.modules.registry.assets[0].profileId="absent",s=>s.appliedCommandIds=["x","x"]]){
   const invalid=structuredClone(saved);mutate(invalid);
   assert.throws(()=>createAssembly({scenario,savedState:invalid}));

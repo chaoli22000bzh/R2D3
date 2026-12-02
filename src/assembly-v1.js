@@ -1,6 +1,8 @@
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js";
-import {projectAssemblyNetwork} from "./assembly-network-projection-v1.js";
+import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js";
+import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js";
+import {createEngine,restoreEngine} from "./r2d3-core.js";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -31,24 +33,37 @@ export function createAssembly({scenario,savedState}={}){
  const definition=copy(scenario);
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
+ let restoredNetwork;
  if(savedState!==undefined){
   const s=copy(savedState);
-  if(!obj(s)||s.format!=="r2d3-assembly-state"||s.schemaVersion!==1||
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2].includes(s.schemaVersion)||
      s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
      !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
      s.revision>s.appliedCommandIds.length)
    throw Error("Sauvegarde assemblée incompatible");
   registry=validateRegistry(s.modules.registry);
+  if(s.schemaVersion===2){
+   if(!obj(s.modules.network))throw Error("État réseau manquant");
+   restoredNetwork=s.modules.network;
+  }else if(own(s.modules,"network"))throw Error("Sauvegarde V1 avec état réseau inattendu");
   revision=s.revision;
   for(const key of s.appliedCommandIds)applied.add(key);
+ }
+ let projection=projectAssemblyNetwork(registry,definition);
+ let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreEngine(projection.scenario,restoredNetwork).exportState();
+ // A2.2 : aucune commande de service ou d’acquisition n’est encore exposée.
+ // Le réseau restauré doit correspondre exactement à la projection du registre.
+ if(restoredNetwork!==undefined){
+  const expected=createEngine(projection.scenario).exportState();
+  if(JSON.stringify(network.linksById)!==JSON.stringify(expected.linksById)||JSON.stringify(network.objectsById)!==JSON.stringify(expected.objectsById)||Object.keys(network.runtime).length||Object.keys(network.domainState).length||network.simulationClock!==0||network.technicalEvidence.length)throw Error("État réseau incohérent avec le registre A2.2");
  }
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
- const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:1,
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{registry:registry.exportState()},appliedCommandIds:[...applied]});
+  modules:{registry:registry.exportState(),network:copy(network)},appliedCommandIds:[...applied]});
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
@@ -61,7 +76,8 @@ export function createAssembly({scenario,savedState}={}){
    case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
    case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
-   case "network.projection":return {status:"ok",...projectAssemblyNetwork(registry,definition)};
+   case "network.projection":return {status:"ok",...copy(projection)};
+   case "network.snapshot":return {status:"ok",state:copy(network)};
    case "network.interfaces":{
     const asset=registry.getAsset(q.targetId);
     if(!asset)return {status:"unavailable",code:"not_found"};
@@ -169,11 +185,25 @@ export function createAssembly({scenario,savedState}={}){
   if(!run)return reject("invalid_command","Paramètres ou cible invalides.");
   busy=true;
   try{
-   const before=registry.exportState().revision;
-   const result=run();
-   if(!result.success)return reject(result.code,result.message);
+   const before=registry.exportState();
+   let result,changed;
+   try{
+    result=run();
+    if(!result.success){
+     if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
+     return reject(result.code,result.message);
+    }
+    changed=registry.exportState().revision!==before.revision;
+    if(changed){
+     const candidate=projectAssemblyNetwork(registry,definition);
+     if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"){
+      const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:[];
+      network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
+     }
+     projection=candidate;
+    }
+   }catch(e){registry=validateRegistry(before);return reject("network_projection_rejected",e.message);}
    applied.add(c.id);
-   const changed=registry.exportState().revision!==before;
    if(changed){
     revision++;
     const event={revision,type:c.type,targetId:target,commandId:c.id};
