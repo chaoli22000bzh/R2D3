@@ -226,7 +226,7 @@ function validateState(s, state) {
     }
   }
 }
-function makeEngine(scenario, existing) {
+function makeEngine(scenario, existing, options={}) {
   const s=clone(scenario);
   checkScenario(s);
   let state=existing ? clone(existing) : initialState(s);
@@ -234,6 +234,15 @@ function makeEngine(scenario, existing) {
   const listeners=new Set(), seenIds=new Set();
   function getSnapshot(){return clone(state);}
   function networkPing(sourceId,targetId) {
+    if(typeof options.observeIpReachability==="function"){
+      const a=state.objectsById[sourceId],b=state.objectsById[targetId];
+      if(!a||!b)return {status:"unknown",success:false,reason:"Objet inconnu"};
+      const r=options.observeIpReachability({sourceId,targetId,sourceAssetId:a.assetId,targetAssetId:b.assetId,targetAddress:b.config.ipv4?.address});
+      return r&&["ok","unknown","unavailable"].includes(r.status)&&typeof r.success==="boolean"?r:{status:"unknown",success:false,reason:"Observation IP indisponible"};
+    }
+    return elementaryPing(sourceId,targetId);
+  }
+  function elementaryPing(sourceId,targetId) {
     const a=state.objectsById[sourceId], b=state.objectsById[targetId];
     if(!a || !b) return {status:"unknown",success:false,reason:"Objet inconnu"};
     if(!a.config.ipv4 || !b.config.ipv4) return {status:"unavailable",success:false,reason:"Interface IPv4 absente"};
@@ -314,10 +323,12 @@ function makeEngine(scenario, existing) {
         name=dnsQueryName(q.name,type);
       if(!client?.config.ipv4||!validDnsName(name)||!["A","AAAA","MX","TXT","PTR"].includes(type))
         return {status:"unavailable",reason:"Client, nom ou type DNS invalide"};
-      const configured=client.config.networkOptions?.dns??[];
+      const configured=typeof options.effectiveDnsServers==="function"?options.effectiveDnsServers({sourceId:client.id,sourceAssetId:client.assetId,configured:clone(client.config.networkOptions?.dns??[]),name}):client.config.networkOptions?.dns??[];
       const serverIp=q.serverAddress??configured[0];
       if(!serverIp||!configured.includes(serverIp))return {status:"unavailable",reason:"Serveur DNS non configure sur le poste"};
-      const server=Object.values(state.objectsById).find(o=>o.config.dnsEnabled!==undefined&&o.config.ipv4?.address===serverIp);
+      const candidates=Object.values(state.objectsById).filter(o=>o.config.dnsEnabled!==undefined&&o.config.ipv4?.address===serverIp);
+      if(options.observeIpReachability&&candidates.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
+      const server=candidates[0];
       if(!server||!server.config.dnsEnabled)return {status:"unavailable",reason:"Serveur DNS indisponible"};
       if(!networkPing(client.id,server.id).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
       const zone=server.config.dnsZone,domain=zone.domain.toLowerCase();
@@ -635,7 +646,7 @@ function makeEngine(scenario, existing) {
       if(!client?.config.ipv4 || !peer?.config.ipv4 || !peer.config.ipv4.address ||
          !/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(peer.config.macAddress??""))
         return fail("invalid_arp_peer","Équipement ou adresse MAC incompatible");
-      if(!networkPing(c.targetId,peer.id).success)
+      if(!elementaryPing(c.targetId,peer.id).success)
         return fail("arp_unreachable","Résolution ARP non confirmée sur ce réseau");
       if(!isObj(next.domainState.arpCaches))next.domainState.arpCaches={};
       const entries=next.domainState.arpCaches[c.targetId]??[];
@@ -671,5 +682,5 @@ function makeEngine(scenario, existing) {
   function exportState(){return getSnapshot();}
   return {getSnapshot,dispatch,query,subscribe,exportState};
 }
-export function createEngine(scenario,options={}){return makeEngine(scenario);}
-export function restoreEngine(scenario,savedState,options={}){return makeEngine(scenario,savedState);}
+export function createEngine(scenario,options={}){return makeEngine(scenario,undefined,options);}
+export function restoreEngine(scenario,savedState,options={}){return makeEngine(scenario,savedState,options);}
