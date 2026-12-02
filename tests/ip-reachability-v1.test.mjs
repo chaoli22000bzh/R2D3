@@ -196,9 +196,9 @@ test("VPN site à site : vrai client SMTP, coupure, authentification, reprise sa
  const {network}=applicationFixture(f,f.pcA,f.pcB,h,["192.168.20.10"]);
  const mailEngine=createMailEngine({accounts:[],mailServer:{domain:"entreprise.test",imap:{port:"993",security:"ssl"},pop3:{port:"995",security:"ssl"},smtp:{port:"587",security:"starttls"}}});
  for(const email of ["scan@entreprise.test","julie@entreprise.test"])assert.ok(mailEngine.createMailbox({email,password:"demo"}).success);
- const c={email:"scan@entreprise.test",host:"srv.entreprise.test",port:"587",security:"starttls",username:"scan@entreprise.test",password:"demo"};
+ const c={email:"scan@entreprise.test",host:"smtp.entreprise.test",port:"587",security:"starttls",username:"scan@entreprise.test",password:"demo"};
  const client=createSmtpScanClient({mailEngine,networkEngine:network,sourceId:"client",targetId:"server",hostNames:[c.host]});
- assert.ok(client.send(c,"julie@entreprise.test","one.pdf").success);
+ const first=client.send(c,"julie@entreprise.test","one.pdf");assert.equal(first.success,true,JSON.stringify(first));
  assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);assert.equal(client.send(c,"julie@entreprise.test","two.pdf").code,"smtp_unreachable");
  assert.equal(mailEngine.getSnapshot().messages.length,1);
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
