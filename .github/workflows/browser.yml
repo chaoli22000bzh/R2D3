@@ -10,6 +10,8 @@ on:
       - "scenarios/**"
       - "tests/browser-smoke.mjs"
       - "tests/browser-storage-v2.mjs"
+      - "tests/browser-assembly-park.mjs"
+      - "assembly-park-demo/**"
       - ".github/workflows/browser.yml"
 
 permissions:
@@ -56,3 +58,6 @@ jobs:
 
       - name: Recette navigateur StorageCore V2
         run: node tests/browser-storage-v2.mjs
+
+      - name: Recette navigateur parc A1.3
+        run: node tests/browser-assembly-park.mjs
