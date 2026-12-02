@@ -203,10 +203,10 @@ test("VPN site à site : vrai client SMTP, coupure, authentification, reprise sa
  assert.ok(f.registry.disconnectCableEnd(f.cableWAN,1).success);assert.equal(client.send(c,"julie@entreprise.test","two.pdf").code,"smtp_unreachable");
  assert.equal(mailEngine.getSnapshot().messages.length,1);
  assert.ok(f.registry.connectCableEnd(f.cableWAN,1,f.ports.bw).success);
- assert.equal(network.dispatch({commandVersion:1,id:"smtp-dns-off",type:"dns.setEnabled",targetId:"server",params:{enabled:false}}).status,"applied");
+ assert.equal(network.dispatch({commandVersion:1,id:"smtp-dns-off",type:"dns.setServerEnabled",targetId:"server",params:{enabled:false}}).status,"applied");
  assert.equal(client.send(c,"julie@entreprise.test","two.pdf").code,"smtp_dns_failed");
  assert.equal(mailEngine.getSnapshot().messages.length,1);
- assert.equal(network.dispatch({commandVersion:1,id:"smtp-dns-on",type:"dns.setEnabled",targetId:"server",params:{enabled:true}}).status,"applied");
+ assert.equal(network.dispatch({commandVersion:1,id:"smtp-dns-on",type:"dns.setServerEnabled",targetId:"server",params:{enabled:true}}).status,"applied");
  assert.equal(client.send({...c,password:"bad"},"julie@entreprise.test","two.pdf").code,"smtp_auth_failed");
  assert.ok(client.send(c,"julie@entreprise.test","two.pdf").success);assert.equal(mailEngine.getSnapshot().messages.length,2);
 });
