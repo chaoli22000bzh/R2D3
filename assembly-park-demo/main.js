@@ -1,0 +1,11 @@
+import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
+import {mountParkView} from "../src/assembly-park-ui-v1.js";
+const registry=createAssetRegistry();installDesktopProfile(registry);installScreenProfile(registry);
+const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
+const pc=registry.createAsset(registry.listProfiles().find(p=>p.name==="Ordinateur").id,{name:"PC01"}).asset;
+registry.moveAssetToPlace(pc.id,office.id);
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState()};
+const assembly=createAssembly({scenario});
+let seq=0;const commandId=()=> "park-"+(++seq);
+for(const [id,mode] of [["inventory","inventory"],["places","places"]])mountParkView({root:document.getElementById(id),assembly,mode,commandId});

@@ -85,6 +85,26 @@ export function createAssembly({scenario,savedState}={}){
    case "asset.move":
     if(!own(p,"placeId")||(p.placeId!==null&&!id(p.placeId)))break;
     run=()=>registry.moveAssetToPlace(target,p.placeId);break;
+   case "asset.field":
+    if(!id(p.key)||!own(p,"value"))break;
+    run=()=>registry.setAssetField(target,p.key,p.value);break;
+   case "component.add":
+   case "component.update":
+   case "component.remove":{
+    if(!["cpu","ram","disk","screen","camera","scanner"].includes(p.kind)||
+       (c.type!=="component.remove"&&!obj(p.info))||
+       (c.type!=="component.add"&&!id(p.componentId)))break;
+    if(p.kind==="cpu"){
+     if(c.type==="component.add")run=()=>registry.addAssetProcessor(target,p.info);
+     else if(c.type==="component.update")run=()=>registry.updateAssetProcessor(target,p.componentId,p.info);
+     else run=()=>registry.removeAssetProcessor(target,p.componentId);
+    }else{
+     if(c.type==="component.add")run=()=>registry.addAssetComponent(target,p.kind,p.info);
+     else if(c.type==="component.update")run=()=>registry.updateAssetComponent(target,p.kind,p.componentId,p.info);
+     else run=()=>registry.removeAssetComponent(target,p.kind,p.componentId);
+    }
+    break;
+   }
    case "asset.remove":
     if(Object.keys(p).length)break;
     run=()=>registry.removeAsset(target);break;

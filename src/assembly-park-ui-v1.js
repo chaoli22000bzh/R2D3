@@ -1,0 +1,79 @@
+/* Vues de parc A1 : état métier exclusivement dans la composition. */
+export function mountParkView({root,assembly,mode="inventory",commandId}){
+ if(!root||!assembly||typeof commandId!=="function"||!["inventory","places"].includes(mode))throw Error("Vue de parc invalide");
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const label=(title,control)=>{const l=el("label",title+" ");l.append(control);return l;};
+ const input=(name,value="")=>{const n=el("input");n.name=name;n.value=value;return n;};
+ const select=(name,options,value)=>{const n=el("select");n.name=name;for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}if(options.some(([v])=>v===value))n.value=value;return n;};
+ const btn=(title,action)=>{const b=el("button",title);b.type="button";b.addEventListener("click",action);return b;};
+ const title=el("h2",mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
+ root.replaceChildren(title,body,notice);
+ let selection="",placeFilter="",componentKind="ram",componentId="";
+ function act(type,targetId,params){
+  const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
+  notice.textContent=r.result?.message??r.message??r.code??"";
+  notice.dataset.success=String(r.status==="applied");return r;
+ }
+ const specs={
+  cpu:[["quantite","Quantité",true],["marque","Marque"],["modele","Modèle"],["frequenceMHz","Fréquence (MHz)",true],["coeurs","Cœurs",true],["threads","Threads",true]],
+  ram:[["quantite","Quantité",true],["capaciteGo","Capacité (Go)",true],["marque","Marque"],["modele","Modèle"],["type","Type"],["frequenceMHz","Fréquence (MHz)",true]],
+  disk:[["capaciteGo","Capacité (Go)",true],["type","Type",["HDD","SSD SATA","SSD NVMe"]],["interface","Interface",["SATA","NVMe","SAS"]],["marque","Marque"],["modele","Modèle"]],
+  screen:[["diagonale","Diagonale (pouces)",true],["resolution","Résolution"],["tactile","Tactile",["Oui","Non"]],["typeDalle","Dalle",["IPS","TN","VA","OLED","Autre"]]],
+  camera:[["resolution","Résolution",["720p","1080p","2K","4K","Autre"]],["microphone","Microphone",["Oui","Non"]]],
+  scanner:[["type","Type"],["adfFeuilles","ADF (feuilles)",true],["rectoVerso","Recto verso",["Oui","Non"]],["resolution","Résolution"],["format","Format"]]
+ };
+ function render(){
+  const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
+  body.replaceChildren();
+  const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,p.name])];
+  if(mode==="inventory"){
+   const name=input("new-name"),profile=select("new-profile",profiles.map(p=>[p.id,p.name]));
+   const add=el("div");add.className="park-fields";add.append(label("Nom",name),label("Profil",profile),btn("Ajouter un équipement",()=>{const result=act("asset.create","registry",{profileId:profile.value,info:{name:name.value}});if(result.status==="applied"){selection=result.result.asset.id;render();}}));body.append(add);
+  }else{
+   const name=input("new-place"),parent=select("parent",[["","Aucun"],...places.map(p=>[p.id,p.name])]);
+   const add=el("div");add.className="park-fields";add.append(label("Nom du lieu",name),label("Parent",parent),btn("Créer le lieu",()=>act("place.create","registry",{name:name.value,parentId:parent.value||null})));body.append(add);
+   const filter=select("place-filter",[["","Tous les lieux"],["unassigned","Sans lieu"],...places.map(p=>[p.id,p.name])],placeFilter);filter.onchange=()=>{placeFilter=filter.value;render();};body.append(label("Lieu",filter));
+  }
+  const visible=mode==="places"&&placeFilter?assets.filter(a=>placeFilter==="unassigned"?!a.placeId:a.placeId===placeFilter):assets;
+  if(!visible.some(a=>a.id===selection))selection=visible[0]?.id??"";
+  const list=el("ul");list.className="park-list";
+  for(const a of visible){const li=el("li");const b=btn(a.name+" · "+a.status,()=>{selection=a.id;componentId="";render();});b.setAttribute("aria-pressed",String(a.id===selection));li.append(b,el("small",places.find(p=>p.id===a.placeId)?.name??"Sans lieu"));list.append(li);}
+  body.append(list);
+  const a=assets.find(a=>a.id===selection);if(!a)return;
+  const detail=el("section");detail.append(el("h3",a.name));
+  const place=select("asset-place",placeOptions,a.placeId??"");
+  detail.append(label("Emplacement",place),btn("Déplacer",()=>act("asset.move",a.id,{placeId:place.value||null})));
+  if(mode==="inventory"){
+   const name=input("asset-name",a.name),status=select("asset-status",["En service","Hors service","En stock"].map(x=>[x,x]),a.status),manufacturer=input("manufacturer",a.manufacturer??""),model=input("model",a.model??"");
+   const fields=el("div");fields.className="park-fields";fields.append(label("Nom",name),label("État",status),label("Marque",manufacturer),label("Modèle",model),btn("Enregistrer",()=>act("asset.update",a.id,{info:{name:name.value,status:status.value,manufacturer:manufacturer.value,model:model.value}})),btn("Supprimer",()=>{if(window.confirm("Supprimer cet équipement ?"))act("asset.remove",a.id,{});}));detail.append(fields);
+   const p=profiles.find(p=>p.id===a.profileId);
+   if(p?.processorInventory||a.scanner||p?.netcamProfile){
+    const kinds=p?.processorInventory?["cpu","ram","disk","screen","camera"]:a.scanner?["scanner"]:["camera"];
+    if(!kinds.includes(componentKind)){componentKind=kinds[0];componentId="";}
+    const names={cpu:"Processeur",ram:"RAM",disk:"Disque",screen:"Écran intégré",camera:"Caméra",scanner:"Scanner"};
+    const kind=select("component-kind",kinds.map(k=>[k,names[k]]),componentKind);
+    kind.onchange=()=>{componentKind=kind.value;componentId="";render();};
+    const items={cpu:a.processors??[],ram:a.ramModules??[],disk:a.disks??[],screen:a.integratedScreen?[a.integratedScreen]:[],camera:[a.integratedCamera??a.netCamera].filter(Boolean),scanner:a.scanner?[a.scanner]:[]}[componentKind];
+    const current=items.find(c=>c.id===componentId);
+    const item=select("component-id",[["","Nouveau"],...items.map(c=>[c.id,[c.marque,c.modele,c.capaciteGo?c.capaciteGo+" Go":"",c.resolution].filter(Boolean).join(" ")||c.id])],current?.id??"");item.onchange=()=>{componentId=item.value;render();};
+    const section=el("section");section.append(el("h3","Composants"),label("Type",kind),label("Composant",item));const fields=el("div");fields.className="park-fields";const controls=[];
+    for(const [key,title,format] of specs[componentKind]){
+     const v=current?.[key],display=typeof v==="boolean"?(v?"Oui":"Non"):String(v??"");
+     const control=Array.isArray(format)?select(key,[["","Non renseigné"],...format.map(x=>[x,x])],display):input(key,display);
+     if(format===true)control.inputMode="decimal";
+     controls.push([key,control,format]);fields.append(label(title,control));
+    }
+    fields.append(btn(current?"Modifier le composant":"Ajouter le composant",()=>{
+     const info=Object.fromEntries(controls.map(([key,n])=>[key,["tactile","microphone","rectoVerso"].includes(key)?n.value===""?null:n.value==="Oui":n.value]));
+     const result=act(current?"component.update":"component.add",a.id,{kind:componentKind,...(current?{componentId:current.id}:{}),info});
+     if(result.status==="applied"){componentId=result.result.component?.id??result.result.processor?.id??"";render();}
+    }));
+    if(current)fields.append(btn("Retirer le composant",()=>{const result=act("component.remove",a.id,{kind:componentKind,componentId:current.id});if(result.status==="applied"){componentId="";render();}}));
+    section.append(fields);detail.append(section);
+   }
+  }
+  body.append(detail);
+ }
+ const unsubscribe=assembly.subscribe(render);render();
+ return {destroy(){unsubscribe();root.replaceChildren();}};
+}
