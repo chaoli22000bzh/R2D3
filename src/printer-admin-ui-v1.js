@@ -1,9 +1,9 @@
-import {mountDeviceJournal} from "./device-journal-v1.js";
+import {mountDeviceJournal} from "./device-journal-v1.js?v=1.10.2";
 /* Interface d'administration réutilisable de l'impression R2D3 V1.9.
  * Aucun état réseau ou métier duplicatif : registre d'actifs et service TCP 9100 partagés.
  * Le conteneur HTML et les deux actifs sont fournis par l'application hôte.
  */
-import {createPrintServiceV1} from "./print-service-v1.js";
+import {createPrintServiceV1} from "./print-service-v1.js?v=1.10.2";
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const labelStatus=s=>({en_attente:"En attente",en_cours:"En cours",imprime:"Imprimé",erreur:"Erreur"}[s]??s);

@@ -5,7 +5,7 @@ import {mountDeviceJournal} from "./device-journal-v1.js";
  * Numérisation et impression séparées ; aucun second actif ni port réseau.
  */
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
-import {createScanServiceV1} from "./scan-service-v1.js";
+import {createScanServiceV1} from "./scan-service-v1.js?v=1.9.1";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
 import {createScanProgress,scanProgressMarkup,updateScanProgress} from "./scan-progress-ui-v1.js";
 
