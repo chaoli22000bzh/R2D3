@@ -1,10 +1,12 @@
-import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.2.1";
-import {createAssembly} from "../src/assembly-v1.js?v=1.2.1";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.2.1";
-import {mountParkView} from "../src/assembly-park-ui-v1.js";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.2.2";
+import {createAssembly} from "../src/assembly-v1.js?v=1.2.2";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.2.2";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.2.2";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.2.2";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
+const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
 const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
 const pc=registry.createAsset(registry.listProfiles().find(p=>p.name==="Ordinateur").id,{name:"PC01"}).asset;
 registry.moveAssetToPlace(pc.id,office.id);
@@ -14,6 +16,7 @@ const commandId=()=> "park-"+(++seq);
 function mount(){
  for(const v of views)v.destroy();
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
+ views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();

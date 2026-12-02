@@ -1,0 +1,49 @@
+/* A2.2 : configuration explicite d'une interface, sans acquisition DHCP. */
+export function mountAssemblyNetwork({root,assembly,commandId}){
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const label=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
+ const select=(name,options,value)=>{const n=el("select");n.name=name;for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}if(options.some(([v])=>v===value))n.value=value;return n;};
+ const input=(name,value,width)=>{const n=el("input");n.name=name;n.value=value??"";n.style.width=width;return n;};
+ const button=(title,fn)=>{const n=el("button",title);n.type="button";n.onclick=fn;return n;};
+ const body=el("div"),notice=el("p");notice.setAttribute("role","status");
+ root.replaceChildren(el("h2","Interfaces réseau"),body,notice);
+ let assetId="",portId="";
+ function act(type,params){
+  const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});
+  notice.textContent=r.result?.message??r.message??r.code;notice.dataset.success=String(r.status==="applied");
+ }
+ function render(){
+  const assets=assembly.query({type:"asset.list"}).assets;
+  if(!assets.some(a=>a.id===assetId))assetId="";
+  const assetsSelect=select("network-asset",[["","Choisir un équipement"],...assets.map(a=>[a.id,a.name])],assetId);
+  assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";render();};
+  body.replaceChildren(label("Équipement",assetsSelect));
+  if(!assetId)return;
+  const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
+  if(!ports.some(p=>p.id===portId))portId="";
+  const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":"Ethernet")+")"])],portId);
+  portSelect.onchange=()=>{portId=portSelect.value;render();};body.append(label("Interface",portSelect));
+  const port=ports.find(p=>p.id===portId);if(!port)return;
+  const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.portId===portId);
+  body.append(el("p","État équipement : "+(m?.administrativeStatus??"inconnu")+" ; "+(port.type==="wifi"?"association radio non évaluée":m?.physicalOccupied?"port occupé":"port libre")));
+  if(m?.configurationDeferred){body.append(el("p","Configuration dédiée à un lot ultérieur."));return;}
+  const v=port.ipv4,mode=select("network-mode",[["static","Statique"],["dhcp","DHCP"]],v?.mode??"dhcp");
+  const fields=el("div");fields.className="park-fields";
+  const address=input("network-address",v?.address,"16ch"),prefix=input("network-prefix",v?.prefix,"5ch"),gateway=input("network-gateway",v?.gateway,"16ch"),dns1=input("network-dns1",v?.dns?.[0],"16ch"),dns2=input("network-dns2",v?.dns?.[1],"16ch");
+  prefix.inputMode="numeric";
+  const fixed=el("div");fixed.className="park-fields";fixed.append(label("IPv4",address),label("CIDR",prefix),label("Passerelle",gateway),label("DNS 1",dns1),label("DNS 2",dns2));
+  function modeChanged(){for(const n of [address,prefix,gateway,dns1,dns2])n.disabled=mode.value!=="static";}
+  mode.onchange=modeChanged;modeChanged();
+  fields.append(label("Mode",mode),fixed,button("Enregistrer IPv4",()=>{
+   const configuration=mode.value==="dhcp"?{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}:
+    {mode:"static",status:"disconnected",address:address.value.trim(),prefix:prefix.value.trim()?Number(prefix.value):null,gateway:gateway.value.trim()||null,dns:[dns1.value.trim(),dns2.value.trim()].filter(Boolean)};
+   act("network.ipv4.set",{portId,configuration});
+  }),button("Retirer IPv4",()=>act("network.ipv4.set",{portId,configuration:null})));
+  body.append(fields,el("p",v?"Configuration enregistrée : "+(v.mode==="dhcp"?"DHCP (acquisition A2.3)":v.address+"/"+v.prefix):"Aucun adressage configuré."));
+  if(port.type==="wifi"){
+   const w=port.clientWifi,ssid=input("network-ssid",w?.ssid,"22ch"),security=select("network-security",["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].map(x=>[x,x]),w?.security??"open"),password=input("network-password",w?.password,"22ch");password.type="password";
+   const radio=el("div");radio.className="park-fields";radio.append(label("SSID",ssid),label("Sécurité",security),label("Mot de passe fictif",password),button("Enregistrer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:{ssid:ssid.value,security:security.value,password:security.value==="open"?"":password.value}})),button("Retirer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:null})));body.append(radio);
+  }
+ }
+ const unsubscribe=assembly.subscribe(render);render();return {destroy(){unsubscribe();root.replaceChildren();}};
+}
