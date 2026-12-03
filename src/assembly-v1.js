@@ -5,6 +5,8 @@ import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
+import {observeAssemblyEthernet} from "./assembly-network-ethernet-v1.js?v=1.3.0";
+
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const id=v=>typeof v==="string"&&v.trim()===v&&v.length>0;
@@ -161,6 +163,11 @@ export function createAssembly({scenario,savedState}={}){
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
+   case "network.ping":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    return observeAssemblyEthernet(registry,source,target);
+   }
    case "network.dns.cache":
    case "network.dns.lastResult":{
     const source=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.portId);
