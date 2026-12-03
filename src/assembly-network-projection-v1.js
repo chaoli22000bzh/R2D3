@@ -37,6 +37,11 @@ export function projectAssemblyNetwork(registry,definition){
    const c=asset.boxConfig;
    objects.push({id:asset.id+"/box-lan-dhcp",assetId:asset.id,kind:"dhcp-server",name:asset.name+" / DHCP LAN",ports:[],config:{dhcpPools:c.lan.pools.map(({portId,...pool})=>pool),dhcpEnabled:asset.status==="En service"&&c.mode==="router"&&c.lan.dhcpEnabled}});
   }
+  // WAN opérateur implicite : une seule adresse réservée par box, accessible sur LAN1 en bridge.
+  if(asset.boxConfig?.wan.mode==="dhcp"){
+   const wan=registry.getBoxWanEffective(asset.id);
+   if(wan?.address&&wan.gateway)objects.push({id:asset.id+"/internet-dhcp",assetId:asset.id,kind:"dhcp-server",name:asset.name+" / DHCP Internet",ports:[],config:{dhcpPools:[{id:"internet-wan",start:wan.address,end:wan.address,prefix:wan.prefix,gateway:wan.gateway,dns:[...wan.dns],leaseSeconds:3600}],dhcpEnabled:asset.status==="En service"&&asset.boxConfig.mode==="bridge"}});
+  }
   if(asset.dnsServerConfig){
    objects.push({id:asset.id+"/dns-service",assetId:asset.id,kind:"dns-server",
     name:asset.name+" / DNS",ports:[],config:{dnsZones:asset.dnsServerConfig.zones,
