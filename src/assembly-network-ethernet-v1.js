@@ -80,8 +80,8 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
  return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
 }
-export function observeAssemblyEthernet(registry,source,target){
- if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||
+export function observeAssemblyEthernet(registry,source,target,proof){
+ if(!source||!target||![ "ethernet-rj45","wifi"].includes(source.medium)||!["ethernet-rj45","wifi"].includes(target.medium)||
     source.configurationDeferred||target.configurationDeferred||source.objectId===target.objectId)
   return unknown("Interfaces Ethernet clientes explicites requises");
  const a=registry.getAsset(source.assetId),b=registry.getAsset(target.assetId);
@@ -90,7 +90,7 @@ export function observeAssemblyEthernet(registry,source,target){
  const endpoints=[source,target].map(m=>registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId));
  if(endpoints.some(p=>!p?.ipv4))return unknown("Configuration IPv4 absente");
  if(endpoints.some(p=>!p.ipv4.address))return blocked("Adresse IPv4 non attribuée");
- const l2=observeAssemblyLayer2(registry,source.portId,target.portId);
+ const l2=proof??observeAssemblyLayer2(registry,source.portId,target.portId);
  if(!l2.success)return l2;
  const objects=[source,target].map((m,i)=>({id:m.objectId,kind:"network-interface",name:m.objectId,
   ports:[{id:m.portId,type:"rj45"}],config:{ipv4:{mode:"static",interfaceId:m.portId,
