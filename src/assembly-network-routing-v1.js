@@ -4,7 +4,7 @@
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2,observeAssemblyEthernet} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {evaluateInterVlanLogicalEndpoints} from "./inter-vlan-routing-v01.js?v=1.3.0";
-import {observeRouterPing} from "./router-routing-v01.js?v=1.3.0";
+import {observeRouterPing,evaluateRouterLogicalEndpoints} from "./router-routing-v01.js?v=1.3.0";
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const fail=reason=>({status:"ok",success:false,reason});
 const eth=p=>p.type==="ethernet-rj45";
@@ -49,12 +49,12 @@ export function observeAssemblyIp(registry,source,target){
  if(!candidates.length)return l2.hasBoundary?unknown("Trajet actif non encore raccordé"):local;
  const c=candidates[0];
  if(c.type==="svi")return evaluateInterVlanLogicalEndpoints(c.a.routingConfig,c.nums,ips);
- if(paths.some(p=>p.association))return unknown("Routage Wi-Fi via routeur non encore raccordé");
  const roles=c.ports.map(p=>c.a.routerConfig.interfaces[p.id]?.role);
  if(roles.includes("wan"))return unknown("Transport WAN, PAT et VPN réservés à A2.5");
  // L'adaptateur sélectionne exactement les ports prouvés et expose au moteur
  // historique une vue en lecture seule. Pas de modification du registre.
  if(source.assetId===target.assetId)return unknown("Routage entre interfaces d'un même hôte non pris en charge");
+ if(paths.some(p=>p.association))return evaluateRouterLogicalEndpoints(c.ports.map((p,i)=>({port:p,interface:c.a.routerConfig.interfaces[p.id],client:ips[i],asset:assets[i],clientPort:{id:[source,target][i].portId},router:c.a})));
  const selected=new Map([[source.assetId,source.portId],[target.assetId,target.portId]]);
  const view={getAsset(id){const a=registry.getAsset(id);return selected.has(id)?{...a,ports:a.ports.filter(p=>p.id===selected.get(id))}:a;},
   explorePhysicalPath(from,to){const i=[source,target].findIndex(m=>m.portId===from);
