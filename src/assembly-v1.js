@@ -5,7 +5,7 @@ import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
-import {observeAssemblyEthernet} from "./assembly-network-ethernet-v1.js?v=1.3.0";
+import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -166,7 +166,7 @@ export function createAssembly({scenario,savedState}={}){
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    return observeAssemblyEthernet(registry,source,target);
+    return observeAssemblyIp(registry,source,target);
    }
    case "network.dns.cache":
    case "network.dns.lastResult":{

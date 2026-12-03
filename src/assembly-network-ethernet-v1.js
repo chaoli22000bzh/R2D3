@@ -42,7 +42,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
    for(const u of a.members)for(const v of b.members)if(u.number===v.number)add(u,v);
   }else for(const m of [...a.members,...b.members])uncertain.add(m.node);
  }
- const start=endpoint(fromPortId),end=endpoint(toPortId);
+ const start=typeof fromPortId==="string"?endpoint(fromPortId):domain(fromPortId.asset,fromPortId.vlanId),end=typeof toPortId==="string"?endpoint(toPortId):domain(toPortId.asset,toPortId.vlanId);
  if(!nodes.has(start)||!nodes.has(end))return unknown("Interfaces L2 non prises en charge");
  function component(seed){
   const visited=new Set([seed]),queue=[seed];
@@ -56,7 +56,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  const relevant=new Set([...source,...target]);
  if([...relevant].some(n=>uncertain.has(n)))return unknown("Liaison Access/Trunk hors périmètre");
  // Une frontière L3 n'interdit pas la communication locale déjà démontrée.
- if(!same&&[...relevant].some(n=>boundaries.has(n)))return unknown("Trajet actif non encore raccordé");
+ const hasBoundary=[...relevant].some(n=>boundaries.has(n));
  let loop=false,storm=false;const blockedLinks=[];
  for(const group of same?[source]:[source,target]){
   const parents=new Map([...group].map(n=>[n,n]));
@@ -74,7 +74,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
   }
  }
  if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
- return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks};
+ return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary};
 }
 export function observeAssemblyEthernet(registry,source,target){
  if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||

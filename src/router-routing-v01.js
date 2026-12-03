@@ -3,7 +3,7 @@
  * Topologie exclusivement issue du registre R2 et vérifiée par le moteur ping commun.
  * Aucun NAT, PAT ou transport à travers un switch. DMZ : politique pédagogique minimale.
  */
-import {createEngine} from "./r2d3-core.js";
+import {createEngine} from "./r2d3-core.js?v=1.3.0";
 const fail=(reason,status="ok")=>({status,success:false,reason});
 const unsupported=reason=>fail(reason,"unavailable");
 const ipNumber=v=>{

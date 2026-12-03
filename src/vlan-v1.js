@@ -2,7 +2,7 @@
  * VLAN V1 : les configurations appartiennent aux équipements R2.
  * Aucun état VLAN parallèle à exporter. La topologie reste le câblage R2.
  */
-import {createVlan,configureVlanAccess,configureVlanTrunk,observeVlanPing} from "./vlan-v01.js";
+import {createVlan,configureVlanAccess,configureVlanTrunk,observeVlanPing} from "./vlan-v01.js?v=1.3.0";
 
 const error=(code,message)=>({success:false,code,message});
 const copy=x=>JSON.parse(JSON.stringify(x));

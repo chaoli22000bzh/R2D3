@@ -3,7 +3,7 @@
  * Lecture seule du registre R2 ; interfaces VLAN logiques hors inventaire physique.
  * Pas de routage multi-switch, routes statiques, STP ni IP Helper.
  */
-import {observeRegisteredVlanPing} from "./vlan-v1.js";
+import {observeRegisteredVlanPing} from "./vlan-v1.js?v=1.3.0";
 
 const fail=(reason,status="ok")=>({status,success:false,reason});
 const unsupported=reason=>fail(reason,"unavailable");
