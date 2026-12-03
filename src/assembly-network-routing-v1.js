@@ -1,6 +1,7 @@
 /* A2.4.3 : sélection de l'autorité L3 par domaines L2 démontrés.
  * Les règles de routage restent dans les moteurs historiques.
  */
+import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2,observeAssemblyEthernet} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {evaluateInterVlanLogicalEndpoints} from "./inter-vlan-routing-v01.js?v=1.3.0";
 import {observeRouterPing} from "./router-routing-v01.js?v=1.3.0";
@@ -8,9 +9,16 @@ const unknown=reason=>({status:"unavailable",success:false,reason});
 const fail=reason=>({status:"ok",success:false,reason});
 const eth=p=>p.type==="ethernet-rj45";
 export function observeAssemblyIp(registry,source,target){
- const local=observeAssemblyEthernet(registry,source,target);
- if(!source||!target||local.status!=="ok"||local.storm)return local;
- const l2=observeAssemblyLayer2(registry,source.portId,target.portId);
+ if(!source||!target)return unknown("Interfaces clientes explicites requises");
+ const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
+ const broken=paths.find(p=>!p.success);
+ if(broken)return {status:broken.status,success:false,reason:broken.reason};
+ if(paths.every(p=>p.association)&&paths[0].association.apId===paths[1].association.apId&&paths[0].association.ssidId===paths[1].association.ssidId&&paths[0].association.clientIsolation)
+  return fail("Isolation des clients Wi-Fi");
+ const endpoints=paths.map(p=>p.endpoint);
+ const l2=observeAssemblyLayer2(registry,...endpoints);
+ const local=observeAssemblyEthernet(registry,source,target,l2);
+ if(local.status!=="ok"||local.storm)return local;
  if(l2.success||l2.status!=="ok"||l2.storm)return local;
  const assets=[source,target].map(m=>registry.getAsset(m.assetId));
  const ips=[source,target].map(m=>registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId)?.ipv4);
@@ -20,8 +28,8 @@ export function observeAssemblyIp(registry,source,target){
  for(const a of registry.listAssets()){
   if(a.status!=="En service"||a.boxConfig)continue;
   if(a.networkCapabilities?.includes("inter-vlan-routing")&&a.routingConfig&&a.vlanConfig){
-   const attached=[source,target].map(m=>a.vlanConfig.vlans.filter(v=>
-    observeAssemblyLayer2(registry,m.portId,{asset:a,vlanId:v.id}).success));
+   const attached=endpoints.map(e=>a.vlanConfig.vlans.filter(v=>
+    observeAssemblyLayer2(registry,e,{asset:a,vlanId:v.id}).success));
    if(attached[0].length&&attached[1].length){
     if(attached.some(x=>x.length!==1))return unknown("Plusieurs interfaces VLAN candidates");
     const nums=attached.map(x=>x[0].number);
@@ -29,8 +37,8 @@ export function observeAssemblyIp(registry,source,target){
    }
   }
   if(a.networkCapabilities?.includes("ipv4-router")&&a.routerConfig){
-   const attached=[source,target].map(m=>a.ports.filter(eth).filter(p=>
-    observeAssemblyLayer2(registry,m.portId,p.id).success));
+   const attached=endpoints.map(e=>a.ports.filter(eth).filter(p=>
+    observeAssemblyLayer2(registry,e,p.id).success));
    if(attached[0].length&&attached[1].length){
     if(attached.some(x=>x.length!==1))return unknown("Plusieurs interfaces routeur candidates");
     const ports=attached.map(x=>x[0]);if(ports[0].id!==ports[1].id)candidates.push({type:"router",a,ports});
@@ -41,6 +49,7 @@ export function observeAssemblyIp(registry,source,target){
  if(!candidates.length)return l2.hasBoundary?unknown("Trajet actif non encore raccordé"):local;
  const c=candidates[0];
  if(c.type==="svi")return evaluateInterVlanLogicalEndpoints(c.a.routingConfig,c.nums,ips);
+ if(paths.some(p=>p.association))return unknown("Routage Wi-Fi via routeur non encore raccordé");
  const roles=c.ports.map(p=>c.a.routerConfig.interfaces[p.id]?.role);
  if(roles.includes("wan"))return unknown("Transport WAN, PAT et VPN réservés à A2.5");
  // L'adaptateur sélectionne exactement les ports prouvés et expose au moteur
