@@ -3,7 +3,7 @@ import {restoreAssetRegistry} from "./asset-profiles.js?v=1.2.3";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.2.3";
 import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.2.3";
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.2.3";
-import {requestDirectDhcpCandidate} from "./assembly-network-dhcp-v1.js";
+import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -142,7 +142,7 @@ export function createAssembly({scenario,savedState}={}){
    case "simulation.advanceTime":
     if(target!=="simulation-clock"||!Number.isSafeInteger(p.seconds)||p.seconds<1||p.seconds>604800)break;
     run=()=>{
-     const engine=restoreEngine(projection.scenario,network);
+     const engine=restoreEngine(projection.scenario,network,assemblyDhcpTransport(registry,projection));
      const response=engine.dispatch(c);
      if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
      clockCandidate=engine.exportState();
