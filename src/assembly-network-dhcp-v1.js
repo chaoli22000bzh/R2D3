@@ -1,6 +1,7 @@
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
+import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {observeRouterRelayPath} from "./router-dhcp-service-v1.js?v=1.3.0";
 import {interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
@@ -42,25 +43,8 @@ function observeRelay(registry,assetId,portId,router,routerPort,iface){
  return {status:"ok",kind:"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,
   enabled:asset.dhcpServerConfig.enabled};
 }
-export function observeDirectDhcp(registry,assetId,portId){
- const client=registry.getAsset(assetId);
- const port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
- const unknown=(reason)=>({status:"unavailable",reason});
- if(!client||!port)return unknown("interface_missing");
- if(client.status!=="En service")return unknown("client_offline");
- if(port.ipv4?.mode!=="dhcp")return unknown("not_dhcp_client");
- if(port.type!=="ethernet-rj45")return unknown("radio_not_evaluated");
- const candidates=[];
- for(const a of registry.listAssets()){
-  if(a.id===assetId)continue;
-  for(const p of a.ports.filter(p=>p.type==="ethernet-rj45")){
-   if(!registry.explorePhysicalPath(portId,p.id).connected)continue;
-   candidates.push({asset:a,port:p});
-  }
- }
- if(candidates.length===0)return {status:"ok",kind:"no_direct_peer"};
- if(candidates.length!==1)return unknown("ambiguous_path");
- const {asset:a,port:p}=candidates[0];
+function observePeer(registry,assetId,portId,a,p,{relayAllowed=true}={}){
+ const unknown=reason=>({status:"unavailable",reason});
  const infrastructure=!!a.boxConfig||a.networkCapabilities.some(c=>/switch|router|routeur|routing|vlan|access-point|wifi-ap|box|stp/i.test(c));
  if(!infrastructure&&a.dhcpServerConfig){
   if(a.status!=="En service"||!a.dhcpServerConfig.enabled)
@@ -83,6 +67,7 @@ export function observeDirectDhcp(registry,assetId,portId){
  const pools=a.dhcpServerConfig.pools.filter(x=>x.portId===p.id);
  const helper=a.ipHelperConfig?.helpers?.["interface:"+p.id];
  if(helper?.enabled){
+  if(!relayAllowed)return unknown("relay_switched_path_not_evaluated");
   if(pools.length&&a.dhcpServerConfig.enabled)return unknown("local_and_relay_candidates");
   return observeRelay(registry,assetId,portId,a,p,iface);
  }
@@ -95,6 +80,50 @@ export function observeDirectDhcp(registry,assetId,portId){
   return unknown("pool_interface_mismatch");
  return {status:"ok",kind:"direct_router",serverId:interfaceObjectId(a.id,p.id),poolId:pool.id,
   enabled:a.status==="En service"&&a.dhcpServerConfig.enabled};
+}
+
+// A2.4.4b : une diffusion DHCP reste dans le domaine L2 démontré.
+// Aucun choix de serveur selon l'ordre d'inventaire ; les relais directs
+// validés en A2.3 restent utilisables. Les relais commutés attendent A2.4.4d.
+export function observeDirectDhcp(registry,assetId,portId){
+ const client=registry.getAsset(assetId);
+ const port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
+ const unknown=(reason)=>({status:"unavailable",reason});
+ if(!client||!port)return unknown("interface_missing");
+ if(client.status!=="En service")return unknown("client_offline");
+ if(port.ipv4?.mode!=="dhcp")return unknown("not_dhcp_client");
+ if(port.type!=="ethernet-rj45")return unknown("radio_not_evaluated");
+
+ const domain=observeAssemblyLayer2(registry,portId,portId);
+ if(domain.storm)return {status:"ok",kind:"relay_no_response",reason:"broadcast_storm"};
+ if(domain.status!=="ok")return unknown("ethernet_domain_not_evaluated");
+ const candidates=[],pending=[];
+ for(const a of registry.listAssets()){
+  if(a.id===assetId||a.status!=="En service")continue;
+  const caps=a.networkCapabilities??[];
+  const attachedVlans=(domain.sourceVlans??[]).filter(v=>v.assetId===a.id);
+  if(attachedVlans.length&&caps.includes("inter-vlan-routing")&&
+     (a.dhcpServerConfig?.enabled||Object.values(a.ipHelperConfig?.helpers??{}).some(h=>h.enabled)))
+   pending.push("switch_l3_dhcp_not_evaluated");
+  for(const p of a.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id))){
+   if(a.boxConfig||caps.some(c=>/wifi-ap|access-point|box/i.test(c))){pending.push("active_boundary_not_evaluated");continue;}
+   if(!a.dhcpServerConfig&&!caps.includes("ipv4-router"))continue;
+   const direct=registry.explorePhysicalPath(portId,p.id).connected;
+   candidates.push(observePeer(registry,assetId,portId,a,p,{relayAllowed:direct}));
+  }
+ }
+ if(pending.length)return unknown(pending[0]);
+ const unresolved=candidates.filter(o=>o.status!=="ok");
+ if(unresolved.length)return unresolved[0];
+ const available=candidates.filter(o=>o.enabled===true);
+ const unique=[...new Map(available.map(o=>[o.serverId+"|"+o.poolId,o])).values()];
+ if(unique.length>1)return unknown("multiple_dhcp_authorities");
+ if(unique.length===1)return unique[0];
+ if(candidates.length)return candidates[0];
+ // Preserve the distinction between an unplugged port and a connected
+ // segment with no responding DHCP server.
+ const physical=registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&p.type==="ethernet-rj45"&&registry.explorePhysicalPath(portId,p.id).connected));
+ return physical?{status:"ok",kind:"relay_no_response",reason:"no_server"}:{status:"ok",kind:"no_direct_peer"};
 }
 
 // Même preuve à l'acquisition et aux renouvellements, jamais pour le ping.
