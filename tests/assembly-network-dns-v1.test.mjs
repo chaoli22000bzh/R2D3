@@ -135,6 +135,9 @@ test("A2.3.4e : six types, modification des zones, cache préservé et rejet ato
  ["192.168.10.10","PTR","atelier.test"]]){
   const res=resolve(name,type);assert.equal(res.found,true,JSON.stringify(res));assert.equal(res.records[0].value,value);
  }
+ const alias=cmd("alias","network.dns.clientResolve",b.id,{portId:b.ports[0].id,name:"www.atelier.test",recordType:"CNAME"});
+ assert.equal(alias.status,"applied");assert.equal(alias.result.dnsResult.records[0].value,"atelier.test");
+ const aliasSaved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:aliasSaved}).exportState(),aliasSaved);
  const cached=cmd("cache","network.dns.clientResolve",b.id,{portId:b.ports[0].id,name:"atelier.test"});
  assert.equal(cached.result.dnsResult.address,"192.168.10.10");
  const updated=structuredClone(configuration);
