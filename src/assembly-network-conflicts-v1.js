@@ -16,6 +16,10 @@ function entries(registry){
    const path=p.type==="wifi"?observeWifiAttachment(registry,a.id,p.id):{success:true,endpoint:p.id};
    if(path.success)out.push({assetId:a.id,portId:p.id,address:p.ipv4.address,endpoint:path.endpoint,association:path.association});
   }
+  if(a.vlanConfig&&valid(a.managementConfig?.address)){
+   const v=a.vlanConfig.vlans.find(v=>v.number===1);
+   if(v)out.push({assetId:a.id,portId:"management",address:a.managementConfig.address,endpoint:{asset:a,vlanId:v.id}});
+  }
   if(caps.includes("ipv4-router"))for(const p of a.ports.filter(p=>p.type==="ethernet-rj45")){
    const i=a.routerConfig?.interfaces?.[p.id];
    if(i?.mode==="static"&&valid(i.address))out.push({assetId:a.id,portId:p.id,address:i.address,endpoint:p.id});
