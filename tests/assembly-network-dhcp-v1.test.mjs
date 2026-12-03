@@ -12,6 +12,8 @@ import {addSwitchVlan,setSwitchAccessPort} from "../src/vlan-v1.js";
 import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
 import {setSwitchTrunkPort} from "../src/vlan-v1.js";
+import {setVlanIpHelper} from "../src/ip-helper-v1.js";
+import {setSwitchInterVlanRouting} from "../src/inter-vlan-routing-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const reg=createAssetRegistry(),rt=createRouter(reg,{name:"Routeur DHCP",ports:4}).asset;
@@ -686,4 +688,43 @@ test("A2.4.4c : DHCP L3 via Trunk, deux VLAN et autorité persistante unique",()
  cmd("cut","cable.detach",trunk.id,{end:1});assert.equal(req("retain",f.lan).dhcpStatus,"lease-retained");
  cmd("expire","simulation.advanceTime","simulation-clock",{seconds:3600});assert.equal(read().runtime[key].dhcpLeasePhase,"expired-apipa");
  cmd("restore","cable.attach",trunk.id,{end:1,portId:l3.ports[2].id});assert.equal(req("new",f.lan).configuration.address,"192.168.10.100");
+});
+
+test("A2.4.4d : relais routeur via switchs, réseau client et conservation T1/T2",()=>{
+ const f=relayAuditFixture(),r=f.reg;
+ const p=r.createProfile("Switch simple").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));ok(r.setProfileNetworkCapability(p.id,"ethernet-switching",true));
+ const a=r.createAsset(p.id,{name:"SW-CLIENT"}).asset,b=r.createAsset(p.id,{name:"SW-SRV"}).asset;
+ const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;};
+ ok(r.disconnectCableEnd(f.cable.id,1));ok(r.connectCableEnd(f.cable.id,1,a.ports[0].id));wire(a.ports[1],f.rt.ports[1]);
+ ok(r.disconnectCableEnd(f.serverCable.id,1));ok(r.connectCableEnd(f.serverCable.id,1,b.ports[0].id));const up=wire(b.ports[1],f.rt.ports[2]);
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const x=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(x.status,"applied",JSON.stringify(x));return x.result;};
+ const req=id=>cmd(id,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const initial=req("first");assert.equal(initial.configuration.address,"192.168.10.100");assert.equal(initial.lease.serverId,f.srv.id+"/dhcp-service");assert.equal(initial.lease.poolId,f.pool.id);
+ cmd("cut","cable.detach",up.id,{end:1});cmd("t1","simulation.advanceTime","simulation-clock",{seconds:1800});
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");assert.equal(req("retain").dhcpStatus,"lease-retained");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ cmd("restore","cable.attach",up.id,{end:1,portId:f.rt.ports[2].id});cmd("t2","simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
+});
+test("A2.4.4d : IP Helper VLAN via Trunk, plage client et routage désactivé",()=>{
+ const f=relayAuditFixture(),r=f.reg;
+ const p=r.createProfile("L3").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper"])ok(r.setProfileNetworkCapability(p.id,cap,true));
+ const l3=r.createAsset(p.id,{name:"L3"}).asset;
+ const q=r.createProfile("L2").profile;ok(r.addPortGroup(q.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(q.id,cap,true));
+ const l2=r.createAsset(q.id,{name:"L2"}).asset;
+ for(const x of [l2,l3]){for(const n of [10,20])ok(addSwitchVlan(r,x.id,n,"VLAN"+n));ok(setSwitchTrunkPort(r,x.id,x.ports[2].id,[10,20]));}
+ ok(setSwitchAccessPort(r,l2.id,l2.ports[0].id,10));ok(setSwitchAccessPort(r,l3.id,l3.ports[0].id,20));
+ ok(r.disconnectCableEnd(f.cable.id,1));ok(r.connectCableEnd(f.cable.id,1,l2.ports[0].id));
+ ok(r.disconnectCableEnd(f.serverCable.id,1));ok(r.connectCableEnd(f.serverCable.id,1,l3.ports[0].id));
+ const trunk=r.createCable().cable;ok(r.connectCableEnd(trunk.id,0,l2.ports[2].id));ok(r.connectCableEnd(trunk.id,1,l3.ports[2].id));
+ ok(setSwitchVlanInterface(r,l3.id,10,"192.168.10.1",24));ok(setSwitchVlanInterface(r,l3.id,20,"192.168.20.1",24));ok(setSwitchInterVlanRouting(r,l3.id,true));
+ ok(setVlanIpHelper(r,l3.id,10,"192.168.20.2",true));
+ const req=h=>h.dispatch({commandVersion:1,id:"request",type:"network.dhcp.request",targetId:f.pc.id,params:{portId:f.lan.id}});
+ let h=createAssembly({scenario:f.scenario()}),a=req(h);
+ assert.equal(a.status,"applied",JSON.stringify(a));assert.equal(a.result.configuration.address,"192.168.10.100");assert.equal(a.result.lease.poolId,f.pool.id);
+ ok(setSwitchInterVlanRouting(r,l3.id,false));h=createAssembly({scenario:f.scenario()});assert.equal(req(h).result.dhcpStatus,"apipa");
+ ok(setSwitchInterVlanRouting(r,l3.id,true));ok(setVlanIpHelper(r,l3.id,10,"192.168.20.2",false));h=createAssembly({scenario:f.scenario()});assert.equal(req(h).result.dhcpStatus,"apipa");
 });
