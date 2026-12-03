@@ -5,6 +5,7 @@ import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
+import {observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -183,6 +184,7 @@ export function createAssembly({scenario,savedState}={}){
     const engine=dnsEngine();
     return engine.query({type:"dns.resolve",sourceId:source.objectId,name:q.name,recordType:q.recordType,serverAddress:q.serverAddress});
    }
+   case "network.wifi.association":return observeWifiAssociation(registry,q.targetId,q.portId);
    case "network.interfaces":{
     const asset=registry.getAsset(q.targetId);
     if(!asset)return {status:"unavailable",code:"not_found"};
@@ -275,9 +277,15 @@ export function createAssembly({scenario,savedState}={}){
     // Cette commande configure le client ; une acquisition DHCP appartient au moteur.
     if(p.configuration?.mode==="dhcp"&&(p.configuration.address!==null||p.configuration.prefix!==null||p.configuration.gateway!==null||!Array.isArray(p.configuration.dns)||p.configuration.dns.length!==0))break;
     run=()=>registry.setAssetInterfaceIpv4(target,p.portId,p.configuration);break;
+   case "network.wifi.connect":
+    if(!id(p.portId)||!id(p.apId)||!id(p.ssidId))break;
+    run=()=>connectAssemblyWifi(registry,target,p.portId,p.apId,p.ssidId);break;
+   case "network.wifi.disconnect":
+    if(!id(p.portId))break;
+    run=()=>disconnectAssemblyWifi(registry,target,p.portId);break;
    case "network.wifi.set":
     if(!id(p.portId)||!own(p,"configuration")||!(p.configuration===null||obj(p.configuration)))break;
-    run=()=>registry.setAssetClientWifi(target,p.portId,p.configuration);break;
+    run=()=>registry.setAssetClientWifi(target,p.portId,p.configuration===null?null:{ssid:p.configuration.ssid,security:p.configuration.security,password:p.configuration.password});break;
    case "asset.field":
     if(!id(p.key)||!own(p,"value"))break;
     run=()=>registry.setAssetField(target,p.key,p.value);break;
