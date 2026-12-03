@@ -185,3 +185,25 @@ test("A2.3.2c : horloge commune sans client DHCP et rejet atomique d'une command
  assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
  assert.equal(h.dispatch(c).status,"rejected");assert.deepEqual(h.exportState(),saved);
 });
+
+test("A2.3.3c2a : un serveur autonome multicarte possède une seule autorité DHCP",()=>{
+ const f=fixture(),p=f.reg.createProfile("Serveur DHCP").profile;
+ ok(f.reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(f.reg.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const srv=f.reg.createAsset(p.id,{name:"SRV-DHCP"}).asset;
+ for(const [i,port] of srv.ports.entries())ok(f.reg.setAssetInterfaceIpv4(srv.id,port.id,{mode:"static",status:"disconnected",address:"192.168."+(20+i)+".2",prefix:24,gateway:null,dns:[]}));
+ const {portId,...pool}=f.pool;
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:true,pools:[pool]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a233c2a",scenarioVersion:"1",registry:f.reg.exportState()};
+ const h=createAssembly({scenario});
+ const projected=h.query({type:"network.projection"}).scenario;
+ const objects=projected.objects.filter(o=>o.assetId===srv.id);
+ assert.equal(objects.length,3);
+ const services=objects.filter(o=>o.config.dhcpPools);
+ assert.equal(services.length,1);
+ assert.equal(services[0].id,srv.id+"/dhcp-service");
+ assert.deepEqual(services[0].config.dhcpPools,[pool]);
+ assert.deepEqual(services[0].ports,[]);
+ assert.equal(projected.links.some(l=>l.endpoints.some(e=>e.objectId===services[0].id)),false);
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+});

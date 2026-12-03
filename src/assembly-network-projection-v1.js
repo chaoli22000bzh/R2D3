@@ -9,6 +9,13 @@ export function projectAssemblyNetwork(registry,definition){
   const capabilities=asset.networkCapabilities??[];
   const infrastructure=!!asset.boxConfig||capabilities.some(c=>/switch|router|routeur|routing|vlan|access-point|wifi-ap|box|stp/i.test(c));
   if(infrastructure)deferred.push({assetId:asset.id,reason:"active_infrastructure"});
+  // Un service autonome possède une seule autorité de baux, indépendante
+  // des interfaces physiques sur lesquelles il reçoit les requêtes.
+  if(!infrastructure&&asset.dhcpServerConfig?.pools.length){
+   objects.push({id:asset.id+"/dhcp-service",assetId:asset.id,kind:"dhcp-server",
+    name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools,
+    dhcpEnabled:asset.status==="En service"&&asset.dhcpServerConfig.enabled}});
+  }
   for(const port of registry.listAssetNetworkInterfaces(asset.id)){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
    const config={};
