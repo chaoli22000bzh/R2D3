@@ -143,7 +143,7 @@ export function createAssembly({scenario,savedState}={}){
  function dnsEngine(){
   return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
      const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
-     if(!x||!y||x.medium!=="ethernet-rj45"||y.medium!=="ethernet-rj45"||x.configurationDeferred||y.configurationDeferred)
+     if(!x||!y||!["ethernet-rj45","wifi"].includes(x.medium)||!["ethernet-rj45","wifi"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};

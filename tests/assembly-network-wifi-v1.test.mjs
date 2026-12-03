@@ -4,6 +4,8 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
+import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
+import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const r=createAssetRegistry(),ap=createWifiAccessPoint(r,{name:"AP"}).asset;
@@ -64,4 +66,38 @@ test("A2.4.5b : association distincte du Trunk, domaine VLAN et coupure montante
  ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[20]));h=createAssembly({scenario:f.scenario()});
  cmd("connect","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:f.ap.id,ssidId:f.ssid.id});
  assert.equal(query("network.wifi.association").success,true);assert.equal(query("network.wifi.domain").code,"vlan_blocked");
+});
+
+test("A2.4.5c : autorité DHCP commune Ethernet/Wi-Fi, DNS et reprise du bail",()=>{
+ const f=fixture(),r=f.r;
+ const p=r.createProfile("L3").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ for(const c of ["ethernet-switching","vlan","inter-vlan-routing","dhcp-server"])ok(r.setProfileNetworkCapability(p.id,c,true));
+ const sw=r.createAsset(p.id,{name:"SW"}).asset;
+ ok(addSwitchVlan(r,sw.id,10,"VLAN10"));ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[10]));
+ for(const i of [1,2])ok(setSwitchAccessPort(r,sw.id,sw.ports[i].id,10));
+ ok(setSwitchVlanInterface(r,sw.id,10,"192.168.10.1",24));
+ ok(configureSwitchDhcp(r,sw.id,{enabled:true,pools:[{id:"v10",vlanNumber:10,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.2"],leaseSeconds:3600}]}));
+ const pc2=r.createAsset(f.pc.profileId,{name:"PC2"}).asset,lan=pc2.ports.find(p=>p.type==="ethernet-rj45");
+ ok(r.setAssetInterfaceIpv4(pc2.id,lan.id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ const sp=r.createProfile("DNS").profile;ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));ok(r.setProfileNetworkCapability(sp.id,"dns-server",true));
+ const srv=r.createAsset(sp.id,{name:"DNS"}).asset;
+ ok(r.setAssetInterfaceIpv4(srv.id,srv.ports[0].id,{mode:"static",status:"connected",address:"192.168.10.2",prefix:24,gateway:"192.168.10.1",dns:[]}));
+ ok(r.setAssetDnsServerConfig(srv.id,{assetId:srv.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"host.atelier.test",type:"A",value:"192.168.10.2",ttl:120}]}]}));
+ const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;};
+ const uplink=wire(f.ap.ports.find(p=>p.type==="ethernet-rj45"),sw.ports[0]);wire(lan,sw.ports[1]);wire(srv.ports[0],sw.ports[2]);
+ ok(r.setAssetClientWifi(f.pc.id,f.port.id,{ssid:"PRO",security:"wpa2-personal",password:"secret123"}));
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ cmd("connect","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:f.ap.id,ssidId:f.ssid.id});
+ const a=cmd("wifi","network.dhcp.request",f.pc.id,{portId:f.port.id}),b=cmd("lan","network.dhcp.request",pc2.id,{portId:lan.id});
+ assert.equal(a.configuration.address,"192.168.10.100");assert.equal(b.configuration.address,"192.168.10.101");assert.equal(a.lease.serverId,b.lease.serverId);
+ const dns=id=>cmd(id,"network.dns.clientResolve",f.pc.id,{portId:f.port.id,name:"host.atelier.test"}).dnsResult;
+ assert.equal(dns("resolve").address,"192.168.10.2");
+ cmd("cut","cable.detach",uplink.id,{end:1});assert.equal(dns("cached").fromCache,true);
+ cmd("t1","simulation.advanceTime","simulation-clock",{seconds:1800});
+ const key=f.pc.id+"/interface/"+f.port.id,read=()=>h.exportState().modules.network;
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");assert.equal(dns("expired").status,"unavailable");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("restore","cable.attach",uplink.id,{end:1,portId:sw.ports[0].id});cmd("t2","simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");assert.equal(dns("again").address,"192.168.10.2");
 });

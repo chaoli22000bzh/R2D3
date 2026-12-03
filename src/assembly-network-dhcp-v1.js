@@ -1,6 +1,7 @@
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
+import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {observeRouterRelayPath} from "./router-dhcp-service-v1.js?v=1.3.0";
@@ -113,9 +114,14 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(!client||!port)return unknown("interface_missing");
  if(client.status!=="En service")return unknown("client_offline");
  if(port.ipv4?.mode!=="dhcp")return unknown("not_dhcp_client");
- if(port.type!=="ethernet-rj45")return unknown("radio_not_evaluated");
-
- const domain=observeAssemblyLayer2(registry,portId,portId);
+ let endpoint=portId;
+ if(port.type==="wifi"){
+  if(!port.clientWifi)return unknown("radio_not_evaluated");
+  const path=observeWifiAttachment(registry,assetId,portId);
+  if(!path.success)return path.status==="ok"?{status:"ok",kind:"no_direct_peer",reason:path.code}:unknown(path.code);
+  endpoint=path.endpoint;
+ }else if(port.type!=="ethernet-rj45")return unknown("radio_not_evaluated");
+ const domain=observeAssemblyLayer2(registry,endpoint,endpoint);
  if(domain.storm)return {status:"ok",kind:"relay_no_response",reason:"broadcast_storm"};
  if(domain.status!=="ok")return unknown("ethernet_domain_not_evaluated");
  const candidates=[],pending=[];
@@ -160,7 +166,7 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(candidates.length)return candidates[0];
  // Preserve the distinction between an unplugged port and a connected
  // segment with no responding DHCP server.
- const physical=registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&p.type==="ethernet-rj45"&&registry.explorePhysicalPath(portId,p.id).connected));
+ const physical=port.type==="wifi"||registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&p.type==="ethernet-rj45"&&registry.explorePhysicalPath(portId,p.id).connected));
  return physical?{status:"ok",kind:"relay_no_response",reason:"no_server"}:{status:"ok",kind:"no_direct_peer"};
 }
 
