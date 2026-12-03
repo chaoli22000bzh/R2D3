@@ -67,7 +67,7 @@ test("A2.3.1c : candidat DHCP, conservation des baux et aucune mutation implicit
  assert.equal(again.configuration.address,first.configuration.address);
  assert.deepEqual(state,before);
  assert.deepEqual(f.reg.exportState(),reg);
- assert.equal(requestDirectDhcpCandidate({registry:f.reg,projection,state:first.state,assetId:f.pc.id,portId:f.lan2.id,commandId:"isolated"}).success,false);
+ assert.equal(requestDirectDhcpCandidate({registry:f.reg,projection,state:first.state,assetId:f.pc.id,portId:f.wifi.id,commandId:"radio"}).success,false);
 });
 
 test("A2.3.1d : publication atomique, restauration et conservation après ajout d'actif",()=>{
@@ -81,10 +81,43 @@ test("A2.3.1d : publication atomique, restauration et conservation après ajout 
  assert.equal(ip.address,"192.168.10.100");
  assert.equal(h.query({type:"network.interfaces",targetId:f.pc.id}).interfaces.find(p=>p.id===f.lan.id).ipv4.address,ip.address);
  assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
- assert.equal(cmd(2,"network.dhcp.request",f.pc.id,{portId:f.lan2.id}).status,"rejected");
+ assert.equal(cmd(2,"network.dhcp.request",f.pc.id,{portId:f.wifi.id}).status,"rejected");
  assert.deepEqual(h.exportState(),saved);
  assert.equal(cmd(3,"asset.create","registry",{profileId:f.pc.profileId,info:{name:"PC02"}}).status,"applied");
  assert.deepEqual(h.exportState().modules.network.objectsById[key].config.ipv4,ip);
  const bad=structuredClone(saved);bad.modules.network.objectsById[key].config.ipv4.address="192.168.10.101";
  assert.throws(()=>createAssembly({scenario,savedState:bad}));
+});
+
+test("A2.3.2a : APIPA du Core sur interface isolée, bail conservé après coupure",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a232a",scenarioVersion:"1",registry:f.reg.exportState()};
+ const h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>h.dispatch({commandVersion:1,id:String(i),type,targetId,params});
+ const req=(i,p)=>cmd(i,"network.dhcp.request",f.pc.id,{portId:p.id});
+ const first=req(1,f.lan);assert.equal(first.status,"applied",JSON.stringify(first));
+ const isolated=req(2,f.lan2);assert.equal(isolated.status,"applied",JSON.stringify(isolated));
+ assert.equal(isolated.result.dhcpStatus,"apipa");
+ assert.match(isolated.result.configuration.address,/^169\.254\./);
+ assert.equal(isolated.result.configuration.prefix,16);
+ assert.equal(isolated.result.configuration.gateway,null);
+ assert.deepEqual(isolated.result.configuration.dns,[]);
+ assert.equal(cmd(3,"cable.detach",f.cable.id,{end:1}).status,"applied");
+ const retained=req(4,f.lan);assert.equal(retained.status,"applied",JSON.stringify(retained));
+ assert.equal(retained.result.dhcpStatus,"lease-retained");
+ assert.deepEqual(retained.result.lease,first.result.lease);
+ assert.equal(retained.result.configuration.address,first.result.configuration.address);
+ assert.equal(retained.result.configuration.status,"disconnected");
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+ assert.equal(cmd(5,"cable.attach",f.cable.id,{end:1,portId:f.rt.ports[1].id}).status,"applied");
+ assert.equal(req(6,f.lan).result.dhcpStatus,"lease");
+});
+test("A2.3.2a : serveur DHCP arrêté, APIPA sans bail fictif",()=>{
+ const f=fixture();ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:false,pools:[f.pool]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a232stop",scenarioVersion:"1",registry:f.reg.exportState()};
+ const h=createAssembly({scenario});
+ const res=h.dispatch({commandVersion:1,id:"1",type:"network.dhcp.request",targetId:f.pc.id,params:{portId:f.lan.id}});
+ assert.equal(res.status,"applied",JSON.stringify(res));
+ assert.equal(res.result.dhcpStatus,"apipa");assert.equal(res.result.lease,null);
+ assert.match(res.result.configuration.address,/^169\.254\./);
+ assert.deepEqual(createAssembly({scenario,savedState:h.exportState()}).exportState(),h.exportState());
 });

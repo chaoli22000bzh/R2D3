@@ -79,11 +79,13 @@ export function createAssembly({scenario,savedState}={}){
      if(!pool||!ip.address||ip.prefix!==pool.prefix||
        num(ip.address)<num(pool.start)||num(ip.address)>num(pool.end)||
        l.start!==0||l.expires!==pool.leaseSeconds||
-       state.runtime[key]?.dhcpStatus!=="lease"||
+       !["lease","lease-retained"].includes(state.runtime[key]?.dhcpStatus)||
        actual.config.networkOptions.gateway!==pool.gateway||
        JSON.stringify(actual.config.networkOptions.dns)!==JSON.stringify(pool.dns))fail();
      const k=JSON.stringify([l.serverId,l.poolId,ip.address]);
      if(used.has(k))fail();used.add(k);
+    }else if(state.runtime[key]?.dhcpStatus==="apipa"){
+     if(!ip.address?.startsWith("169.254.")||ip.prefix!==16||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
     }else if(ip.address!==null||ip.prefix!==null||state.runtime[key]!==undefined)fail();
     normalized.config.ipv4=base.config.ipv4;
     normalized.config.networkOptions=base.config.networkOptions;
@@ -241,7 +243,7 @@ export function createAssembly({scenario,savedState}={}){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dhcpCandidate?.success){
       network=dhcpCandidate.state;
-      result={...result,lease:copy(dhcpCandidate.lease),configuration:copy(dhcpCandidate.configuration)};
+      result={...result,lease:copy(dhcpCandidate.lease),dhcpStatus:dhcpCandidate.dhcpStatus,configuration:copy(dhcpCandidate.configuration)};
      }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"){
       const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:[];
       network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
