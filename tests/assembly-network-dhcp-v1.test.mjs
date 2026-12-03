@@ -397,3 +397,34 @@ test("A2.3.5c : DHCP et DNS simultanés, horloge commune et reprise sans perte",
  assert.equal(resolve(15).fromCache,false);
  const last=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:last}).exportState(),last);
 });
+
+test("A2.3.7 : DHCP autonome direct, autorité commune, renouvellement, arrêt et restauration",()=>{
+ const f=fixture(),p=f.reg.createProfile("Serveur autonome").profile;
+ ok(f.reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(f.reg.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const srv=f.reg.createAsset(p.id,{name:"SRV-AUTONOME"}).asset;
+ const {portId,...pool}=f.pool;
+ const conf={assetId:srv.id,enabled:true,pools:[pool]};
+ for(const [i,port] of srv.ports.entries())ok(f.reg.setAssetInterfaceIpv4(srv.id,port.id,{mode:"static",status:"connected",address:"192.168.10."+(2+i),prefix:24,gateway:null,dns:[]}));
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,conf));
+ ok(f.reg.disconnectCableEnd(f.cable.id,1));ok(f.reg.connectCableEnd(f.cable.id,1,srv.ports[0].id));
+ const second=f.reg.createCable().cable;ok(f.reg.connectCableEnd(second.id,0,f.lan2.id));ok(f.reg.connectCableEnd(second.id,1,srv.ports[1].id));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a237direct",scenarioVersion:"1",registry:f.reg.exportState()};
+ let a=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const res=a.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res;};
+ const req=(i,port)=>cmd(i,"network.dhcp.request",f.pc.id,{portId:port.id}).result;
+ const one=req(1,f.lan),two=req(2,f.lan2);
+ assert.equal(one.configuration.address,"192.168.10.100");assert.equal(two.configuration.address,"192.168.10.101");
+ assert.equal(one.lease.serverId,srv.id+"/dhcp-service");assert.equal(two.lease.serverId,one.lease.serverId);
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>a.exportState().modules.network;
+ cmd(3,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t1");
+ const saved=a.exportState();a=createAssembly({scenario,savedState:saved});assert.deepEqual(a.exportState(),saved);
+ cmd(4,"network.dhcp.configure",srv.id,{configuration:{...conf,enabled:false}});
+ assert.equal(req(5,f.lan).dhcpStatus,"lease-retained");
+ cmd(6,"simulation.advanceTime","simulation-clock",{seconds:3600});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"expired-apipa");
+ assert.match(req(7,f.lan).configuration.address,/^169\.254\./);
+ cmd(8,"network.dhcp.configure",srv.id,{configuration:conf});
+ assert.equal(req(9,f.lan).configuration.address,"192.168.10.100");
+});
