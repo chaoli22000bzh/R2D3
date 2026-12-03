@@ -37,6 +37,13 @@ function validateRegistry(raw){
 // La migration ne s'applique qu'à cette projection historique exacte.
 function restoreAssemblyNetwork(projection,saved){
  const current=projection.scenario;
+ // Migrer uniquement les anciennes sauvegardes sans aucun objet de gestion.
+ const mg=current.objects.filter(o=>o.id.endsWith("/interface/management"));
+ if(mg.length&&mg.every(o=>!saved.objectsById?.[o.id])){
+  const before={...projection,scenario:{...current,objects:current.objects.filter(o=>!mg.includes(o))}};
+  const checked=restoreAssemblyNetwork(before,saved);
+  return reconcileAssemblyNetwork({previousScenario:before.scenario,previousState:checked,nextScenario:current});
+ }
  const legacy={...current,objects:current.objects.filter(o=>!["dhcp-server","dns-server"].includes(o.kind)).map(o=>{
   const result=copy(o);
   delete result.config.dhcpPools;delete result.config.dhcpEnabled;delete result.config.macAddress;
@@ -110,7 +117,8 @@ export function createAssembly({scenario,savedState}={}){
    const normalized=copy(actual);
    if(base.config.ipv4?.mode==="dhcp"){
     const m=proj.mapping.find(x=>x.objectId===key);
-    const v=reg.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
+    const v=m.medium==="management"?reg.getAsset(m.assetId)?.managementConfig:reg.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
+    if(m.medium==="management"&&JSON.stringify(v?.lease??null)!==JSON.stringify(ip?.lease??null))fail();
     if(!ip||ip.mode!=="dhcp"||ip.interfaceId!==base.config.ipv4.interfaceId||
        v?.address!==ip.address||v?.prefix!==ip.prefix||
        v?.gateway!==actual.config.networkOptions?.gateway||
@@ -222,7 +230,7 @@ export function createAssembly({scenario,savedState}={}){
     if(own(adminConfigMethods,operation)){
      if(args.length!==1||!obj(args[0])||args[0].assetId!==target)break;
      const config=args[0];
-     if(operation==="setAssetManagementConfig"&&config.mode==="dhcp"&&(config.address!==null||config.lease!==null))return reject("management_dhcp_deferred","DHCP de gestion persistant non raccordé.");
+     if(operation==="setAssetManagementConfig"&&config.mode==="dhcp"&&(config.address!==null||config.lease!==null||config.prefix!==null||config.gateway!==null||config.dns?.length))return reject("invalid_management_dhcp","Le bail est attribué uniquement par le Core commun.");
      // PAT/VPN restent inchangés jusqu'au raccordement A2.5.
      if(operation==="setAssetRouterConfig"){
       const previous=registry.getAsset(target)?.routerConfig;
@@ -281,6 +289,14 @@ export function createAssembly({scenario,savedState}={}){
      dhcpCandidate={success:true,state,lease:ip.lease,dhcpStatus:state.runtime[m.objectId].dhcpStatus,
       configuration:{...v,address:ip.address,prefix:ip.prefix,gateway:o.config.networkOptions.gateway,dns:o.config.networkOptions.dns}};
      return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
+    };break;
+   case "network.management.dhcp.request":
+    if(Object.keys(p).length)break;
+    run=()=>{
+     dhcpCandidate=requestDirectDhcpCandidate({registry,projection,state:network,assetId:target,portId:"management",commandId:c.id});
+     if(!dhcpCandidate.success)return dhcpCandidate;
+     const {status,...config}=dhcpCandidate.configuration;
+     return registry.setAssetManagementConfig(target,{assetId:target,...config,lease:dhcpCandidate.lease});
     };break;
    case "network.dhcp.request":
     if(!id(p.portId))break;
@@ -397,14 +413,20 @@ export function createAssembly({scenario,savedState}={}){
      }else if(dhcpCandidate?.success){
       network=dhcpCandidate.state;
       result={...result,lease:copy(dhcpCandidate.lease),dhcpStatus:dhcpCandidate.dhcpStatus,configuration:copy(dhcpCandidate.configuration)};
-     }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"){
-      const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:[];
+     }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"||(c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig")){
+      const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig"?[interfaceObjectId(target,"management")]:[];
       network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
      }
      // Répercuter seulement les états DHCP modifiés par la réconciliation.
      for(const m of candidate.mapping){
       const ip=network.objectsById[m.objectId]?.config.ipv4;
       if(ip?.mode!=="dhcp")continue;
+      if(m.medium==="management"){
+       const v=registry.getAsset(m.assetId).managementConfig,options=network.objectsById[m.objectId].config.networkOptions;
+       const next={assetId:m.assetId,mode:"dhcp",address:ip.address,prefix:ip.prefix,gateway:options.gateway,dns:options.dns,lease:ip.lease??null};
+       if(JSON.stringify(v)!==JSON.stringify(next)){const result=registry.setAssetManagementConfig(m.assetId,next);if(!result.success)throw Error(result.message);}
+       continue;
+      }
       const v=registry.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
       const options=network.objectsById[m.objectId].config.networkOptions;
       if(v&&(v.address!==ip.address||v.prefix!==ip.prefix||v.gateway!==options.gateway||
