@@ -7,6 +7,7 @@ import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-netwo
 
 import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
+import {observeAssemblyConflicts} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -147,10 +148,6 @@ export function createAssembly({scenario,savedState}={}){
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
-     // Préserver le contrôle des conflits directs déjà recettés ; ne pas
-     // interpréter un échec du graphe passif comme un refus de routage.
-     const direct=restoreEngine(projection.scenario,network).query({type:"network.ping",sourceId,targetId});
-     if(direct.conflict===true)return direct;
      return observeAssemblyIp(registry,x,y);
     }});
  }
@@ -168,6 +165,7 @@ export function createAssembly({scenario,savedState}={}){
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
+   case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
