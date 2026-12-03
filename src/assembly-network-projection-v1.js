@@ -21,6 +21,17 @@ export function projectAssemblyNetwork(registry,definition){
     name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools.map(({vlanNumber,...pool})=>pool),
     dhcpEnabled:asset.status==="En service"&&asset.dhcpServerConfig.enabled}});
   }
+  // Un client de gestion logique par switch, sur le VLAN 1 historique.
+  // Aucun câble fictif ni port physique supplémentaire dans le registre.
+  if(!asset.boxConfig&&capabilities.includes("vlan")&&asset.managementConfig){
+   const v=asset.managementConfig,id=interfaceObjectId(asset.id,"management"),portId=asset.id+"/management-port";
+   const mac=interfaceMacAddress(asset.id).replace(/^02-00-01-/,"02-00-02-");
+   objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / Gestion",
+    ports:[{id:portId,type:"rj45"}],config:{macAddress:mac,
+    ipv4:v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:portId}:{mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:portId},
+    networkOptions:v.mode==="static"?{gateway:v.gateway??null,dns:[...(v.dns??[])]}:{gateway:null,dns:[]}}});
+   mapping.push({objectId:id,assetId:asset.id,portId:"management",medium:"management",administrativeStatus:asset.status,configurationDeferred:false});
+  }
   if(asset.dnsServerConfig){
    objects.push({id:asset.id+"/dns-service",assetId:asset.id,kind:"dns-server",
     name:asset.name+" / DNS",ports:[],config:{dnsZones:asset.dnsServerConfig.zones,
