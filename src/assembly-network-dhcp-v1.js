@@ -2,7 +2,36 @@
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
 import {restoreEngine} from "./r2d3-core.js";
+import {observeRouterRelayPath} from "./router-dhcp-service-v1.js";
 import {interfaceObjectId} from "./assembly-network-projection-v1.js";
+const subnet=(address,prefix)=>{
+ if(typeof address!=="string"||!Number.isInteger(prefix)||prefix<1||prefix>30)return null;
+ const n=address.split(".").reduce((v,x)=>(v*256+Number(x))>>>0,0);
+ return (n&((0xffffffff<<(32-prefix))>>>0))>>>0;
+};
+function observeRelay(registry,assetId,portId,router,routerPort,iface){
+ const helper=router.ipHelperConfig.helpers["interface:"+routerPort.id];
+ const servers=[];
+ for(const a of registry.listAssets()){
+  if(a.id===assetId||a.id===router.id||!a.dhcpServerConfig||
+     a.networkCapabilities.some(c=>["ipv4-router","inter-vlan-routing","ethernet-switching","wifi-ap","box-internet"].includes(c)))continue;
+  for(const p of registry.listAssetNetworkInterfaces(a.id)){
+   if(p.type==="ethernet-rj45"&&p.ipv4?.mode==="static"&&p.ipv4.address===helper.serverAddress)
+    servers.push({asset:a,port:p});
+  }
+ }
+ if(servers.length!==1)return {status:"unavailable",reason:"relay_server_not_determined"};
+ const {asset,port}=servers[0];
+ const path=observeRouterRelayPath({registry,routerId:router.id,clientId:assetId,clientPortId:portId,
+  serverId:asset.id,serverPortId:port.id,serverAddress:helper.serverAddress});
+ if(!path.success)return {status:"unavailable",reason:path.code};
+ const source=subnet(iface.address,iface.prefix);
+ const pools=asset.dhcpServerConfig.pools.filter(p=>p.prefix===iface.prefix&&
+  subnet(p.start,p.prefix)===source&&subnet(p.end,p.prefix)===source);
+ if(pools.length!==1)return {status:"unavailable",reason:"relay_pool_not_determined"};
+ return {status:"ok",kind:"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,
+  enabled:asset.dhcpServerConfig.enabled};
+}
 export function observeDirectDhcp(registry,assetId,portId){
  const client=registry.getAsset(assetId);
  const port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
@@ -29,7 +58,7 @@ export function observeDirectDhcp(registry,assetId,portId){
   return unknown("router_interface_not_evaluated");
  const pools=a.dhcpServerConfig.pools.filter(x=>x.portId===p.id);
  if(a.ipHelperConfig?.helpers?.["interface:"+p.id]?.enabled)
-  return unknown("relay_not_evaluated");
+  return observeRelay(registry,assetId,portId,a,p,iface);
  if(pools.length!==1)return unknown("pool_not_evaluated");
  const pool=pools[0];
  if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)
@@ -38,17 +67,27 @@ export function observeDirectDhcp(registry,assetId,portId){
   enabled:a.status==="En service"&&a.dhcpServerConfig.enabled};
 }
 
+// Même preuve à l'acquisition et aux renouvellements, jamais pour le ping.
+export function assemblyDhcpTransport(registry,projection){
+ return {observeDhcpReachability:({clientId,serverId,poolId})=>{
+  const m=projection.mapping.find(x=>x.objectId===clientId);
+  if(!m)return false;
+  const o=observeDirectDhcp(registry,m.assetId,m.portId);
+  return o.status==="ok"&&o.enabled===true&&o.serverId===serverId&&o.poolId===poolId;
+ }};
+}
+
 /* Transaction candidate : aucune mutation du registre ni de l'état fourni.
  * Seuls les chemins démontrés sont soumis au Core.
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["direct_router","relay_router","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
- const engine=restoreEngine(projection.scenario,state);
+ const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);
  const response=engine.dispatch({commandVersion:1,id:commandId,type:"dhcp.request",targetId,
-  params:observation.kind==="direct_router"?{serverId:observation.serverId,poolId:observation.poolId}:{}});
+  params:observation.kind!=="no_direct_peer"?{serverId:observation.serverId,poolId:observation.poolId}:{}});
  if(response.status!=="applied")return {success:false,code:response.code||"core_rejected"};
  const next=engine.exportState(),client=next.objectsById[targetId],ip=client.config.ipv4;
  const dhcpStatus=next.runtime[targetId]?.dhcpStatus;
