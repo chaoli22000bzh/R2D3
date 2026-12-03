@@ -22,6 +22,12 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  for(const a of assets)for(const p of a.ports.filter(eth)){
   terminals.set(p.id,{a,p});
   if(!live(a))continue;
+  if(a.boxConfig){
+   const c=a.boxConfig;if(c.internalPortIds.includes(p.id))continue;
+   if(c.mode==="router"&&c.ports.lanPortIds.includes(p.id)){node(domain(a,"box-lan"),a);boundaries.add(domain(a,"box-lan"));}
+   else if(p.id===c.ports.wanPortId||c.mode==="bridge"&&p.id===c.ports.lanPortIds[0]){node(endpoint(p.id));boundaries.add(endpoint(p.id));}
+   continue;
+  }
   if(apTrunk(a)){node(apManagement(a));for(const n of apVlans(a))node(domain(a,"radio-"+n));}
   else if(!sw(a)){node(endpoint(p.id));if(frontier(a))boundaries.add(endpoint(p.id));}
   else if(!managed(a))node(domain(a,"untagged"),a);
@@ -29,6 +35,10 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  }
  function modes(e){
   const {a,p}=e;
+  if(a.boxConfig){const c=a.boxConfig;if(c.internalPortIds.includes(p.id))return {mode:"inactive",members:[]};
+   if(c.mode==="router"&&c.ports.lanPortIds.includes(p.id))return {mode:"access",members:[{node:domain(a,"box-lan"),number:null}]};
+   if(p.id===c.ports.wanPortId||c.mode==="bridge"&&p.id===c.ports.lanPortIds[0])return {mode:"access",members:[{node:endpoint(p.id),number:null}]};
+   return {mode:"inactive",members:[]};}
   if(apTrunk(a))return {mode:"trunk",members:apVlans(a).map(number=>({node:domain(a,"radio-"+number),number}))};
   if(!sw(a))return {mode:"access",members:[{node:endpoint(p.id),number:null}]};
   if(!managed(a))return {mode:"access",members:[{node:domain(a,"untagged"),number:null}]};
@@ -43,6 +53,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
   const x=list[i],y=list[j];
   if(!registry.explorePhysicalPath(x.p.id,y.p.id).connected)continue;
   const a=modes(x),b=modes(y);
+  if(a.mode==="inactive"||b.mode==="inactive")continue;
   const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
   if(apTrunk(x.a)||apTrunk(y.a)){
    if(apTrunk(x.a)&&apTrunk(y.a)){for(const m of [...a.members,...b.members])uncertain.add(m.node);uncertain.add(apManagement(x.a));uncertain.add(apManagement(y.a));continue;}
@@ -92,7 +103,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
   }
  }
  if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
- return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
+ return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceBoxes:[...source].filter(n=>nodes.get(n)?.boxConfig).map(n=>nodes.get(n).id),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
 }
 export function observeAssemblyEthernet(registry,source,target,proof){
  if(!source||!target||![ "ethernet-rj45","wifi"].includes(source.medium)||!["ethernet-rj45","wifi"].includes(target.medium)||
