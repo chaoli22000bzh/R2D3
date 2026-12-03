@@ -8,6 +8,7 @@ import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-netwo
 import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
+import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -215,6 +216,28 @@ export function createAssembly({scenario,savedState}={}){
   let run;
   let dhcpCandidate,clockCandidate,dnsCandidate;
   switch(c.type){
+   case "network.admin.configure":{
+    const operation=p.operation,args=p.args;
+    if(!Array.isArray(args)||typeof operation!=="string")break;
+    if(own(adminConfigMethods,operation)){
+     if(args.length!==1||!obj(args[0])||args[0].assetId!==target)break;
+     const config=args[0];
+     if(operation==="setAssetManagementConfig"&&config.mode==="dhcp"&&(config.address!==null||config.lease!==null))return reject("management_dhcp_deferred","DHCP de gestion persistant non raccordé.");
+     // PAT/VPN restent inchangés jusqu'au raccordement A2.5.
+     if(operation==="setAssetRouterConfig"){
+      const previous=registry.getAsset(target)?.routerConfig;
+      if(["patRules","remoteVpn","siteVpn"].some(k=>JSON.stringify(config[k])!==JSON.stringify(previous?.[k])))return reject("router_transport_deferred","PAT et VPN réservés au lot A2.5.");
+     }
+     run=()=>registry[operation](target,config);
+    }else if(operation==="updateAssetVlanDefinition"&&args.length===3&&id(args[0])&&Number.isInteger(args[1])&&typeof args[2]==="string"){
+     run=()=>registry.updateAssetVlanDefinition(target,...args);
+    }else if(operation==="removeAssetVlanDefinition"&&args.length===1&&id(args[0])){
+     run=()=>registry.removeAssetVlanDefinition(target,...args);
+    }else if(operation==="updateAsset"&&args.length===1&&obj(args[0])&&Object.keys(args[0]).every(k=>k==="name")&&typeof args[0].name==="string"){
+     run=()=>registry.updateAsset(target,args[0]);
+    }
+    break;
+   }
    case "network.dns.configure":
     if(!obj(p.configuration)||p.configuration.assetId!==target)break;
     run=()=>registry.setAssetDnsServerConfig(target,p.configuration);break;
