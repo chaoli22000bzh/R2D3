@@ -16,8 +16,8 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
   const a=registry.getAsset(selected);if(!a||!eligible(a))return;
   const options={root:host,registry,assetId:a.id};
   if(a.routerConfig)mounted.push(mountRouterAdmin({...options,includeWanServices:false}));
-  else if(a.wifiConfig)mounted.push(mountWifiAdmin({...options,managementDhcp:false}));
-  else if(a.vlanConfig){mounted.push(mountSwitchAdmin(options));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
+  else if(a.wifiConfig)mounted.push(mountWifiAdmin({...options,managementDhcp:true,requestManagementDhcp:registry.requestManagementDhcp}));
+  else if(a.vlanConfig){mounted.push(mountSwitchAdmin({...options,requestManagementDhcp:registry.requestManagementDhcp}));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
  }
  function refresh(){
   const assets=registry.listAssets().filter(eligible),old=selected;
@@ -25,6 +25,6 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();
  }
- picker.onchange=open;const unsub=assembly.subscribe(refresh);refresh();
+ picker.onchange=open;const unsub=assembly.subscribe(event=>{refresh();if(event.type==="simulation.advanceTime")for(const m of mounted)m?.refresh?.();});refresh();
  return {destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }
