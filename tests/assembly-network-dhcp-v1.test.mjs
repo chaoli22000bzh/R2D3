@@ -121,3 +121,31 @@ test("A2.3.2a : serveur DHCP arrêté, APIPA sans bail fictif",()=>{
  assert.match(res.result.configuration.address,/^169\.254\./);
  assert.deepEqual(createAssembly({scenario,savedState:h.exportState()}).exportState(),h.exportState());
 });
+
+test("A2.3.2b : horloge commune, renouvellement T1, échec T1/T2 puis expiration",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a232b",scenarioVersion:"1",registry:f.reg.exportState()};
+ const h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>h.dispatch({commandVersion:1,id:String(i),type,targetId,params});
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ const tick=(i,seconds)=>{const res=cmd(i,"simulation.advanceTime","simulation-clock",{seconds});assert.equal(res.status,"applied",JSON.stringify(res));};
+ assert.equal(cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id}).status,"applied");
+ tick(2,1800);
+ assert.equal(read().simulationClock,1800);
+ assert.equal(read().objectsById[key].config.ipv4.lease.start,1800);
+ assert.equal(read().objectsById[key].config.ipv4.lease.expires,5400);
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t1");
+ assert.equal(cmd(3,"cable.detach",f.cable.id,{end:1}).status,"applied");
+ tick(4,1800);
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");
+ tick(5,1350);
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t2-failed");
+ tick(6,450);
+ assert.equal(read().simulationClock,5400);
+ assert.equal(read().runtime[key].dhcpLeasePhase,"expired-apipa");
+ assert.equal(read().objectsById[key].config.ipv4.lease,null);
+ const ip=h.query({type:"network.interfaces",targetId:f.pc.id}).interfaces.find(p=>p.id===f.lan.id).ipv4;
+ assert.match(ip.address,/^169\.254\./);assert.equal(ip.prefix,16);assert.equal(ip.gateway,null);assert.deepEqual(ip.dns,[]);
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+ assert.equal(cmd(7,"simulation.advanceTime","simulation-clock",{seconds:0}).status,"rejected");
+ assert.deepEqual(h.exportState(),saved);
+});
