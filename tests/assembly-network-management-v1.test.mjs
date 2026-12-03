@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
+import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
+import {addSwitchVlan,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 test("A2.4.6d : gestion switch et PC partagent le bail persistant",()=>{
@@ -27,4 +29,36 @@ test("A2.4.6d : gestion switch et PC partagent le bail persistant",()=>{
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
  cmd("reconnect","cable.attach",uplink.id,{end:1,portId:sw.ports[1].id});cmd("t2","simulation.advanceTime","simulation-clock",{seconds:225});assert.equal(mg().lease.start,525);
  cmd("cut2","cable.detach",uplink.id,{end:1});cmd("expire","simulation.advanceTime","simulation-clock",{seconds:600});assert.match(mg().address,/^169\.254\./);assert.equal(mg().lease,null);
+});
+
+test("A2.4.6d : PC, switch et borne partagent une autorité de baux, gestion distincte du SSID",()=>{
+ const r=createAssetRegistry(),p=r.createProfile("PC").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const pc=r.createAsset(p.id,{name:"PC"}).asset;
+ ok(r.setAssetInterfaceIpv4(pc.id,pc.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ const s=r.createProfile("SW").profile;ok(r.addPortGroup(s.id,{type:"ethernet-rj45",prefix:"P",start:1,count:3}));
+ for(const c of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(s.id,c,true));
+ const sw=r.createAsset(s.id,{name:"SW"}).asset,rt=createRouter(r,{name:"RTR"}).asset,ap=createWifiAccessPoint(r,{name:"AP"}).asset;
+ ok(configureRouterPort(r,rt.id,rt.ports[1].id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+ ok(configureRouterDhcp(r,rt.id,{enabled:true,pools:[{id:"lan",portId:rt.ports[1].id,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:600}]}));
+ ok(addSwitchVlan(r,sw.id,20,"WIFI"));ok(setSwitchTrunkPort(r,sw.id,sw.ports[2].id,[1,20]));
+ ok(configureWifiAp(r,ap.id,{enabled:true,ssids:[{id:"s",name:"PRO",enabled:true,security:"open",password:"",clientIsolation:false,vlanNumber:20,bands:["5"]}]}));
+ const wire=(a,b)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,a.id));ok(r.connectCableEnd(c.id,1,b.id));return c;};
+ wire(pc.ports[0],sw.ports[0]);wire(rt.ports[1],sw.ports[1]);const uplink=wire(ap.ports.find(p=>p.type==="ethernet-rj45"),sw.ports[2]);
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a246-ap-management",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const q=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(q.status,"applied",JSON.stringify(q));return q.result;};
+ const mg=id=>h.query({type:"asset.get",targetId:id}).asset.managementConfig;
+ const a=cmd("pc","network.dhcp.request",pc.id,{portId:pc.ports[0].id});
+ cmd("sw","network.management.dhcp.request",sw.id,{});
+ const b=cmd("ap","network.management.dhcp.request",ap.id,{});
+ assert.equal(a.configuration.address,"192.168.10.100");assert.equal(mg(sw.id).address,"192.168.10.101");assert.equal(mg(ap.id).address,"192.168.10.102");assert.equal(a.lease.serverId,b.lease.serverId);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("cut","cable.detach",uplink.id,{end:1});cmd("t1","simulation.advanceTime","simulation-clock",{seconds:300});assert.equal(mg(ap.id).address,"192.168.10.102");
+ cmd("reconnect","cable.attach",uplink.id,{end:1,portId:sw.ports[2].id});cmd("t2","simulation.advanceTime","simulation-clock",{seconds:225});assert.equal(mg(ap.id).lease.start,525);
+ const config=h.query({type:"asset.get",targetId:sw.id}).asset.vlanConfig;
+ const only=config.vlans.find(v=>v.number===20).id;
+ config.ports[sw.ports[2].id]={mode:"trunk",allowedVlanIds:[only]};
+ cmd("vlan","network.admin.configure",sw.id,{operation:"setAssetVlanConfig",args:[config]});
+ cmd("expire","simulation.advanceTime","simulation-clock",{seconds:600});assert.match(mg(ap.id).address,/^169\.254\./);assert.equal(mg(ap.id).lease,null);
+ assert.equal(mg(sw.id).address,"192.168.10.101");
 });
