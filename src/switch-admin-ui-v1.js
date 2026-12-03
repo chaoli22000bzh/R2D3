@@ -11,7 +11,7 @@ import {getSwitchDhcpConfig,configureSwitchDhcp} from "./switch-dhcp-service-v1.
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const opts=(list,value)=>list.map(([id,title])=>'<option value="'+esc(id)+'"'+(String(value)===String(id)?' selected':'')+'>'+esc(title)+'</option>').join("");
 const message=r=>r?.message||r?.reason||r?.code||"Configuration refusée";
-export function mountSwitchAdmin({root,registry,assetId}){
+export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
  if(!root||!registry?.getAsset||!registry?.listCables)throw Error("Interface ou registre réseau indisponible");
  let id=assetId,page="overview",selectedPort=null,selectedVlanId=null,selectedRoutingVlan=null,selectedDhcpPoolId=null,newDhcpPool=false,feedback="",feedbackType="ok";
  const pages={overview:"Vue d’ensemble",ports:"Ports",vlans:"VLAN",management:"IPv4 de gestion",routing:"Routage inter-VLAN",dhcp:"Serveur DHCP"};
@@ -316,10 +316,11 @@ export function mountSwitchAdmin({root,registry,assetId}){
     response=setVlanIpHelper(registry,a.id,selectedRoutingVlan,server,active);
    }
   }else if(form.dataset.form==="management"){
-   response=d.get("mode")==="dhcp"?configureSwitchManagementDhcp(registry,a.id):
+   response=d.get("mode")==="dhcp"?(requestManagementDhcp&&a.managementConfig.mode==="dhcp"?{success:true}:configureSwitchManagementDhcp(registry,a.id)):
     configureSwitchManagementStatic(registry,a.id,String(d.get("address")??"").trim(),
      Number(d.get("prefix")),String(d.get("gateway")??"").trim()||null,
      [String(d.get("dns1")??"").trim(),String(d.get("dns2")??"").trim()].filter(Boolean));
+   if(response?.success&&d.get("mode")==="dhcp"&&requestManagementDhcp)response=requestManagementDhcp(a.id);
   }
   report(response);
  };
