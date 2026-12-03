@@ -83,8 +83,8 @@ try{
   await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
   assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   // A2.3 : repartir du banc initial pour vérifier les services réels.
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.3.0");
-  assert.equal(await page.title(),"Parc informatique | 1.3.0");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.0");
+  assert.equal(await page.title(),"Parc informatique | 1.4.0");
   const services=page.locator("#services");
   await network.locator("[name=network-asset]").selectOption({label:"PC01"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
@@ -134,9 +134,20 @@ try{
   await services.locator("[name=service-seconds]").fill("120");
   await services.getByRole("button",{name:"Avancer",exact:true}).click();
   await services.getByText("Cache DNS : 0 entrée(s)",{exact:true}).waitFor();
+  const admin=page.locator("#admin");
+  await admin.locator("[name=admin-asset]").selectOption({label:"SW-L3"});
+  await admin.getByRole("button",{name:"VLAN",exact:true}).click();
+  await admin.locator('[data-form="vlan"] [name="number"]').fill("10");await admin.locator('[data-form="vlan"] [name="name"]').fill("PRO");
+  await admin.locator('[data-form="vlan"] button[type="submit"]').click();
+  await admin.getByText("PRO",{exact:true}).first().waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"RTR-DHCP"});
+  await admin.getByRole("button",{name:"Ports et IPv4",exact:true}).waitFor();
+  assert.equal(await admin.getByRole("button",{name:"PAT entrant",exact:true}).count(),0);
+  await admin.locator("[name=admin-asset]").selectOption({label:"AP01"});
+  await admin.locator("[data-tab=networks]").waitFor();
   const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.3.0").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.0").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
 }finally{await browser.close();}
