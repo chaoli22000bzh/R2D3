@@ -110,16 +110,19 @@ function observePeer(registry,assetId,portId,a,p){
 export function observeDirectDhcp(registry,assetId,portId){
  const client=registry.getAsset(assetId);
  const management=portId==="management";
- const port=management&&client?.vlanConfig&&client.managementConfig?{id:portId,type:"management",ipv4:client.managementConfig}:registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
+ const port=management&&client?.managementConfig&&!client.boxConfig&&(client.vlanConfig||client.networkCapabilities.includes("wifi-ap"))?{id:portId,type:"management",ipv4:client.managementConfig}:registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
  const unknown=(reason)=>({status:"unavailable",reason});
  if(!client||!port)return unknown("interface_missing");
  if(client.status!=="En service")return unknown("client_offline");
  if(port.ipv4?.mode!=="dhcp")return unknown("not_dhcp_client");
  let endpoint=portId;
  if(management){
-  const vlan=client.vlanConfig.vlans.find(v=>v.number===1);
-  if(!vlan)return unknown("management_vlan_missing");
-  endpoint={asset:client,vlanId:vlan.id};
+  if(client.vlanConfig){
+   const vlan=client.vlanConfig.vlans.find(v=>v.number===1);
+   if(!vlan)return unknown("management_vlan_missing");
+   endpoint={asset:client,vlanId:vlan.id};
+  }else if(client.wifiConfig&&client.ports.filter(p=>p.type==="ethernet-rj45").length===1)endpoint={asset:client,vlanId:"management"};
+  else return unknown("management_endpoint_not_evaluated");
  }else if(port.type==="wifi"){
   if(!port.clientWifi)return unknown("radio_not_evaluated");
   const path=observeWifiAttachment(registry,assetId,portId);
