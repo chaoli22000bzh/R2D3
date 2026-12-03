@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {validDnsConfig} from "../src/r2d3-core.js";
+import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
+import {setSwitchInterVlanRouting,setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
+import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 test("A2.3.4b : projection DNS unique, indépendante des cartes",()=>{
  const r=createAssetRegistry(),p=r.createProfile("Serveur").profile;
@@ -153,4 +156,45 @@ test("A2.3.4e : six types, modification des zones, cache préservé et rejet ato
  assert.equal(configure("disable",{...updated,enabled:false}).status,"applied");
  assert.equal(resolve("atelier.test","A").status,"unavailable");
  const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+});
+
+test("A2.4.4a : DNS via Trunk et SVI, filtrage, cache et restauration",()=>{
+ const r=createAssetRegistry();
+ const profile=(name,count,caps=[])=>{const p=r.createProfile(name).profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count}));for(const c of caps)ok(r.setProfileNetworkCapability(p.id,c,true));return p;};
+ const pc=r.createAsset(profile("PC",2).id,{name:"PC01"}).asset;
+ const dns=r.createAsset(profile("DNS",2,["dns-server"]).id,{name:"SRV-DNS"}).asset;
+ const l2=r.createAsset(profile("L2",4,["ethernet-switching","vlan"]).id,{name:"SW-L2"}).asset;
+ const l3=r.createAsset(profile("L3",4,["ethernet-switching","vlan","inter-vlan-routing"]).id,{name:"SW-L3"}).asset;
+ const wire=(a,b)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,a.id));ok(r.connectCableEnd(c.id,1,b.id));return c;};
+ for(const a of [l2,l3]){for(const n of [10,20])ok(addSwitchVlan(r,a.id,n,"VLAN"+n));ok(setSwitchTrunkPort(r,a.id,a.ports[2].id,[10,20]));}
+ ok(setSwitchAccessPort(r,l2.id,l2.ports[0].id,10));ok(setSwitchAccessPort(r,l3.id,l3.ports[0].id,20));
+ wire(pc.ports[0],l2.ports[0]);wire(dns.ports[0],l3.ports[0]);const trunk=wire(l2.ports[2],l3.ports[2]);
+ const ip=(a,address,gateway,dns=[])=>ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns}));
+ ip(pc,"192.168.10.10","192.168.10.1",["192.168.20.2"]);ip(dns,"192.168.20.2","192.168.20.1");
+ ok(r.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"www.atelier.test",type:"A",value:"192.168.20.10",ttl:120}]}]}));
+ ok(setSwitchVlanInterface(r,l3.id,10,"192.168.10.1",24));ok(setSwitchVlanInterface(r,l3.id,20,"192.168.20.1",24));ok(setSwitchInterVlanRouting(r,l3.id,true));
+ const scenario=()=>({format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a244a",scenarioVersion:"1",registry:r.exportState()});
+ const lookup=h=>h.query({type:"network.dns.resolve",targetId:pc.id,portId:pc.ports[0].id,name:"www.atelier.test"});
+ let s=scenario(),h=createAssembly({scenario:s});
+ assert.equal(lookup(h).address,"192.168.20.10");
+ const cmd=(id,type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res.result;};
+ const cacheResolve=id=>cmd(id,"network.dns.clientResolve",pc.id,{portId:pc.ports[0].id,name:"www.atelier.test"}).dnsResult;
+ assert.equal(cacheResolve("r1").found,true);
+ cmd("cut","cable.detach",trunk.id,{end:1});assert.equal(lookup(h).status,"unavailable");assert.equal(cacheResolve("r2").fromCache,true);
+ const saved=h.exportState();h=createAssembly({scenario:s,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("tick","simulation.advanceTime","simulation-clock",{seconds:121});assert.equal(cacheResolve("r3").status,"unavailable");
+ cmd("reconnect","cable.attach",trunk.id,{end:1,portId:l3.ports[2].id});assert.equal(lookup(h).found,true);
+ ok(setSwitchAccessRule(r,l3.id,{id:"deny10",sourceVlan:10,targetVlan:20,enabled:true}));h=createAssembly({scenario:scenario()});assert.equal(lookup(h).status,"unavailable");
+ ok(setSwitchAccessRule(r,l3.id,{id:"deny10",sourceVlan:10,targetVlan:20,enabled:false}));ok(setSwitchInterVlanRouting(r,l3.id,false));h=createAssembly({scenario:scenario()});assert.equal(lookup(h).status,"unavailable");
+});
+test("A2.4.4a : DNS local via switch simple sans passerelle",()=>{
+ const r=createAssetRegistry(),p=r.createProfile("Serveur").profile,pc=r.createProfile("PC").profile,sp=r.createProfile("Switch").profile;
+ for(const [x,count] of [[p,1],[pc,1],[sp,3]])ok(r.addPortGroup(x.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count}));
+ ok(r.setProfileNetworkCapability(p.id,"dns-server",true));ok(r.setProfileNetworkCapability(sp.id,"ethernet-switching",true));
+ const a=r.createAsset(p.id,{name:"DNS"}).asset,b=r.createAsset(pc.id,{name:"PC"}).asset,sw=r.createAsset(sp.id,{name:"SW"}).asset;
+ for(const [x,address,dns] of [[a,"192.168.10.2",[]],[b,"192.168.10.3",["192.168.10.2"]]])ok(r.setAssetInterfaceIpv4(x.id,x.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns}));
+ ok(r.setAssetDnsServerConfig(a.id,{assetId:a.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"atelier.test",type:"A",value:"192.168.10.10"}]}]}));
+ for(const [i,x] of [a,b].entries()){const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x.ports[0].id));ok(r.connectCableEnd(c.id,1,sw.ports[i].id));}
+ const h=createAssembly({scenario:{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a244a-local",scenarioVersion:"1",registry:r.exportState()}});
+ const before=h.exportState();assert.equal(h.query({type:"network.dns.resolve",targetId:b.id,portId:b.ports[0].id,name:"atelier.test"}).address,"192.168.10.10");assert.deepEqual(h.exportState(),before);
 });
