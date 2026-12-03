@@ -136,6 +136,16 @@ export function observeDirectDhcp(registry,assetId,portId){
  for(const a of registry.listAssets()){
   if((a.id===assetId&&!management)||a.status!=="En service")continue;
   const caps=a.networkCapabilities??[];
+  if(a.boxConfig){
+   const c=a.boxConfig;
+   if((domain.sourceBoxes??[]).includes(a.id)&&c.mode==="router"){
+    // Les baux des anciennes sessions autonomes ne doivent pas être réalloués.
+    if(c.dhcpState?.clients?.length){pending.push("legacy_box_leases_not_migrated");continue;}
+    if(c.lan.dhcpEnabled&&c.lan.pools.length===1)candidates.push({status:"ok",kind:"box_lan",serverId:a.id+"/box-lan-dhcp",poolId:c.lan.pools[0].id,enabled:true});
+    else if(c.lan.dhcpEnabled&&c.lan.pools.length>1)pending.push("box_pool_not_determined");
+   }else if(c.mode==="bridge"&&domain.sourcePorts.includes(c.ports.lanPortIds[0]))pending.push("bridge_wan_dhcp_deferred");
+   continue;
+  }
   const attachedVlans=(domain.sourceVlans??[]).filter(v=>v.assetId===a.id);
   if(attachedVlans.length&&caps.includes("inter-vlan-routing")){
    for(const v of attachedVlans){
@@ -193,7 +203,7 @@ export function assemblyDhcpTransport(registry,projection){
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","relay_router","relay_vlan","relay_no_response","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","box_lan","relay_router","relay_vlan","relay_no_response","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);
