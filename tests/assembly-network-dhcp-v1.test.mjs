@@ -547,3 +547,64 @@ test("A2.3.7c : IP Helper incorrect ou plages candidates ambiguës, aucun bail i
   assert.deepEqual(h.exportState(),before);
  }
 });
+
+test("A2.3.8a : libération DHCP locale, refus statique, sauvegarde et nouvelle acquisition",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a238release",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const r=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ const config=()=>read().objectsById[key].config;
+ cmd(1,"network.ipv4.set",f.pc.id,{portId:f.lan2.id,configuration:{mode:"static",status:"disconnected",address:"192.168.30.10",prefix:24,gateway:null,dns:[]}});
+ cmd(2,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const other=structuredClone(read().objectsById[interfaceObjectId(f.pc.id,f.lan2.id)]);
+ cmd(3,"cable.detach",f.cable.id,{end:1});
+ const r=cmd(4,"network.dhcp.release",f.pc.id,{portId:f.lan.id});
+ assert.equal(r.dhcpStatus,"released");assert.equal(r.lease,null);
+ assert.equal(config().ipv4.mode,"dhcp");assert.equal(config().ipv4.address,null);assert.equal(config().ipv4.prefix,null);assert.equal(config().ipv4.lease,null);
+ assert.deepEqual(config().networkOptions,{gateway:null,dns:[]});
+ assert.deepEqual(read().objectsById[interfaceObjectId(f.pc.id,f.lan2.id)],other);
+ const v=h.query({type:"network.interfaces",targetId:f.pc.id}).interfaces.find(x=>x.id===f.lan.id).ipv4;
+ assert.equal(v.mode,"dhcp");assert.equal(v.address,null);assert.equal(v.prefix,null);assert.equal(v.gateway,null);assert.deepEqual(v.dns,[]);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ for(const portId of [f.lan2.id,"missing"]){
+  const before=h.exportState(),bad=h.dispatch({commandVersion:1,id:"bad-"+portId,type:"network.dhcp.release",targetId:f.pc.id,params:{portId}});
+  assert.equal(bad.status,"rejected");assert.deepEqual(h.exportState(),before);
+ }
+ cmd(5,"simulation.advanceTime","simulation-clock",{seconds:7200});assert.equal(config().ipv4.address,null);
+ assert.equal(read().runtime[key].dhcpStatus,"released");
+ cmd(6,"cable.attach",f.cable.id,{end:1,portId:f.rt.ports[1].id});
+ assert.equal(cmd(7,"network.dhcp.request",f.pc.id,{portId:f.lan.id}).configuration.address,"192.168.10.100");
+});
+test("A2.3.8b : deux ordinateurs distincts, autorité persistante, libération et réattribution",()=>{
+ const f=fixture(),pc2=f.reg.createAsset(f.pc.profileId,{name:"PC02"}).asset;
+ const lanB=pc2.ports[0];
+ ok(f.reg.setAssetInterfaceIpv4(pc2.id,lanB.id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ const p=f.reg.createProfile("Serveur DHCP commun").profile;
+ ok(f.reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(f.reg.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const srv=f.reg.createAsset(p.id,{name:"SRV-DHCP"}).asset;
+ for(const [i,port] of srv.ports.entries())ok(f.reg.setAssetInterfaceIpv4(srv.id,port.id,{mode:"static",status:"connected",address:"192.168.10."+(2+i),prefix:24,gateway:null,dns:[]}));
+ const {portId,...pool}=f.pool;
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:true,pools:[pool]}));
+ ok(f.reg.disconnectCableEnd(f.cable.id,1));ok(f.reg.connectCableEnd(f.cable.id,1,srv.ports[0].id));
+ const cable=f.reg.createCable().cable;ok(f.reg.connectCableEnd(cable.id,0,lanB.id));ok(f.reg.connectCableEnd(cable.id,1,srv.ports[1].id));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a238two",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const r=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+ const req=(i,pc,port)=>cmd(i,"network.dhcp.request",pc.id,{portId:port.id});
+ const a=req(1,f.pc,f.lan),b=req(2,pc2,lanB);
+ assert.equal(a.configuration.address,"192.168.10.100");assert.equal(b.configuration.address,"192.168.10.101");
+ assert.equal(a.lease.serverId,srv.id+"/dhcp-service");assert.equal(b.lease.serverId,a.lease.serverId);
+ const keyA=interfaceObjectId(f.pc.id,f.lan.id),keyB=interfaceObjectId(pc2.id,lanB.id);
+ const read=()=>h.exportState().modules.network;
+ const originalB=structuredClone(read().objectsById[keyB].config);
+ cmd(3,"network.dhcp.release",f.pc.id,{portId:f.lan.id});
+ assert.equal(read().objectsById[keyA].config.ipv4.lease,null);assert.deepEqual(read().objectsById[keyB].config,originalB);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ const again=req(4,f.pc,f.lan);assert.equal(again.configuration.address,"192.168.10.100");
+ assert.deepEqual(read().objectsById[keyB].config,originalB);
+ cmd(5,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ for(const key of [keyA,keyB])assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t1");
+ assert.notEqual(read().objectsById[keyA].config.ipv4.address,read().objectsById[keyB].config.ipv4.address);
+ const last=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:last}).exportState(),last);
+});
