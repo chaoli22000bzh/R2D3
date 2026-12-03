@@ -483,3 +483,67 @@ test("A2.3.7c : serveur autonome, changement de préfixe et projection du bail r
  assert.equal(actual.prefix,25);assert.equal(actual.gateway,"192.168.10.3");
  const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
 });
+
+function relayAuditFixture(role="lan"){
+ const f=fixture();
+ ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:false,pools:[]}));
+ ok(configureRouterPort(f.reg,f.rt.id,f.rt.ports[1].id,{role,mode:"static",address:"192.168.10.1",prefix:24}));
+ ok(configureRouterPort(f.reg,f.rt.id,f.rt.ports[2].id,{role:"lan",mode:"static",address:"192.168.20.1",prefix:24}));
+ const p=f.reg.createProfile("Serveur DHCP audit").profile;
+ ok(f.reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(f.reg.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const srv=f.reg.createAsset(p.id,{name:"SRV-DHCP"}).asset;
+ ok(f.reg.setAssetInterfaceIpv4(srv.id,srv.ports[0].id,{mode:"static",status:"connected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ const {portId,...pool}=f.pool;
+ const other={...pool,id:"serveur",start:"192.168.20.100",end:"192.168.20.110",gateway:"192.168.20.1"};
+ const config={assetId:srv.id,enabled:true,pools:[other,pool]};
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,config));
+ ok(setInterfaceIpHelper(f.reg,f.rt.id,f.rt.ports[1].id,"192.168.20.2",true));
+ const cable=f.reg.createCable().cable;
+ ok(f.reg.connectCableEnd(cable.id,0,srv.ports[0].id));ok(f.reg.connectCableEnd(cable.id,1,f.rt.ports[2].id));
+ const scenario=()=>({format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a237relay-"+role,scenarioVersion:"1",registry:f.reg.exportState()});
+ return {...f,srv,pool,other,config,scenario,serverCable:cable};
+}
+test("A2.3.7c : relais LAN et DMZ, choix par réseau client, préfixe incompatible puis reprise T2",()=>{
+ for(const role of ["lan","dmz"]){
+  const f=relayAuditFixture(role),scenario=f.scenario();
+  let h=createAssembly({scenario});
+  const cmd=(i,type,targetId,params)=>{const r=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+  const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+  const initial=cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+  assert.equal(initial.configuration.address,"192.168.10.100");
+  assert.equal(initial.lease.poolId,f.pool.id);
+  assert.equal(initial.lease.serverId,f.srv.id+"/dhcp-service");
+  const old=structuredClone(read().objectsById[key].config);
+  cmd(2,"network.dhcp.configure",f.srv.id,{configuration:{...f.config,pools:[f.other,{...f.pool,prefix:25}]}});
+  assert.deepEqual(read().objectsById[key].config,old);
+  cmd(3,"simulation.advanceTime","simulation-clock",{seconds:1800});
+  assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");
+  assert.deepEqual(read().objectsById[key].config,old);
+  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+  cmd(4,"network.dhcp.configure",f.srv.id,{configuration:{...f.config,pools:[f.other,{...f.pool,leaseSeconds:7200,dns:["192.168.20.2"]}]}});
+  cmd(5,"simulation.advanceTime","simulation-clock",{seconds:1350});
+  assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
+  const renewed=read().objectsById[key].config;
+  assert.equal(renewed.ipv4.address,old.ipv4.address);
+  assert.equal(renewed.ipv4.prefix,24);
+  assert.equal(renewed.ipv4.lease.start,3150);
+  assert.equal(renewed.ipv4.lease.expires,10350);
+  assert.deepEqual(renewed.networkOptions.dns,["192.168.20.2"]);
+  const last=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:last}).exportState(),last);
+ }
+});
+test("A2.3.7c : IP Helper incorrect ou plages candidates ambiguës, aucun bail inventé",()=>{
+ for(const issue of ["helper","pools"]){
+  const f=relayAuditFixture();
+  if(issue==="helper")ok(setInterfaceIpHelper(f.reg,f.rt.id,f.rt.ports[1].id,"192.168.20.99",true));
+  else ok(f.reg.setAssetDhcpServerConfig(f.srv.id,{...f.config,pools:[...f.config.pools,{...f.pool,id:"second",start:"192.168.10.120",end:"192.168.10.125"}]}));
+  const h=createAssembly({scenario:f.scenario()}),before=h.exportState();
+  const o=observeDirectDhcp(f.reg,f.pc.id,f.lan.id);
+  assert.equal(o.status,"unavailable");
+  assert.equal(o.reason,issue==="helper"?"relay_server_not_determined":"relay_pool_not_determined");
+  const r=h.dispatch({commandVersion:1,id:"request",type:"network.dhcp.request",targetId:f.pc.id,params:{portId:f.lan.id}});
+  assert.equal(r.status,"rejected");
+  assert.deepEqual(h.exportState(),before);
+ }
+});
