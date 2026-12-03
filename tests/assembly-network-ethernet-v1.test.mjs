@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {setSwitchInterVlanRouting,setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
+import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const reg=createAssetRegistry();
@@ -86,4 +89,46 @@ test("A2.4.2 : Trunks incompatibles et Access/Trunk non garanti",()=>{
  let h=createAssembly({scenario:f.scenario()});assert.equal(f.ping(h,f.a,f.b).status,"ok");assert.equal(f.ping(h,f.a,f.b).success,false);
  ok(setSwitchAccessPort(f.reg,w.id,w.ports[1].id,20));h=createAssembly({scenario:f.scenario()});
  assert.equal(f.ping(h,f.a,f.b).status,"unavailable");
+});
+
+test("A2.4.3 : SVI via Trunk, passerelles, routage et filtrage directionnel",()=>{
+ const f=fixture(),r=f.reg;
+ const p=r.createProfile("Switch L3").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing"])ok(r.setProfileNetworkCapability(p.id,cap,true));
+ const l3=r.createAsset(p.id,{name:"SW-L3"}).asset;
+ for(const x of [f.v,l3]){
+  for(const n of [10,20])ok(addSwitchVlan(r,x.id,n,"VLAN"+n));
+  ok(setSwitchTrunkPort(r,x.id,x.ports[2].id,[10,20]));
+ }
+ ok(setSwitchAccessPort(r,f.v.id,f.v.ports[0].id,10));ok(setSwitchAccessPort(r,f.v.id,f.v.ports[1].id,20));
+ ok(setSwitchAccessPort(r,l3.id,l3.ports[0].id,10));
+ f.wire(f.a.ports[0],f.v.ports[0]);f.wire(f.b.ports[0],f.v.ports[1]);f.wire(f.c.ports[0],l3.ports[0]);
+ f.wire(f.v.ports[2],l3.ports[2]);
+ const ip=(a,address,gateway)=>ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}));
+ ip(f.a,"192.168.10.10","192.168.10.1");ip(f.b,"192.168.20.20","192.168.20.1");ip(f.c,"192.168.10.30","192.168.10.254");
+ ok(setSwitchVlanInterface(r,l3.id,10,"192.168.10.1",24));ok(setSwitchVlanInterface(r,l3.id,20,"192.168.20.1",24));
+ const h=()=>createAssembly({scenario:f.scenario()});
+ assert.equal(f.ping(h(),f.a,f.b).success,false);
+ assert.equal(f.ping(h(),f.a,f.c).success,true);
+ ok(setSwitchInterVlanRouting(r,l3.id,true));assert.equal(f.ping(h(),f.a,f.b).success,true);
+ ip(f.b,"192.168.20.20","192.168.20.254");assert.equal(f.ping(h(),f.a,f.b).success,false);
+ ip(f.b,"192.168.20.20","192.168.20.1");
+ ok(setSwitchAccessRule(r,l3.id,{id:"deny20",sourceVlan:20,targetVlan:10,enabled:true}));
+ const scenario=f.scenario(),a=h(),before=a.exportState();
+ assert.equal(f.ping(a,f.a,f.b).success,true);assert.equal(f.ping(a,f.b,f.a).code,"access_denied");
+ assert.deepEqual(a.exportState(),before);assert.equal(f.ping(createAssembly({scenario,savedState:before}),f.b,f.a).success,false);
+ ok(setSwitchTrunkPort(r,l3.id,l3.ports[2].id,[10]));assert.equal(f.ping(h(),f.a,f.b).success,false);
+});
+test("A2.4.3 : routeur LAN/DMZ via commutation, interfaces choisies et absence de repli",()=>{
+ const f=fixture(),r=f.reg,router=createRouter(r,{name:"RTR"}).asset;
+ const configure=(i,role,address)=>ok(configureRouterPort(r,router.id,router.ports[i].id,{role,mode:"static",address,prefix:24,gateway:""}));
+ configure(1,"lan","192.168.10.1");configure(2,"lan","192.168.20.1");
+ const ip=(a,address,gateway)=>ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}));
+ ip(f.a,"192.168.10.10","192.168.10.1");ip(f.b,"192.168.20.20","192.168.20.1");
+ f.wire(f.a.ports[0],f.s1.ports[0]);f.wire(f.s1.ports[1],router.ports[1]);f.wire(f.b.ports[0],router.ports[2]);
+ const h=()=>createAssembly({scenario:f.scenario()});
+ assert.equal(f.ping(h(),f.a,f.b).success,true);assert.equal(f.ping(h(),f.b,f.a).success,true);
+ configure(2,"dmz","192.168.20.1");assert.equal(f.ping(h(),f.a,f.b).success,true);assert.equal(f.ping(h(),f.b,f.a).success,false);
+ ip(f.b,"192.168.20.20","192.168.20.254");assert.equal(f.ping(h(),f.a,f.b).success,false);
+ configure(2,"wan","192.168.20.1");assert.equal(f.ping(h(),f.b,f.a).status,"unavailable");
 });
