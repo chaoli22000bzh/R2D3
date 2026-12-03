@@ -4,7 +4,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
-import {interfaceObjectId} from "../src/assembly-network-projection-v1.js";
+import {projectAssemblyNetwork,interfaceObjectId} from "../src/assembly-network-projection-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const reg=createAssetRegistry(),rt=createRouter(reg,{name:"Routeur DHCP",ports:4}).asset;
@@ -37,4 +37,18 @@ test("A2.3.1 : coupure et infrastructure inconnue ne créent aucun bail",()=>{
  assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.lan.id).kind,"no_direct_peer");
  ok(f.reg.connectCableEnd(f.cable.id,1,f.rt.ports[2].id));
  assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.lan.id).status,"unavailable");
+});
+
+test("A2.3.1b : projection du DHCP par port sans pont entre interfaces",()=>{
+ const f=fixture(),project=()=>projectAssemblyNetwork(f.reg,{scenarioId:"dhcp-direct",scenarioVersion:"1"});
+ const routerPort=interfaceObjectId(f.rt.id,f.rt.ports[1].id);
+ const p=project(),obj=p.scenario.objects.find(o=>o.id===routerPort);
+ const {portId,...pool}=f.pool;
+ assert.deepEqual(obj.config.dhcpPools,[pool]);
+ assert.equal(obj.config.dhcpEnabled,true);
+ assert.equal(p.scenario.objects.filter(o=>o.config.dhcpPools).length,1);
+ assert.equal(p.scenario.links.length,1);
+ assert.equal(p.coverage.ipReachability,false);
+ ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:false,pools:[f.pool]}));
+ assert.equal(project().scenario.objects.find(o=>o.id===routerPort).config.dhcpEnabled,false);
 });

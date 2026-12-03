@@ -17,6 +17,18 @@ export function projectAssemblyNetwork(registry,definition){
      {mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:port.id};
     config.networkOptions=v.mode==="static"?{gateway:v.gateway??null,dns:[...(v.dns??[])]}:{gateway:null,dns:[]};
    }
+   // Un serveur DHCP de routeur est projeté sur le port de sa plage,
+   // jamais sur un objet commun qui relierait LAN, WAN et DMZ.
+   const iface=asset.routerConfig?.interfaces?.[port.id];
+   if(capabilities.includes("ipv4-router")&&asset.dhcpServerConfig&&
+      iface?.mode==="static"&&["lan","dmz"].includes(iface.role)){
+    const pools=asset.dhcpServerConfig.pools.filter(p=>p.portId===port.id)
+     .map(({portId,...pool})=>pool);
+    if(pools.length){
+     config.dhcpPools=pools;
+     config.dhcpEnabled=asset.status==="En service"&&asset.dhcpServerConfig.enabled;
+    }
+   }
    objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / "+port.name,
     ports:[{id:port.id,type:port.type==="wifi"?"wifi":"rj45"}],config});
    mapping.push({objectId:id,assetId:asset.id,portId:port.id,medium:port.type,
