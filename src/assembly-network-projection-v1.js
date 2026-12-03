@@ -21,9 +21,9 @@ export function projectAssemblyNetwork(registry,definition){
     name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools.map(({vlanNumber,...pool})=>pool),
     dhcpEnabled:asset.status==="En service"&&asset.dhcpServerConfig.enabled}});
   }
-  // Un client de gestion logique par switch, sur le VLAN 1 historique.
+  // Un client de gestion logique par switch ou borne Wi-Fi.
   // Aucun câble fictif ni port physique supplémentaire dans le registre.
-  if(!asset.boxConfig&&capabilities.includes("vlan")&&asset.managementConfig){
+  if(!asset.boxConfig&&(capabilities.includes("vlan")||capabilities.includes("wifi-ap"))&&asset.managementConfig){
    const v=asset.managementConfig,id=interfaceObjectId(asset.id,"management"),portId=asset.id+"/management-port";
    const mac=interfaceMacAddress(asset.id).replace(/^02-00-01-/,"02-00-02-");
    objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / Gestion",
