@@ -46,3 +46,17 @@ export function checkAssemblyConflicts(registry,interfaces){
  return observeAssemblyConflicts(registry).some(c=>c.interfaces.some(e=>selected.has(key(e.assetId,e.portId))));
 }
 export const conflictFailure=()=>({status:"ok",success:false,conflict:true,reason:"Conflit d'adresse IPv4 détecté, communication non fiable dans cette simulation"});
+
+/* Notification locale approuvée : aucun détail sur le correspondant en conflit.
+ * L'OS est renseigné dans la fiche Ordinateur, jamais déduit du nom de l'actif.
+ */
+export function observeWindowsConflictNotice(registry,assetId){
+ const asset=registry.getAsset(assetId);
+ if(!asset)return {status:"unavailable",code:"not_found"};
+ const profile=registry.getProfile(asset.profileId);
+ const os=asset.values?.systeme_exploitation;
+ const windows=profile?.fields.some(f=>f.key==="type_ordinateur")&&typeof os==="string"&&/^(?:Microsoft\s+)?Windows(?:\s|$)/i.test(os.trim());
+ if(!windows)return {status:"ok",notifications:[]};
+ const affected=observeAssemblyConflicts(registry).some(c=>c.interfaces.some(i=>i.assetId===assetId));
+ return {status:"ok",notifications:affected?[{code:"ipv4_conflict",message:"Windows a détecté un conflit d'adresses IP."}]:[]};
+}
