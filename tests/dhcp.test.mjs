@@ -163,3 +163,28 @@ test("DHCP-TIME-05 : restauration du temps simulé et du bail",()=>{
  const saved=e.exportState();
  assert.deepEqual(restoreEngine(scenario,saved).exportState(),saved);
 });
+
+test("A2.3.7c : préfixe et options actualisés uniquement au renouvellement réussi T1/T2",()=>{
+ for(const phase of ["t1","t2"]){
+  const e=createEngine(scenario);
+  assert.equal(req(e,"init").status,"applied");
+  const original=structuredClone(pc(e).config);
+  assert.equal(e.dispatch(command("change","dhcp.configurePool","srv-dhcp",{prefix:25,gateway:"192.168.10.2",dns:["192.168.10.20"],leaseSeconds:3600})).status,"applied");
+  assert.deepEqual(pc(e).config,original);
+  if(phase==="t2"){
+   assert.equal(e.dispatch(command("off","dhcp.setServerEnabled","srv-dhcp",{enabled:false})).status,"applied");
+   assert.equal(advance(e,"fail",43200).status,"applied");
+   assert.deepEqual(pc(e).config,original);
+   assert.equal(e.dispatch(command("on","dhcp.setServerEnabled","srv-dhcp",{enabled:true})).status,"applied");
+  }
+  assert.equal(advance(e,"renew",phase==="t1"?43200:32400).status,"applied");
+  const c=pc(e).config,at=phase==="t1"?43200:75600;
+  assert.equal(c.ipv4.address,original.ipv4.address);
+  assert.equal(c.ipv4.prefix,25);
+  assert.equal(c.ipv4.lease.start,at);
+  assert.equal(c.ipv4.lease.expires,at+3600);
+  assert.deepEqual(c.networkOptions,{gateway:"192.168.10.2",dns:["192.168.10.20"]});
+  assert.equal(e.getSnapshot().runtime["pc-dhcp"].dhcpLeasePhase,"renewed-"+phase);
+  assert.deepEqual(restoreEngine(scenario,e.exportState()).exportState(),e.exportState());
+ }
+});
