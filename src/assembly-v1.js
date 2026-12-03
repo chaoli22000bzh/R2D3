@@ -162,6 +162,9 @@ export function createAssembly({scenario,savedState}={}){
   let run;
   let dhcpCandidate,clockCandidate,dnsCandidate;
   switch(c.type){
+   case "network.dns.configure":
+    if(!obj(p.configuration)||p.configuration.assetId!==target)break;
+    run=()=>registry.setAssetDnsServerConfig(target,p.configuration);break;
    case "network.dns.clientResolve":
    case "network.dns.flushCache":{
     if(!id(p.portId))break;

@@ -177,7 +177,7 @@ function validRestoredDnsState(state) {
       if(!state.objectsById[clientId]?.config.ipv4||!isObj(cache))return false;
       for(const [key,entry] of Object.entries(cache)){
         if(!isObj(entry)||typeof entry.name!=="string"||
-           !validDnsName(entry.name)||!["A","AAAA","MX","TXT","PTR"].includes(entry.recordType??"A")||
+           !validDnsName(entry.name)||!dnsTypes.includes(entry.recordType??"A")||
            key!==dnsTypedCacheKey(entry.name,entry.recordType??"A")||
            typeof entry.found!=="boolean"||
            !Number.isSafeInteger(entry.ttl)||entry.ttl<1||entry.ttl>86400||
@@ -332,7 +332,7 @@ function makeEngine(scenario, existing, options={}) {
     if(q.type==="dns.resolve"){
       const client=state.objectsById[q.sourceId],type=dnsRecordType(q.recordType),
         name=dnsQueryName(q.name,type);
-      if(!client?.config.ipv4||!validDnsName(name)||!["A","AAAA","MX","TXT","PTR"].includes(type))
+      if(!client?.config.ipv4||!validDnsName(name)||!dnsTypes.includes(type))
         return {status:"unavailable",reason:"Client, nom ou type DNS invalide"};
       const configured=typeof options.effectiveDnsServers==="function"?options.effectiveDnsServers({sourceId:client.id,sourceAssetId:client.assetId,configured:clone(client.config.networkOptions?.dns??[]),name}):client.config.networkOptions?.dns??[];
       const serverIp=q.serverAddress??configured[0];
@@ -439,7 +439,7 @@ function makeEngine(scenario, existing, options={}) {
     if(c.type==="dns.clientResolve"){
       const client=next.objectsById[c.targetId],name=dnsQueryName(c.params.name,dnsRecordType(c.params.recordType)),
         recordType=dnsRecordType(c.params.recordType);
-      if(!client?.config.ipv4||!validDnsName(name)||!["A","AAAA","MX","TXT","PTR"].includes(recordType))
+      if(!client?.config.ipv4||!validDnsName(name)||!dnsTypes.includes(recordType))
         return fail("invalid_dns_request","Poste, nom ou type DNS invalide");
       if(!isObj(next.domainState.dnsCaches))next.domainState.dnsCaches={};
       if(!isObj(next.domainState.dnsCaches[c.targetId]))next.domainState.dnsCaches[c.targetId]={};
