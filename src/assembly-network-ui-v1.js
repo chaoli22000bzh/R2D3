@@ -19,13 +19,14 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";render();};
   body.replaceChildren(label("Équipement",assetsSelect));
   if(!assetId)return;
+  for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
   const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
   if(!ports.some(p=>p.id===portId))portId="";
   const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":"Ethernet")+")"])],portId);
   portSelect.onchange=()=>{portId=portSelect.value;render();};body.append(label("Interface",portSelect));
   const port=ports.find(p=>p.id===portId);if(!port)return;
   const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.portId===portId);
-  body.append(el("p","État équipement : "+(m?.administrativeStatus??"inconnu")+" ; "+(port.type==="wifi"?"association radio non évaluée":m?.physicalOccupied?"port occupé":"port libre")));
+  body.append(el("p","État équipement : "+(m?.administrativeStatus??"inconnu")+" ; "+(port.type==="wifi"?(assembly.query({type:"network.wifi.association",targetId:assetId,portId}).success?"Wi-Fi associé":"Wi-Fi non associé"):m?.physicalOccupied?"port occupé":"port libre")));
   if(m?.configurationDeferred){body.append(el("p","Configuration dédiée à un lot ultérieur."));return;}
   const v=port.ipv4,mode=select("network-mode",[["static","Statique"],["dhcp","DHCP"]],v?.mode??"dhcp");
   const fields=el("div");fields.className="park-fields";
@@ -40,8 +41,8 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
    act("network.ipv4.set",{portId,configuration});
   }),button("Retirer IPv4",()=>act("network.ipv4.set",{portId,configuration:null})));
   body.append(fields,el("p",v?"Configuration enregistrée : "+(v.mode==="dhcp"?(v.address?"DHCP : "+v.address+"/"+v.prefix:"DHCP (sans adresse)"):v.address+"/"+v.prefix):"Aucun adressage configuré."));
-  if(v?.mode==="dhcp"&&port.type==="ethernet-rj45"){
-   body.append(button("Demander / renouveler le bail",()=>act("network.dhcp.request",{portId})));
+  if(v?.mode==="dhcp"){
+   body.append(button("Demander / renouveler le bail",()=>act("network.dhcp.request",{portId})),button("Libérer le bail",()=>act("network.dhcp.release",{portId})));
    const state=assembly.query({type:"network.snapshot"}).state;
    const ip=state.objectsById[m.objectId]?.config.ipv4;
    if(ip?.lease)body.append(el("p","Bail : "+ip.lease.start+" s à "+ip.lease.expires+" s ; reste "+(ip.lease.expires-state.simulationClock)+" s"));
@@ -50,6 +51,9 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   if(port.type==="wifi"){
    const w=port.clientWifi,ssid=input("network-ssid",w?.ssid,"22ch"),security=select("network-security",["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].map(x=>[x,x]),w?.security??"open"),password=input("network-password",w?.password,"22ch");password.type="password";
    const radio=el("div");radio.className="park-fields";radio.append(label("SSID",ssid),label("Sécurité",security),label("Mot de passe fictif",password),button("Enregistrer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:{ssid:ssid.value,security:security.value,password:security.value==="open"?"":password.value}})),button("Retirer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:null})));body.append(radio);
+   const choices=assets.filter(a=>a.wifiConfig?.enabled&&!a.boxConfig).flatMap(a=>a.wifiConfig.ssids.filter(s=>s.enabled&&s.name===w?.ssid).map(s=>[a.id+"|"+s.id,a.name+" / "+s.name]));
+   const ap=select("network-ap",[["","Choisir une borne"],...choices],w?.association?w.association.apId+"|"+w.association.ssidId:"");
+   body.append(label("Borne",ap),button("Connecter",()=>{const [apId,ssidId]=ap.value.split("|");if(apId&&ssidId)act("network.wifi.connect",{portId,apId,ssidId});}),button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
   }
  }
  const unsubscribe=assembly.subscribe(render);render();return {destroy(){unsubscribe();root.replaceChildren();}};
