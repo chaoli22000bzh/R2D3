@@ -59,7 +59,7 @@ export function createAssembly({scenario,savedState}={}){
   const expected=createEngine(proj.scenario).exportState();
   const fail=()=>{throw Error("État réseau incohérent avec le registre");};
   if(JSON.stringify(state.linksById)!==JSON.stringify(expected.linksById)||
-     Object.keys(state.domainState).length||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
+     Object.keys(state.domainState).some(k=>!["dnsCaches","dnsLastResults"].includes(k))||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
   const used=new Set();
   for(const [key,base] of Object.entries(expected.objectsById)){
    const actual=state.objectsById[key],ip=actual?.config.ipv4;
@@ -101,6 +101,17 @@ export function createAssembly({scenario,savedState}={}){
  const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
   modules:{registry:registry.exportState(),network:copy(network)},appliedCommandIds:[...applied]});
+ function dnsEngine(){
+  return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
+     const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
+     if(!x||!y||x.medium!=="ethernet-rj45"||y.medium!=="ethernet-rj45"||x.configurationDeferred||y.configurationDeferred)
+      return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
+     if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
+      return {status:"ok",success:false,reason:"Équipement hors service"};
+     // Le Core historique contrôle le lien, le sous-réseau et les conflits.
+     return restoreEngine(projection.scenario,network).query({type:"network.ping",sourceId,targetId});
+    }});
+ }
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
@@ -115,18 +126,16 @@ export function createAssembly({scenario,savedState}={}){
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
+   case "network.dns.cache":
+   case "network.dns.lastResult":{
+    const source=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.portId);
+    if(!source)return {status:"unavailable",reason:"Interface client indisponible"};
+    return dnsEngine().query({type:q.type.slice(8),sourceId:source.objectId});
+   }
    case "network.dns.resolve":{
     const source=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.portId);
     if(!source||source.administrativeStatus!=="En service")return {status:"unavailable",reason:"Interface client indisponible"};
-    const engine=restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
-     const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
-     if(!x||!y||x.medium!=="ethernet-rj45"||y.medium!=="ethernet-rj45"||x.configurationDeferred||y.configurationDeferred)
-      return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
-     if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
-      return {status:"ok",success:false,reason:"Équipement hors service"};
-     // Le Core historique contrôle le lien, le sous-réseau et les conflits.
-     return restoreEngine(projection.scenario,network).query({type:"network.ping",sourceId,targetId});
-    }});
+    const engine=dnsEngine();
     return engine.query({type:"dns.resolve",sourceId:source.objectId,name:q.name,recordType:q.recordType,serverAddress:q.serverAddress});
    }
    case "network.interfaces":{
@@ -151,8 +160,22 @@ export function createAssembly({scenario,savedState}={}){
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  let dhcpCandidate,clockCandidate;
+  let dhcpCandidate,clockCandidate,dnsCandidate;
   switch(c.type){
+   case "network.dns.clientResolve":
+   case "network.dns.flushCache":{
+    if(!id(p.portId))break;
+    const source=projection.mapping.find(m=>m.assetId===target&&m.portId===p.portId);
+    if(!source||source.administrativeStatus!=="En service")break;
+    run=()=>{
+     const engine=dnsEngine();
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type.slice(8),targetId:source.objectId,
+      params:c.type==="network.dns.clientResolve"?{name:p.name,recordType:p.recordType}:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true,...(response.dnsResult?{dnsResult:response.dnsResult}:{})};
+    };break;
+   }
    case "simulation.advanceTime":
     if(target!=="simulation-clock"||!Number.isSafeInteger(p.seconds)||p.seconds<1||p.seconds>604800)break;
     run=()=>{
@@ -261,10 +284,12 @@ export function createAssembly({scenario,savedState}={}){
      if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
      return reject(result.code,result.message);
     }
-    changed=registry.exportState().revision!==before.revision||clockCandidate!==undefined;
+    changed=registry.exportState().revision!==before.revision||clockCandidate!==undefined||dnsCandidate!==undefined;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
-     if(clockCandidate){
+     if(dnsCandidate){
+      network=dnsCandidate;
+     }else if(clockCandidate){
       network=clockCandidate;
      }else if(dhcpCandidate?.success){
       network=dhcpCandidate.state;
