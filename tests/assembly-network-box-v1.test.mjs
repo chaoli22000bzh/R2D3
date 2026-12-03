@@ -31,3 +31,22 @@ test("A2.5.1 : bridge ne fournit ni commutation LAN ni DHCP privé",()=>{
  const a=h.dispatch({commandVersion:1,id:"a",type:"network.dhcp.request",targetId:f.a.id,params:{portId:f.a.ports[0].id}});assert.equal(a.status,"rejected");
  const b=h.dispatch({commandVersion:1,id:"b",type:"network.dhcp.request",targetId:f.b.id,params:{portId:f.b.ports[0].id}});assert.equal(b.status,"applied");assert.equal(b.result.dhcpStatus,"apipa");
 });
+
+test("A2.5.1b : Ethernet et Wi-Fi Box partagent les baux et le domaine LAN",()=>{
+ const f=fixture(),r=f.r;
+ const p=r.createProfile("Portable").profile;ok(r.addPortGroup(p.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ const wifi=r.createAsset(p.id,{name:"WIFI"}).asset,port=wifi.ports[0];
+ ok(r.setAssetInterfaceIpv4(wifi.id,port.id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ ok(r.setAssetClientWifi(wifi.id,port.id,{ssid:"BOX-WIFI",security:"wpa2-personal",password:"12345678"}));
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const q=()=>h.query({type:"network.wifi.association",targetId:wifi.id,portId:port.id});
+ assert.equal(q().success,false);cmd("connect","network.wifi.connect",wifi.id,{portId:port.id,apId:f.box.id,ssidId:"ssid-1"});assert.equal(q().success,true);
+ const a=cmd("lan","network.dhcp.request",f.a.id,{portId:f.a.ports[0].id}),b=cmd("wifi","network.dhcp.request",wifi.id,{portId:port.id});
+ assert.equal(a.configuration.address,"192.168.1.100");assert.equal(b.configuration.address,"192.168.1.101");assert.equal(a.lease.serverId,b.lease.serverId);
+ const ping=()=>h.query({type:"network.ping",sourceId:wifi.id,sourcePortId:port.id,targetId:f.a.id,targetPortId:f.a.ports[0].id});
+ assert.equal(ping().success,true);const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);assert.equal(ping().success,true);
+ cmd("disconnect","network.wifi.disconnect",wifi.id,{portId:port.id});assert.equal(ping().success,false);
+ ok(r.setBoxMode(f.box.id,"bridge"));h=createAssembly({scenario:f.scenario()});
+ assert.equal(h.dispatch({commandVersion:1,id:"bridge",type:"network.wifi.connect",targetId:wifi.id,params:{portId:port.id,apId:f.box.id,ssidId:"ssid-1"}}).status,"rejected");
+});

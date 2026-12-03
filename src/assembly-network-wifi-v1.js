@@ -4,26 +4,29 @@
  */
 import {associateWifiClient} from "./wifi-ap-v1.js?v=1.3.0";
 const failure=(code,message)=>({success:false,code,message});
+// Réutiliser la négociation radio historique via la projection de la borne interne.
+const apView=a=>a?.boxConfig?{...a,networkCapabilities:["wifi-ap"],wifiConfig:{assetId:a.id,...a.boxConfig.wifi,enabled:a.boxConfig.mode==="router"&&a.boxConfig.wifi.enabled}}:a;
+const radioRegistry=registry=>({getAsset:id=>apView(registry.getAsset(id))});
 export function observeWifiAssociation(registry,assetId,portId){
  const client=registry.getAsset(assetId),port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
  if(!client||port?.type!=="wifi"||client.wifiConfig||client.boxConfig)return failure("invalid_client","Interface Wi-Fi cliente requise.");
  if(client.status!=="En service")return failure("client_offline","Équipement hors service.");
  const config=port.clientWifi,selection=config?.association;
  if(!selection)return failure("not_associated","Client non associé.");
- const ap=registry.getAsset(selection.apId),ssid=ap?.wifiConfig?.ssids.find(s=>s.id===selection.ssidId);
+ const ap=apView(registry.getAsset(selection.apId)),ssid=ap?.wifiConfig?.ssids.find(s=>s.id===selection.ssidId);
  if(!ssid||ssid.name!==config.ssid)return failure("ssid_unavailable","Réseau Wi-Fi non disponible.");
- return associateWifiClient(registry,{apId:selection.apId,ssidId:selection.ssidId,password:config.password,bands:[selection.band],security:[config.security]});
+ return associateWifiClient(radioRegistry(registry),{apId:selection.apId,ssidId:selection.ssidId,password:config.password,bands:[selection.band],security:[config.security]});
 }
 export function connectAssemblyWifi(registry,assetId,portId,apId,ssidId){
  const client=registry.getAsset(assetId),port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
  if(!client||port?.type!=="wifi"||client.wifiConfig||client.boxConfig)return failure("invalid_client","Interface Wi-Fi cliente requise.");
  if(client.status!=="En service")return failure("client_offline","Équipement hors service.");
  const config=port.clientWifi;
- const ssid=registry.getAsset(apId)?.wifiConfig?.ssids.find(s=>s.id===ssidId);
+ const ssid=apView(registry.getAsset(apId))?.wifiConfig?.ssids.find(s=>s.id===ssidId);
  if(!config||!ssid||ssid.name!==config.ssid)return failure("ssid_unavailable","SSID configuré et réseau sélectionné différents.");
  // Capacités radio par défaut du moteur historique, faute de profil radio
  // client raccordé. Ne pas présumer une compatibilité 6 GHz.
- const result=associateWifiClient(registry,{apId,ssidId,password:config.password,security:[config.security]});
+ const result=associateWifiClient(radioRegistry(registry),{apId,ssidId,password:config.password,security:[config.security]});
  if(!result.success)return result;
  const saved=registry.setAssetClientWifi(assetId,portId,{ssid:config.ssid,security:config.security,password:config.password,association:{apId,ssidId,band:result.band}});
  return saved.success?{...saved,association:result}:saved;
@@ -42,7 +45,9 @@ export function observeWifiAttachment(registry,assetId,portId){
  const association=observeWifiAssociation(registry,assetId,portId);
  const fail=(code,reason,status="ok")=>({status,success:false,code,reason});
  if(!association.success)return fail(association.code,association.message);
- const ap=registry.getAsset(association.apId),ssid=ap.wifiConfig.ssids.find(s=>s.id===association.ssidId);
+ const ap=registry.getAsset(association.apId);
+ if(ap.boxConfig)return {status:"ok",success:true,code:"path_ok",association,endpoint:{asset:ap,vlanId:"box-lan"}};
+ const ssid=ap.wifiConfig.ssids.find(s=>s.id===association.ssidId);
  const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45");
  if(uplinks.length!==1)return fail("unsupported_ap_ports","Un unique port Ethernet montant est requis.","unavailable");
  const peers=[];

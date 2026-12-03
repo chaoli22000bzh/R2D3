@@ -8,7 +8,8 @@ const key=(assetId,portId)=>assetId+"/"+portId;
 function entries(registry){
  const out=[];
  for(const a of registry.listAssets()){
-  if(a.status!=="En service"||a.boxConfig)continue;
+  if(a.status!=="En service")continue;
+  if(a.boxConfig){if(a.boxConfig.mode==="router"&&valid(a.boxConfig.lan.address))out.push({assetId:a.id,portId:a.boxConfig.components.router.lanPortId,address:a.boxConfig.lan.address,endpoint:{asset:a,vlanId:"box-lan"}});continue;}
   const caps=a.networkCapabilities??[];
   const infrastructure=caps.some(c=>/switch|router|routeur|routing|vlan|access-point|wifi-ap|box|stp/i.test(c));
   if(!infrastructure)for(const p of registry.listAssetNetworkInterfaces(a.id)){
