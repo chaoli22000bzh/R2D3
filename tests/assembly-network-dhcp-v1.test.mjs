@@ -149,3 +149,39 @@ test("A2.3.2b : horloge commune, renouvellement T1, échec T1/T2 puis expiration
  assert.equal(cmd(7,"simulation.advanceTime","simulation-clock",{seconds:0}).status,"rejected");
  assert.deepEqual(h.exportState(),saved);
 });
+
+test("A2.3.2c : reprise après restauration au T1, renouvellement T2 et interface statique indépendante",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a232c",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res;};
+ const key=interfaceObjectId(f.pc.id,f.lan.id),staticKey=interfaceObjectId(f.pc.id,f.lan2.id);
+ const read=()=>h.exportState().modules.network;
+ const tick=(i,seconds)=>cmd(i,"simulation.advanceTime","simulation-clock",{seconds});
+ cmd(1,"network.ipv4.set",f.pc.id,{portId:f.lan2.id,configuration:{mode:"static",status:"disconnected",address:"192.168.30.10",prefix:24,gateway:null,dns:[]}});
+ cmd(2,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ cmd(3,"cable.detach",f.cable.id,{end:1});
+ tick(4,1800);
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);
+ cmd(5,"cable.attach",f.cable.id,{end:1,portId:f.rt.ports[1].id});
+ tick(6,1350);
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
+ assert.equal(read().objectsById[key].config.ipv4.lease.start,3150);
+ assert.equal(read().objectsById[key].config.ipv4.lease.expires,6750);
+ assert.equal(read().objectsById[staticKey].config.ipv4.address,"192.168.30.10");
+ assert.equal(read().objectsById[staticKey].config.ipv4.mode,"static");
+ const checkpoint=h.exportState();
+ assert.deepEqual(createAssembly({scenario,savedState:checkpoint}).exportState(),checkpoint);
+ const bad=structuredClone(checkpoint);bad.modules.network.objectsById[key].config.ipv4.lease.expires=3150;
+ assert.throws(()=>createAssembly({scenario,savedState:bad}));
+});
+test("A2.3.2c : horloge commune sans client DHCP et rejet atomique d'une commande répétée",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a232clock",scenarioVersion:"1",registry:f.reg.exportState()};
+ const h=createAssembly({scenario});
+ const c={commandVersion:1,id:"clock",type:"simulation.advanceTime",targetId:"simulation-clock",params:{seconds:60}};
+ const first=h.dispatch(c);assert.equal(first.status,"applied");assert.equal(first.changed,true);
+ const saved=h.exportState();assert.equal(saved.modules.network.simulationClock,60);
+ assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+ assert.equal(h.dispatch(c).status,"rejected");assert.deepEqual(h.exportState(),saved);
+});
