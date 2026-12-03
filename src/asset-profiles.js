@@ -220,9 +220,12 @@ function validIpHelperConfiguration(asset,config){
 }
 // Adresse d'administration propre aux switchs L2/L3.
 
+// Serveur autonome : plages indépendantes du réseau de son interface locale.
+const standaloneDhcp=c=>!c.some(x=>["ethernet-switching","vlan","inter-vlan-routing","ipv4-router","wifi-ap","box-internet"].includes(x));
 function validAssetDhcpServer(asset,conf){
  if(!asset.networkCapabilities?.includes("dhcp-server")||
-    !(asset.networkCapabilities.includes("inter-vlan-routing")||asset.networkCapabilities.includes("ipv4-router"))||
+    !(asset.networkCapabilities.includes("inter-vlan-routing")||asset.networkCapabilities.includes("ipv4-router")||
+      (standaloneDhcp(asset.networkCapabilities)&&asset.ports.some(p=>p.type==="ethernet-rj45")))||
     !conf||conf.assetId!==asset.id||typeof conf.enabled!=="boolean"||
     !Array.isArray(conf.pools)||(conf.enabled&&conf.pools.length===0))return false;
  const seen=new Set(),ranges=[];
@@ -232,8 +235,10 @@ function validAssetDhcpServer(asset,conf){
    seen.has(p.id)||(asset.networkCapabilities.includes("ipv4-router")
      ? typeof p.portId!=="string"||p.vlanNumber!==undefined||
        !asset.routerConfig?.interfaces?.[p.portId]||!["lan","dmz"].includes(asset.routerConfig.interfaces[p.portId].role)
-     : !Number.isInteger(p.vlanNumber)||p.vlanNumber<1||p.vlanNumber>4094||
-       !asset.vlanConfig?.vlans.some(v=>v.number===p.vlanNumber)||p.portId!==undefined)||
+     : asset.networkCapabilities.includes("inter-vlan-routing")
+       ? !Number.isInteger(p.vlanNumber)||p.vlanNumber<1||p.vlanNumber>4094||
+         !asset.vlanConfig?.vlans.some(v=>v.number===p.vlanNumber)||p.portId!==undefined
+       : p.portId!==undefined||p.vlanNumber!==undefined)||
    val(p.start)===null||val(p.end)===null||
    val(p.start)>val(p.end)||val(p.end)-val(p.start)>254||
    !Number.isInteger(p.prefix)||p.prefix<1||p.prefix>30||
@@ -990,8 +995,11 @@ export function createAssetRegistry(saved){
    if(enabled&&capability==="ipv4-router"&&(p.networkCapabilities.includes("ethernet-switching")||p.portGroups.filter(g=>g.type==="ethernet-rj45"||g.type==="ethernet-fibre").reduce((n,g)=>n+g.count,0)<2))return result(false,"router_dependency","Un routeur exige deux ports Ethernet et ne contient pas de switch LAN intégré.");
    if(enabled&&capability==="ethernet-switching"&&p.networkCapabilities.includes("ipv4-router"))return result(false,"router_dependency","Routeur et commutation incompatibles.");
    if(enabled&&capability==="dhcp-server"&&!p.networkCapabilities.includes("inter-vlan-routing")&&
-     !p.networkCapabilities.includes("ipv4-router"))
-   return result(false,"capability_dependency","Serveur DHCP nécessite un switch L3 ou un routeur.");
+     !p.networkCapabilities.includes("ipv4-router")&&
+     !(standaloneDhcp(p.networkCapabilities)&&p.portGroups.some(g=>g.type==="ethernet-rj45")))
+   return result(false,"capability_dependency","Serveur DHCP nécessite un serveur Ethernet, un switch L3 ou un routeur.");
+  if(enabled&&["ethernet-switching","wifi-ap"].includes(capability)&&p.networkCapabilities.includes("dhcp-server")&&standaloneDhcp(p.networkCapabilities))
+   return result(false,"capability_dependency","Retirer d’abord la capacité DHCP autonome.");
   if(!enabled&&capability==="ipv4-router"&&p.networkCapabilities.includes("dhcp-server"))
    return result(false,"capability_dependency","Retirer d'abord le serveur DHCP du routeur.");
   if(!enabled&&capability==="inter-vlan-routing"&&p.networkCapabilities.includes("dhcp-server"))
@@ -1098,6 +1106,8 @@ export function createAssetRegistry(saved){
   if(p?.networkCapabilities.includes("box-internet"))return result(false,"composite_fixed","Ports matériels de la box figés.");
   if(i<0)return result(false,"not_found","Groupe de ports introuvable.");
    if(p.networkCapabilities.includes("ipv4-router")&&p.portGroups.filter((g,j)=>j!==i&&(g.type==="ethernet-rj45"||g.type==="ethernet-fibre")).reduce((n,g)=>n+g.count,0)<2)return result(false,"router_requires_ports","Il faut conserver deux ports Ethernet au minimum.");
+  if(p.networkCapabilities.includes("dhcp-server")&&standaloneDhcp(p.networkCapabilities)&&!p.portGroups.some((g,j)=>j!==i&&g.type==="ethernet-rj45"))
+   return result(false,"capability_requires_ports","Conserver une interface Ethernet pour le serveur DHCP.");
   if(p.networkCapabilities.includes("ethernet-switching") &&
      p.portGroups.filter((g,j)=>j!==i&&g.type==="ethernet-rj45").reduce((n,g)=>n+g.count,0)<2)
    return result(false,"capability_requires_ports","Désactiver la commutation avant de retirer ces ports.");

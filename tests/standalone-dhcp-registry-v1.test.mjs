@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js";
+const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+test("A2.3.3b : serveur DHCP autonome, plages locales et distantes persistantes",()=>{
+ const r=createAssetRegistry(),p=r.createProfile("Serveur").profile;
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ const old=r.createAsset(p.id,{name:"SRV-OLD"}).asset;
+ ok(r.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const a=r.createAsset(p.id,{name:"SRV-DHCP"}).asset;
+ assert.equal(r.getAsset(old.id).dhcpServerConfig,undefined);
+ assert.deepEqual(a.dhcpServerConfig,{assetId:a.id,enabled:false,pools:[]});
+ ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"disconnected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ const pool=(id,n)=>({id,start:"192.168."+n+".100",end:"192.168."+n+".110",prefix:24,gateway:"192.168."+n+".1",dns:["192.168.20.2"],leaseSeconds:3600});
+ const config={assetId:a.id,enabled:true,pools:[pool("local",20),pool("remote",10)]};
+ ok(r.setAssetDhcpServerConfig(a.id,config));
+ const saved=r.exportState();assert.deepEqual(restoreAssetRegistry(saved).exportState(),saved);
+ assert.deepEqual(r.getAsset(a.id).dhcpServerConfig,config);
+ assert.equal(r.setAssetDhcpServerConfig(a.id,{...config,pools:[{...config.pools[0],portId:a.ports[0].id}]}).success,false);
+ assert.equal(r.setAssetDhcpServerConfig(a.id,{...config,pools:[]}).success,false);
+ assert.equal(r.setAssetDhcpServerConfig(a.id,{...config,pools:[...config.pools,{...config.pools[0],id:"overlap"}]}).success,false);
+ assert.deepEqual(r.exportState(),saved);
+});
+test("A2.3.3b : serveur autonome sans port et switch L2 refusés",()=>{
+ const r=createAssetRegistry(),p=r.createProfile("Serveur").profile;
+ assert.equal(r.setProfileNetworkCapability(p.id,"dhcp-server",true).success,false);
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(r.setProfileNetworkCapability(p.id,"ethernet-switching",true));
+ assert.equal(r.setProfileNetworkCapability(p.id,"dhcp-server",true).success,false);
+});
