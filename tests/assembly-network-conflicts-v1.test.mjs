@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,computerTypeFieldDefinition,desktopFieldDefinitions} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
@@ -10,6 +10,7 @@ const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const r=createAssetRegistry(),p=r.createProfile("PC").profile;
  ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));ok(r.addPortGroup(p.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ ok(r.addField(p.id,computerTypeFieldDefinition));for(const field of desktopFieldDefinitions)ok(r.addField(p.id,field));
  const make=name=>r.createAsset(p.id,{name}).asset;
  const a=make("A"),b=make("B"),c=make("C"),d=make("D");
  const s=r.createProfile("SW").profile;ok(r.addPortGroup(s.id,{type:"ethernet-rj45",prefix:"P",start:1,count:6}));
@@ -93,4 +94,19 @@ test("A2.4.6a : statique dans la plage, bail réel et effet DNS sans exclusion f
  cmd("fix","network.ipv4.set",a.id,{portId:a.ports[0].id,configuration:{mode:"static",status:"connected",address:"192.168.10.99",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.3"]}});
  assert.equal(conflicts(h).length,0);assert.equal(ping(h,a,b).success,true);assert.equal(dns("again").address,"192.168.10.3");
  assert.deepEqual(h.exportState().modules.network.objectsById[c.id+"/interface/"+c.ports[0].id].config.ipv4.lease,leaseBefore);
+});
+
+test("A2.4.6b : notification locale Windows, aucun détail tiers ni alerte pour Linux",()=>{
+ const f=fixture(),{r,a,b,c,d}=f;
+ ok(r.setAssetField(a.id,"systeme_exploitation","Windows 11"));
+ ok(r.setAssetField(b.id,"systeme_exploitation","Microsoft Windows 10"));
+ ok(r.setAssetField(c.id,"systeme_exploitation","Linux"));
+ ok(r.setAssetField(d.id,"systeme_exploitation","Windows 11"));
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const notice=x=>h.query({type:"network.notifications",targetId:x.id});
+ const expected={status:"ok",notifications:[{code:"ipv4_conflict",message:"Windows a détecté un conflit d'adresses IP."}]};
+ assert.deepEqual(notice(a),expected);for(const x of [b,c,d])assert.deepEqual(notice(x),{status:"ok",notifications:[]});
+ const saved=h.exportState();assert.deepEqual(h.exportState(),saved);h=createAssembly({scenario,savedState:saved});assert.deepEqual(notice(a),expected);
+ const result=h.dispatch({commandVersion:1,id:"fix",type:"network.ipv4.set",targetId:c.id,params:{portId:c.ports[0].id,configuration:{mode:"static",status:"connected",address:"192.168.10.12",prefix:24,gateway:"192.168.10.1",dns:[]}}});
+ assert.equal(result.status,"applied");assert.deepEqual(notice(a),{status:"ok",notifications:[]});
 });
