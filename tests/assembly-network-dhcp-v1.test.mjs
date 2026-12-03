@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
-import {observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
+import {createEngine} from "../src/r2d3-core.js";
+import {requestDirectDhcpCandidate,observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
 import {projectAssemblyNetwork,interfaceObjectId} from "../src/assembly-network-projection-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
@@ -51,4 +52,19 @@ test("A2.3.1b : projection du DHCP par port sans pont entre interfaces",()=>{
  assert.equal(p.coverage.ipReachability,false);
  ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:false,pools:[f.pool]}));
  assert.equal(project().scenario.objects.find(o=>o.id===routerPort).config.dhcpEnabled,false);
+});
+
+test("A2.3.1c : candidat DHCP, conservation des baux et aucune mutation implicite",()=>{
+ const f=fixture(),projection=projectAssemblyNetwork(f.reg,{scenarioId:"dhcp-direct",scenarioVersion:"1"});
+ const state=createEngine(projection.scenario).exportState(),before=structuredClone(state),reg=f.reg.exportState();
+ const request=(s,commandId)=>requestDirectDhcpCandidate({registry:f.reg,projection,state:s,assetId:f.pc.id,portId:f.lan.id,commandId});
+ const first=request(state,"first");ok(first);
+ assert.equal(first.configuration.address,"192.168.10.100");
+ assert.equal(first.configuration.gateway,"192.168.10.1");
+ assert.equal(first.lease.serverId,interfaceObjectId(f.rt.id,f.rt.ports[1].id));
+ const again=request(first.state,"again");ok(again);
+ assert.equal(again.configuration.address,first.configuration.address);
+ assert.deepEqual(state,before);
+ assert.deepEqual(f.reg.exportState(),reg);
+ assert.equal(requestDirectDhcpCandidate({registry:f.reg,projection,state:first.state,assetId:f.pc.id,portId:f.lan2.id,commandId:"isolated"}).success,false);
 });

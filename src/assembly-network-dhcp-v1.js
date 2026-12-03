@@ -1,6 +1,7 @@
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
+import {restoreEngine} from "./r2d3-core.js";
 import {interfaceObjectId} from "./assembly-network-projection-v1.js";
 export function observeDirectDhcp(registry,assetId,portId){
  const client=registry.getAsset(assetId);
@@ -35,4 +36,22 @@ export function observeDirectDhcp(registry,assetId,portId){
   return unknown("pool_interface_mismatch");
  return {status:"ok",kind:"direct_router",serverId:interfaceObjectId(a.id,p.id),poolId:pool.id,
   enabled:a.status==="En service"&&a.dhcpServerConfig.enabled};
+}
+
+/* Transaction candidate : aucune mutation du registre ni de l'état fourni.
+ * Les chemins non démontrés et l'APIPA sont traités dans les tranches suivantes.
+ */
+export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
+ const observation=observeDirectDhcp(registry,assetId,portId);
+ if(observation.status!=="ok"||observation.kind!=="direct_router"||!observation.enabled)
+  return {success:false,code:"dhcp_path_not_evaluated",observation};
+ const engine=restoreEngine(projection.scenario,state);
+ const targetId=interfaceObjectId(assetId,portId);
+ const response=engine.dispatch({commandVersion:1,id:commandId,type:"dhcp.request",targetId,
+  params:{serverId:observation.serverId,poolId:observation.poolId}});
+ if(response.status!=="applied")return {success:false,code:response.code||"core_rejected"};
+ const next=engine.exportState(),client=next.objectsById[targetId],ip=client.config.ipv4;
+ if(next.runtime[targetId]?.dhcpStatus!=="lease")return {success:false,code:"dhcp_outcome_deferred"};
+ return {success:true,state:next,configuration:{mode:"dhcp",status:"connected",address:ip.address,prefix:ip.prefix,
+  gateway:client.config.networkOptions.gateway,dns:client.config.networkOptions.dns},lease:ip.lease};
 }
