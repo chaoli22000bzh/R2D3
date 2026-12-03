@@ -1,5 +1,5 @@
 /* A2.2 : projection dérivée du registre, sans seconde topologie éditable. */
-import {createEngine} from "./r2d3-core.js";
+import {createEngine} from "./r2d3-core.js?v=1.3.0";
 export const interfaceObjectId=(assetId,portId)=>assetId+"/interface/"+portId;
 export function projectAssemblyNetwork(registry,definition){
  const objects=[],links=[],mapping=[],deferred=[];

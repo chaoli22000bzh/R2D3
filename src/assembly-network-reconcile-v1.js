@@ -1,5 +1,5 @@
 /* A2.2.3 : réconciliation pure, avant publication par la composition. */
-import {createEngine,restoreEngine} from "./r2d3-core.js";
+import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
 const copy=x=>JSON.parse(JSON.stringify(x));
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const byId=list=>new Map(list.map(o=>[o.id,o]));

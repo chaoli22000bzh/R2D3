@@ -10,7 +10,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
  let assetId="",portId="";
  function act(type,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});
-  notice.textContent=r.result?.message??r.message??r.code;notice.dataset.success=String(r.status==="applied");
+  notice.textContent=r.result?.dhcpStatus?("DHCP : "+(r.result.configuration?.address??"aucune adresse")+" ("+r.result.dhcpStatus+")"):r.result?.message??r.message??r.code??"Commande appliquée.";notice.dataset.success=String(r.status==="applied");
  }
  function render(){
   const assets=assembly.query({type:"asset.list"}).assets;
@@ -39,7 +39,14 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
     {mode:"static",status:"disconnected",address:address.value.trim(),prefix:prefix.value.trim()?Number(prefix.value):null,gateway:gateway.value.trim()||null,dns:[dns1.value.trim(),dns2.value.trim()].filter(Boolean)};
    act("network.ipv4.set",{portId,configuration});
   }),button("Retirer IPv4",()=>act("network.ipv4.set",{portId,configuration:null})));
-  body.append(fields,el("p",v?"Configuration enregistrée : "+(v.mode==="dhcp"?"DHCP (acquisition A2.3)":v.address+"/"+v.prefix):"Aucun adressage configuré."));
+  body.append(fields,el("p",v?"Configuration enregistrée : "+(v.mode==="dhcp"?(v.address?"DHCP : "+v.address+"/"+v.prefix:"DHCP (sans adresse)"):v.address+"/"+v.prefix):"Aucun adressage configuré."));
+  if(v?.mode==="dhcp"&&port.type==="ethernet-rj45"){
+   body.append(button("Demander / renouveler le bail",()=>act("network.dhcp.request",{portId})));
+   const state=assembly.query({type:"network.snapshot"}).state;
+   const ip=state.objectsById[m.objectId]?.config.ipv4;
+   if(ip?.lease)body.append(el("p","Bail : "+ip.lease.start+" s à "+ip.lease.expires+" s ; reste "+(ip.lease.expires-state.simulationClock)+" s"));
+   const runtime=state.runtime[m.objectId];if(runtime?.dhcpLeasePhase)body.append(el("p","Dernière échéance : "+runtime.dhcpLeasePhase));
+  }
   if(port.type==="wifi"){
    const w=port.clientWifi,ssid=input("network-ssid",w?.ssid,"22ch"),security=select("network-security",["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].map(x=>[x,x]),w?.security??"open"),password=input("network-password",w?.password,"22ch");password.type="password";
    const radio=el("div");radio.className="park-fields";radio.append(label("SSID",ssid),label("Sécurité",security),label("Mot de passe fictif",password),button("Enregistrer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:{ssid:ssid.value,security:security.value,password:security.value==="open"?"":password.value}})),button("Retirer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:null})));body.append(radio);
