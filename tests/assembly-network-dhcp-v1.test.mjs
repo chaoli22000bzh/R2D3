@@ -295,3 +295,29 @@ test("A2.3.5a : suppression du serveur, restauration du bail puis expiration",()
  assert.equal(read().objectsById[key].config.ipv4.lease,null);
  assert.match(read().objectsById[key].config.ipv4.address,/^169\.254\./);
 });
+
+test("A2.3.5a : modification puis suppression de plage, bail client inchangé",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a235pool",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res;};
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const initial=structuredClone(read().objectsById[key].config);
+ const config={assetId:f.rt.id,enabled:true,pools:[{...f.pool,start:"192.168.10.105",leaseSeconds:7200}]};
+ cmd(2,"network.dhcp.configure",f.rt.id,{configuration:config});
+ assert.deepEqual(read().objectsById[key].config,initial);
+ cmd(3,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);
+ cmd(4,"network.dhcp.configure",f.rt.id,{configuration:{assetId:f.rt.id,enabled:false,pools:[]}});
+ assert.deepEqual(read().objectsById[key].config,initial);
+ assert.equal(cmd(5,"network.dhcp.request",f.pc.id,{portId:f.lan.id}).result.dhcpStatus,"lease-retained");
+ assert.deepEqual(read().objectsById[key].config,initial);
+ cmd(6,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().objectsById[key].config.ipv4.lease,null);
+ assert.match(read().objectsById[key].config.ipv4.address,/^169\.254\./);
+ const before=h.exportState();
+ const bad=h.dispatch({commandVersion:1,id:"invalid",type:"network.dhcp.configure",targetId:f.rt.id,params:{configuration:{assetId:f.rt.id,enabled:true,pools:[]}}});
+ assert.equal(bad.status,"rejected");assert.deepEqual(h.exportState(),before);
+});

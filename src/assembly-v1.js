@@ -185,6 +185,9 @@ export function createAssembly({scenario,savedState}={}){
      clockCandidate=engine.exportState();
      return {success:true,simulationClock:clockCandidate.simulationClock};
     };break;
+   case "network.dhcp.configure":
+    if(!obj(p.configuration)||p.configuration.assetId!==target)break;
+    run=()=>registry.setAssetDhcpServerConfig(target,p.configuration);break;
    case "network.dhcp.request":
     if(!id(p.portId))break;
     run=()=>{

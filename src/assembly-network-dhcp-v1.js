@@ -74,6 +74,7 @@ export function observeDirectDhcp(registry,assetId,portId){
  }
  if(helper?.enabled===false&&pools.length===0)
   return {status:"ok",kind:"relay_no_response",reason:"helper_disabled"};
+ if(pools.length===0)return {status:"ok",kind:"relay_no_response",reason:"missing_pool"};
  if(pools.length!==1)return unknown("pool_not_evaluated");
  const pool=pools[0];
  if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)
