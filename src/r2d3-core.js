@@ -273,6 +273,12 @@ function makeEngine(scenario, existing, options={}) {
     }
     return false;
   }
+  // Transport DHCP spécifique : ne modifie ni le graphe Ethernet ni le ping.
+  function dhcpPath(clientId,serverId,poolId){
+    if(typeof options.observeDhcpReachability==="function")
+      return options.observeDhcpReachability({clientId,serverId,poolId})===true;
+    return physicalPath(clientId,serverId);
+  }
   function ipv4Conflicts() {
     const groups=new Map();
     for(const o of Object.values(state.objectsById)){
@@ -525,7 +531,7 @@ function makeEngine(scenario, existing, options={}) {
             break;
           }
           const server=next.objectsById[currentLease.serverId];
-          if(server?.config.dhcpEnabled && physicalPath(client.id,server.id)){
+          if(server?.config.dhcpEnabled && dhcpPath(client.id,server.id,currentLease.poolId)){
             const pool=selectedPool(server.config,currentLease.poolId);
             // Renouveler l'adresse actuelle seulement si elle reste attribuable.
             const excluded=(pool?.exclusions??[]).includes(ip.address);
@@ -559,7 +565,7 @@ function makeEngine(scenario, existing, options={}) {
       const client=next.objectsById[c.targetId], ip=client?.config.ipv4;
       if(!ip || ip.mode!=="dhcp")return fail("not_dhcp_client","Client DHCP inexistant");
       const prior=ip.lease!==null && ip.lease.expires>next.simulationClock;
-      const servers=Object.values(next.objectsById).filter(o=>dhcpPools(o.config).length && o.config.dhcpEnabled && physicalPath(c.targetId,o.id));
+      const servers=Object.values(next.objectsById).filter(o=>dhcpPools(o.config).length && o.config.dhcpEnabled && dhcpPath(c.targetId,o.id,c.params.poolId));
       const server=c.params.serverId?servers.find(o=>o.id===c.params.serverId):servers[0];
       if(server && c.params.poolId===undefined && dhcpPools(server.config).length>1)
         return fail("dhcp_pool_required","Choisir la plage explicitement avant simulation VLAN");
