@@ -35,3 +35,29 @@ export function disconnectAssemblyWifi(registry,assetId,portId){
  const {association,...config}=port.clientWifi;
  return registry.setAssetClientWifi(assetId,portId,config);
 }
+
+// A2.4.5b : identifier le véritable point d'entrée L2 du SSID.
+// L'association radio n'est pas une preuve de transport Ethernet.
+export function observeWifiAttachment(registry,assetId,portId){
+ const association=observeWifiAssociation(registry,assetId,portId);
+ const fail=(code,reason,status="ok")=>({status,success:false,code,reason});
+ if(!association.success)return fail(association.code,association.message);
+ const ap=registry.getAsset(association.apId),ssid=ap.wifiConfig.ssids.find(s=>s.id===association.ssidId);
+ const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45");
+ if(uplinks.length!==1)return fail("unsupported_ap_ports","Un unique port Ethernet montant est requis.","unavailable");
+ const peers=[];
+ for(const a of registry.listAssets())if(a.id!==ap.id)for(const p of a.ports.filter(p=>p.type==="ethernet-rj45")){
+  if(registry.explorePhysicalPath(uplinks[0].id,p.id).connected)peers.push({asset:a,port:p});
+ }
+ if(!peers.length)return fail("link_down","Liaison montante interrompue.");
+ if(peers.length!==1)return fail("ambiguous_path","Plusieurs ports montants candidats.","unavailable");
+ const {asset,port}=peers[0];
+ if(asset.status!=="En service")return fail("offline","Équipement montant hors service.");
+ if(!asset.vlanConfig||!asset.networkCapabilities?.includes("ethernet-switching"))return fail("uplink_not_evaluated","Transport non raccordé.","unavailable");
+ if(!Number.isInteger(ssid.vlanNumber))return fail("ssid_vlan_missing","Aucun VLAN affecté au SSID.","unavailable");
+ const config=asset.vlanConfig.ports[port.id],vlan=asset.vlanConfig.vlans.find(v=>v.number===ssid.vlanNumber);
+ if(config?.mode!=="trunk")return fail("trunk_required","Port montant Trunk requis.");
+ if(!vlan)return fail("vlan_missing","VLAN du SSID absent.");
+ if(!config.allowedVlanIds.includes(vlan.id))return fail("vlan_blocked","VLAN du SSID non autorisé sur le Trunk.");
+ return {status:"ok",success:true,code:"path_ok",association,vlanNumber:vlan.number,endpoint:{asset,vlanId:vlan.id}};
+}
