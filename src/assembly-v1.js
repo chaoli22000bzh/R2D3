@@ -59,7 +59,7 @@ export function createAssembly({scenario,savedState}={}){
   const expected=createEngine(proj.scenario).exportState();
   const fail=()=>{throw Error("État réseau incohérent avec le registre");};
   if(JSON.stringify(state.linksById)!==JSON.stringify(expected.linksById)||
-     Object.keys(state.domainState).length||state.simulationClock!==0||state.technicalEvidence.length)fail();
+     Object.keys(state.domainState).length||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
   const used=new Set();
   for(const [key,base] of Object.entries(expected.objectsById)){
    const actual=state.objectsById[key],ip=actual?.config.ipv4;
@@ -78,7 +78,7 @@ export function createAssembly({scenario,savedState}={}){
      const num=x=>x.split(".").reduce((n,o)=>n*256+Number(o),0);
      if(!pool||!ip.address||ip.prefix!==pool.prefix||
        num(ip.address)<num(pool.start)||num(ip.address)>num(pool.end)||
-       l.start!==0||l.expires!==pool.leaseSeconds||
+       !rev(l.start)||!rev(l.expires)||l.start>state.simulationClock||l.expires<=state.simulationClock||l.expires-l.start!==pool.leaseSeconds||
        !["lease","lease-retained"].includes(state.runtime[key]?.dhcpStatus)||
        actual.config.networkOptions.gateway!==pool.gateway||
        JSON.stringify(actual.config.networkOptions.dns)!==JSON.stringify(pool.dns))fail();
@@ -137,8 +137,17 @@ export function createAssembly({scenario,savedState}={}){
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  let dhcpCandidate;
+  let dhcpCandidate,clockCandidate;
   switch(c.type){
+   case "simulation.advanceTime":
+    if(target!=="simulation-clock"||!Number.isSafeInteger(p.seconds)||p.seconds<1||p.seconds>604800)break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network);
+     const response=engine.dispatch(c);
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     clockCandidate=engine.exportState();
+     return {success:true,simulationClock:clockCandidate.simulationClock};
+    };break;
    case "network.dhcp.request":
     if(!id(p.portId))break;
     run=()=>{
@@ -238,10 +247,12 @@ export function createAssembly({scenario,savedState}={}){
      if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
      return reject(result.code,result.message);
     }
-    changed=registry.exportState().revision!==before.revision;
+    changed=registry.exportState().revision!==before.revision||clockCandidate!==undefined;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
-     if(dhcpCandidate?.success){
+     if(clockCandidate){
+      network=clockCandidate;
+     }else if(dhcpCandidate?.success){
       network=dhcpCandidate.state;
       result={...result,lease:copy(dhcpCandidate.lease),dhcpStatus:dhcpCandidate.dhcpStatus,configuration:copy(dhcpCandidate.configuration)};
      }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"){
