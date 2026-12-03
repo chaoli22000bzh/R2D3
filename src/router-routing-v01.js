@@ -48,9 +48,14 @@ export function observeRouterPing(registry,routerId,sourceId,targetId,addresses)
   return attached.some(p=>p.length===0)?fail("Câble Ethernet débranché"):unsupported("Plusieurs raccordements simultanés non pris en charge");
  const [a,b]=attached.map(x=>x[0]);
  if(a.id===b.id)return unsupported("Les deux PC doivent utiliser deux ports distincts");
- const pair=[a,b].map((port,i)=>({port,interface:router.routerConfig.interfaces[port.id],client:config[i],asset:clients[i],clientPort:ports[i][0]}));
+ const pair=[a,b].map((port,i)=>({port,interface:router.routerConfig.interfaces[port.id],client:config[i],asset:clients[i],clientPort:ports[i][0],router}));
  if(pair.some(p=>!p.interface||p.interface.mode!=="static"))
   return fail("Interface du routeur sans IPv4 statique");
+ return evaluateRouterLogicalEndpoints(pair);
+}
+// Appel uniquement après preuve des deux chemins L2 par le consommateur.
+export function evaluateRouterLogicalEndpoints(pair){
+ if(!Array.isArray(pair)||pair.length!==2||pair.some(p=>!p.interface||p.interface.mode!=="static"))return fail("Interface du routeur sans IPv4 statique");
  const roles=pair.map(p=>p.interface.role);
  if(roles.some(role=>!["lan","wan","dmz"].includes(role)))
   return unsupported("Rôle d'interface non pris en charge");
@@ -77,7 +82,7 @@ export function observeRouterPing(registry,routerId,sourceId,targetId,addresses)
   if(clientNet.ip===routerNet.ip)return fail("Conflit d'adresse entre PC et routeur");
   // Le moteur ping commun vérifie réellement la couche Ethernet et l'adressage
   // pour chacun des deux chemins PC -> interface du routeur.
-  const observed=corePing(p.asset,p.clientPort,p.client,router,p.port,p.interface,true);
+  const observed=corePing(p.asset,p.clientPort,p.client,p.router,p.port,p.interface,true);
   if(!observed.success)return {status:observed.status||"ok",success:false,reason:"PC et passerelle non joignables : "+(observed.reason||"échec réseau")};
  }
  return {status:"ok",success:true,reason:dmz?"Accès LAN vers DMZ autorisé (politique pédagogique simplifiée)":hasWan?"Routage IPv4 direct opérationnel entre LAN et WAN (sans NAT ni pare-feu simulé)":"Routage IPv4 direct opérationnel entre les deux réseaux LAN"};
