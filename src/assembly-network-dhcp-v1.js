@@ -102,9 +102,24 @@ export function observeDirectDhcp(registry,assetId,portId){
   if(a.id===assetId||a.status!=="En service")continue;
   const caps=a.networkCapabilities??[];
   const attachedVlans=(domain.sourceVlans??[]).filter(v=>v.assetId===a.id);
-  if(attachedVlans.length&&caps.includes("inter-vlan-routing")&&
-     (a.dhcpServerConfig?.enabled||Object.values(a.ipHelperConfig?.helpers??{}).some(h=>h.enabled)))
-   pending.push("switch_l3_dhcp_not_evaluated");
+  if(attachedVlans.length&&caps.includes("inter-vlan-routing")){
+   for(const v of attachedVlans){
+    const number=a.vlanConfig.vlans.find(x=>x.id===v.vlanId)?.number;
+    const helper=a.ipHelperConfig?.helpers?.["vlan:"+number];
+    if(helper?.enabled){pending.push("switch_l3_relay_not_evaluated");continue;}
+    if(!a.dhcpServerConfig?.enabled)continue;
+    const pools=a.dhcpServerConfig.pools.filter(p=>p.vlanNumber===number);
+    if(!pools.length)continue;
+    if(pools.length!==1){pending.push("switch_pool_not_determined");continue;}
+    const pool=pools[0],svi=a.routingConfig?.interfaces?.[String(number)];
+    if(!svi?.enabled||pool.prefix!==svi.prefix||pool.gateway!==svi.address||
+       subnet(pool.start,pool.prefix)!==subnet(svi.address,svi.prefix)||
+       subnet(pool.end,pool.prefix)!==subnet(svi.address,svi.prefix)){
+     pending.push("switch_pool_interface_mismatch");continue;
+    }
+    candidates.push({status:"ok",kind:"switch_l3",serverId:a.id+"/dhcp-service",poolId:pool.id,enabled:true});
+   }
+  }
   for(const p of a.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id))){
    if(a.boxConfig||caps.some(c=>/wifi-ap|access-point|box/i.test(c))){pending.push("active_boundary_not_evaluated");continue;}
    if(!a.dhcpServerConfig&&!caps.includes("ipv4-router"))continue;
@@ -141,7 +156,7 @@ export function assemblyDhcpTransport(registry,projection){
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","direct_standalone","relay_router","relay_no_response","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","relay_router","relay_no_response","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);

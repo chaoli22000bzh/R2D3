@@ -9,6 +9,9 @@ import {createEngine} from "../src/r2d3-core.js";
 import {requestDirectDhcpCandidate,observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
 import {projectAssemblyNetwork,interfaceObjectId,interfaceMacAddress} from "../src/assembly-network-projection-v1.js";
 import {addSwitchVlan,setSwitchAccessPort} from "../src/vlan-v1.js";
+import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
+import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
+import {setSwitchTrunkPort} from "../src/vlan-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const reg=createAssetRegistry(),rt=createRouter(reg,{name:"Routeur DHCP",ports:4}).asset;
@@ -649,4 +652,38 @@ test("A2.4.4b : DHCP autonome via VLAN, isolation et absence de serveur concurre
  let h=createAssembly({scenario:scenario()});assert.equal(req(h).result.lease.serverId,srv.id+"/dhcp-service");
  ok(setSwitchAccessPort(r,sw.id,sw.ports[1].id,20));h=createAssembly({scenario:scenario()});assert.equal(req(h).result.dhcpStatus,"apipa");
  ok(setSwitchAccessPort(r,sw.id,sw.ports[1].id,10));ok(setSwitchAccessPort(r,sw.id,sw.ports[2].id,10));h=createAssembly({scenario:scenario()});const before=h.exportState();assert.equal(req(h).status,"rejected");assert.deepEqual(h.exportState(),before);
+});
+
+test("A2.4.4c : DHCP L3 via Trunk, deux VLAN et autorité persistante unique",()=>{
+ const f=fixture(),r=f.reg;
+ const p=r.createProfile("L3").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing","dhcp-server"])ok(r.setProfileNetworkCapability(p.id,cap,true));
+ const l3=r.createAsset(p.id,{name:"SW-L3"}).asset;
+ const q=r.createProfile("L2").profile;ok(r.addPortGroup(q.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(q.id,cap,true));
+ const l2=r.createAsset(q.id,{name:"SW-L2"}).asset;
+ for(const a of [l2,l3]){for(const n of [10,20])ok(addSwitchVlan(r,a.id,n,"VLAN"+n));ok(setSwitchTrunkPort(r,a.id,a.ports[2].id,[10,20]));}
+ ok(setSwitchAccessPort(r,l2.id,l2.ports[0].id,10));ok(setSwitchAccessPort(r,l2.id,l2.ports[1].id,20));
+ ok(r.disconnectCableEnd(f.cable.id,1));ok(r.connectCableEnd(f.cable.id,1,l2.ports[0].id));
+ const wire=(a,b)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,a.id));ok(r.connectCableEnd(c.id,1,b.id));return c;};
+ wire(f.lan2,l2.ports[1]);const trunk=wire(l2.ports[2],l3.ports[2]);
+ ok(setSwitchVlanInterface(r,l3.id,10,"192.168.10.1",24));ok(setSwitchVlanInterface(r,l3.id,20,"192.168.20.1",24));
+ const {portId,...pool}=f.pool;
+ const pools=[{...pool,vlanNumber:10},{...pool,id:"v20",vlanNumber:20,start:"192.168.20.100",end:"192.168.20.110",gateway:"192.168.20.1"}];
+ ok(configureSwitchDhcp(r,l3.id,{enabled:true,pools}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a244c",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const req=(id,port)=>cmd(id,"network.dhcp.request",f.pc.id,{portId:port.id});
+ const a=req("a",f.lan),b=req("b",f.lan2);
+ assert.equal(a.configuration.address,"192.168.10.100");assert.equal(b.configuration.address,"192.168.20.100");
+ assert.equal(a.lease.serverId,l3.id+"/dhcp-service");assert.equal(b.lease.serverId,a.lease.serverId);assert.notEqual(a.lease.poolId,b.lease.poolId);
+ const read=()=>h.exportState().modules.network,key=interfaceObjectId(f.pc.id,f.lan.id);
+ const services=Object.values(read().objectsById).filter(o=>o.assetId===l3.id&&o.config.dhcpPools);
+ assert.equal(services.length,1);assert.equal(services[0].config.dhcpPools.length,2);
+ cmd("t1","simulation.advanceTime","simulation-clock",{seconds:1800});assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t1");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("cut","cable.detach",trunk.id,{end:1});assert.equal(req("retain",f.lan).dhcpStatus,"lease-retained");
+ cmd("expire","simulation.advanceTime","simulation-clock",{seconds:3600});assert.equal(read().runtime[key].dhcpLeasePhase,"expired-apipa");
+ cmd("restore","cable.attach",trunk.id,{end:1,portId:l3.ports[2].id});assert.equal(req("new",f.lan).configuration.address,"192.168.10.100");
 });
