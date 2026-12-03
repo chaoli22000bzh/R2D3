@@ -109,13 +109,18 @@ function observePeer(registry,assetId,portId,a,p){
 // et les relais commutés partagent la preuve de domaine Ethernet.
 export function observeDirectDhcp(registry,assetId,portId){
  const client=registry.getAsset(assetId);
- const port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
+ const management=portId==="management";
+ const port=management&&client?.vlanConfig&&client.managementConfig?{id:portId,type:"management",ipv4:client.managementConfig}:registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
  const unknown=(reason)=>({status:"unavailable",reason});
  if(!client||!port)return unknown("interface_missing");
  if(client.status!=="En service")return unknown("client_offline");
  if(port.ipv4?.mode!=="dhcp")return unknown("not_dhcp_client");
  let endpoint=portId;
- if(port.type==="wifi"){
+ if(management){
+  const vlan=client.vlanConfig.vlans.find(v=>v.number===1);
+  if(!vlan)return unknown("management_vlan_missing");
+  endpoint={asset:client,vlanId:vlan.id};
+ }else if(port.type==="wifi"){
   if(!port.clientWifi)return unknown("radio_not_evaluated");
   const path=observeWifiAttachment(registry,assetId,portId);
   if(!path.success)return path.status==="ok"?{status:"ok",kind:"no_direct_peer",reason:path.code}:unknown(path.code);
@@ -126,7 +131,7 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(domain.status!=="ok")return unknown("ethernet_domain_not_evaluated");
  const candidates=[],pending=[];
  for(const a of registry.listAssets()){
-  if(a.id===assetId||a.status!=="En service")continue;
+  if((a.id===assetId&&!management)||a.status!=="En service")continue;
   const caps=a.networkCapabilities??[];
   const attachedVlans=(domain.sourceVlans??[]).filter(v=>v.assetId===a.id);
   if(attachedVlans.length&&caps.includes("inter-vlan-routing")){
@@ -166,7 +171,7 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(candidates.length)return candidates[0];
  // Preserve the distinction between an unplugged port and a connected
  // segment with no responding DHCP server.
- const physical=port.type==="wifi"||registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&p.type==="ethernet-rj45"&&registry.explorePhysicalPath(portId,p.id).connected));
+ const physical=management||port.type==="wifi"||registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&p.type==="ethernet-rj45"&&registry.explorePhysicalPath(portId,p.id).connected));
  return physical?{status:"ok",kind:"relay_no_response",reason:"no_server"}:{status:"ok",kind:"no_direct_peer"};
 }
 
