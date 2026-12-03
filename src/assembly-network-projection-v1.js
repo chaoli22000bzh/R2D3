@@ -16,6 +16,11 @@ export function projectAssemblyNetwork(registry,definition){
     name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools,
     dhcpEnabled:asset.status==="En service"&&asset.dhcpServerConfig.enabled}});
   }
+  if(asset.dnsServerConfig){
+   objects.push({id:asset.id+"/dns-service",assetId:asset.id,kind:"dns-server",
+    name:asset.name+" / DNS",ports:[],config:{dnsZones:asset.dnsServerConfig.zones,
+    dnsEnabled:asset.status==="En service"&&asset.dnsServerConfig.enabled}});
+  }
   for(const port of registry.listAssetNetworkInterfaces(asset.id)){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
    const config={};

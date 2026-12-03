@@ -97,6 +97,11 @@ function validDnsRecord(record,domain){
   return validDnsName(record.value)&&(record.value.toLowerCase()===domain||record.value.toLowerCase().endsWith("."+domain));
 }
 export function validDnsConfig(c) {
+  if(c.dnsZones!==undefined){
+    return c.dnsZone===undefined&&typeof c.dnsEnabled==="boolean"&&Array.isArray(c.dnsZones)&&
+      c.dnsZones.every(z=>z&&validDnsConfig({dnsEnabled:c.dnsEnabled,dnsZone:z}))&&
+      new Set(c.dnsZones.map(z=>z.domain.toLowerCase())).size===c.dnsZones.length;
+  }
   if(c.dnsZone===undefined && c.dnsEnabled===undefined)return true;
   if(typeof c.dnsEnabled!=="boolean"||!isObj(c.dnsZone)||
      !validDnsName(c.dnsZone.domain)||!Array.isArray(c.dnsZone.records)||!validDnsTtl(c.dnsZone.negativeTtl))return false;
