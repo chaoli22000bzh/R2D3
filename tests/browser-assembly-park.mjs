@@ -120,7 +120,9 @@ try{
   await network.locator("[name=network-dns1]").fill("192.168.20.2");
   await network.getByRole("button",{name:"Enregistrer IPv4",exact:true}).click();
   await pcPort.click();
-  await visual.locator(".cv-device").filter({hasText:"SRV-DNS"}).getByRole("button",{name:"LAN1",exact:true}).click();
+  const dnsPort=recipe.modules.registry.assets.find(a=>a.name==="SRV-DNS").ports.find(p=>p.type==="ethernet-rj45");
+  assert.ok(dnsPort,"Port Ethernet réel du serveur DNS");
+  await visual.locator(".cv-device").filter({hasText:"SRV-DNS"}).getByRole("button",{name:dnsPort.name,exact:true}).click();
   await services.locator("[name=service-dns-client]").selectOption({label:"PC01"});
   await services.locator("[name=service-dns-port]").selectOption({label:"LAN1"});
   await services.getByRole("button",{name:"nslookup",exact:true}).click();
