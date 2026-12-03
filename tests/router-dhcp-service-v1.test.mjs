@@ -4,7 +4,7 @@ import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {createEngine} from "../src/r2d3-core.js";
 import {setInterfaceIpHelper,getAssetIpHelperConfig} from "../src/ip-helper-v1.js";
-import {configureRouterDhcp,getRouterDhcpConfig,createRouterDhcpCoreObject,requestRouterDhcp,requestRouterRelayedDhcp} from "../src/router-dhcp-service-v1.js";
+import {configureRouterDhcp,getRouterDhcpConfig,createRouterDhcpCoreObject,requestRouterDhcp,requestRouterRelayedDhcp,observeRouterRelayPath} from "../src/router-dhcp-service-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const reg=createAssetRegistry(),rt=createRouter(reg,{name:"Routeur DHCP",ports:4}).asset;
@@ -105,4 +105,20 @@ test("ROUTER-HELPER03 : relais DMZ et états persistants",()=>{
  const snapshot=f.reg.exportState(),restored=restoreAssetRegistry(snapshot);
  assert.deepEqual(restored.exportState(),snapshot);
  assert.equal(f.relay(f.coreRelay()).success,true);
+});
+
+test("A2.3.3a : observation relais par ports explicites, sans modifier le registre",()=>{
+ const f=fixture();
+ ok(setInterfaceIpHelper(f.reg,f.rt.id,f.rt.ports[1].id,"192.168.20.2",true));
+ const before=f.reg.exportState();
+ const options={registry:f.reg,routerId:f.rt.id,clientId:f.pc.id,clientPortId:f.pc.ports[0].id,
+  serverId:f.srv.id,serverPortId:f.srv.ports[0].id,serverAddress:"192.168.20.2"};
+ const path=observeRouterRelayPath(options);ok(path);
+ assert.equal(path.clientRouterPortId,f.rt.ports[1].id);
+ assert.equal(path.serverRouterPortId,f.rt.ports[2].id);
+ assert.deepEqual(path.clientNetwork,{address:"192.168.10.1",prefix:24});
+ assert.deepEqual(path.helper,{serverAddress:"192.168.20.2",enabled:true});
+ assert.equal(observeRouterRelayPath({...options,clientPortId:f.srv.ports[0].id}).success,false);
+ assert.equal(observeRouterRelayPath({...options,serverPortId:f.pc.ports[0].id}).success,false);
+ assert.deepEqual(f.reg.exportState(),before);
 });
