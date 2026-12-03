@@ -452,3 +452,34 @@ test("A2.3.7b : MAC stable par interface, réservation, exclusion et migration V
  cmd(4,"cable.attach",f.cable.id,{end:0,portId:f.lan2.id});
  assert.equal(cmd(5,"network.dhcp.request",f.pc.id,{portId:f.lan2.id}).result.configuration.address,"192.168.10.101");
 });
+
+test("A2.3.7c : serveur autonome, changement de préfixe et projection du bail renouvelé",()=>{
+ const f=fixture(),p=f.reg.createProfile("Serveur autonome").profile;
+ ok(f.reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(f.reg.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const srv=f.reg.createAsset(p.id,{name:"SRV-AUTONOME"}).asset,port=srv.ports[0];
+ const {portId,...pool}=f.pool;
+ const conf={assetId:srv.id,enabled:true,pools:[pool]};
+ const ip=prefix=>({mode:"static",status:"connected",address:"192.168.10.2",prefix,gateway:null,dns:[]});
+ ok(f.reg.setAssetInterfaceIpv4(srv.id,port.id,ip(24)));
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,conf));
+ ok(f.reg.disconnectCableEnd(f.cable.id,1));ok(f.reg.connectCableEnd(f.cable.id,1,port.id));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a237prefix",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const r=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(r.status,"applied",JSON.stringify(r));return r;};
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network.objectsById[key].config;
+ cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const initial=structuredClone(read());
+ cmd(2,"network.dhcp.configure",srv.id,{configuration:{...conf,pools:[{...pool,prefix:25,gateway:"192.168.10.3",dns:["192.168.10.4"],leaseSeconds:7200}]}});
+ assert.deepEqual(read(),initial);
+ cmd(3,"network.ipv4.set",srv.id,{portId:port.id,configuration:ip(25)});
+ assert.deepEqual(read(),initial);
+ cmd(4,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().ipv4.prefix,25);
+ assert.equal(read().ipv4.address,initial.ipv4.address);
+ assert.equal(read().ipv4.lease.expires,9000);
+ assert.deepEqual(read().networkOptions,{gateway:"192.168.10.3",dns:["192.168.10.4"]});
+ const actual=h.query({type:"network.interfaces",targetId:f.pc.id}).interfaces.find(x=>x.id===f.lan.id).ipv4;
+ assert.equal(actual.prefix,25);assert.equal(actual.gateway,"192.168.10.3");
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+});
