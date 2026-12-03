@@ -321,3 +321,31 @@ test("A2.3.5a : modification puis suppression de plage, bail client inchangé",(
  const bad=h.dispatch({commandVersion:1,id:"invalid",type:"network.dhcp.configure",targetId:f.rt.id,params:{configuration:{assetId:f.rt.id,enabled:true,pools:[]}}});
  assert.equal(bad.status,"rejected");assert.deepEqual(h.exportState(),before);
 });
+
+test("A2.3.5b : migration V1 et projection historique A2.2 V2 avec routeur DHCP",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a235migration",scenarioVersion:"1",registry:f.reg.exportState()};
+ const a=createAssembly({scenario});
+ const cmd={commandVersion:1,id:"rename",type:"asset.update",targetId:f.pc.id,params:{info:{name:"PC-migre"}}};
+ assert.equal(a.dispatch(cmd).status,"applied");
+ const expected=a.exportState(),old=structuredClone(expected);
+ const routerKey=interfaceObjectId(f.rt.id,f.rt.ports[1].id);
+ delete old.modules.network.objectsById[routerKey].config.dhcpPools;
+ delete old.modules.network.objectsById[routerKey].config.dhcpEnabled;
+ assert.deepEqual(createAssembly({scenario,savedState:old}).exportState(),expected);
+ const v1=structuredClone(old);v1.schemaVersion=1;delete v1.modules.network;
+ const migrated=createAssembly({scenario,savedState:v1});
+ assert.deepEqual(migrated.getSnapshot(),a.getSnapshot());
+ assert.deepEqual(migrated.exportState().modules.network.objectsById,expected.modules.network.objectsById);
+ assert.equal(migrated.dispatch(cmd).code,"duplicate_command");
+ for(const mutate of [
+  s=>s.modules.network.simulationClock=1,
+  s=>s.modules.network.objectsById[routerKey].name="Altéré",
+  s=>delete s.modules.network.objectsById[interfaceObjectId(f.pc.id,f.lan.id)],
+  s=>s.modules.network.scenario.scenarioVersion="incompatible",
+  s=>s.modules.network.revision=-1
+ ]){
+  const bad=structuredClone(old);mutate(bad);
+  assert.throws(()=>createAssembly({scenario,savedState:bad}));
+ }
+ assert.deepEqual(a.exportState(),expected);
+});

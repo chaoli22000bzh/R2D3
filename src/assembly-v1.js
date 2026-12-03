@@ -27,6 +27,28 @@ function validateRegistry(raw){
  if(s.assets.some(a=>!profiles.has(a.profileId)))throw Error("Profil d'actif inconnu");
  return registry;
 }
+// A2.2 (V2) ne projetait aucun service et ne contenait aucun état dynamique.
+// La migration ne s'applique qu'à cette projection historique exacte.
+function restoreAssemblyNetwork(projection,saved){
+ const current=projection.scenario;
+ const legacy={...current,objects:current.objects.filter(o=>!["dhcp-server","dns-server"].includes(o.kind)).map(o=>{
+  const result=copy(o);
+  delete result.config.dhcpPools;delete result.config.dhcpEnabled;
+  return result;
+ })};
+ const expectedLegacy=createEngine(legacy).exportState();
+ const expectedCurrent=createEngine(current).exportState();
+ if(JSON.stringify(expectedLegacy.objectsById)!==JSON.stringify(expectedCurrent.objectsById)&&
+    JSON.stringify(saved.objectsById)===JSON.stringify(expectedLegacy.objectsById)&&
+    JSON.stringify(saved.linksById)===JSON.stringify(expectedLegacy.linksById)&&
+    obj(saved.runtime)&&Object.keys(saved.runtime).length===0&&
+    obj(saved.domainState)&&Object.keys(saved.domainState).length===0&&
+    saved.simulationClock===0&&Array.isArray(saved.technicalEvidence)&&saved.technicalEvidence.length===0){
+  const checked=restoreEngine(legacy,saved).exportState();
+  return {...expectedCurrent,revision:checked.revision};
+ }
+ return restoreEngine(current,saved).exportState();
+}
 export function createAssembly({scenario,savedState}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
     !id(scenario.scenarioId)||!id(scenario.scenarioVersion)||!obj(scenario.registry))
@@ -52,7 +74,7 @@ export function createAssembly({scenario,savedState}={}){
   for(const key of s.appliedCommandIds)applied.add(key);
  }
  let projection=projectAssemblyNetwork(registry,definition);
- let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreEngine(projection.scenario,restoredNetwork).exportState();
+ let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork);
  // A2.3.1 : seules les mutations DHCP directes effectivement raccordées
  // peuvent différer de la projection initiale. Vérification avant publication.
  function validateDirectState(reg,proj,state){
