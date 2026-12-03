@@ -7,6 +7,7 @@ import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-
 import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
 import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
 import {setSwitchInterVlanRouting,setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const r=createAssetRegistry(),ap=createWifiAccessPoint(r,{name:"AP"}).asset;
@@ -131,4 +132,33 @@ test("A2.4.5d : isolation du SSID, filtrage invités directionnel et indépendan
  assert.equal(ping(f.pc,wired,wifi(f.pc),lan(wired)).success,true);assert.equal(ping(g1,guestLan,wifi(g1),lan(guestLan)).success,true);
  const state=h.exportState();assert.deepEqual(h.exportState(),state);
  ok(configureWifiAp(r,f.ap.id,{ssids:[f.ssid,{...guest,clientIsolation:false}]}));h=build();assert.equal(ping(g1,g2).success,true);assert.equal(ping(g1,f.pc).code,"access_denied");
+});
+
+test("A2.4.5e : Wi-Fi vers DMZ via routeur, double panne et restauration",()=>{
+ const f=fixture(),r=f.r;
+ const p=r.createProfile("L2").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:3}));
+ for(const c of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(p.id,c,true));
+ const sw=r.createAsset(p.id,{name:"SW"}).asset;
+ ok(addSwitchVlan(r,sw.id,10,"VLAN10"));ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[10]));ok(setSwitchAccessPort(r,sw.id,sw.ports[1].id,10));
+ const router=createRouter(r,{name:"RTR",ports:3}).asset;
+ ok(configureRouterPort(r,router.id,router.ports[0].id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+ ok(configureRouterPort(r,router.id,router.ports[1].id,{role:"dmz",mode:"static",address:"192.168.20.1",prefix:24}));
+ const srv=r.createAsset(f.pc.profileId,{name:"DMZ"}).asset,lan=a=>a.ports.find(p=>p.type==="ethernet-rj45");
+ const config=(address,gateway)=>({mode:"static",status:"connected",address,prefix:24,gateway,dns:[]});
+ ok(r.setAssetInterfaceIpv4(f.pc.id,f.port.id,config("192.168.10.10","192.168.10.1")));
+ ok(r.setAssetInterfaceIpv4(srv.id,lan(srv).id,config("192.168.20.10","192.168.20.1")));
+ ok(r.setAssetClientWifi(f.pc.id,f.port.id,{ssid:"PRO",security:"wpa2-personal",password:"secret123"}));
+ const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;};
+ const uplink=wire(lan(f.ap),sw.ports[0]);wire(sw.ports[1],router.ports[0]);wire(router.ports[1],lan(srv));
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));};
+ const ping=(reverse=false)=>h.query({type:"network.ping",sourceId:reverse?srv.id:f.pc.id,sourcePortId:reverse?lan(srv).id:f.port.id,targetId:reverse?f.pc.id:srv.id,targetPortId:reverse?f.port.id:lan(srv).id});
+ cmd("connect","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:f.ap.id,ssidId:f.ssid.id});
+ assert.equal(ping().success,true,JSON.stringify(ping()));assert.equal(ping(true).success,false);assert.match(ping(true).reason,/DMZ/);
+ cmd("bad-gateway","network.ipv4.set",f.pc.id,{portId:f.port.id,configuration:config("192.168.10.10","192.168.10.254")});
+ cmd("cut","cable.detach",uplink.id,{end:1});assert.equal(ping().success,false);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);assert.equal(ping().success,false);assert.deepEqual(h.exportState(),saved);
+ cmd("restore","cable.attach",uplink.id,{end:1,portId:sw.ports[0].id});assert.equal(ping().success,false);assert.match(ping().reason,/Passerelle/);
+ cmd("fix-gateway","network.ipv4.set",f.pc.id,{portId:f.port.id,configuration:config("192.168.10.10","192.168.10.1")});assert.equal(ping().success,true);assert.equal(ping(true).success,false);
+ cmd("disconnect","network.wifi.disconnect",f.pc.id,{portId:f.port.id});assert.equal(ping().success,false);
 });
