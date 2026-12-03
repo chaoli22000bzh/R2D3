@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
+import {createAssembly} from "../src/assembly-v1.js";
 import {createEngine} from "../src/r2d3-core.js";
 import {requestDirectDhcpCandidate,observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
 import {projectAssemblyNetwork,interfaceObjectId} from "../src/assembly-network-projection-v1.js";
@@ -67,4 +68,23 @@ test("A2.3.1c : candidat DHCP, conservation des baux et aucune mutation implicit
  assert.deepEqual(state,before);
  assert.deepEqual(f.reg.exportState(),reg);
  assert.equal(requestDirectDhcpCandidate({registry:f.reg,projection,state:first.state,assetId:f.pc.id,portId:f.lan2.id,commandId:"isolated"}).success,false);
+});
+
+test("A2.3.1d : publication atomique, restauration et conservation après ajout d'actif",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a231d",scenarioVersion:"1",registry:f.reg.exportState()};
+ const h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>h.dispatch({commandVersion:1,id:String(i),type,targetId,params});
+ const acquired=cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ assert.equal(acquired.status,"applied",JSON.stringify(acquired));
+ const saved=h.exportState(),key=interfaceObjectId(f.pc.id,f.lan.id);
+ const ip=saved.modules.network.objectsById[key].config.ipv4;
+ assert.equal(ip.address,"192.168.10.100");
+ assert.equal(h.query({type:"network.interfaces",targetId:f.pc.id}).interfaces.find(p=>p.id===f.lan.id).ipv4.address,ip.address);
+ assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+ assert.equal(cmd(2,"network.dhcp.request",f.pc.id,{portId:f.lan2.id}).status,"rejected");
+ assert.deepEqual(h.exportState(),saved);
+ assert.equal(cmd(3,"asset.create","registry",{profileId:f.pc.profileId,info:{name:"PC02"}}).status,"applied");
+ assert.deepEqual(h.exportState().modules.network.objectsById[key].config.ipv4,ip);
+ const bad=structuredClone(saved);bad.modules.network.objectsById[key].config.ipv4.address="192.168.10.101";
+ assert.throws(()=>createAssembly({scenario,savedState:bad}));
 });

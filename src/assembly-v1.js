@@ -3,6 +3,7 @@ import {restoreAssetRegistry} from "./asset-profiles.js?v=1.2.3";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.2.3";
 import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.2.3";
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.2.3";
+import {requestDirectDhcpCandidate} from "./assembly-network-dhcp-v1.js";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -52,12 +53,46 @@ export function createAssembly({scenario,savedState}={}){
  }
  let projection=projectAssemblyNetwork(registry,definition);
  let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreEngine(projection.scenario,restoredNetwork).exportState();
- // A2.2 : aucune commande de service ou d’acquisition n’est encore exposée.
- // Le réseau restauré doit correspondre exactement à la projection du registre.
- if(restoredNetwork!==undefined){
-  const expected=createEngine(projection.scenario).exportState();
-  if(JSON.stringify(network.linksById)!==JSON.stringify(expected.linksById)||JSON.stringify(network.objectsById)!==JSON.stringify(expected.objectsById)||Object.keys(network.runtime).length||Object.keys(network.domainState).length||network.simulationClock!==0||network.technicalEvidence.length)throw Error("État réseau incohérent avec le registre A2.2");
+ // A2.3.1 : seules les mutations DHCP directes effectivement raccordées
+ // peuvent différer de la projection initiale. Vérification avant publication.
+ function validateDirectState(reg,proj,state){
+  const expected=createEngine(proj.scenario).exportState();
+  const fail=()=>{throw Error("État réseau incohérent avec le registre");};
+  if(JSON.stringify(state.linksById)!==JSON.stringify(expected.linksById)||
+     Object.keys(state.domainState).length||state.simulationClock!==0||state.technicalEvidence.length)fail();
+  const used=new Set();
+  for(const [key,base] of Object.entries(expected.objectsById)){
+   const actual=state.objectsById[key],ip=actual?.config.ipv4;
+   if(!actual)fail();
+   const normalized=copy(actual);
+   if(base.config.ipv4?.mode==="dhcp"){
+    const m=proj.mapping.find(x=>x.objectId===key);
+    const v=reg.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
+    if(!ip||ip.mode!=="dhcp"||ip.interfaceId!==base.config.ipv4.interfaceId||
+       v?.address!==ip.address||v?.prefix!==ip.prefix||
+       v?.gateway!==actual.config.networkOptions?.gateway||
+       JSON.stringify(v?.dns)!==JSON.stringify(actual.config.networkOptions?.dns))fail();
+    if(ip.lease){
+     const l=ip.lease,server=state.objectsById[l.serverId];
+     const pool=server?.config.dhcpPools?.find(p=>p.id===l.poolId);
+     const num=x=>x.split(".").reduce((n,o)=>n*256+Number(o),0);
+     if(!pool||!ip.address||ip.prefix!==pool.prefix||
+       num(ip.address)<num(pool.start)||num(ip.address)>num(pool.end)||
+       l.start!==0||l.expires!==pool.leaseSeconds||
+       state.runtime[key]?.dhcpStatus!=="lease"||
+       actual.config.networkOptions.gateway!==pool.gateway||
+       JSON.stringify(actual.config.networkOptions.dns)!==JSON.stringify(pool.dns))fail();
+     const k=JSON.stringify([l.serverId,l.poolId,ip.address]);
+     if(used.has(k))fail();used.add(k);
+    }else if(ip.address!==null||ip.prefix!==null||state.runtime[key]!==undefined)fail();
+    normalized.config.ipv4=base.config.ipv4;
+    normalized.config.networkOptions=base.config.networkOptions;
+   }else if(state.runtime[key]!==undefined)fail();
+   if(JSON.stringify(normalized)!==JSON.stringify(base))fail();
+  }
+  if(Object.keys(state.runtime).some(k=>!state.objectsById[k]))fail();
  }
+ if(restoredNetwork!==undefined)validateDirectState(registry,projection,network);
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
@@ -100,7 +135,15 @@ export function createAssembly({scenario,savedState}={}){
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
+  let dhcpCandidate;
   switch(c.type){
+   case "network.dhcp.request":
+    if(!id(p.portId))break;
+    run=()=>{
+     dhcpCandidate=requestDirectDhcpCandidate({registry,projection,state:network,assetId:target,portId:p.portId,commandId:c.id});
+     if(!dhcpCandidate.success)return dhcpCandidate;
+     return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
+    };break;
    case "place.create":
     if(target!=="registry"||typeof p.name!=="string"||(p.parentId!=null&&!id(p.parentId)))break;
     run=()=>registry.createPlace(p);break;
@@ -185,7 +228,7 @@ export function createAssembly({scenario,savedState}={}){
   if(!run)return reject("invalid_command","Paramètres ou cible invalides.");
   busy=true;
   try{
-   const before=registry.exportState();
+   const before=registry.exportState(),previousNetwork=network,previousProjection=projection;
    let result,changed;
    try{
     result=run();
@@ -196,13 +239,29 @@ export function createAssembly({scenario,savedState}={}){
     changed=registry.exportState().revision!==before.revision;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
-     if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"){
+     if(dhcpCandidate?.success){
+      network=dhcpCandidate.state;
+      result={...result,lease:copy(dhcpCandidate.lease),configuration:copy(dhcpCandidate.configuration)};
+     }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"){
       const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:[];
       network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
      }
+     // Répercuter seulement les états DHCP modifiés par la réconciliation.
+     for(const m of candidate.mapping){
+      const ip=network.objectsById[m.objectId]?.config.ipv4;
+      if(ip?.mode!=="dhcp")continue;
+      const v=registry.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
+      const options=network.objectsById[m.objectId].config.networkOptions;
+      if(v&&(v.address!==ip.address||v.prefix!==ip.prefix||v.gateway!==options.gateway||
+         JSON.stringify(v.dns)!==JSON.stringify(options.dns))){
+       const saved=registry.setAssetInterfaceIpv4(m.assetId,m.portId,{...v,address:ip.address,prefix:ip.prefix,gateway:options.gateway,dns:options.dns});
+       if(!saved.success)throw Error(saved.message);
+      }
+     }
+     validateDirectState(registry,candidate,network);
      projection=candidate;
     }
-   }catch(e){registry=validateRegistry(before);return reject("network_projection_rejected",e.message);}
+   }catch(e){registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;return reject("network_projection_rejected",e.message);}
    applied.add(c.id);
    if(changed){
     revision++;
