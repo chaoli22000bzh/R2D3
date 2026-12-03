@@ -12,8 +12,9 @@ const bands=[["2.4","2,4 GHz"],["5","5 GHz"],["6","6 GHz"]];
 const tabs=[["overview","Vue d’ensemble"],["lan","LAN / IPv4"],["networks","Réseaux Wi-Fi"],["radios","Radios"]];
 const opt=(choices,current)=>choices.map(([value,label])=>'<option value="'+esc(value)+'"'+(String(current)===String(value)?" selected":"")+'>'+esc(label)+'</option>').join("");
 
-export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=true}={}){
+export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=true,requestManagementDhcp}={}){
  if(!root||!registry?.getAsset)throw Error("Élément ou registre réseau absent.");
+ const requestDhcp=()=>requestManagementDhcp?requestManagementDhcp(assetId):requestWifiManagementDhcp({registry,apId:assetId});
  const initial=getWifiConfig(registry,assetId);
  if(!initial)throw Error("Point d’accès Wi-Fi introuvable.");
  let draft=copy(initial),page="overview",dirty=false,feedback="",feedbackError=false,assetName=registry.getAsset(assetId)?.name||"";
@@ -184,7 +185,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   }
   else status(result.message||"Configuration refusée.",true);
   if(managementDhcp&&result.success&&lanDraft.mode==="dhcp"&&lanDraft.address===null){
-   const lease=requestWifiManagementDhcp({registry,apId:assetId});
+   const lease=requestDhcp();
    if(lease.success){
     lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
     feedback=lease.code==="apipa"?"Aucun bail DHCP : APIPA attribuée par le Core.":"Bail DHCP attribué par le Core.";
@@ -210,7 +211,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    collect();
    if(dirty){status("Enregistrez les modifications avant le renouvellement DHCP.",true);return;}
    if(!managementDhcp){status("DHCP de gestion non raccordé dans ce banc.",true);return;}
-   const renewal=requestWifiManagementDhcp({registry,apId:assetId});
+   const renewal=requestDhcp();
    if(renewal.success){
     lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
     feedback=renewal.code==="apipa"?"Aucun DHCP accessible : APIPA attribuée par le Core.":"Bail DHCP attribué par le Core.";
@@ -240,7 +241,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    if(password){password.disabled=e.target.value==="open";if(password.disabled)password.value="";}
   }
  };
- if(managementDhcp&&lanDraft.mode==="dhcp"&&lanDraft.address===null&&registry.listCables){
+ if(managementDhcp&&!requestManagementDhcp&&lanDraft.mode==="dhcp"&&lanDraft.address===null&&registry.listCables){
   const acquisition=requestWifiManagementDhcp({registry,apId:assetId});
   if(acquisition.success){
    lanDraft=copy(asset().managementConfig);
@@ -248,5 +249,5 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   }
  }
  render();
- return {render,save,getConfig:get,destroy(){root.onclick=null;root.oninput=null;root.onchange=null;root.replaceChildren();root.classList.remove("wifi-admin");}};
+ return {render,save,getConfig:get,refresh(){if(!dirty){lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);render();}},destroy(){root.onclick=null;root.oninput=null;root.onchange=null;root.replaceChildren();root.classList.remove("wifi-admin");}};
 }
