@@ -1,7 +1,7 @@
 /* Wi-Fi R2D3 : premier lot, association simulée et capacité de borne.
    Ne remplace pas les moteurs Ethernet, DHCP, VLAN ou routage. */
-import {negotiateWifiSecurity} from "./wifi-security-v1.js";
-import {effectiveWifiRadios} from "./wifi-radio-config-v1.js";
+import {negotiateWifiSecurity} from "./wifi-security-v1.js?v=1.3.0";
+import {effectiveWifiRadios} from "./wifi-radio-config-v1.js?v=1.3.0";
 const fail=(code,message)=>({success:false,code,message});
 const ok=(code,message,extra={})=>({success:true,code,message,...extra});
 export function createWifiAccessPoint(registry,{name="AP-01"}={}){
