@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
+const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+function fixture(){
+ const r=createAssetRegistry(),box=r.createBoxComposite("BOX").asset,p=r.createProfile("PC").profile;
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const a=r.createAsset(p.id,{name:"A"}).asset,b=r.createAsset(p.id,{name:"B"}).asset,w=r.createAsset(p.id,{name:"WAN"}).asset;
+ const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x));ok(r.connectCableEnd(c.id,1,y));return c;};
+ const c=box.boxConfig,link=wire(a.ports[0].id,c.ports.lanPortIds[0]);wire(b.ports[0].id,c.ports.lanPortIds[1]);const forbidden=r.createCable().cable;ok(r.connectCableEnd(forbidden.id,0,w.ports[0].id));assert.equal(r.connectCableEnd(forbidden.id,1,c.ports.wanPortId).code,"box_wan_virtual");
+ const dhcp=x=>ok(r.setAssetInterfaceIpv4(x.id,x.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ dhcp(a);dhcp(b);ok(r.setAssetInterfaceIpv4(w.id,w.ports[0].id,{mode:"static",status:"connected",address:"192.168.1.50",prefix:24,gateway:null,dns:[]}));
+ const scenario=()=>({format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a251-box",scenarioVersion:"1",registry:r.exportState()});
+ return {r,box,a,b,w,link,scenario};
+}
+test("A2.5.1 : LAN Box, autorité DHCP commune, WAN isolé, renouvellement et restauration",()=>{
+ const f=fixture(),scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const x=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(x.status,"applied",JSON.stringify(x));return x.result;};
+ const req=(x,id)=>cmd(id,"network.dhcp.request",x.id,{portId:x.ports[0].id});
+ const ping=(x,y)=>h.query({type:"network.ping",sourceId:x.id,sourcePortId:x.ports[0].id,targetId:y.id,targetPortId:y.ports[0].id});
+ const a=req(f.a,"a"),b=req(f.b,"b");assert.equal(a.configuration.address,"192.168.1.100");assert.equal(b.configuration.address,"192.168.1.101");assert.equal(a.lease.serverId,b.lease.serverId);assert.equal(ping(f.a,f.b).success,true);assert.equal(ping(f.a,f.w).success,false);
+ cmd("cut","cable.detach",f.link.id,{end:1});cmd("t1","simulation.advanceTime","simulation-clock",{seconds:1800});
+ const key=f.a.id+"/interface/"+f.a.ports[0].id;assert.equal(h.exportState().modules.network.runtime[key].dhcpLeasePhase,"t1-failed");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("restore","cable.attach",f.link.id,{end:1,portId:f.box.boxConfig.ports.lanPortIds[0]});cmd("t2","simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(h.exportState().modules.network.runtime[key].dhcpLeasePhase,"renewed-t2");assert.equal(ping(f.a,f.b).success,true);
+});
+test("A2.5.1 : bridge ne fournit ni commutation LAN ni DHCP privé",()=>{
+ const f=fixture();ok(f.r.setBoxMode(f.box.id,"bridge"));const h=createAssembly({scenario:f.scenario()});
+ const a=h.dispatch({commandVersion:1,id:"a",type:"network.dhcp.request",targetId:f.a.id,params:{portId:f.a.ports[0].id}});assert.equal(a.status,"rejected");
+ const b=h.dispatch({commandVersion:1,id:"b",type:"network.dhcp.request",targetId:f.b.id,params:{portId:f.b.ports[0].id}});assert.equal(b.status,"applied");assert.equal(b.result.dhcpStatus,"apipa");
+});

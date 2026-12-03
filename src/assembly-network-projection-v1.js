@@ -32,6 +32,11 @@ export function projectAssemblyNetwork(registry,definition){
     networkOptions:v.mode==="static"?{gateway:v.gateway??null,dns:[...(v.dns??[])]}:{gateway:null,dns:[]}}});
    mapping.push({objectId:id,assetId:asset.id,portId:"management",medium:"management",administrativeStatus:asset.status,configurationDeferred:false});
   }
+  // Autorité LAN de la box dans le même Core ; aucun allocateur historique de session.
+  if(asset.boxConfig?.lan.pools.length){
+   const c=asset.boxConfig;
+   objects.push({id:asset.id+"/box-lan-dhcp",assetId:asset.id,kind:"dhcp-server",name:asset.name+" / DHCP LAN",ports:[],config:{dhcpPools:c.lan.pools.map(({portId,...pool})=>pool),dhcpEnabled:asset.status==="En service"&&c.mode==="router"&&c.lan.dhcpEnabled}});
+  }
   if(asset.dnsServerConfig){
    objects.push({id:asset.id+"/dns-service",assetId:asset.id,kind:"dns-server",
     name:asset.name+" / DNS",ports:[],config:{dnsZones:asset.dnsServerConfig.zones,
