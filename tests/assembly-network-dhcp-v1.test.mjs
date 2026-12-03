@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
+import {observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
+import {interfaceObjectId} from "../src/assembly-network-projection-v1.js";
+const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+function fixture(){
+ const reg=createAssetRegistry(),rt=createRouter(reg,{name:"Routeur DHCP",ports:4}).asset;
+ const p=reg.createProfile("PC").profile;
+ ok(reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(reg.addPortGroup(p.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ const pc=reg.createAsset(p.id,{name:"PC01"}).asset;
+ const [lan,lan2,wifi]=pc.ports;
+ for(const x of pc.ports)ok(reg.setAssetInterfaceIpv4(pc.id,x.id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ ok(configureRouterPort(reg,rt.id,rt.ports[1].id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+ const pool={id:"lan",portId:rt.ports[1].id,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:3600};
+ ok(configureRouterDhcp(reg,rt.id,{enabled:true,pools:[pool]}));
+ const cable=reg.createCable().cable;
+ ok(reg.connectCableEnd(cable.id,0,lan.id));ok(reg.connectCableEnd(cable.id,1,rt.ports[1].id));
+ return {reg,rt,pc,lan,lan2,wifi,cable,pool};
+}
+test("A2.3.1 : observer le serveur sur le port réellement raccordé",()=>{
+ const f=fixture(),q=observeDirectDhcp(f.reg,f.pc.id,f.lan.id);
+ assert.deepEqual(q,{status:"ok",kind:"direct_router",serverId:interfaceObjectId(f.rt.id,f.rt.ports[1].id),poolId:"lan",enabled:true});
+ assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.lan2.id).kind,"no_direct_peer");
+ assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.wifi.id).status,"unavailable");
+ ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:false,pools:[f.pool]}));
+ assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.lan.id).enabled,false);
+});
+test("A2.3.1 : coupure et infrastructure inconnue ne créent aucun bail",()=>{
+ const f=fixture(),before=f.reg.exportState();
+ observeDirectDhcp(f.reg,f.pc.id,f.lan.id);
+ assert.deepEqual(f.reg.exportState(),before);
+ ok(f.reg.disconnectCableEnd(f.cable.id,1));
+ assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.lan.id).kind,"no_direct_peer");
+ ok(f.reg.connectCableEnd(f.cable.id,1,f.rt.ports[2].id));
+ assert.equal(observeDirectDhcp(f.reg,f.pc.id,f.lan.id).status,"unavailable");
+});
