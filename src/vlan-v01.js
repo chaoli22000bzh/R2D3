@@ -3,7 +3,7 @@
  * Aucun VLAN natif, routage, STP ou émulation 802.1Q.
  * Les câbles restent exclusivement dans le registre R2.
  */
-import {createEngine} from "./r2d3-core.js";
+import {createEngine} from "./r2d3-core.js?v=1.3.0";
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 const fail=(reason,status="unavailable")=>({status,success:false,reason});
