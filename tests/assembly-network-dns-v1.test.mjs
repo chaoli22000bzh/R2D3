@@ -96,3 +96,58 @@ test("A2.3.4d : cache positif et négatif, coupure, restauration, TTL et purge",
  cmd("flush","network.dns.flushCache",{portId:b.ports[0].id});assert.equal(cache().length,0);
  assert.equal(resolve("r9","autre.test").fromCache,false);
 });
+
+test("A2.3.4e : six types, modification des zones, cache préservé et rejet atomique",()=>{
+ const r=createAssetRegistry(),p=r.createProfile("Serveur").profile,pc=r.createProfile("PC").profile;
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(r.addPortGroup(pc.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(r.setProfileNetworkCapability(p.id,"dns-server",true));
+ const a=r.createAsset(p.id,{name:"SRV-DNS"}).asset,b=r.createAsset(pc.id,{name:"PC"}).asset;
+ const zones=[{domain:"atelier.test",records:[{name:"atelier.test",type:"A",value:"192.168.10.10"},{name:"www.atelier.test",type:"CNAME",value:"atelier.test"}]},
+ {domain:"autre.test",records:[{name:"autre.test",type:"A",value:"192.168.20.10"}]}];
+ ok(r.setAssetDnsServerConfig(a.id,{assetId:a.id,enabled:true,zones}));
+ const config=(address,dns=[])=>({mode:"static",status:"connected",address,prefix:24,gateway:null,dns});
+ ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,config("192.168.10.2")));
+ ok(r.setAssetInterfaceIpv4(a.id,a.ports[1].id,config("192.168.20.2")));
+ ok(r.setAssetInterfaceIpv4(b.id,b.ports[0].id,config("192.168.10.3",["192.168.10.2"])));
+ const cable=r.createCable().cable;
+ ok(r.connectCableEnd(cable.id,0,a.ports[0].id));ok(r.connectCableEnd(cable.id,1,b.ports[0].id));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a234c",scenarioVersion:"1",registry:r.exportState()};
+
+ const h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>h.dispatch({commandVersion:1,id,type,targetId,params});
+ const configure=(id,configuration)=>cmd(id,"network.dns.configure",a.id,{configuration});
+ const resolve=(name,recordType)=>h.query({type:"network.dns.resolve",targetId:b.id,portId:b.ports[0].id,name,recordType});
+ const extended=structuredClone(zones);
+ extended[0].records.push(
+ {name:"atelier.test",type:"AAAA",value:"2001:db8::10"},
+ {name:"atelier.test",type:"MX",value:"mail.atelier.test",priority:10},
+ {name:"atelier.test",type:"TXT",value:"v=spf1 mx -all"},
+ {name:"10.10.168.192.in-addr.arpa",type:"PTR",value:"atelier.test"});
+ const configuration={assetId:a.id,enabled:true,zones:extended};
+ assert.equal(configure("configure",configuration).status,"applied");
+ for(const [name,type,value] of [
+ ["atelier.test","A","192.168.10.10"],
+ ["atelier.test","AAAA","2001:db8::10"],
+ ["www.atelier.test","CNAME","atelier.test"],
+ ["atelier.test","MX","mail.atelier.test"],
+ ["atelier.test","TXT","v=spf1 mx -all"],
+ ["192.168.10.10","PTR","atelier.test"]]){
+  const res=resolve(name,type);assert.equal(res.found,true,JSON.stringify(res));assert.equal(res.records[0].value,value);
+ }
+ const cached=cmd("cache","network.dns.clientResolve",b.id,{portId:b.ports[0].id,name:"atelier.test"});
+ assert.equal(cached.result.dnsResult.address,"192.168.10.10");
+ const updated=structuredClone(configuration);
+ updated.zones[0].records[0].value="192.168.10.20";
+ updated.zones[0].records=updated.zones[0].records.filter(r=>r.type!=="TXT");
+ assert.equal(configure("change",updated).status,"applied");
+ assert.equal(resolve("atelier.test","A").address,"192.168.10.20");
+ assert.equal(resolve("atelier.test","TXT").found,false);
+ const still=cmd("cached","network.dns.clientResolve",b.id,{portId:b.ports[0].id,name:"atelier.test"});
+ assert.equal(still.result.dnsResult.address,"192.168.10.10");assert.equal(still.result.dnsResult.fromCache,true);
+ const before=h.exportState(),invalid=structuredClone(updated);invalid.zones[0].records[0].value="not-an-ip";
+ assert.equal(configure("invalid",invalid).status,"rejected");assert.deepEqual(h.exportState(),before);
+ assert.equal(configure("disable",{...updated,enabled:false}).status,"applied");
+ assert.equal(resolve("atelier.test","A").status,"unavailable");
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+});
