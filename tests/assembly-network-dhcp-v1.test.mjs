@@ -272,3 +272,26 @@ test("A2.3.3d : absence de réponse prouvée, APIPA et bail conservé",()=>{
  const again=h.dispatch({commandVersion:1,id:"retry",type:"network.dhcp.request",targetId:f.pc.id,params:{portId:f.lan.id}});
  assert.equal(again.status,"applied",JSON.stringify(again));assert.equal(again.result.dhcpStatus,"lease-retained");assert.deepEqual(again.result.lease,first.result.lease);
 });
+
+test("A2.3.5a : suppression du serveur, restauration du bail puis expiration",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a235a",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res;};
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const original=structuredClone(read().objectsById[key].config);
+ cmd(2,"cable.detach",f.cable.id,{end:1});
+ cmd(3,"asset.remove",f.rt.id,{});
+ assert.deepEqual(read().objectsById[key].config,original);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);
+ cmd(4,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");
+ assert.deepEqual(read().objectsById[key].config,original);
+ cmd(5,"simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t2-failed");
+ assert.deepEqual(read().objectsById[key].config,original);
+ cmd(6,"simulation.advanceTime","simulation-clock",{seconds:450});
+ assert.equal(read().objectsById[key].config.ipv4.lease,null);
+ assert.match(read().objectsById[key].config.ipv4.address,/^169\.254\./);
+});

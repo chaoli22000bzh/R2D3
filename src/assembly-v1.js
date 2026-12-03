@@ -73,15 +73,12 @@ export function createAssembly({scenario,savedState}={}){
        v?.gateway!==actual.config.networkOptions?.gateway||
        JSON.stringify(v?.dns)!==JSON.stringify(actual.config.networkOptions?.dns))fail();
     if(ip.lease){
-     const l=ip.lease,server=state.objectsById[l.serverId];
-     const pool=server?.config.dhcpPools?.find(p=>p.id===l.poolId);
-     const num=x=>x.split(".").reduce((n,o)=>n*256+Number(o),0);
-     if(!pool||!ip.address||ip.prefix!==pool.prefix||
-       num(ip.address)<num(pool.start)||num(ip.address)>num(pool.end)||
-       !rev(l.start)||!rev(l.expires)||l.start>state.simulationClock||l.expires<=state.simulationClock||l.expires-l.start!==pool.leaseSeconds||
-       !["lease","lease-retained"].includes(state.runtime[key]?.dhcpStatus)||
-       actual.config.networkOptions.gateway!==pool.gateway||
-       JSON.stringify(actual.config.networkOptions.dns)!==JSON.stringify(pool.dns))fail();
+     // Le bail décrit l'attribution passée, pas la configuration actuelle du serveur.
+     const l=ip.lease;
+     if(!id(l.serverId)||!id(l.poolId)||!ip.address||!Number.isInteger(ip.prefix)||ip.prefix<1||ip.prefix>30||
+       !rev(l.start)||!rev(l.expires)||l.start>state.simulationClock||l.expires<=state.simulationClock||
+       l.expires-l.start<60||l.expires-l.start>2592000||
+       !["lease","lease-retained"].includes(state.runtime[key]?.dhcpStatus))fail();
      const k=JSON.stringify([l.serverId,l.poolId,ip.address]);
      if(used.has(k))fail();used.add(k);
     }else if(state.runtime[key]?.dhcpStatus==="apipa"){

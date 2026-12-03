@@ -33,16 +33,22 @@ test("A2.2.3 - ajout indépendant conserve bail, DNS, ARP, horloge et historique
  assert.ok(next.objectsById.new);
  assert.deepEqual(restoreEngine(nextScenario,next).exportState(),next);
 });
-test("A2.2.3 - coupure conserve bail, suppression serveur retire le bail sans APIPA inventée",()=>{
+test("A2.3.5a - coupure et suppression serveur conservent le bail acquis",()=>{
  const before=fixture(),cut={...scenario,links:[]};
  const disconnected=reconcileAssemblyNetwork({previousScenario:scenario,previousState:before,nextScenario:cut});
  assert.deepEqual(disconnected.objectsById.client.config.ipv4,before.objectsById.client.config.ipv4);
  const removed={...cut,objects:[scenario.objects[0]]};
  const next=reconcileAssemblyNetwork({previousScenario:cut,previousState:disconnected,nextScenario:removed});
- assert.equal(next.objectsById.client.config.ipv4.lease,null);
- assert.equal(next.objectsById.client.config.ipv4.address,null);
+ assert.deepEqual(next.objectsById.client.config,before.objectsById.client.config);
  assert.equal(next.objectsById.server,undefined);
- assert.equal(next.runtime.client,undefined);
+ assert.deepEqual(next.runtime.client,before.runtime.client);
+ assert.deepEqual(next.domainState.dnsCaches,before.domainState.dnsCaches);
+ const restored=restoreEngine(removed,next);
+ run(restored,5,"simulation.advanceTime","simulation-clock",{seconds:589});
+ assert.deepEqual(restored.exportState().objectsById.client.config,before.objectsById.client.config);
+ run(restored,6,"simulation.advanceTime","simulation-clock",{seconds:1});
+ assert.equal(restored.exportState().objectsById.client.config.ipv4.lease,null);
+ assert.match(restored.exportState().objectsById.client.config.ipv4.address,/^169\.254\./);
 });
 test("A2.2.3 - modification ciblée et refus atomique",()=>{
  const before=fixture(),saved=JSON.stringify(before);
