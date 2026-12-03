@@ -145,8 +145,11 @@ export function createAssembly({scenario,savedState}={}){
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
-     // Le Core historique contrôle le lien, le sous-réseau et les conflits.
-     return restoreEngine(projection.scenario,network).query({type:"network.ping",sourceId,targetId});
+     // Préserver le contrôle des conflits directs déjà recettés ; ne pas
+     // interpréter un échec du graphe passif comme un refus de routage.
+     const direct=restoreEngine(projection.scenario,network).query({type:"network.ping",sourceId,targetId});
+     if(direct.conflict===true)return direct;
+     return observeAssemblyIp(registry,x,y);
     }});
  }
  function query(q){
