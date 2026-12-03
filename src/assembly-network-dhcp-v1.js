@@ -10,40 +10,62 @@ const subnet=(address,prefix)=>{
  const n=address.split(".").reduce((v,x)=>(v*256+Number(x))>>>0,0);
  return (n&((0xffffffff<<(32-prefix))>>>0))>>>0;
 };
-function observeRelay(registry,assetId,portId,router,routerPort,iface){
- const helper=router.ipHelperConfig.helpers["interface:"+routerPort.id];
+const noResponse=reason=>({status:"ok",kind:"relay_no_response",reason});
+const unknownRelay=reason=>({status:"unavailable",reason});
+function observeRelay(registry,assetId,portId,authority,clientInterface,iface,helper){
  const servers=[];
  for(const a of registry.listAssets()){
-  if(a.id===assetId||a.id===router.id||!a.dhcpServerConfig||
+  if(a.id===assetId||a.id===authority.id||!a.dhcpServerConfig||
      a.networkCapabilities.some(c=>["ipv4-router","inter-vlan-routing","ethernet-switching","wifi-ap","box-internet"].includes(c)))continue;
   for(const p of registry.listAssetNetworkInterfaces(a.id)){
    if(p.type==="ethernet-rj45"&&p.ipv4?.mode==="static"&&p.ipv4.address===helper.serverAddress)
     servers.push({asset:a,port:p});
   }
  }
- if(servers.length!==1)return {status:"unavailable",reason:"relay_server_not_determined"};
+ if(servers.length!==1)return unknownRelay("relay_server_not_determined");
  const {asset,port}=servers[0];
- const path=observeRouterRelayPath({registry,routerId:router.id,clientId:assetId,clientPortId:portId,
-  serverId:asset.id,serverPortId:port.id,serverAddress:helper.serverAddress});
- if(!path.success){
-  // L'arrêt d'un équipement est certain, mais ne prouve pas à lui seul
-  // que le trajet appartient au périmètre direct. Vérifier les deux segments.
-  const directServerPorts=router.ports.filter(p=>p.type==="ethernet-rj45"&&
-   p.id!==routerPort.id&&registry.explorePhysicalPath(port.id,p.id).connected);
-  if(path.code==="offline"&&directServerPorts.length===1)
-   return {status:"ok",kind:"relay_no_response",reason:"offline"};
-  return {status:"unavailable",reason:path.code};
+ if(asset.status!=="En service")return noResponse("offline");
+ const isVlan=typeof clientInterface==="number";
+ if(!iface||subnet(iface.address,iface.prefix)===null)return unknownRelay("relay_client_interface_invalid");
+ if(isVlan){
+  if(!authority.routingConfig?.routingEnabled||!iface.enabled)return noResponse("routing_or_svi_disabled");
+  const serverDomain=observeAssemblyLayer2(registry,port.id,port.id);
+  if(serverDomain.storm)return noResponse("broadcast_storm");
+  if(serverDomain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
+  const vlans=authority.vlanConfig.vlans.filter(v=>serverDomain.sourceVlans.some(x=>x.assetId===authority.id&&x.vlanId===v.id));
+  if(!vlans.length)return noResponse("relay_path_down");
+  if(vlans.length!==1||vlans[0].number===clientInterface)return unknownRelay("relay_vlan_not_determined");
+  const svi=authority.routingConfig.interfaces[String(vlans[0].number)];
+  if(!svi?.enabled)return noResponse("server_svi_disabled");
+  if(subnet(svi.address,svi.prefix)===null||subnet(helper.serverAddress,svi.prefix)!==subnet(svi.address,svi.prefix))
+   return noResponse("server_network");
+  // L'exception DHCP ne rend jamais le trafic IP ordinaire autorisé.
+ }else{
+  // L'ancien validateur routeur reçoit uniquement des chemins L2 prouvés,
+  // sans fabriquer de liaison dans le registre ni modifier ses règles.
+  const domain=observeAssemblyLayer2(registry,port.id,port.id);
+  if(domain.storm)return noResponse("broadcast_storm");
+  if(domain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
+  const ports=authority.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id));
+  if(!ports.length)return noResponse("relay_path_down");
+  if(ports.length!==1)return unknownRelay("relay_router_port_not_determined");
+  const view={getAsset:id=>registry.getAsset(id),explorePhysicalPath(from,to){
+   return {connected:from===portId?to===clientInterface.id:from===port.id&&to===ports[0].id};
+  }};
+  const path=observeRouterRelayPath({registry:view,routerId:authority.id,clientId:assetId,clientPortId:portId,
+   serverId:asset.id,serverPortId:port.id,serverAddress:helper.serverAddress});
+  // Le validateur lit aussi la configuration IP Helper canonique.
+  if(!path.success)return unknownRelay(path.code);
  }
  const source=subnet(iface.address,iface.prefix);
  const pools=asset.dhcpServerConfig.pools.filter(p=>p.prefix===iface.prefix&&
   subnet(p.start,p.prefix)===source&&subnet(p.end,p.prefix)===source);
  if(!asset.dhcpServerConfig.enabled||pools.length===0)
-  return {status:"ok",kind:"relay_no_response",reason:asset.dhcpServerConfig.enabled?"missing_pool":"service_disabled"};
- if(pools.length!==1)return {status:"unavailable",reason:"relay_pool_not_determined"};
- return {status:"ok",kind:"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,
-  enabled:asset.dhcpServerConfig.enabled};
+  return noResponse(asset.dhcpServerConfig.enabled?"missing_pool":"service_disabled");
+ if(pools.length!==1)return unknownRelay("relay_pool_not_determined");
+ return {status:"ok",kind:isVlan?"relay_vlan":"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,enabled:true};
 }
-function observePeer(registry,assetId,portId,a,p,{relayAllowed=true}={}){
+function observePeer(registry,assetId,portId,a,p){
  const unknown=reason=>({status:"unavailable",reason});
  const infrastructure=!!a.boxConfig||a.networkCapabilities.some(c=>/switch|router|routeur|routing|vlan|access-point|wifi-ap|box|stp/i.test(c));
  if(!infrastructure&&a.dhcpServerConfig){
@@ -67,9 +89,8 @@ function observePeer(registry,assetId,portId,a,p,{relayAllowed=true}={}){
  const pools=a.dhcpServerConfig.pools.filter(x=>x.portId===p.id);
  const helper=a.ipHelperConfig?.helpers?.["interface:"+p.id];
  if(helper?.enabled){
-  if(!relayAllowed)return unknown("relay_switched_path_not_evaluated");
   if(pools.length&&a.dhcpServerConfig.enabled)return unknown("local_and_relay_candidates");
-  return observeRelay(registry,assetId,portId,a,p,iface);
+  return observeRelay(registry,assetId,portId,a,p,iface,helper);
  }
  if(helper?.enabled===false&&pools.length===0)
   return {status:"ok",kind:"relay_no_response",reason:"helper_disabled"};
@@ -84,7 +105,7 @@ function observePeer(registry,assetId,portId,a,p,{relayAllowed=true}={}){
 
 // A2.4.4b : une diffusion DHCP reste dans le domaine L2 démontré.
 // Aucun choix de serveur selon l'ordre d'inventaire ; les relais directs
-// validés en A2.3 restent utilisables. Les relais commutés attendent A2.4.4d.
+// et les relais commutés partagent la preuve de domaine Ethernet.
 export function observeDirectDhcp(registry,assetId,portId){
  const client=registry.getAsset(assetId);
  const port=registry.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
@@ -106,7 +127,10 @@ export function observeDirectDhcp(registry,assetId,portId){
    for(const v of attachedVlans){
     const number=a.vlanConfig.vlans.find(x=>x.id===v.vlanId)?.number;
     const helper=a.ipHelperConfig?.helpers?.["vlan:"+number];
-    if(helper?.enabled){pending.push("switch_l3_relay_not_evaluated");continue;}
+    if(helper?.enabled){
+     if(a.dhcpServerConfig?.enabled&&a.dhcpServerConfig.pools.some(p=>p.vlanNumber===number)){pending.push("local_and_relay_candidates");continue;}
+     candidates.push(observeRelay(registry,assetId,portId,a,number,a.routingConfig?.interfaces?.[String(number)],helper));continue;
+    }
     if(!a.dhcpServerConfig?.enabled)continue;
     const pools=a.dhcpServerConfig.pools.filter(p=>p.vlanNumber===number);
     if(!pools.length)continue;
@@ -123,8 +147,7 @@ export function observeDirectDhcp(registry,assetId,portId){
   for(const p of a.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id))){
    if(a.boxConfig||caps.some(c=>/wifi-ap|access-point|box/i.test(c))){pending.push("active_boundary_not_evaluated");continue;}
    if(!a.dhcpServerConfig&&!caps.includes("ipv4-router"))continue;
-   const direct=registry.explorePhysicalPath(portId,p.id).connected;
-   candidates.push(observePeer(registry,assetId,portId,a,p,{relayAllowed:direct}));
+   candidates.push(observePeer(registry,assetId,portId,a,p));
   }
  }
  if(pending.length)return unknown(pending[0]);
@@ -156,7 +179,7 @@ export function assemblyDhcpTransport(registry,projection){
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","relay_router","relay_no_response","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","relay_router","relay_vlan","relay_no_response","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);
