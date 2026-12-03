@@ -242,3 +242,33 @@ test("A2.3.3c2b : relais direct DMZ vers serveur LAN, renouvellement et coupure"
  cmd(6,"simulation.advanceTime","simulation-clock",{seconds:1350});
  assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
 });
+
+test("A2.3.3d : absence de réponse prouvée, APIPA et bail conservé",()=>{
+ const f=fixture();
+ ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:false,pools:[]}));
+ ok(configureRouterPort(f.reg,f.rt.id,f.rt.ports[1].id,{role:"dmz",mode:"static",address:"192.168.10.1",prefix:24}));
+ ok(configureRouterPort(f.reg,f.rt.id,f.rt.ports[2].id,{role:"lan",mode:"static",address:"192.168.20.1",prefix:24}));
+ const p=f.reg.createProfile("Serveur DHCP").profile;
+ ok(f.reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(f.reg.setProfileNetworkCapability(p.id,"dhcp-server",true));
+ const srv=f.reg.createAsset(p.id,{name:"SRV-DHCP"}).asset;
+ ok(f.reg.setAssetInterfaceIpv4(srv.id,srv.ports[0].id,{mode:"static",status:"connected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ const {portId,...pool}=f.pool;
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:true,pools:[pool]}));
+ ok(setInterfaceIpHelper(f.reg,f.rt.id,f.rt.ports[1].id,"192.168.20.2",true));
+ const cable=f.reg.createCable().cable;
+ ok(f.reg.connectCableEnd(cable.id,0,srv.ports[0].id));ok(f.reg.connectCableEnd(cable.id,1,f.rt.ports[2].id));
+
+ const scenario=()=>({format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a233failure",scenarioVersion:"1",registry:f.reg.exportState()});
+ const req=h=>h.dispatch({commandVersion:1,id:"request",type:"network.dhcp.request",targetId:f.pc.id,params:{portId:f.lan.id}});
+ const checkApipa=()=>{const r=req(createAssembly({scenario:scenario()}));assert.equal(r.status,"applied",JSON.stringify(r));assert.equal(r.result.dhcpStatus,"apipa");assert.equal(r.result.lease,null);};
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:false,pools:[pool]}));checkApipa();
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:true,pools:[{...pool,start:"192.168.30.100",end:"192.168.30.110",gateway:"192.168.30.1"}]}));checkApipa();
+ ok(f.reg.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:true,pools:[pool]}));
+ ok(setInterfaceIpHelper(f.reg,f.rt.id,f.rt.ports[1].id,"192.168.20.2",false));checkApipa();
+ ok(setInterfaceIpHelper(f.reg,f.rt.id,f.rt.ports[1].id,"192.168.20.2",true));
+ const h=createAssembly({scenario:scenario()}),first=req(h);assert.equal(first.status,"applied",JSON.stringify(first));
+ assert.equal(h.dispatch({commandVersion:1,id:"stop",type:"asset.update",targetId:srv.id,params:{info:{status:"Hors service"}}}).status,"applied");
+ const again=h.dispatch({commandVersion:1,id:"retry",type:"network.dhcp.request",targetId:f.pc.id,params:{portId:f.lan.id}});
+ assert.equal(again.status,"applied",JSON.stringify(again));assert.equal(again.result.dhcpStatus,"lease-retained");assert.deepEqual(again.result.lease,first.result.lease);
+});

@@ -24,10 +24,20 @@ function observeRelay(registry,assetId,portId,router,routerPort,iface){
  const {asset,port}=servers[0];
  const path=observeRouterRelayPath({registry,routerId:router.id,clientId:assetId,clientPortId:portId,
   serverId:asset.id,serverPortId:port.id,serverAddress:helper.serverAddress});
- if(!path.success)return {status:"unavailable",reason:path.code};
+ if(!path.success){
+  // L'arrêt d'un équipement est certain, mais ne prouve pas à lui seul
+  // que le trajet appartient au périmètre direct. Vérifier les deux segments.
+  const directServerPorts=router.ports.filter(p=>p.type==="ethernet-rj45"&&
+   p.id!==routerPort.id&&registry.explorePhysicalPath(port.id,p.id).connected);
+  if(path.code==="offline"&&directServerPorts.length===1)
+   return {status:"ok",kind:"relay_no_response",reason:"offline"};
+  return {status:"unavailable",reason:path.code};
+ }
  const source=subnet(iface.address,iface.prefix);
  const pools=asset.dhcpServerConfig.pools.filter(p=>p.prefix===iface.prefix&&
   subnet(p.start,p.prefix)===source&&subnet(p.end,p.prefix)===source);
+ if(!asset.dhcpServerConfig.enabled||pools.length===0)
+  return {status:"ok",kind:"relay_no_response",reason:asset.dhcpServerConfig.enabled?"missing_pool":"service_disabled"};
  if(pools.length!==1)return {status:"unavailable",reason:"relay_pool_not_determined"};
  return {status:"ok",kind:"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,
   enabled:asset.dhcpServerConfig.enabled};
@@ -57,8 +67,13 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(!iface||!["lan","dmz"].includes(iface.role)||iface.mode!=="static")
   return unknown("router_interface_not_evaluated");
  const pools=a.dhcpServerConfig.pools.filter(x=>x.portId===p.id);
- if(a.ipHelperConfig?.helpers?.["interface:"+p.id]?.enabled)
+ const helper=a.ipHelperConfig?.helpers?.["interface:"+p.id];
+ if(helper?.enabled){
+  if(pools.length&&a.dhcpServerConfig.enabled)return unknown("local_and_relay_candidates");
   return observeRelay(registry,assetId,portId,a,p,iface);
+ }
+ if(helper?.enabled===false&&pools.length===0)
+  return {status:"ok",kind:"relay_no_response",reason:"helper_disabled"};
  if(pools.length!==1)return unknown("pool_not_evaluated");
  const pool=pools[0];
  if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)
@@ -82,12 +97,12 @@ export function assemblyDhcpTransport(registry,projection){
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","relay_router","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["direct_router","relay_router","relay_no_response","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);
  const response=engine.dispatch({commandVersion:1,id:commandId,type:"dhcp.request",targetId,
-  params:observation.kind!=="no_direct_peer"?{serverId:observation.serverId,poolId:observation.poolId}:{}});
+  params:observation.serverId?{serverId:observation.serverId,poolId:observation.poolId}:{}});
  if(response.status!=="applied")return {success:false,code:response.code||"core_rejected"};
  const next=engine.exportState(),client=next.objectsById[targetId],ip=client.config.ipv4;
  const dhcpStatus=next.runtime[targetId]?.dhcpStatus;
