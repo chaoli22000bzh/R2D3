@@ -16,9 +16,9 @@ export function projectAssemblyNetwork(registry,definition){
   if(infrastructure)deferred.push({assetId:asset.id,reason:"active_infrastructure"});
   // Un service autonome possède une seule autorité de baux, indépendante
   // des interfaces physiques sur lesquelles il reçoit les requêtes.
-  if(!infrastructure&&asset.dhcpServerConfig?.pools.length){
+  if((!infrastructure||capabilities.includes("inter-vlan-routing"))&&asset.dhcpServerConfig?.pools.length){
    objects.push({id:asset.id+"/dhcp-service",assetId:asset.id,kind:"dhcp-server",
-    name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools,
+    name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools.map(({vlanNumber,...pool})=>pool),
     dhcpEnabled:asset.status==="En service"&&asset.dhcpServerConfig.enabled}});
   }
   if(asset.dnsServerConfig){
