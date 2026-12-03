@@ -4,6 +4,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
+import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
 import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
@@ -12,7 +13,7 @@ function fixture(){
  const make=name=>r.createAsset(p.id,{name}).asset;
  const a=make("A"),b=make("B"),c=make("C"),d=make("D");
  const s=r.createProfile("SW").profile;ok(r.addPortGroup(s.id,{type:"ethernet-rj45",prefix:"P",start:1,count:6}));
- for(const cap of ["ethernet-switching","vlan","inter-vlan-routing"])ok(r.setProfileNetworkCapability(s.id,cap,true));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing","dhcp-server"])ok(r.setProfileNetworkCapability(s.id,cap,true));
  const sw=r.createAsset(s.id,{name:"SW"}).asset;
  for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
  for(const i of [0,1,2])ok(setSwitchAccessPort(r,sw.id,sw.ports[i].id,10));
@@ -48,4 +49,48 @@ test("A2.4.6a : collision Wi-Fi/Ethernet et SVI dans le domaine réel",()=>{
  assert.equal(conflicts(h).length,0);
  ok(setSwitchVlanInterface(r,sw.id,10,"192.168.10.10",24));
  const h2=createAssembly({scenario:f.scenario()});assert.equal(conflicts(h2).length,1);assert.equal(ping(h2,a,b).conflict,true);
+});
+
+test("A2.4.6a : VLAN locaux distincts reliés en Access et interfaces du même actif",()=>{
+ const f=fixture(),{r,a,b,c,d,sw}=f;
+ f.ip(c,c.ports[0],12);
+ const profile=r.createProfile("SW2").profile;ok(r.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:3}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(profile.id,cap,true));
+ const sw2=r.createAsset(profile.id,{name:"SW2"}).asset;
+ ok(addSwitchVlan(r,sw2.id,30,"VLAN30"));
+ for(const p of sw2.ports)ok(setSwitchAccessPort(r,sw2.id,p.id,30));
+ ok(setSwitchAccessPort(r,sw.id,sw.ports[5].id,10));
+ f.ip(a,a.ports[1],10);f.wire(a.ports[1],sw2.ports[1]);
+ const link=f.wire(sw.ports[5],sw2.ports[0]);
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ const pairs=conflicts(h);assert.equal(pairs.length,1);assert.deepEqual(new Set(pairs[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,a.ports[1].id]));
+ assert.equal(ping(h,a,b).conflict,true);
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ cmd("cut","cable.detach",link.id,{end:1});assert.equal(conflicts(h).length,0);assert.equal(ping(h,a,b).success,true);
+ cmd("restore","cable.attach",link.id,{end:1,portId:sw2.ports[0].id});assert.equal(conflicts(h).length,1);
+});
+test("A2.4.6a : statique dans la plage, bail réel et effet DNS sans exclusion fictive",()=>{
+ const f=fixture(),{r,a,b,c,d,sw}=f;
+ f.ip(a,a.ports[0],100);f.ip(b,b.ports[0],2);f.ip(c,c.ports[0],12);
+ // Serveur DNS sur un actif autonome raccordé au même VLAN.
+ const sp=r.createProfile("DNS").profile;ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));ok(r.setProfileNetworkCapability(sp.id,"dns-server",true));
+ const srv=r.createAsset(sp.id,{name:"DNS"}).asset;f.ip(srv,srv.ports[0],3);
+ ok(r.setAssetDnsServerConfig(srv.id,{assetId:srv.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"host.atelier.test",type:"A",value:"192.168.10.3",ttl:120}]}]}));
+ ok(setSwitchAccessPort(r,sw.id,sw.ports[5].id,10));f.wire(srv.ports[0],sw.ports[5]);
+ ok(setSwitchVlanInterface(r,sw.id,10,"192.168.10.1",24));
+ ok(configureSwitchDhcp(r,sw.id,{enabled:true,pools:[{id:"v10",vlanNumber:10,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.3"],leaseSeconds:600}]}));
+ ok(r.setAssetInterfaceIpv4(c.id,c.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address:"192.168.10.100",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.3"]}));
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const dns=id=>cmd(id,"network.dns.clientResolve",a.id,{portId:a.ports[0].id,name:"host.atelier.test"}).dnsResult;
+ assert.equal(conflicts(h).length,0);assert.equal(dns("before").address,"192.168.10.3");
+ const lease=cmd("lease","network.dhcp.request",c.id,{portId:c.ports[0].id});assert.equal(lease.configuration.address,"192.168.10.100");
+ assert.equal(conflicts(h).length,1);assert.equal(ping(h,a,b).conflict,true);
+ assert.equal(dns("cached").fromCache,true);
+ cmd("flush","network.dns.flushCache",a.id,{portId:a.ports[0].id});assert.equal(dns("blocked").status,"unavailable");
+ const leaseBefore=h.exportState().modules.network.objectsById[c.id+"/interface/"+c.ports[0].id].config.ipv4.lease;
+ cmd("fix","network.ipv4.set",a.id,{portId:a.ports[0].id,configuration:{mode:"static",status:"connected",address:"192.168.10.99",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.3"]}});
+ assert.equal(conflicts(h).length,0);assert.equal(ping(h,a,b).success,true);assert.equal(dns("again").address,"192.168.10.3");
+ assert.deepEqual(h.exportState().modules.network.objectsById[c.id+"/interface/"+c.ports[0].id].config.ipv4.lease,leaseBefore);
 });
