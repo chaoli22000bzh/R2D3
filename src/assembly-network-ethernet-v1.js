@@ -1,57 +1,100 @@
-/* A2.4.1 : observation bornée du domaine Ethernet simple, par port.
- * Réutilise la continuité historique. Aucun état de service ni routage.
- * Les frontières actives et les boucles attendent A2.4.2/3.
+/* A2.4.2 : domaine L2 dérivé du registre, par port et VLAN local.
+ * Conventions VLAN V0.1 et STP V1, sans état supplémentaire.
  */
-import {ethernetPortReachable} from "./ethernet-switching-v1.js?v=1.3.0";
 import {createEngine} from "./r2d3-core.js?v=1.3.0";
-
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const blocked=reason=>({status:"ok",success:false,reason});
-const active=a=>!!a.boxConfig||a.networkCapabilities?.some(c=>/vlan|router|routing|wifi-ap|box|stp/i.test(c));
-const simple=a=>a.networkCapabilities?.includes("ethernet-switching")&&!active(a);
+const live=a=>a.status==="En service";
+const eth=p=>p.type==="ethernet-rj45";
+const sw=a=>a.networkCapabilities?.includes("ethernet-switching")&&!a.boxConfig;
+const managed=a=>!!a.vlanConfig;
+const frontier=a=>!!a.boxConfig||(!sw(a)&&a.networkCapabilities?.some(c=>/router|routing|wifi-ap|box/i.test(c)));
+const endpoint=p=>"port:"+p;
+const domain=(a,v)=>"switch:"+a.id+":"+v;
+export function observeAssemblyLayer2(registry,fromPortId,toPortId){
+ const assets=registry.listAssets(),terminals=new Map(),nodes=new Map(),edges=[],uncertain=new Set(),boundaries=new Set();
+ function node(id,asset=null){if(!nodes.has(id))nodes.set(id,asset);return id;}
+ for(const a of assets)for(const p of a.ports.filter(eth)){
+  terminals.set(p.id,{a,p});
+  if(!live(a))continue;
+  if(!sw(a)){node(endpoint(p.id));if(frontier(a))boundaries.add(endpoint(p.id));}
+  else if(!managed(a))node(domain(a,"untagged"),a);
+  else for(const v of a.vlanConfig.vlans)node(domain(a,v.id),a);
+ }
+ function modes(e){
+  const {a,p}=e;
+  if(!sw(a))return {mode:"access",members:[{node:endpoint(p.id),number:null}]};
+  if(!managed(a))return {mode:"access",members:[{node:domain(a,"untagged"),number:null}]};
+  const c=a.vlanConfig.ports[p.id];
+  if(!c)return {mode:"invalid",members:[]};
+  const ids=c.mode==="access"?[c.vlanId]:c.allowedVlanIds??[];
+  return {mode:c.mode,members:ids.map(id=>({node:domain(a,id),number:a.vlanConfig.vlans.find(v=>v.id===id)?.number}))};
+ }
+ // Les segments passifs sont lus par le registre : aucun pont entre ports d'un hôte.
+ const list=[...terminals.values()].filter(e=>live(e.a));
+ for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+  const x=list[i],y=list[j];
+  if(!registry.explorePhysicalPath(x.p.id,y.p.id).connected)continue;
+  const a=modes(x),b=modes(y);
+  const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
+  if(a.mode==="access"&&b.mode==="access")add(a.members[0],b.members[0]);
+  else if(a.mode==="trunk"&&b.mode==="trunk"){
+   for(const u of a.members)for(const v of b.members)if(u.number===v.number)add(u,v);
+  }else for(const m of [...a.members,...b.members])uncertain.add(m.node);
+ }
+ const start=endpoint(fromPortId),end=endpoint(toPortId);
+ if(!nodes.has(start)||!nodes.has(end))return unknown("Interfaces L2 non prises en charge");
+ function component(seed){
+  const visited=new Set([seed]),queue=[seed];
+  for(let i=0;i<queue.length;i++)for(const e of edges){
+   const next=e.a===queue[i]?e.b:e.b===queue[i]?e.a:null;
+   if(next!==null&&!visited.has(next)){visited.add(next);queue.push(next);}
+  }
+  return visited;
+ }
+ const source=component(start),target=component(end),same=source.has(end);
+ const relevant=new Set([...source,...target]);
+ if([...relevant].some(n=>uncertain.has(n)))return unknown("Liaison Access/Trunk hors périmètre");
+ // Une frontière L3 n'interdit pas la communication locale déjà démontrée.
+ if(!same&&[...relevant].some(n=>boundaries.has(n)))return unknown("Trajet actif non encore raccordé");
+ let loop=false,storm=false;const blockedLinks=[];
+ for(const group of same?[source]:[source,target]){
+  const parents=new Map([...group].map(n=>[n,n]));
+  const root=n=>{while(parents.get(n)!==n)n=parents.get(n);return n;};
+  const switches=[...group].map(n=>nodes.get(n)).filter(Boolean);
+  const protection=switches.every(managed),unmanaged=switches.every(a=>!managed(a));
+  for(const e of edges.filter(e=>group.has(e.a)&&group.has(e.b)).sort((a,b)=>a.key.localeCompare(b.key,"en"))){
+   const x=root(e.a),y=root(e.b);
+   if(x===y){
+    loop=true;
+    if(protection)blockedLinks.push(e.key);
+    else if(unmanaged)storm=true;
+    else return unknown("Boucle mixte hors périmètre");
+   }else parents.set(x,y);
+  }
+ }
+ if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
+ return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks};
+}
 export function observeAssemblyEthernet(registry,source,target){
  if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||
     source.configurationDeferred||target.configurationDeferred||source.objectId===target.objectId)
   return unknown("Interfaces Ethernet clientes explicites requises");
  const a=registry.getAsset(source.assetId),b=registry.getAsset(target.assetId);
  if(!a||!b)return unknown("Équipement introuvable");
- if(a.status!=="En service"||b.status!=="En service")return blocked("Équipement hors service");
+ if(!live(a)||!live(b))return blocked("Équipement hors service");
  const endpoints=[source,target].map(m=>registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId));
  if(endpoints.some(p=>!p?.ipv4))return unknown("Configuration IPv4 absente");
  if(endpoints.some(p=>!p.ipv4.address))return blocked("Adresse IPv4 non attribuée");
- // Frontières et boucles : examiner uniquement les composants effectivement
- // reliés à chacun des deux ports, sans traverser les équipements clients.
- const assets=registry.listAssets();
- const component=port=>assets.filter(x=>x.ports.some(p=>p.type==="ethernet-rj45"&&
-  ethernetPortReachable(registry,port,p.id)));
- const ca=component(source.portId),cb=component(target.portId);
- if([...ca,...cb].some(active))return unknown("Infrastructure active non encore raccordée");
- // Une boucle de switchs simples est hors de cette première tranche.
- // Les segments passifs servent à compter les arêtes entre commutateurs,
- // y compris les boucles locales et les chemins via prises/panneaux.
- for(const group of [ca,cb]){
-  const switches=group.filter(x=>simple(x)&&x.status==="En service");
-  const parent=new Map(switches.map(x=>[x.id,x.id]));
-  const root=id=>{while(parent.get(id)!==id)id=parent.get(id);return id;};
-  const ports=switches.flatMap(x=>x.ports.filter(p=>p.type==="ethernet-rj45").map(p=>({assetId:x.id,portId:p.id})));
-  for(let i=0;i<ports.length;i++)for(let j=i+1;j<ports.length;j++){
-   const x=ports[i],y=ports[j];
-   if(!registry.explorePhysicalPath(x.portId,y.portId).connected)continue;
-   const r=root(x.assetId),s=root(y.assetId);
-   if(r===s)return unknown("Boucle Ethernet à évaluer en A2.4.2");
-   parent.set(r,s);
-  }
- }
- const connected=ethernetPortReachable(registry,source.portId,target.portId);
- if(!connected)return blocked("Liaison Ethernet interrompue");
- // Un scénario de lecture éphémère ne possède ni bail, ni cache ni horloge
- // métier. Le Core contrôle les masques et les conflits des deux interfaces.
+ const l2=observeAssemblyLayer2(registry,source.portId,target.portId);
+ if(!l2.success)return l2;
  const objects=[source,target].map((m,i)=>({id:m.objectId,kind:"network-interface",name:m.objectId,
   ports:[{id:m.portId,type:"rj45"}],config:{ipv4:{mode:"static",interfaceId:m.portId,
    address:endpoints[i].ipv4.address,prefix:endpoints[i].ipv4.prefix}}}));
  const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:"assembly-ethernet-observation",
   scenarioVersion:"1",capabilities:{network:true},objects,links:[{id:"derived-ethernet-path",connected:true,
    endpoints:objects.map(o=>({objectId:o.id,portId:o.ports[0].id}))}]};
- try{return createEngine(scenario).query({type:"network.ping",sourceId:source.objectId,targetId:target.objectId});}
+ try{return {...createEngine(scenario).query({type:"network.ping",sourceId:source.objectId,targetId:target.objectId}),
+  loop:l2.loop,storm:l2.storm,blockedLinks:l2.blockedLinks};}
  catch{return unknown("Adressage IPv4 non pris en charge");}
 }
