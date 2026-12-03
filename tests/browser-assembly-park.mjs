@@ -93,7 +93,12 @@ try{
   await network.getByRole("button",{name:"Demander / renouveler le bail",exact:true}).click();
   await network.getByText(/Configuration enregistrée : DHCP : 169\.254\./).waitFor();
   const pcPort=visual.locator(".cv-device").filter({hasText:"PC01"}).getByRole("button",{name:"LAN1",exact:true});
-  const routerPort=visual.locator(".cv-device").filter({hasText:"RTR-DHCP"}).getByRole("button",{name:"GE2",exact:true});
+  const recipeDownload=page.waitForEvent("download");await page.locator("#save").click();
+  const recipe=JSON.parse(await readFile(await (await recipeDownload).path()));
+  const router=recipe.modules.registry.assets.find(a=>a.name==="RTR-DHCP");
+  const poolPort=router.ports.find(p=>p.id===router.dhcpServerConfig.pools[0].portId);
+  assert.ok(poolPort,"Port réellement associé à la plage DHCP");
+  const routerPort=visual.locator(".cv-device").filter({hasText:"RTR-DHCP"}).getByRole("button",{name:poolPort.name,exact:true});
   await pcPort.click();await routerPort.click();
   await network.getByRole("button",{name:"Demander / renouveler le bail",exact:true}).click();
   await network.getByText("Configuration enregistrée : DHCP : 192.168.10.100/24",{exact:true}).waitFor();
