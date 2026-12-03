@@ -3,15 +3,6 @@ import {createEngine,restoreEngine} from "./r2d3-core.js";
 const copy=x=>JSON.parse(JSON.stringify(x));
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const byId=list=>new Map(list.map(o=>[o.id,o]));
-const pools=c=>c.dhcpPools??(c.dhcpPool?[{id:"default",...c.dhcpPool}]:[]);
-const ipv4Number=s=>s.split(".").reduce((n,x)=>n*256+Number(x),0);
-function validLease(ip,objects,clock){
- if(!ip.lease)return true;
- const server=objects[ip.lease.serverId];
- const pool=server&&pools(server.config).find(p=>p.id===(ip.lease.poolId??"default"));
- return !!pool&&!!ip.address&&ip.lease.expires>clock&&ip.prefix===pool.prefix&&
-  ipv4Number(ip.address)>=ipv4Number(pool.start)&&ipv4Number(ip.address)<=ipv4Number(pool.end);
-}
 export function reconcileAssemblyNetwork({previousScenario,previousState,nextScenario,resetInterfaceIds=[]}){
  // Valider les deux scénarios et l'ancien état avant toute conservation.
  const old=restoreEngine(previousScenario,previousState).exportState();
@@ -35,14 +26,8 @@ export function reconcileAssemblyNetwork({previousScenario,previousState,nextSce
  }
  next.simulationClock=old.simulationClock;
  next.technicalEvidence=copy(old.technicalEvidence);
- for(const id of [...stable]){
-  const target=next.objectsById[id],ip=target.config.ipv4;
-  if(ip.mode==="dhcp"&&!validLease(ip,next.objectsById,next.simulationClock)){
-   target.config.ipv4={...ip,address:null,prefix:null,lease:null};
-   target.config.networkOptions={gateway:null,dns:[]};
-   stable.delete(id);
-  }
- }
+ // Le bail acquis reste valable jusqu'à son échéance, même si sa plage
+ // ou son serveur a disparu. Le Core traite les renouvellements/expiration.
  for(const [id,value] of Object.entries(old.runtime))if(stable.has(id))next.runtime[id]=copy(value);
  // DNS en cache demeure valide jusqu'au TTL, même si le serveur devient inaccessible.
  for(const key of ["dnsCaches","dnsLastResults","arpCaches"]){
