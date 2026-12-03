@@ -28,7 +28,7 @@ test("A2.5.1 : LAN Box, autorité DHCP commune, WAN isolé, renouvellement et re
 });
 test("A2.5.1 : bridge ne fournit ni commutation LAN ni DHCP privé",()=>{
  const f=fixture();ok(f.r.setBoxMode(f.box.id,"bridge"));const h=createAssembly({scenario:f.scenario()});
- const a=h.dispatch({commandVersion:1,id:"a",type:"network.dhcp.request",targetId:f.a.id,params:{portId:f.a.ports[0].id}});assert.equal(a.status,"rejected");
+ const a=h.dispatch({commandVersion:1,id:"a",type:"network.dhcp.request",targetId:f.a.id,params:{portId:f.a.ports[0].id}});assert.equal(a.status,"applied",JSON.stringify(a));assert.equal(a.result.configuration.address,f.r.getBoxWanEffective(f.box.id).address);assert.equal(a.result.lease.serverId,f.box.id+"/internet-dhcp");
  const b=h.dispatch({commandVersion:1,id:"b",type:"network.dhcp.request",targetId:f.b.id,params:{portId:f.b.ports[0].id}});assert.equal(b.status,"applied");assert.equal(b.result.dhcpStatus,"apipa");
 });
 
@@ -49,4 +49,19 @@ test("A2.5.1b : Ethernet et Wi-Fi Box partagent les baux et le domaine LAN",()=>
  cmd("disconnect","network.wifi.disconnect",wifi.id,{portId:port.id});assert.equal(ping().success,false);
  ok(r.setBoxMode(f.box.id,"bridge"));h=createAssembly({scenario:f.scenario()});
  assert.equal(h.dispatch({commandVersion:1,id:"bridge",type:"network.wifi.connect",targetId:wifi.id,params:{portId:port.id,apId:f.box.id,ssidId:"ssid-1"}}).status,"rejected");
+});
+
+test("A2.5.1c : DHCP opérateur Bridge persistant, coupure, restauration et WAN statique",()=>{
+ const f=fixture();ok(f.r.setBoxMode(f.box.id,"bridge"));const scenario=f.scenario(),wan=f.r.getBoxWanEffective(f.box.id);let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const req=()=>cmd("wan","network.dhcp.request",f.a.id,{portId:f.a.ports[0].id});
+ const a=req();assert.equal(a.configuration.address,wan.address);assert.equal(a.configuration.gateway,wan.gateway);assert.deepEqual(a.configuration.dns,wan.dns);
+ const key=f.a.id+"/interface/"+f.a.ports[0].id;
+ cmd("cut","cable.detach",f.link.id,{end:1});cmd("t1","simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(h.exportState().modules.network.runtime[key].dhcpLeasePhase,"t1-failed");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("restore","cable.attach",f.link.id,{end:1,portId:f.box.boxConfig.ports.lanPortIds[0]});cmd("t2","simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(h.exportState().modules.network.runtime[key].dhcpLeasePhase,"renewed-t2");
+ ok(f.r.setBoxWanConfig(f.box.id,{mode:"static",address:"90.14.10.250",prefix:24,gateway:"90.14.10.1",dns:["8.8.8.8"]}));h=createAssembly({scenario:f.scenario()});
+ assert.equal(req().dhcpStatus,"apipa");
 });
