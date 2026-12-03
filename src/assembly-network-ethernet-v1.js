@@ -10,6 +10,9 @@ const sw=a=>a.networkCapabilities?.includes("ethernet-switching")&&!a.boxConfig;
 const managed=a=>!!a.vlanConfig;
 const apTrunk=a=>!a.boxConfig&&a.networkCapabilities?.includes("wifi-ap")&&a.wifiConfig&&a.ports.filter(eth).length===1;
 const apVlans=a=>[...new Set(a.wifiConfig.ssids.filter(s=>s.enabled&&Number.isInteger(s.vlanNumber)).map(s=>s.vlanNumber))];
+// Gestion historique : réseau non marqué sur lien Access, VLAN 1 sur Trunk.
+// Ne pas joindre les domaines des SSID au domaine de gestion sauf VLAN 1 explicite.
+const apManagement=a=>domain(a,"management");
 const frontier=a=>!!a.boxConfig||(!sw(a)&&a.networkCapabilities?.some(c=>/router|routing|wifi-ap|box/i.test(c)));
 const endpoint=p=>"port:"+p;
 const domain=(a,v)=>"switch:"+a.id+":"+v;
@@ -19,7 +22,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  for(const a of assets)for(const p of a.ports.filter(eth)){
   terminals.set(p.id,{a,p});
   if(!live(a))continue;
-  if(apTrunk(a)){for(const n of apVlans(a))node(domain(a,"radio-"+n));}
+  if(apTrunk(a)){node(apManagement(a));for(const n of apVlans(a))node(domain(a,"radio-"+n));}
   else if(!sw(a)){node(endpoint(p.id));if(frontier(a))boundaries.add(endpoint(p.id));}
   else if(!managed(a))node(domain(a,"untagged"),a);
   else for(const v of a.vlanConfig.vlans)node(domain(a,v.id),a);
@@ -41,6 +44,17 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
   if(!registry.explorePhysicalPath(x.p.id,y.p.id).connected)continue;
   const a=modes(x),b=modes(y);
   const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
+  if(apTrunk(x.a)||apTrunk(y.a)){
+   if(apTrunk(x.a)&&apTrunk(y.a)){for(const m of [...a.members,...b.members])uncertain.add(m.node);uncertain.add(apManagement(x.a));uncertain.add(apManagement(y.a));continue;}
+   const ap=apTrunk(x.a)?x.a:y.a,other=apTrunk(x.a)?b:a;
+   const management={node:apManagement(ap),number:1};
+   if(other.mode==="access"){if(other.members.length===1)add(management,other.members[0]);}
+   else if(other.mode==="trunk"){
+    const m=other.members.find(v=>v.number===1);if(m)add(management,m);
+    for(const n of apVlans(ap)){const peer=other.members.find(v=>v.number===n);if(peer)add({node:domain(ap,"radio-"+n),number:n},peer);}
+   }else uncertain.add(management.node);
+   continue;
+  }
   if(a.mode==="access"&&b.mode==="access")add(a.members[0],b.members[0]);
   else if(a.mode==="trunk"&&b.mode==="trunk"){
    for(const u of a.members)for(const v of b.members)if(u.number===v.number)add(u,v);
