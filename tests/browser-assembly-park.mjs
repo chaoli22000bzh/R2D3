@@ -68,7 +68,7 @@ try{
   await network.locator("[name=network-port]").selectOption({label:"WIFI1 (Wi-Fi)"});
   await network.locator("[name=network-mode]").selectOption("dhcp");
   await network.getByRole("button",{name:"Enregistrer IPv4",exact:true}).click();
-  await network.getByText("Configuration enregistrée : DHCP (acquisition A2.3)",{exact:true}).waitFor();
+  await network.getByText("Configuration enregistrée : DHCP (sans adresse)",{exact:true}).waitFor();
   const cableDownload=page.waitForEvent("download");await page.locator("#save").click();
   const cableSaved=await readFile(await (await cableDownload).path());
   assert.equal(JSON.parse(cableSaved).modules.registry.cables.length,1);

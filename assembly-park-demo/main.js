@@ -1,8 +1,11 @@
-import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.2.3";
-import {createAssembly} from "../src/assembly-v1.js?v=1.2.3";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.2.3";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.2.3";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.2.3";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.3.0";
+import {createAssembly} from "../src/assembly-v1.js?v=1.3.0";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.3.0";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.3.0";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.3.0";
+import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.3.0";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.3.0";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.3.0";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
@@ -10,6 +13,17 @@ const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",s
 const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
 const pc=registry.createAsset(registry.listProfiles().find(p=>p.name==="Ordinateur").id,{name:"PC01"}).asset;
 registry.moveAssetToPlace(pc.id,office.id);
+// Banc A2.3 : équipements préconfigurés, câblage laissé à l'utilisateur.
+const must=r=>{if(!r.success)throw Error(JSON.stringify(r));return r;};
+const router=must(createRouter(registry,{name:"RTR-DHCP",ports:4})).asset;
+must(configureRouterPort(registry,router.id,router.ports[1].id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+must(configureRouterDhcp(registry,router.id,{enabled:true,pools:[{id:"lan",portId:router.ports[1].id,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:600}]}));
+const dp=must(registry.createProfile("Serveur DNS")).profile;
+must(registry.addPortGroup(dp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+must(registry.setProfileNetworkCapability(dp.id,"dns-server",true));
+const dns=must(registry.createAsset(dp.id,{name:"SRV-DNS"})).asset;
+must(registry.setAssetInterfaceIpv4(dns.id,dns.ports[0].id,{mode:"static",status:"disconnected",address:"192.168.20.2",prefix:24,gateway:null,dns:[]}));
+must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"host.atelier.test",type:"A",value:"192.168.20.10",ttl:120}]}]}));
 const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState()};
 let assembly=createAssembly({scenario}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
@@ -17,6 +31,7 @@ function mount(){
  for(const v of views)v.destroy();
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
  views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
+ views.push(mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
