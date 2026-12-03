@@ -563,6 +563,7 @@ function makeEngine(scenario, existing, options={}) {
             const reservationMatches=!ownReservation || ownReservation.address===ip.address;
             const address=ipv4ToInt(ip.address),lo=pool?ipv4ToInt(pool.start):null,hi=pool?ipv4ToInt(pool.end):null;
             if(pool && address!==null && address>=lo && address<=hi && !excluded && !reservedOther && !occupiedOther && reservationMatches){
+              ip.prefix=pool.prefix;
               ip.lease={...currentLease,serverId:server.id,start:previous,expires:previous+pool.leaseSeconds};
               client.config.networkOptions={gateway:pool.gateway,dns:[...pool.dns]};
               next.runtime[client.id]={dhcpStatus:"lease",dhcpLeasePhase:"renewed-"+event.phase,dhcpEventAt:previous};
