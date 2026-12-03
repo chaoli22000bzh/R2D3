@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
+import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const r=createAssetRegistry(),ap=createWifiAccessPoint(r,{name:"AP"}).asset;
@@ -38,4 +39,29 @@ test("A2.4.5a : borne désactivée et incompatibilité de sécurité sans associ
  assert.equal(connect().code,"security_incompatible");
  ok(f.r.setAssetClientWifi(f.pc.id,f.port.id,{ssid:"PRO",security:"wpa2-personal",password:"secret123"}));ok(configureWifiAp(f.r,f.ap.id,{enabled:false}));
  h=createAssembly({scenario:f.scenario()});assert.equal(connect().code,"ap_disabled");
+});
+
+test("A2.4.5b : association distincte du Trunk, domaine VLAN et coupure montante",()=>{
+ const f=fixture(),r=f.r;
+ const p=r.createProfile("Switch VLAN").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));for(const c of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(p.id,c,true));
+ const sw=r.createAsset(p.id,{name:"SW"}).asset;
+ for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
+ ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[10,20]));ok(setSwitchAccessPort(r,sw.id,sw.ports[1].id,10));ok(setSwitchAccessPort(r,sw.id,sw.ports[2].id,20));
+ const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;};
+ const uplink=wire(f.ap.ports.find(p=>p.type==="ethernet-rj45"),sw.ports[0]);
+ const pc2=r.createAsset(f.pc.profileId,{name:"PC2"}).asset,pc3=r.createAsset(f.pc.profileId,{name:"PC3"}).asset;
+ const lan=x=>x.ports.find(p=>p.type==="ethernet-rj45");wire(lan(pc2),sw.ports[1]);wire(lan(pc3),sw.ports[2]);
+ ok(r.setAssetClientWifi(f.pc.id,f.port.id,{ssid:"PRO",security:"wpa2-personal",password:"secret123"}));
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const query=type=>h.query({type,targetId:f.pc.id,portId:f.port.id});
+ assert.equal(query("network.wifi.domain").code,"not_associated");
+ cmd("connect","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:f.ap.id,ssidId:f.ssid.id});
+ const d=query("network.wifi.domain");assert.equal(d.success,true,JSON.stringify(d));assert.equal(d.vlanNumber,10);assert.ok(d.sourcePorts.includes(lan(pc2).id));assert.ok(!d.sourcePorts.includes(lan(pc3).id));
+ const saved=h.exportState();assert.deepEqual(h.exportState(),saved);h=createAssembly({scenario,savedState:saved});assert.deepEqual(query("network.wifi.domain"),d);
+ cmd("cut","cable.detach",uplink.id,{end:1});assert.equal(query("network.wifi.association").success,true);assert.equal(query("network.wifi.domain").code,"link_down");
+ cmd("restore","cable.attach",uplink.id,{end:1,portId:sw.ports[0].id});assert.equal(query("network.wifi.domain").success,true);
+ ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[20]));h=createAssembly({scenario:f.scenario()});
+ cmd("connect","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:f.ap.id,ssidId:f.ssid.id});
+ assert.equal(query("network.wifi.association").success,true);assert.equal(query("network.wifi.domain").code,"vlan_blocked");
 });

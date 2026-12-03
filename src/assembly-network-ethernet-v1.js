@@ -8,6 +8,8 @@ const live=a=>a.status==="En service";
 const eth=p=>p.type==="ethernet-rj45";
 const sw=a=>a.networkCapabilities?.includes("ethernet-switching")&&!a.boxConfig;
 const managed=a=>!!a.vlanConfig;
+const apTrunk=a=>!a.boxConfig&&a.networkCapabilities?.includes("wifi-ap")&&a.wifiConfig&&a.ports.filter(eth).length===1;
+const apVlans=a=>[...new Set(a.wifiConfig.ssids.filter(s=>s.enabled&&Number.isInteger(s.vlanNumber)).map(s=>s.vlanNumber))];
 const frontier=a=>!!a.boxConfig||(!sw(a)&&a.networkCapabilities?.some(c=>/router|routing|wifi-ap|box/i.test(c)));
 const endpoint=p=>"port:"+p;
 const domain=(a,v)=>"switch:"+a.id+":"+v;
@@ -17,12 +19,14 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  for(const a of assets)for(const p of a.ports.filter(eth)){
   terminals.set(p.id,{a,p});
   if(!live(a))continue;
-  if(!sw(a)){node(endpoint(p.id));if(frontier(a))boundaries.add(endpoint(p.id));}
+  if(apTrunk(a)){for(const n of apVlans(a))node(domain(a,"radio-"+n));}
+  else if(!sw(a)){node(endpoint(p.id));if(frontier(a))boundaries.add(endpoint(p.id));}
   else if(!managed(a))node(domain(a,"untagged"),a);
   else for(const v of a.vlanConfig.vlans)node(domain(a,v.id),a);
  }
  function modes(e){
   const {a,p}=e;
+  if(apTrunk(a))return {mode:"trunk",members:apVlans(a).map(number=>({node:domain(a,"radio-"+number),number}))};
   if(!sw(a))return {mode:"access",members:[{node:endpoint(p.id),number:null}]};
   if(!managed(a))return {mode:"access",members:[{node:domain(a,"untagged"),number:null}]};
   const c=a.vlanConfig.ports[p.id];

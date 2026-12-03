@@ -5,7 +5,8 @@ import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
-import {observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
+import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
+import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -183,6 +184,12 @@ export function createAssembly({scenario,savedState}={}){
     if(!source||source.administrativeStatus!=="En service")return {status:"unavailable",reason:"Interface client indisponible"};
     const engine=dnsEngine();
     return engine.query({type:"dns.resolve",sourceId:source.objectId,name:q.name,recordType:q.recordType,serverAddress:q.serverAddress});
+   }
+   case "network.wifi.domain":{
+    const path=observeWifiAttachment(registry,q.targetId,q.portId);
+    if(!path.success)return path;
+    const d=observeAssemblyLayer2(registry,path.endpoint,path.endpoint);
+    return {...d,vlanNumber:path.vlanNumber,apId:path.association.apId,ssidId:path.association.ssidId};
    }
    case "network.wifi.association":return observeWifiAssociation(registry,q.targetId,q.portId);
    case "network.interfaces":{
