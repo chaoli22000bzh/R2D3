@@ -109,7 +109,8 @@ const validClientWifi=(data,ports)=>data&&typeof data==="object"&&!Array.isArray
   typeof c.ssid==="string"&&c.ssid.length<=32&&
   ["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].includes(c.security)&&
   typeof c.password==="string"&&c.password.length<=63&&
-  (c.security==="open"?c.password==="":c.password===""||c.password.length>=8));
+  (c.security==="open"?c.password==="":c.password===""||c.password.length>=8)&&
+  (c.association===undefined||c.association&&typeof c.association.apId==="string"&&c.association.apId.length>0&&typeof c.association.ssidId==="string"&&c.association.ssidId.length>0&&["2.4","5","6"].includes(c.association.band)));
 // État des baux produit par le Core DHCP et conservé par l'actif box.
 const validBoxDhcpState=v=>v&&typeof v==="object"&&!Array.isArray(v)&&
  Number.isSafeInteger(v.clock)&&v.clock>=0&&Array.isArray(v.clients)&&
