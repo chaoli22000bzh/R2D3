@@ -96,7 +96,7 @@ function validDnsRecord(record,domain){
   if(record.type==="PTR")return name.endsWith(".in-addr.arpa")&&validDnsName(record.value);
   return validDnsName(record.value)&&(record.value.toLowerCase()===domain||record.value.toLowerCase().endsWith("."+domain));
 }
-function validDnsConfig(c) {
+export function validDnsConfig(c) {
   if(c.dnsZone===undefined && c.dnsEnabled===undefined)return true;
   if(typeof c.dnsEnabled!=="boolean"||!isObj(c.dnsZone)||
      !validDnsName(c.dnsZone.domain)||!Array.isArray(c.dnsZone.records)||!validDnsTtl(c.dnsZone.negativeTtl))return false;
