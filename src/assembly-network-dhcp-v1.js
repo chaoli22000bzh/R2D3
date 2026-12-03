@@ -39,19 +39,20 @@ export function observeDirectDhcp(registry,assetId,portId){
 }
 
 /* Transaction candidate : aucune mutation du registre ni de l'état fourni.
- * Les chemins non démontrés et l'APIPA sont traités dans les tranches suivantes.
+ * Seuls les chemins démontrés sont soumis au Core.
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||observation.kind!=="direct_router"||!observation.enabled)
+ if(observation.status!=="ok"||!["direct_router","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state);
  const targetId=interfaceObjectId(assetId,portId);
  const response=engine.dispatch({commandVersion:1,id:commandId,type:"dhcp.request",targetId,
-  params:{serverId:observation.serverId,poolId:observation.poolId}});
+  params:observation.kind==="direct_router"?{serverId:observation.serverId,poolId:observation.poolId}:{}});
  if(response.status!=="applied")return {success:false,code:response.code||"core_rejected"};
  const next=engine.exportState(),client=next.objectsById[targetId],ip=client.config.ipv4;
- if(next.runtime[targetId]?.dhcpStatus!=="lease")return {success:false,code:"dhcp_outcome_deferred"};
- return {success:true,state:next,configuration:{mode:"dhcp",status:"connected",address:ip.address,prefix:ip.prefix,
+ const dhcpStatus=next.runtime[targetId]?.dhcpStatus;
+ if(!["lease","lease-retained","apipa"].includes(dhcpStatus))return {success:false,code:"dhcp_outcome_deferred"};
+ return {success:true,state:next,dhcpStatus,configuration:{mode:"dhcp",status:observation.kind==="no_direct_peer"?"disconnected":"connected",address:ip.address,prefix:ip.prefix,
   gateway:client.config.networkOptions.gateway,dns:client.config.networkOptions.dns},lease:ip.lease};
 }
