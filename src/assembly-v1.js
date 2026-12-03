@@ -1,9 +1,9 @@
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
-import {restoreAssetRegistry} from "./asset-profiles.js?v=1.2.3";
-import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.2.3";
-import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.2.3";
-import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.2.3";
-import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js";
+import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
+import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
+import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3.0";
+import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
+import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);

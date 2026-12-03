@@ -1,5 +1,5 @@
-import {buildCablingViewModel,renderCablingVisual} from "../assembly-park-demo/shared/cabling-visual.js";
-import {mountCablingFrontpanel} from "../assembly-park-demo/shared/cabling-frontpanel.js";
+import {buildCablingViewModel,renderCablingVisual} from "../assembly-park-demo/shared/cabling-visual.js?v=1.3.0";
+import {mountCablingFrontpanel} from "../assembly-park-demo/shared/cabling-frontpanel.js?v=1.3.0";
 export function createCablingAdapter(assembly,commandId){
  const query=(type,params={})=>assembly.query({type,...params});
  const act=(type,targetId,params)=>{

@@ -1,9 +1,9 @@
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
-import {restoreEngine} from "./r2d3-core.js";
-import {observeRouterRelayPath} from "./router-dhcp-service-v1.js";
-import {interfaceObjectId} from "./assembly-network-projection-v1.js";
+import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
+import {observeRouterRelayPath} from "./router-dhcp-service-v1.js?v=1.3.0";
+import {interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 const subnet=(address,prefix)=>{
  if(typeof address!=="string"||!Number.isInteger(prefix)||prefix<1||prefix>30)return null;
  const n=address.split(".").reduce((v,x)=>(v*256+Number(x))>>>0,0);
