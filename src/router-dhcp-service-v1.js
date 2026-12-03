@@ -14,8 +14,8 @@ const network=(s,p)=>{const n=ipNum(s);return n===null||!Number.isInteger(p)||p<
 const isSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const router=(reg,id)=>{const a=reg?.getAsset?.(id);return a?.networkCapabilities?.includes("ipv4-router")?a:null;};
 const ethernet=a=>a.ports.filter(p=>p.type==="ethernet-rj45");
-const connected=(reg,device,rt)=>{
- const ports=ethernet(device);
+const connected=(reg,device,rt,portId)=>{
+ const ports=ethernet(device).filter(p=>portId===undefined||p.id===portId);
  if(ports.length!==1)return fail("client_port","L'équipement nécessite un port RJ45 unique");
  const portsRouter=ethernet(rt).filter(p=>reg.explorePhysicalPath(ports[0].id,p.id).connected);
  return portsRouter.length===1?{success:true,portId:portsRouter[0].id}:
@@ -81,13 +81,13 @@ export function requestRouterDhcp({registry,routerId,clientId,dhcpEngine,command
  * exclusivement à l'adaptateur DHCP commun. Pas de routage inventé.
  * V1 : PC et serveur chacun raccordés directement à un port distinct du routeur.
  */
-export function requestRouterRelayedDhcp({registry,routerId,clientId,serverId,serverAddress,dhcpEngine,commandId}){
+export function observeRouterRelayPath({registry,routerId,clientId,clientPortId,serverId,serverPortId,serverAddress}){
  const rt=router(registry,routerId),client=registry?.getAsset?.(clientId),server=registry?.getAsset?.(serverId);
  const helper=getAssetIpHelperConfig(registry,routerId);
  if(!rt||!client||!server||!helper)return fail("assets_missing","Routeur, client ou serveur IP Helper indisponible");
  if(new Set([routerId,clientId,serverId]).size!==3)return fail("invalid_assets","Équipements distincts requis");
  if([rt,client,server].some(a=>a.status!=="En service"))return fail("offline","Équipement hors service");
- const cp=connected(registry,client,rt),sp=connected(registry,server,rt);
+ const cp=connected(registry,client,rt,clientPortId),sp=connected(registry,server,rt,serverPortId);
  if(!cp.success)return cp;
  if(!sp.success)return sp;
  if(cp.portId===sp.portId)return fail("same_interface","Serveur et client doivent être sur des interfaces différentes");
@@ -100,9 +100,14 @@ export function requestRouterRelayedDhcp({registry,routerId,clientId,serverId,se
   return fail("invalid_network","Réseaux client et serveur distincts requis");
  if(ipNum(serverAddress)===null||network(serverAddress,si.prefix)!==network(si.address,si.prefix))
   return fail("server_network","Serveur DHCP hors du réseau de son interface");
- const options={registry,routerId,clientId,serverId,dhcpEngine,serverAddress,commandId};
- const transport={kind:ci.role==="dmz"?"dmz":"router",reachable:true};
- return relayDhcpViaCommonEngine({dhcpEngine,clientId,serverId,serverAddress,
+ return {success:true,clientRouterPortId:cp.portId,serverRouterPortId:sp.portId,
   clientNetwork:{address:ci.address,prefix:ci.prefix},
-  helper:helper.helpers["interface:"+cp.portId],transport,commandId});
+  helper:helper.helpers["interface:"+cp.portId],
+  transport:{kind:ci.role==="dmz"?"dmz":"router",reachable:true}};
+}
+export function requestRouterRelayedDhcp({registry,routerId,clientId,serverId,serverAddress,dhcpEngine,commandId}){
+ const path=observeRouterRelayPath({registry,routerId,clientId,serverId,serverAddress});
+ if(!path.success)return path;
+ return relayDhcpViaCommonEngine({dhcpEngine,clientId,serverId,serverAddress,
+  clientNetwork:path.clientNetwork,helper:path.helper,transport:path.transport,commandId});
 }
