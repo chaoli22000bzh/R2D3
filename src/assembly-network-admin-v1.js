@@ -1,7 +1,6 @@
 /* A2.4.6c : façade compatible avec les composants d'administration historiques.
  * Chaque écriture passe par le coordinateur ; aucune référence mutable au registre.
- * Le DHCP de gestion autonome n'est pas raccordé à l'autorité persistante : ne pas
- * accepter un bail produit par un moteur temporaire.
+ * Les demandes DHCP de gestion passent par le Core persistant du coordinateur.
  */
 export const adminConfigMethods=Object.freeze({"setAssetVlanConfig":"vlanConfig","setAssetRoutingConfig":"routingConfig","setAssetIpHelperConfig":"ipHelperConfig","setAssetDhcpServerConfig":"dhcpServerConfig","setAssetRouterConfig":"routerConfig","setAssetWifiConfig":"wifiConfig","setAssetManagementConfig":"managementConfig"});
 export function createAssemblyAdminRegistry({assembly,commandId}){
@@ -16,6 +15,10 @@ export function createAssemblyAdminRegistry({assembly,commandId}){
   listAssets:()=>query("asset.list").assets,
   listCables:()=>query("cable.list").cables,
   explorePhysicalPath:(fromPortId,toPortId)=>query("cable.path",{fromPortId,toPortId}),
+  requestManagementDhcp:id=>{
+   const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.management.dhcp.request",targetId:id,params:{},expectedRevision:assembly.getSnapshot().revision});
+   return r.status==="applied"?{...r.result,success:true,code:r.result.dhcpStatus,message:r.result.dhcpStatus==="apipa"?"Aucun bail DHCP : APIPA attribuée par le Core.":"Bail DHCP attribué par le Core."}:{success:false,code:r.code,message:r.message};
+  },
   updateAsset:(id,info)=>dispatch(id,"updateAsset",[info]),
   updateAssetVlanDefinition:(id,...args)=>dispatch(id,"updateAssetVlanDefinition",args),
   removeAssetVlanDefinition:(id,...args)=>dispatch(id,"removeAssetVlanDefinition",args)
