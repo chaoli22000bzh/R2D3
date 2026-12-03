@@ -120,7 +120,8 @@ export function createAssembly({scenario,savedState}={}){
      if(used.has(k))fail();used.add(k);
     }else if(state.runtime[key]?.dhcpStatus==="apipa"){
      if(!ip.address?.startsWith("169.254.")||ip.prefix!==16||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
-    }else if(ip.address!==null||ip.prefix!==null||state.runtime[key]!==undefined)fail();
+    }else if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length||
+       (state.runtime[key]!==undefined&&JSON.stringify(state.runtime[key])!==JSON.stringify({dhcpStatus:"released"})))fail();
     normalized.config.ipv4=base.config.ipv4;
     normalized.config.networkOptions=base.config.networkOptions;
    }else if(state.runtime[key]!==undefined)fail();
@@ -225,6 +226,21 @@ export function createAssembly({scenario,savedState}={}){
    case "network.dhcp.configure":
     if(!obj(p.configuration)||p.configuration.assetId!==target)break;
     run=()=>registry.setAssetDhcpServerConfig(target,p.configuration);break;
+   case "network.dhcp.release":
+    if(!id(p.portId))break;
+    run=()=>{
+     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
+     const v=registry.listAssetNetworkInterfaces(target).find(x=>x.id===p.portId)?.ipv4;
+     if(!m||m.configurationDeferred||v?.mode!=="dhcp")
+      return {success:false,code:"not_dhcp_client",message:"Interface DHCP indisponible."};
+     const engine=restoreEngine(projection.scenario,network);
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:"dhcp.release",targetId:m.objectId,params:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     const state=engine.exportState(),o=state.objectsById[m.objectId],ip=o.config.ipv4;
+     dhcpCandidate={success:true,state,lease:ip.lease,dhcpStatus:state.runtime[m.objectId].dhcpStatus,
+      configuration:{...v,address:ip.address,prefix:ip.prefix,gateway:o.config.networkOptions.gateway,dns:o.config.networkOptions.dns}};
+     return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
+    };break;
    case "network.dhcp.request":
     if(!id(p.portId))break;
     run=()=>{
