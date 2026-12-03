@@ -4,7 +4,7 @@ import {chromium} from "playwright";
 const browser=await chromium.launch();
 try{
  for(const colorScheme of ["light","dark"]){
-  const page=await browser.newPage({colorScheme});const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  const page=await browser.newPage({colorScheme});const errors=[];page.on("pageerror",e=>errors.push(e.message));const moduleRequests=[];page.on("request",r=>{if(r.resourceType()==="script")moduleRequests.push(r.url());});
   await page.goto("http://127.0.0.1:8766/assembly-park-demo/");
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).waitFor();
@@ -134,6 +134,9 @@ try{
   await services.locator("[name=service-seconds]").fill("120");
   await services.getByRole("button",{name:"Avancer",exact:true}).click();
   await services.getByText("Cache DNS : 0 entrée(s)",{exact:true}).waitFor();
+  const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
+  assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.3.0").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
 }finally{await browser.close();}
