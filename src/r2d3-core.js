@@ -337,12 +337,27 @@ function makeEngine(scenario, existing, options={}) {
       const configured=typeof options.effectiveDnsServers==="function"?options.effectiveDnsServers({sourceId:client.id,sourceAssetId:client.assetId,configured:clone(client.config.networkOptions?.dns??[]),name}):client.config.networkOptions?.dns??[];
       const serverIp=q.serverAddress??configured[0];
       if(!serverIp||!configured.includes(serverIp))return {status:"unavailable",reason:"Serveur DNS non configure sur le poste"};
-      const candidates=Object.values(state.objectsById).filter(o=>o.config.dnsEnabled!==undefined&&o.config.ipv4?.address===serverIp);
-      if(options.observeIpReachability&&candidates.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
-      const server=candidates[0];
+      const candidates=Object.values(state.objectsById).filter(o=>o.config.ipv4?.address===serverIp).flatMap(endpoint=>{
+        const services=endpoint.config.dnsEnabled!==undefined?[endpoint]:
+          endpoint.assetId?Object.values(state.objectsById).filter(o=>o.assetId===endpoint.assetId&&o.config.dnsZones!==undefined):[];
+        return services.map(server=>({endpoint,server}));
+      });
+      // Pour les objets DNS logiques, vérifier la carte qui porte l'adresse,
+      // non le service dépourvu de port. Ne pas confondre deux domaines isolés.
+      const logical=candidates.some(c=>c.server.config.dnsZones!==undefined);
+      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id).success):candidates;
+      if((logical||options.observeIpReachability)&&reachable.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
+      const selected=reachable[0],server=selected?.server;
       if(!server||!server.config.dnsEnabled)return {status:"unavailable",reason:"Serveur DNS indisponible"};
-      if(!networkPing(client.id,server.id).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
-      const zone=server.config.dnsZone,domain=zone.domain.toLowerCase();
+      if(!networkPing(client.id,selected.endpoint.id).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
+      const zones=server.config.dnsZones??[server.config.dnsZone];
+      const matches=zones.filter(z=>name===z.domain.toLowerCase()||name.endsWith("."+z.domain.toLowerCase()))
+        .sort((a,b)=>b.domain.length-a.domain.length);
+      const reverse=type==="PTR"?zones.filter(z=>z.records.some(r=>r.type==="PTR"&&r.name.toLowerCase()===name)):[];
+      if(!matches.length&&reverse.length>1)return {status:"unavailable",reason:"Enregistrement PTR ambigu"};
+      const zone=server.config.dnsZone??matches[0]??reverse[0];
+      if(!zone)return {status:"ok",found:false,reason:"name_outside_zone",serverId:server.id,serverAddress:serverIp,chain:[],ttl:60};
+      const domain=zone.domain.toLowerCase();
       const inZone=name===domain||name.endsWith("."+domain)||(type==="PTR"&&name.endsWith(".in-addr.arpa"));
       if(!inZone)return {status:"ok",found:false,reason:"name_outside_zone",serverId:server.id,serverAddress:serverIp,chain:[],ttl:dnsTtl(zone.negativeTtl,60)};
       let current=name;const visited=new Set(),chain=[];

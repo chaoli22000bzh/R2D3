@@ -115,6 +115,20 @@ export function createAssembly({scenario,savedState}={}){
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
+   case "network.dns.resolve":{
+    const source=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.portId);
+    if(!source||source.administrativeStatus!=="En service")return {status:"unavailable",reason:"Interface client indisponible"};
+    const engine=restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
+     const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
+     if(!x||!y||x.medium!=="ethernet-rj45"||y.medium!=="ethernet-rj45"||x.configurationDeferred||y.configurationDeferred)
+      return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
+     if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
+      return {status:"ok",success:false,reason:"Équipement hors service"};
+     // Le Core historique contrôle le lien, le sous-réseau et les conflits.
+     return restoreEngine(projection.scenario,network).query({type:"network.ping",sourceId,targetId});
+    }});
+    return engine.query({type:"dns.resolve",sourceId:source.objectId,name:q.name,recordType:q.recordType,serverAddress:q.serverAddress});
+   }
    case "network.interfaces":{
     const asset=registry.getAsset(q.targetId);
     if(!asset)return {status:"unavailable",code:"not_found"};
