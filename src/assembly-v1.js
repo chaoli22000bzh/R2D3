@@ -33,7 +33,7 @@ function restoreAssemblyNetwork(projection,saved){
  const current=projection.scenario;
  const legacy={...current,objects:current.objects.filter(o=>!["dhcp-server","dns-server"].includes(o.kind)).map(o=>{
   const result=copy(o);
-  delete result.config.dhcpPools;delete result.config.dhcpEnabled;
+  delete result.config.dhcpPools;delete result.config.dhcpEnabled;delete result.config.macAddress;
   return result;
  })};
  const expectedLegacy=createEngine(legacy).exportState();
@@ -46,6 +46,21 @@ function restoreAssemblyNetwork(projection,saved){
     saved.simulationClock===0&&Array.isArray(saved.technicalEvidence)&&saved.technicalEvidence.length===0){
   const checked=restoreEngine(legacy,saved).exportState();
   return {...expectedCurrent,revision:checked.revision};
+ }
+ // V2 antérieur aux MAC : enrichir uniquement les sauvegardes intégralement
+ // dépourvues de MAC projetées. La validation métier demeure obligatoire.
+ const interfaces=current.objects.filter(o=>o.kind==="network-interface");
+ if(interfaces.length&&interfaces.every(o=>saved.objectsById?.[o.id]?.config&&
+     !own(saved.objectsById[o.id].config,"macAddress"))){
+  const before={...current,objects:current.objects.map(o=>{const v=copy(o);delete v.config.macAddress;return v;})};
+  const checked=restoreEngine(before,saved).exportState();
+  for(const o of interfaces)checked.objectsById[o.id].config.macAddress=o.config.macAddress;
+  // Rétablir l'ordre canonique des propriétés de configuration pour la validation stricte.
+  for(const o of interfaces){
+   const target=checked.objectsById[o.id],config=target.config;
+   target.config={macAddress:o.config.macAddress,...config};
+  }
+  return restoreEngine(current,checked).exportState();
  }
  return restoreEngine(current,saved).exportState();
 }
