@@ -74,7 +74,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
   }
  }
  if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
- return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary};
+ return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
 }
 export function observeAssemblyEthernet(registry,source,target){
  if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||
