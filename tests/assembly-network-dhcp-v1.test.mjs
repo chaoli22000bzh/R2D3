@@ -7,7 +7,7 @@ import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createEngine} from "../src/r2d3-core.js";
 import {requestDirectDhcpCandidate,observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
-import {projectAssemblyNetwork,interfaceObjectId} from "../src/assembly-network-projection-v1.js";
+import {projectAssemblyNetwork,interfaceObjectId,interfaceMacAddress} from "../src/assembly-network-projection-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const reg=createAssetRegistry(),rt=createRouter(reg,{name:"Routeur DHCP",ports:4}).asset;
@@ -331,6 +331,7 @@ test("A2.3.5b : migration V1 et projection historique A2.2 V2 avec routeur DHCP"
  const routerKey=interfaceObjectId(f.rt.id,f.rt.ports[1].id);
  delete old.modules.network.objectsById[routerKey].config.dhcpPools;
  delete old.modules.network.objectsById[routerKey].config.dhcpEnabled;
+ for(const o of Object.values(old.modules.network.objectsById))delete o.config.macAddress;
  assert.deepEqual(createAssembly({scenario,savedState:old}).exportState(),expected);
  const v1=structuredClone(old);v1.schemaVersion=1;delete v1.modules.network;
  const migrated=createAssembly({scenario,savedState:v1});
@@ -427,4 +428,27 @@ test("A2.3.7 : DHCP autonome direct, autorité commune, renouvellement, arrêt e
  assert.match(req(7,f.lan).configuration.address,/^169\.254\./);
  cmd(8,"network.dhcp.configure",srv.id,{configuration:conf});
  assert.equal(req(9,f.lan).configuration.address,"192.168.10.100");
+});
+
+test("A2.3.7b : MAC stable par interface, réservation, exclusion et migration V2",()=>{
+ const f=fixture(),mac=interfaceMacAddress(f.lan.id),other=interfaceMacAddress(f.lan2.id);
+ assert.notEqual(mac,other);assert.match(mac,/^02-00-01-(?:[0-9A-F]{2}-){2}[0-9A-F]{2}$/);
+ const pool={...f.pool,exclusions:["192.168.10.100"],reservations:[{mac,address:"192.168.10.105"}]};
+ ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:true,pools:[pool]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a237mac",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(i,type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id:String(i),type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res;};
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ assert.equal(read().objectsById[key].config.macAddress,mac);
+ assert.equal(cmd(1,"network.dhcp.request",f.pc.id,{portId:f.lan.id}).result.configuration.address,"192.168.10.105");
+ cmd(2,"simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t1");
+ const saved=h.exportState(),old=structuredClone(saved);
+ for(const o of Object.values(old.modules.network.objectsById))delete o.config.macAddress;
+ h=createAssembly({scenario,savedState:old});assert.deepEqual(h.exportState(),saved);
+ const bad=structuredClone(saved);bad.modules.network.objectsById[key].config.macAddress=other;
+ assert.throws(()=>createAssembly({scenario,savedState:bad}));
+ cmd(3,"cable.detach",f.cable.id,{end:0});
+ cmd(4,"cable.attach",f.cable.id,{end:0,portId:f.lan2.id});
+ assert.equal(cmd(5,"network.dhcp.request",f.pc.id,{portId:f.lan2.id}).result.configuration.address,"192.168.10.101");
 });
