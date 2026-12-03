@@ -12,7 +12,7 @@ const bands=[["2.4","2,4 GHz"],["5","5 GHz"],["6","6 GHz"]];
 const tabs=[["overview","Vue d’ensemble"],["lan","LAN / IPv4"],["networks","Réseaux Wi-Fi"],["radios","Radios"]];
 const opt=(choices,current)=>choices.map(([value,label])=>'<option value="'+esc(value)+'"'+(String(current)===String(value)?" selected":"")+'>'+esc(label)+'</option>').join("");
 
-export function mountWifiAdmin({root,registry,assetId,onChange}={}){
+export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=true}={}){
  if(!root||!registry?.getAsset)throw Error("Élément ou registre réseau absent.");
  const initial=getWifiConfig(registry,assetId);
  if(!initial)throw Error("Point d’accès Wi-Fi introuvable.");
@@ -50,7 +50,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange}={}){
     (dhcp?
       '<p class="wifi-admin-ip-status">Adresse obtenue : '+esc(lanDraft.address||"En attente d’attribution DHCP")+
       (lanDraft.prefix!=null?'/'+lanDraft.prefix:'')+'</p>'+
-      '<p class="wifi-admin-ip-note">Sans serveur DHCP accessible, le Core R2D3 attribue une adresse APIPA.</p><button type="button" class="wifi-admin-secondary wifi-admin-renew" data-dhcp-renew>Renouveler DHCP</button>'
+      '<p class="wifi-admin-ip-note">'+(managementDhcp?'Sans serveur DHCP accessible, le Core R2D3 attribue une adresse APIPA.':'DHCP de gestion non raccordé dans ce banc.')+'</p><button type="button" class="wifi-admin-secondary wifi-admin-renew" data-dhcp-renew'+(managementDhcp?'':' disabled')+'>Renouveler DHCP</button>'
      :'<div class="wifi-admin-ip-fields">'+
        '<label class="wifi-admin-label wifi-admin-ip">Adresse IPv4<input data-lan-field="address" inputmode="decimal" maxlength="15" value="'+esc(lanDraft.address||"")+'" placeholder="192.168.1.10"></label>'+
        '<label class="wifi-admin-label wifi-admin-ip">Masque de sous-réseau<input data-lan-mask inputmode="decimal" maxlength="15" value="'+esc(lanMask)+'" placeholder="255.255.255.0"></label>'+
@@ -183,7 +183,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange}={}){
    draft=copy(get());lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);dirty=false;feedback="Configuration enregistrée.";feedbackError=false;render();
   }
   else status(result.message||"Configuration refusée.",true);
-  if(result.success&&lanDraft.mode==="dhcp"&&lanDraft.address===null){
+  if(managementDhcp&&result.success&&lanDraft.mode==="dhcp"&&lanDraft.address===null){
    const lease=requestWifiManagementDhcp({registry,apId:assetId});
    if(lease.success){
     lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
@@ -209,6 +209,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange}={}){
   if(e.target.closest("[data-dhcp-renew]")){
    collect();
    if(dirty){status("Enregistrez les modifications avant le renouvellement DHCP.",true);return;}
+   if(!managementDhcp){status("DHCP de gestion non raccordé dans ce banc.",true);return;}
    const renewal=requestWifiManagementDhcp({registry,apId:assetId});
    if(renewal.success){
     lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
@@ -239,7 +240,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange}={}){
    if(password){password.disabled=e.target.value==="open";if(password.disabled)password.value="";}
   }
  };
- if(lanDraft.mode==="dhcp"&&lanDraft.address===null&&registry.listCables){
+ if(managementDhcp&&lanDraft.mode==="dhcp"&&lanDraft.address===null&&registry.listCables){
   const acquisition=requestWifiManagementDhcp({registry,apId:assetId});
   if(acquisition.success){
    lanDraft=copy(asset().managementConfig);
