@@ -8,7 +8,7 @@ function fixture(){
  ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
  const a=r.createAsset(p.id,{name:"A"}).asset,b=r.createAsset(p.id,{name:"B"}).asset,w=r.createAsset(p.id,{name:"WAN"}).asset;
  const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x));ok(r.connectCableEnd(c.id,1,y));return c;};
- const c=box.boxConfig,link=wire(a.ports[0].id,c.ports.lanPortIds[0]);wire(b.ports[0].id,c.ports.lanPortIds[1]);wire(w.ports[0].id,c.ports.wanPortId);
+ const c=box.boxConfig,link=wire(a.ports[0].id,c.ports.lanPortIds[0]);wire(b.ports[0].id,c.ports.lanPortIds[1]);const forbidden=r.createCable().cable;ok(r.connectCableEnd(forbidden.id,0,w.ports[0].id));assert.equal(r.connectCableEnd(forbidden.id,1,c.ports.wanPortId).code,"box_wan_virtual");
  const dhcp=x=>ok(r.setAssetInterfaceIpv4(x.id,x.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
  dhcp(a);dhcp(b);ok(r.setAssetInterfaceIpv4(w.id,w.ports[0].id,{mode:"static",status:"connected",address:"192.168.1.50",prefix:24,gateway:null,dns:[]}));
  const scenario=()=>({format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a251-box",scenarioVersion:"1",registry:r.exportState()});
