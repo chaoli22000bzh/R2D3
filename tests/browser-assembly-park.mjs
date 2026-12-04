@@ -83,8 +83,8 @@ try{
   await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
   assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   // A2.3 : repartir du banc initial pour vérifier les services réels.
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.6");
-  assert.equal(await page.title(),"Parc informatique | 1.4.6");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.7");
+  assert.equal(await page.title(),"Parc informatique | 1.4.7");
   const services=page.locator("#services");
   await network.locator("[name=network-asset]").selectOption({label:"PC01"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
@@ -160,7 +160,7 @@ try{
   await admin.locator("[data-dhcp-renew]").click();
   await admin.locator(".wifi-admin-ip-status").filter({hasText:"169.254."}).waitFor();
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.6&box=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.7&box=1");
    await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
    await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("bridge");
    await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
@@ -181,7 +181,7 @@ try{
    console.log("PASS administration Box routeur/bridge, thème "+colorScheme);
    const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.6").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.7").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   // A2.6.6 : export/import de la configuration administrative dans le même parc.
   const finalDownload=page.waitForEvent("download");await page.locator("#save").click();
   const finalSaved=await readFile(await (await finalDownload).path());
@@ -198,14 +198,50 @@ try{
   const restoredDownload=page.waitForEvent("download");await page.locator("#save").click();
   const restored=JSON.parse(await readFile(await (await restoredDownload).path()));
   assert.deepEqual(restored,JSON.parse(finalSaved));
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.7&print=1");
+  await admin.locator("[name=admin-asset]").selectOption({label:"IMP01"});
+  await admin.locator("[name=print-source]").selectOption({label:"PC01 / LAN1"});
+  await admin.locator('[name="document"]').fill("rapport-a3.pdf");
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  await admin.getByRole("cell",{name:"rapport-a3.pdf",exact:true}).waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"MFC01"});
+  await admin.locator("[name=print-source]").selectOption({label:"PC02 / LAN1"});
+  await admin.locator('[name="document"]').fill("mfc-a3.pdf");
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  await admin.getByRole("cell",{name:"mfc-a3.pdf",exact:true}).waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"IMP01"});
+  await admin.getByRole("cell",{name:"rapport-a3.pdf",exact:true}).waitFor();
+  await admin.locator("[name=print-source]").selectOption({label:"PC01 / LAN1"});
+  const cv=page.locator("#cabling-visual");
+  await cv.getByRole("button",{name:"cable-1",exact:true}).click();
+  await cv.getByRole("button",{name:"Débrancher B",exact:true}).click();
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  await admin.locator(".r2-print-feedback[data-ok=false]").waitFor();
+  assert.equal(await admin.locator(".r2-print-table tbody tr").count(),1);
+  await admin.getByRole("button",{name:"Traiter l’étape suivante",exact:true}).click();
+  await admin.getByRole("cell",{name:"En cours",exact:true}).waitFor();
+  await admin.getByRole("button",{name:"Traiter l’étape suivante",exact:true}).click();
+  await admin.getByRole("cell",{name:"Imprimé",exact:true}).waitFor();
+  await admin.getByRole("button",{name:"Journal",exact:true}).click();
+  await admin.getByText("Imprimé",{exact:true}).last().waitFor();
+  const printDownload=page.waitForEvent("download");await page.locator("#save").click();
+  const printSaved=await readFile(await (await printDownload).path());
+  assert.equal(JSON.parse(printSaved).schemaVersion,3);
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-print.json",mimeType:"application/json",buffer:printSaved});
+  await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"IMP01"});
+  await admin.getByRole("cell",{name:"Imprimé",exact:true}).waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"MFC01"});
+  await admin.getByRole("cell",{name:"mfc-a3.pdf",exact:true}).waitFor();
+  console.log("PASS impression assemblée, files indépendantes, coupure et restauration, thème "+colorScheme);
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
  // Contrôle fonctionnel sur viewport smartphone, sans prétendre à une appréciation visuelle humaine.
  for(const colorScheme of ["light","dark"]){
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,colorScheme});
   const errors=[];mobile.on("pageerror",e=>errors.push(e.message));
-  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.6&box=1");
-  assert.equal(await mobile.title(),"Parc informatique | 1.4.6");
+  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.7&box=1");
+  assert.equal(await mobile.title(),"Parc informatique | 1.4.7");
   assert.equal(await mobile.evaluate(()=>matchMedia("(prefers-color-scheme: dark)").matches),colorScheme==="dark");
   const admin=mobile.locator("#admin");
   await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
