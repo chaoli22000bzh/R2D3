@@ -362,7 +362,7 @@ try{
   assert.equal(await destination.inputValue(),slash+slash+"SRV-FICHIERS"+slash+"Comptabilite");
   await scan("smb-julie.pdf");
   await admin.locator('[data-mfc-tab="journal"]').click();
-  await admin.getByText("smb-julie.pdf",{exact:true}).waitFor();await admin.locator('[data-mfc-section="journal"]').getByRole("row").filter({has:admin.getByRole("cell",{name:"smb-julie.pdf",exact:true})}).getByRole("cell",{name:"Julie Martin",exact:true}).waitFor();
+  await admin.getByText("smb-julie.pdf",{exact:true}).waitFor();await admin.locator('[data-mfc-section="journal"]').getByRole("row").filter({has:page.getByRole("cell",{name:"smb-julie.pdf",exact:true})}).getByRole("cell",{name:"Julie Martin",exact:true}).waitFor();
   await open("MFC02");assert.equal(await login.locator("[data-login-form]").isVisible(),true);
   await connect("SRV-FICHIERS"+slash+"Administrateur","demo-local");
   await login.locator("[data-login-user]").getByText(/Administrateur local/).waitFor();
