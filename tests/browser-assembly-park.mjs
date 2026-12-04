@@ -645,7 +645,7 @@ try{
 
 
   // A4.4 : Outlook sur deux profils du même parc, même boîte, brouillons indépendants.
-  const outlookOpen=async p=>{await p.locator('[data-app="outlook"]:visible').first().click();const app=p.locator(".ou-app");await app.waitFor();return app;};
+  const outlookOpen=async p=>{const close=p.locator(".c2win-window > header [data-close]");if(await close.isVisible())await close.click();await p.locator('.c2win-icons [data-app="outlook"]').click();const app=p.locator(".ou-app");await app.waitFor();return app;};
   const configure=async(app,email,password,type="imap")=>{
    await app.locator('[data-action="settings"]').click();
    await app.locator('[data-action="add-account"]').click();
@@ -654,7 +654,7 @@ try{
    await form.locator('[name="email"]').fill(email);
    if(type==="m365"){await form.locator('[name="username"]').fill(email);await form.locator('[name="password"]').fill(password);}
    else{await form.locator('[name="incomingHost"]').fill((type==="pop3"?"pop":"imap")+".atelier.test");await form.locator('[name="incomingPort"]').fill(type==="pop3"?"995":"993");await form.locator('[name="incomingSecurity"]').selectOption("ssl");await form.locator('[name="incomingUsername"]').fill(email);await form.locator('[name="incomingPassword"]').fill(password);await form.locator('[name="outgoingHost"]').fill("smtp.atelier.test");await form.locator('[name="outgoingPort"]').fill("587");await form.locator('[name="outgoingSecurity"]').selectOption("starttls");}
-   await form.locator('button[type="submit"]').click();await app.locator(".ou-settings").waitFor({state:"hidden"});
+   await form.locator('button[type="submit"]').click();await app.locator(".ou-settings-feedback").filter({hasText:"Le compte a été configuré."}).waitFor();await app.getByRole("button",{name:"Fermer les paramètres",exact:true}).click();await app.locator(".ou-settings").waitFor({state:"hidden"});
   };
   const mail1=await outlookOpen(pc1),mail2=await outlookOpen(pc2);
   await configure(mail1,"accueil@atelier.test","demo-smtp-1");
