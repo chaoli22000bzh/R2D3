@@ -15,6 +15,7 @@ import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
+import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.11";
 import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
 import {createScanServiceV1} from "./scan-service-v1.js";
 import {createStorageCore} from "./storage-core-v1.js";
@@ -127,20 +128,22 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const applied=new Set(),listeners=new Set();
  let restoredNetwork,restoredPrint,restoredStorage,restoredScan,printVersion=false,scanVersion=false;
  const storageEnabled=own(definition,"storage"),identityEnabled=own(definition,"identity");
- let restoredIdentity,restoredSmb;
+ let restoredIdentity,restoredSmb,restoredMail,restoredSmtp;
+ const mailEnabled=own(definition,"mail");
+ if(mailEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.5");
  if(identityEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.4");
  if(savedState!==undefined){
   const s=copy(savedState);
-  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5,6].includes(s.schemaVersion)||
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5,6,7].includes(s.schemaVersion)||
      s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
      !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
      s.revision>s.appliedCommandIds.length)
    throw Error("Sauvegarde assemblée incompatible");
-  if(s.schemaVersion===6){
+  if(s.schemaVersion>=6){
    const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
    if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
-      !exact(s.modules,["registry","network","print","storage","scan","identity","smb"]))throw Error("Structure de sauvegarde V6 inattendue.");
+      !exact(s.modules,["registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7?["mail","smtp"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
    if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
       !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
        (own(a,"timestamp")&&typeof a.timestamp!=="string")||
@@ -161,12 +164,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(!storageEnabled||!obj(s.modules.storage))throw Error("État USB incompatible");
    restoredStorage=s.modules.storage;
   }else if(own(s.modules,"storage"))throw Error("État USB inattendu");
-  if(s.schemaVersion===6){
+  if(s.schemaVersion===6||(s.schemaVersion===7&&identityEnabled)){
    if(!identityEnabled||!obj(s.modules.identity)||!obj(s.modules.smb))throw Error("État Identity Access incompatible");
    restoredIdentity=s.modules.identity;restoredSmb=s.modules.smb;
   }else if(own(s.modules,"identity")||own(s.modules,"smb"))throw Error("État Identity Access inattendu");
+  if(s.schemaVersion===7){
+   if(!mailEnabled||!obj(s.modules.mail)||!obj(s.modules.smtp))throw Error("État messagerie incompatible");
+   restoredMail=s.modules.mail;restoredSmtp=s.modules.smtp;
+  }else if(own(s.modules,"mail")||own(s.modules,"smtp"))throw Error("État messagerie inattendu");
   if(s.schemaVersion>=5){
-   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>!((s.schemaVersion===6?["usb_key","smb"]:["usb_key"]).includes(a?.destination)))))throw Error("État scan partagé incompatible");
+   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>!((["usb_key",...(s.schemaVersion>=6&&identityEnabled?["smb"]:[]),...(s.schemaVersion===7?["smtp"]:[])]).includes(a?.destination)))))throw Error("État scan partagé incompatible");
    restoredScan=s.modules.scan;scanVersion=true;
   }else if(own(s.modules,"scan"))throw Error("État scan inattendu");
   revision=s.revision;
@@ -271,15 +278,17 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  let scanState=scanStateFor(registry,definition,storageState,restoredScan);
  const smb=identityEnabled?createAssemblySmb({assembly:{query},definition:definition.identity,identityModule,resolveSmbCredential,savedIdentity:restoredIdentity,savedConfig:restoredSmb}):null;
  if(smb&&definition.identity.machines.some(m=>m.kind==="mfc"&&!own(scanState,m.assetId)))throw Error("Multifonction Identity incohérent");
+ const mail=mailEnabled?createAssemblyMail({assembly:{query},definition:definition.mail,savedMail:restoredMail,savedSmtp:restoredSmtp}):null;
+ if(mail&&mail.sourceIds().some(id=>!own(scanState,id)))throw Error("Multifonction SMTP incohérent");
  if(Object.keys(scanState).length)scanVersion=true;
  let printState=printStateFor(registry,restoredPrint);
  if(Object.keys(printState).length)printVersion=true;
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
- const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{})},appliedCommandIds:[...applied]});
+  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function dnsEngine(){
@@ -304,6 +313,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
+   case "scan.smtp.config":{
+    if(!mail?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
+    return {status:"ok",config:mail.config(q.targetId)};
+   }
    case "scan.smb.config":
    case "scan.smb.status":{
     if(!smb?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
@@ -422,8 +435,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,sessionAction=false;
+  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,smtpConfigCandidate,sessionAction=false;
   switch(c.type){
+   case "scan.smtp.configure":{
+    if(!mail?.has(target)||!validAssemblySmtpConfig(p))break;
+    run=()=>{smtpConfigCandidate=p;return {success:true};};break;
+   }
    case "scan.smb.authenticate":
    case "scan.smb.disconnect":
    case "scan.smb.configure":{
@@ -439,6 +456,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>{smb.begin();identityTransaction=true;return smb.command(p.request);};break;
    }
    case "scan.submit":{
+    if(p.destination==="smtp"){
+     if(!own(scanState,target)||!mail?.has(target)||typeof p.to!=="string"||Object.keys(p).some(k=>!["destination","to","document"].includes(k)))break;
+     run=()=>{
+      mail.begin();mailTransaction=true;
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),smtpClient:mail.scanClient(target)});
+      const result=scan.submit({destination:"smtp",document:p.document,to:p.to,config:mail.config(target)});
+      if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
+      return result;
+     };break;
+    }
     if(p.destination==="smb"){
      if(!own(scanState,target)||!smb?.has(target)||!id(p.path)||Object.keys(p).some(k=>!["destination","path","document"].includes(k)))break;
      run=()=>{
@@ -696,6 +723,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     result=run();
     if(!result.success&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
      if(identityTransaction)smb.rollback();
+     if(mailTransaction)mail.rollback();
      if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
      return reject(result.code,result.message);
     }
@@ -715,7 +743,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
     const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
-    changed=sessionAction||identityTransaction||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    changed=sessionAction||identityTransaction||mailTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -750,12 +778,15 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      validateDirectState(registry,candidate,network);
      projection=candidate;
      if(smb&&(registryChanged||identityTransaction))smb.validate();
+     if(mail&&registryChanged){mail.validate();if(mail.sourceIds().some(id=>!own(scanCandidate??scanState,id)))throw Error("Multifonction SMTP incohérent");}
     }
     if(printCandidate!==undefined){printState=printCandidate;if(Object.keys(printState).length)printVersion=true;}
     if(storageCandidate!==undefined)storageState=storageCandidate;
     if(scanCandidate!==undefined){scanState=scanCandidate;if(Object.keys(scanState).length)scanVersion=true;}
     if(identityTransaction)smb.commit();
-   }catch(e){if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
+    if(mailTransaction)mail.commit();
+    if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
+   }catch(e){if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
    applied.add(c.id);
    if(changed){
     revision++;

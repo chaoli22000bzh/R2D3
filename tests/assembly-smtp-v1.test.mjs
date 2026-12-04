@@ -49,3 +49,73 @@ test("A3.5a : SMTP natif sur parc assemblé, DNS, interface explicite et inciden
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
  ok(send());const messages=mailEngine.getSnapshot().messages;assert.equal(messages.length,1);assert.equal(messages[0].from,email);assert.equal(messages[0].accountEmail,to);assert.deepEqual(messages[0].attachments,[{name:"document.pdf",type:"application/pdf"}]);
 });
+
+test("A3.5b : deux serveurs et deux MFC, configuration libre, transaction et restauration V7",()=>{
+ const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const server=registry.createProfile("Serveur").profile;
+ ok(registry.addPortGroup(server.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(registry.setProfileNetworkCapability(server.id,"dns-server",true));
+ const sp=registry.createProfile("Switch simple").profile;
+ ok(registry.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ ok(registry.setProfileNetworkCapability(sp.id,"ethernet-switching",true));
+ const sw=registry.createAsset(sp.id,{name:"SW"}).asset,mp=installColorMfcProfile(registry).profile;
+ const mfc1=registry.createAsset(mp.id,{name:"MFC01"}).asset,mfc2=registry.createAsset(mp.id,{name:"MFC02"}).asset;
+ const mail1=registry.createAsset(server.id,{name:"MAIL01"}).asset,mail2=registry.createAsset(server.id,{name:"MAIL02"}).asset,dns=registry.createAsset(server.id,{name:"DNS"}).asset;
+ const assets=[mfc1,mfc2,mail1,mail2,dns],addresses=["192.168.10.20","192.168.10.21","192.168.10.50","192.168.10.51","192.168.10.53"];
+ const port=a=>a.ports.find(p=>p.type==="ethernet-rj45").id;
+ const cables=assets.map((a,i)=>{
+  ok(registry.setAssetInterfaceIpv4(a.id,port(a),{mode:"static",status:"connected",address:addresses[i],prefix:24,gateway:null,dns:i<2?[addresses[4]]:[]}));
+  const c=registry.createCable().cable;ok(registry.connectCableEnd(c.id,0,port(a)));ok(registry.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+ });
+ const domains=["atelier.test","bureau.test"],hosts=domains.map(d=>"smtp."+d);
+ const configs=domains.map((d,i)=>({email:"copieur"+(i+1)+"@"+d,host:hosts[i],port:"587",security:"starttls",username:"copieur"+(i+1)+"@"+d,password:"fictif-"+i}));
+ const recipients=domains.map(d=>"accueil@"+d);
+ const nativeScenario=i=>({accounts:[configs[i].email,recipients[i]].map(email=>({email,type:"imap",settings:{incomingHost:"imap."+domains[i],incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"fictif-"+i,outgoingHost:hosts[i],outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"fictif-"+i}})),messages:[]});
+ ok(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:domains.map((domain,i)=>({domain,records:[{name:hosts[i],type:"A",value:addresses[i+2]}]}))}));
+ const base={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a35b",scenarioVersion:"1",registry:registry.exportState(),storage:{spaces:[]}};
+ const scenario={...base,mail:{servers:[mail1,mail2].map((a,i)=>({assetId:a.id,portId:port(a),hostNames:[hosts[i]],scenario:nativeScenario(i)})),sources:[mfc1,mfc2].map(a=>({assetId:a.id,portId:port(a)})),smtpConfig:{[mfc1.id]:configs[0],[mfc2.id]:configs[1]}}};
+ const legacy=createAssembly({scenario:base}).exportState();
+ let h=createAssembly({scenario,savedState:legacy}),n=0;
+ assert.equal(h.exportState().schemaVersion,7);
+ assert.deepEqual(h.exportState().modules.scan,legacy.modules.scan);
+ const cmd=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"b-"+(++n),type,targetId,params});
+ const apply=(type,targetId,params)=>{const r=cmd(type,targetId,params);assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+ const configure=(a,c)=>ok(apply("scan.smtp.configure",a.id,c));
+ const scan=(a,to,document="rapport.pdf")=>apply("scan.submit",a.id,{destination:"smtp",document,to});
+ const messages=a=>h.exportState().modules.mail[a.id].messages;
+ const attempts=a=>h.query({type:"scan.attempts",targetId:a.id}).attempts;
+ const service=(a,enabled)=>ok(apply("network.setApplicationService",a.id,{portId:port(a),service:"smtp",enabled}));
+ service(mail1,true);service(mail2,true);
+ let observed=false;
+ const unsub=h.subscribe(e=>{if(e.type==="scan.submit") {const s=h.exportState();observed=s.modules.mail[mail1.id].messages.length===1&&s.modules.scan[mfc1.id].attempts.length===1;}});
+ ok(scan(mfc1,recipients[0]));unsub();assert.equal(observed,true);
+ assert.equal(messages(mail1)[0].from,configs[0].email);assert.deepEqual(messages(mail1)[0].attachments,[{name:"rapport.pdf",type:"application/pdf"}]);
+ assert.equal(messages(mail2).length,0);assert.equal(attempts(mfc2).length,0);
+ ok(scan(mfc2,recipients[1]));
+ assert.equal(messages(mail2)[0].from,configs[1].email);
+ configure(mfc1,{...configs[0],password:"incorrect"});
+ assert.equal(scan(mfc1,recipients[0]).code,"smtp_auth_failed");assert.equal(messages(mail1).length,1);
+ assert.deepEqual(h.query({type:"scan.smtp.config",targetId:mfc2.id}).config,configs[1]);
+ configure(mfc1,configs[0]);
+ service(mail1,false);assert.equal(scan(mfc1,recipients[0]).code,"smtp_unavailable");
+ ok(scan(mfc2,recipients[1]));assert.equal(messages(mail2).length,2);
+ service(mail1,true);
+ ok(apply("cable.detach",cables[0].id,{end:0}));
+ assert.equal(scan(mfc1,recipients[0]).code,"smtp_unreachable");
+ ok(apply("cable.attach",cables[0].id,{end:0,portId:port(mfc1)}));
+ ok(scan(mfc1,recipients[0]));assert.equal(messages(mail1).length,2);
+ // Répétition volontaire du même PDF permise ; rejeu du même identifiant interdit.
+ const before=h.exportState(),replay=h.dispatch({commandVersion:1,id:"b-"+n,type:"scan.submit",targetId:mfc1.id,params:{destination:"smtp",document:"rapport.pdf",to:recipients[0]}});
+ assert.equal(replay.code,"duplicate_command");assert.deepEqual(h.exportState(),before);
+ configure(mfc1,configs[1]);ok(scan(mfc1,recipients[1]));
+ assert.equal(messages(mail2).length,3);assert.equal(messages(mail1).length,2);
+ const current=h.exportState();assert.ok(!JSON.stringify(current.modules.scan).includes("fictif-"));
+ h=createAssembly({scenario,savedState:current});assert.deepEqual(h.exportState(),current);
+ const reject=(type,targetId,params)=>{const saved=h.exportState();assert.equal(cmd(type,targetId,params).status,"rejected");assert.deepEqual(h.exportState(),saved);};
+ reject("scan.submit",mfc1.id,{destination:"smtp",document:"bad",to:recipients[1]});
+ reject("scan.smtp.configure",mfc1.id,{...configs[1],extra:true});
+ reject("scan.submit",mfc1.id,{destination:"smtp",document:"rapport.pdf",to:recipients[1],config:configs[0]});
+ for(const mutate of [s=>delete s.modules.mail,s=>delete s.modules.smtp[mfc1.id],s=>s.modules.smtp[mfc1.id].password={},s=>s.modules.mail[mail1.id].messages[0].password="injected",s=>s.modules.scan[mfc1.id].attempts[0].password="injected",s=>s.modules.mail[mail1.id].events[0].extra=true,s=>s.modules.mail[mail1.id].nextId=999]){
+  const bad=structuredClone(current);mutate(bad);assert.throws(()=>createAssembly({scenario,savedState:bad}));assert.deepEqual(h.exportState(),current);
+ }
+});
