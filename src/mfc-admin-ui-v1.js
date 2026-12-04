@@ -29,12 +29,12 @@ function renderScanner(registry,assetId,feedback=""){
   '<button type="button" data-mfc-action="remove">Supprimer le Scanner</button></div></form>'+
   (feedback?'<p role="status">'+esc(feedback)+'</p>':"");
 }
-function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf",showProgress=true){
+function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf",showProgress=true,shared=false){
  const key=scan.getUsbKey();
  const status=key.inserted?(key.available?"Clé USB insérée":"Clé USB indisponible"):"Clé USB absente";
  return '<section class="mfc-usb-scan"><h3>Numérisation vers clé USB</h3>'+
   '<div class="mfc-usb-actions"><span role="status">'+esc(status)+'</span>'+
-  '<button type="button" data-mfc-action="'+(key.inserted?"usb-remove":"usb-insert")+'">'+(key.inserted?"Retirer la clé USB":"Insérer la clé USB")+'</button></div>'+
+  (shared?'<span>Insertion et retrait dans Stockage USB.</span>':'<button type="button" data-mfc-action="'+(key.inserted?"usb-remove":"usb-insert")+'">'+(key.inserted?"Retirer la clé USB":"Insérer la clé USB")+'</button>')+'</div>'+
   '<form data-mfc-form="usb-scan" class="mfc-usb-actions"><label>Document <input name="document" maxlength="120" required value="'+esc(document)+'"></label>'+
   '<button type="submit">Numériser</button></form>'+
   (feedback?'<p role="status" class="'+(success?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(feedback)+'</p>':"")+
@@ -42,7 +42,7 @@ function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf",show
   '<div data-mfc-readers></div><div data-mfc-files></div>'+ 
   '</section>';
 }
-export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig,cloudClient,savedCloudConfig}={}){
+export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig,cloudClient,savedCloudConfig,sharedSpool,sharedScan}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
@@ -59,8 +59,8 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  const scannerRoot=root.querySelector('[data-mfc-section="scanner"]');
  const journalRoot=root.querySelector('[data-mfc-section="journal"]');
 
- const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue});
- const scan=createScanServiceV1({registry,mfcAssetId,saved:savedScan,smtpClient,cloudClient,smbClient:smbClient?{deposit:(config,document)=>smbClient.depositAuthenticated(config,document),getIdentity:()=>smbClient.getIdentity?.()}:undefined});
+ const printer=mountPrinterAdmin({root:printerRoot,registry,printerAssetId:mfcAssetId,sourceAssetId,savedQueue,sharedSpool});
+ const scan=sharedScan??createScanServiceV1({registry,mfcAssetId,saved:savedScan,smtpClient,cloudClient,smbClient:smbClient?{deposit:(config,document)=>smbClient.depositAuthenticated(config,document),getIdentity:()=>smbClient.getIdentity?.()}:undefined});
  const explorer=createReaderExplorer({getStorage:scan.getStorage,assetId:mfcAssetId});
  explorer.openUsb(scan.getUsbSpaceId());
  let scanMessage="",scanSuccess=true,scanDocument="scan001.pdf";
@@ -121,7 +121,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   for(const el of scannerRoot.querySelectorAll('[data-mfc-form="usb-scan"] button,[data-mfc-form="usb-scan"] input,[data-mfc-form="smb-config"] button,[data-mfc-form="smb-config"] input,[data-mfc-form="smb-scan"] input,[data-mfc-form="smtp-config"] input,[data-mfc-form="smtp-config"] select,[data-mfc-form="smtp-config"] button,[data-mfc-form="smtp-scan"] input,[data-mfc-form="smtp-scan"] button'))el.disabled=busy;
   updateDestinations();updateServer();updateCloud();
  }
- function scannerView(message=""){captureSmb();scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument,activeScan==="usb_key")+(smbClient?renderSmb():"")+(smtpClient?renderSmtp():"")+(cloudClient?renderCloud():"");renderReaderExplorer({explorer,readersRoot:scannerRoot.querySelector("[data-mfc-readers]"),filesRoot:scannerRoot.querySelector("[data-mfc-files]"),showLetters:false,onChange:()=>scannerView()});updateLogin();updateCloudLogin();updateProgress(progress.getState());}
+ function scannerView(message=""){captureSmb();scannerRoot.innerHTML=renderScanner(registry,mfcAssetId,message)+renderUsbScan(scan,scanMessage,scanSuccess,scanDocument,activeScan==="usb_key",!!sharedScan)+(smbClient?renderSmb():"")+(smtpClient?renderSmtp():"")+(cloudClient?renderCloud():"");renderReaderExplorer({explorer,readersRoot:scannerRoot.querySelector("[data-mfc-readers]"),filesRoot:scannerRoot.querySelector("[data-mfc-files]"),showLetters:false,onChange:()=>scannerView()});updateLogin();updateCloudLogin();updateProgress(progress.getState());}
  function showScanResult(r){if(r.success&&r.code==="usb_inserted")explorer.openUsb(scan.getUsbSpaceId());scanMessage=r.message;scanSuccess=r.success;scannerView();}
 
  journalRoot.innerHTML='<h3>Journal du multifonction</h3><div data-journal-table></div>';
@@ -191,7 +191,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
    e.preventDefault();scanDocument=String(new FormData(form).get("document")??"");
    if(progress.getState().phase==="running")return;
    activeScan="usb_key";scanMessage="";scanSuccess=true;
-   const request={destination:"usb_key",document:scanDocument};
+   const request={destination:"usb_key",document:scanDocument,...(sharedScan?{spaceId:scan.getUsbSpaceId()}: {})};
    scannerView();
    progress.start(()=>{const result=scan.submit(request);if(result.success)explorer.openUsb(scan.getUsbSpaceId());scanMessage=result.message;scanSuccess=result.success;return result;});return;
   }
@@ -208,7 +208,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  root.addEventListener("submit",onSubmit);
  scannerView();
  return {
-  refresh(){printer.refresh();scannerView();if(!journalRoot.hidden)journalView();},
+  refresh(){printer.refresh();if(sharedScan){const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;if(scan.getUsbKey().available)explorer.openUsb(scan.getUsbSpaceId());}scannerView();if(!journalRoot.hidden)journalView();},
   refreshSmbDestinations(){updateDestinations();},
   refreshCloudDestinations(){updateCloud();},
   exportCloudConfig:()=>({url:cloudUrl}),

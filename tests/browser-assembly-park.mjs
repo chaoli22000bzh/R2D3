@@ -83,8 +83,8 @@ try{
   await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
   assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   // A2.3 : repartir du banc initial pour vérifier les services réels.
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.8");
-  assert.equal(await page.title(),"Parc informatique | 1.4.8");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.9");
+  assert.equal(await page.title(),"Parc informatique | 1.4.9");
   const services=page.locator("#services");
   await network.locator("[name=network-asset]").selectOption({label:"PC01"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
@@ -160,7 +160,7 @@ try{
   await admin.locator("[data-dhcp-renew]").click();
   await admin.locator(".wifi-admin-ip-status").filter({hasText:"169.254."}).waitFor();
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.8&box=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.9&box=1");
    await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
    await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("bridge");
    await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
@@ -181,7 +181,7 @@ try{
    console.log("PASS administration Box routeur/bridge, thème "+colorScheme);
    const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.8").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.9").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   // A2.6.6 : export/import de la configuration administrative dans le même parc.
   const finalDownload=page.waitForEvent("download");await page.locator("#save").click();
   const finalSaved=await readFile(await (await finalDownload).path());
@@ -198,7 +198,7 @@ try{
   const restoredDownload=page.waitForEvent("download");await page.locator("#save").click();
   const restored=JSON.parse(await readFile(await (await restoredDownload).path()));
   assert.deepEqual(restored,JSON.parse(finalSaved));
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.8&print=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.9&print=1");
   await admin.locator("[name=admin-asset]").selectOption({label:"IMP01"});
   await admin.locator("[name=print-source]").selectOption({label:"PC01 / LAN1"});
   await admin.locator('[name="document"]').fill("rapport-a3.pdf");
@@ -234,7 +234,7 @@ try{
   await admin.locator("[name=admin-asset]").selectOption({label:"MFC01"});
   await admin.getByRole("cell",{name:"mfc-a3.pdf",exact:true}).waitFor();
   console.log("PASS impression assemblée, files indépendantes, coupure et restauration, thème "+colorScheme);
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.8&usb=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.9&usb=1");
   const usb=page.locator("#storage");
   const choose=label=>usb.locator("[name=usb-asset]").selectOption({label});
   const ins=usb.getByRole("button",{name:"Insérer la clé USB",exact:true}),rem=usb.getByRole("button",{name:"Retirer la clé USB",exact:true});
@@ -251,6 +251,41 @@ try{
   await rem.click();page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-usb.json",mimeType:"application/json",buffer:usbSaved});
   await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
   await choose("MFC02");await usb.getByText("rapport.pdf",{exact:true}).waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"MFC02"});
+  await admin.locator('[data-mfc-tab="scanner"]').click();
+  const scanForm=admin.locator('[data-mfc-form="usb-scan"]');
+  await scanForm.locator('[name=document]').fill("scan02.pdf");
+  await scanForm.getByRole("button",{name:"Numériser",exact:true}).click();
+  await admin.locator('[data-scan-progress][data-phase="running"]').waitFor();
+  await admin.locator('[data-scan-progress][data-phase="success"]').waitFor();
+  await admin.locator("[data-mfc-files]").getByText("scan02.pdf",{exact:true}).waitFor();
+  await usb.getByText("scan02.pdf",{exact:true}).waitFor();
+  await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).click();
+  await choose("PC01");await ins.click();
+  await usb.getByText("scan02.pdf",{exact:true}).waitFor();
+  await scanForm.locator('[name=document]').fill("absent.pdf");
+  await scanForm.getByRole("button",{name:"Numériser",exact:true}).click();
+  await admin.locator('[data-scan-progress][data-phase="error"]').waitFor();
+  await admin.getByText("Aucune clé USB insérée.",{exact:true}).waitFor();
+  assert.equal(await usb.getByText("absent.pdf",{exact:true}).count(),0);
+  await admin.locator('[data-mfc-tab="journal"]').click();
+  await admin.getByText("scan02.pdf",{exact:true}).waitFor();
+  await admin.getByText("absent.pdf",{exact:true}).waitFor();
+  await rem.click();await choose("MFC01");await ins.click();
+  await admin.locator("[name=admin-asset]").selectOption({label:"MFC01"});
+  await admin.locator('[data-mfc-tab="scanner"]').click();
+  await scanForm.locator('[name=document]').fill("scan01.pdf");
+  await scanForm.getByRole("button",{name:"Numériser",exact:true}).click();
+  await admin.locator('[data-scan-progress][data-phase="success"]').waitFor();
+  await rem.click();await choose("PC02");await ins.click();
+  await usb.getByText("scan01.pdf",{exact:true}).waitFor();
+  await usb.getByText("scan02.pdf",{exact:true}).waitFor();
+  const scanDownload=page.waitForEvent("download");await page.locator("#save").click();const scanSaved=await readFile(await (await scanDownload).path());
+  assert.equal(JSON.parse(scanSaved).schemaVersion,5);
+  await rem.click();page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-scan.json",mimeType:"application/json",buffer:scanSaved});
+  await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  await choose("PC02");await usb.getByText("scan01.pdf",{exact:true}).waitFor();await usb.getByText("scan02.pdf",{exact:true}).waitFor();
+  console.log("PASS numérisation USB assemblée, deux MFC, refus, journal et reprise, thème "+colorScheme);
   console.log("PASS USB partagé, quatre équipements, restauration, thème "+colorScheme);
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
@@ -258,8 +293,8 @@ try{
  for(const colorScheme of ["light","dark"]){
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,colorScheme});
   const errors=[];mobile.on("pageerror",e=>errors.push(e.message));
-  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.8&box=1");
-  assert.equal(await mobile.title(),"Parc informatique | 1.4.8");
+  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.9&box=1");
+  assert.equal(await mobile.title(),"Parc informatique | 1.4.9");
   assert.equal(await mobile.evaluate(()=>matchMedia("(prefers-color-scheme: dark)").matches),colorScheme==="dark");
   const admin=mobile.locator("#admin");
   await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
@@ -272,7 +307,7 @@ try{
   await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).tap();
   await admin.locator('[data-page="lan"]').tap();
   assert.equal(await admin.getByRole("button",{name:"Enregistrer LAN et DHCP",exact:true}).isEnabled(),true);
-  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.8&usb=1");
+  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.9&usb=1");
   const usb=mobile.locator("#storage");await usb.locator("[name=usb-asset]").selectOption({label:"PC01"});
   await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).tap();await usb.getByText("rapport.pdf",{exact:true}).waitFor();
   await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).tap();assert.equal(await usb.getByText("rapport.pdf",{exact:true}).count(),0);
