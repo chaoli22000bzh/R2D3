@@ -527,4 +527,56 @@ try{
   assert.deepEqual(JSON.parse(await exportPark()),state);assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
   await page.close();console.log("PASS parc global A3.7, "+(mobile?"smartphone sombre":"PC clair"));
  }
+
+ // A4.1 : deux bureaux sur le même parc, stockage partagé et cycle de vie.
+ for(const mobile of [false,true]){
+  const page=await browser.newPage({colorScheme:mobile?"dark":"light",viewport:mobile?{width:390,height:844}:{width:1366,height:900},...(mobile?{deviceScaleFactor:2,isMobile:true,hasTouch:true}:{})});
+  const errors=[],requests=[],modules=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{requests.push(r.url());if(r.resourceType()==="script")modules.push(new URL(r.url()));});
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&a4=1");
+  const desktops=page.locator("#desktops"),inventory=page.locator("#inventory"),usb=page.locator("#storage");
+  const pc1=desktops.locator("[data-desktop-asset]").filter({has:page.locator(".c2win-remote strong",{hasText:"PC01 · Windows 11"})});
+  const pc2=desktops.locator("[data-desktop-asset]").filter({has:page.locator(".c2win-remote strong",{hasText:"PC02 · Windows 11"})});
+  await pc1.locator(".c2win-desktop").waitFor();await pc2.locator(".c2win-desktop").waitFor();
+  assert.equal(await desktops.locator("[data-desktop-asset]").count(),2);
+  const exportPark=async()=>{const dl=page.waitForEvent("download");await page.locator("#save").click();return readFile(await (await dl).path());};
+  const initial=JSON.parse(await exportPark());
+  const open=async p=>{await p.getByRole("button",{name:"Explorateur de fichiers",exact:true}).click();await p.locator(".c2win-hosted").waitFor();};
+  const close=async p=>{await p.locator(".c2win-window > header [data-close]").click();assert.equal(await p.locator(".c2win-hosted").count(),0);};
+  await open(pc1);await open(pc2);
+  await pc1.getByRole("button",{name:/Volume local/}).waitFor();
+  assert.equal(await pc2.getByRole("button",{name:/Volume local/}).count(),0);
+  assert.deepEqual(JSON.parse(await exportPark()),initial,"Ouvrir les bureaux et les explorateurs ne modifie pas le parc");
+  await usb.locator("[name=usb-asset]").selectOption({label:"PC01"});
+  await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();
+  await pc1.getByRole("button",{name:/Clé USB/}).click();await pc1.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.equal(await pc2.getByRole("button",{name:/Clé USB/}).count(),0);
+  await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).click();
+  assert.equal(await pc1.getByText("rapport.pdf",{exact:true}).count(),0);
+  await usb.locator("[name=usb-asset]").selectOption({label:"PC02"});
+  await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();
+  await pc2.getByRole("button",{name:/Clé USB/}).click();await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.equal(await pc1.getByRole("button",{name:/Clé USB/}).count(),0);
+  const saved=await exportPark(),state=JSON.parse(saved);
+  await close(pc1);await open(pc1);await close(pc1);await close(pc2);await open(pc2);
+  await pc2.getByRole("button",{name:/Clé USB/}).click();await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),state,"Fermer et remonter une application ne modifie pas le stockage");
+  await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
+  await inventory.locator("[name=asset-status]").selectOption("Hors service");
+  await inventory.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await desktops.getByText("PC01 : Hors service",{exact:true}).waitFor();
+  await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  await inventory.locator("[name=asset-status]").selectOption("En service");
+  await inventory.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await pc1.locator(".c2win-desktop").waitFor();
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-a4.json",mimeType:"application/json",buffer:saved});
+  await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  await open(pc2);await pc2.getByRole("button",{name:/Clé USB/}).click();await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),state);
+  const boxes=await desktops.locator("[data-desktop-asset]").evaluateAll(nodes=>nodes.map(n=>({x:n.offsetLeft,y:n.offsetTop,w:n.clientWidth,scroll:n.scrollWidth})));
+  assert.ok(boxes.every(b=>b.scroll<=b.w+1),"Pas de débordement horizontal du bureau");
+  assert.ok(mobile?boxes[1].y>boxes[0].y:boxes[1].x>boxes[0].x);
+  assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
+  assert.deepEqual(modules.filter(u=>u.pathname.includes("/src/")&&u.searchParams.get("v")!=="1.4.13").map(u=>u.href),[]);
+  await page.close();console.log("PASS A4.1 bureaux, stockage partagé, état réel et restauration, "+(mobile?"smartphone sombre":"PC clair"));
+ }
 }finally{await browser.close();}
