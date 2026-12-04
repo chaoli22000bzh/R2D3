@@ -259,7 +259,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(own(normalized.config,"applicationServices")){
     const m=proj.mapping.find(x=>x.objectId===key),services=normalized.config.applicationServices;
     if(!base.config.ipv4||!m||m.configurationDeferred||!obj(services)||
-       Object.entries(services).some(([name,enabled])=>!["http","https","ad-ds","smb"].includes(name)||typeof enabled!=="boolean"))fail();
+       Object.entries(services).some(([name,enabled])=>!["http","https","ad-ds","smb","smtp"].includes(name)||typeof enabled!=="boolean"))fail();
     delete normalized.config.applicationServices;
    }
    if(JSON.stringify(normalized)!==JSON.stringify(base))fail();
@@ -353,7 +353,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
    case "network.applicationService":{
     const m=projection.mapping.find(x=>x.assetId===q.targetId&&x.portId===q.portId);
-    if(!m||m.configurationDeferred||!["http","https","ad-ds","smb"].includes(q.service))return {status:"unknown"};
+    if(!m||m.configurationDeferred||!["http","https","ad-ds","smb","smtp"].includes(q.service))return {status:"unknown"};
     if(m.administrativeStatus!=="En service")return {status:"unavailable"};
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
@@ -504,7 +504,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(Object.keys(p).length)break;
     run=()=>vpnEngine().disconnect(target);break;
    case "network.setApplicationService":{
-    if(!id(p.portId)||!["http","https","ad-ds","smb"].includes(p.service)||typeof p.enabled!=="boolean")break;
+    if(!id(p.portId)||!["http","https","ad-ds","smb","smtp"].includes(p.service)||typeof p.enabled!=="boolean")break;
     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
     if(!m||m.configurationDeferred||m.administrativeStatus!=="En service")break;
     run=()=>{
