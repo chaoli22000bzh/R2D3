@@ -160,7 +160,8 @@ try{
   await admin.locator("[data-dhcp-renew]").click();
   await admin.locator(".wifi-admin-ip-status").filter({hasText:"169.254."}).waitFor();
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
-  await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.6&box=1");
+   await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
    await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("bridge");
    await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
    await admin.locator('[data-page="lan"]').click();
