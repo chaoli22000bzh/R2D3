@@ -444,3 +444,66 @@ test("A4.2 : sessions et administration via le coordinateur assemblé",()=>{
  const saved=h.exportState();h=createAssembly({...settings,savedState:saved});assert.deepEqual(h.exportState(),saved);
  assert.equal(q({type:"session.profile",sessionId:reopened.id}).data.profile.id,j2.profileId);
 });
+
+test("A4.3 : dossiers et fichiers SMB natifs, droits, panne et reprise",()=>{
+ const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const p=registry.createProfile("Ordinateur").profile;
+ ok(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const swp=registry.createProfile("Switch simple").profile;
+ ok(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ ok(registry.setProfileNetworkCapability(swp.id,"ethernet-switching",true));
+ const sw=registry.createAsset(swp.id,{name:"SW"}).asset,mp=installColorMfcProfile(registry).profile;
+ const assets=[...names.map(name=>registry.createAsset(p.id,{name}).asset),...["MFC01","MFC02"].map(name=>registry.createAsset(mp.id,{name}).asset)];
+ const ports=assets.map(a=>a.ports.find(p=>p.type==="ethernet-rj45"));
+ const cables=assets.map((a,i)=>{
+  ok(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:null,dns:[]}));
+  const c=registry.createCable().cable;ok(registry.connectCableEnd(c.id,0,ports[i].id));ok(registry.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+ });
+ let raw=JSON.stringify(identityTemplate);for(let i=0;i<templateIds.length;i++)raw=raw.replaceAll('"'+templateIds[i]+'"','"'+assets[i].id+'"');
+ const native=JSON.parse(raw);
+
+ const machines=assets.map((a,i)=>({assetId:a.id,portId:ports[i].id,kind:i<2?"computer":i<5?"server":"mfc"}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a42",scenarioVersion:"1",registry:registry.exportState(),storage:{spaces:[]},identity:{scenario:native,machines,servers:{"SRV-FICHIERS":assets[2].id},scanPaths:Object.fromEntries(assets.slice(5).map(a=>[a.id,[]]))}};
+ const settings={scenario,identityModule,resolveSmbCredential:()=>null};
+ let h=createAssembly(settings),n=0;
+ const dispatch=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"a42-"+(++n),type,targetId,params});
+ const command=(type,params,actorSessionId)=>dispatch("identity.command","identity",{request:{type,params,...(actorSessionId?{actorSessionId}:{})}});
+ const accepted=(type,params,actor)=>{const r=command(type,params,actor);assert.equal(r.status,"applied",JSON.stringify(r));assert.equal(r.result.success,true);return r.result.data;};
+ const denied=(type,params,actor,code)=>{const before=h.exportState();const r=command(type,params,actor);assert.notEqual(r.status,"applied",JSON.stringify(r));assert.equal(r.code,code);assert.deepEqual(h.exportState(),before);};
+ const q=request=>h.query({type:"identity.query",request});
+ const open=(i,accountId,credentialRevision=0)=>accepted("session.open",{machineId:assets[i].id,accountId,credentialRevision}).session;
+ const service=(i,enabled)=>assert.equal(dispatch("network.setApplicationService",assets[i].id,{portId:ports[i].id,service:"ad-ds",enabled}).status,"applied");
+
+ service(3,true);service(4,true);
+ assert.equal(dispatch("network.setApplicationService",assets[2].id,{portId:ports[2].id,service:"smb",enabled:true}).status,"applied");
+ const julie=open(0,"account-2");
+ const serverAdmin=open(2,"account-1");
+ const common={shareId:"share-1"};
+ const browse=folderId=>q({type:"smb.folderBrowse",sessionId:julie.id,...common,folderId});
+ const read=fileId=>q({type:"smb.fileRead",sessionId:julie.id,...common,fileId});
+ const initial=h.exportState();assert.ok(browse("folder-2").success);assert.deepEqual(h.exportState(),initial);
+ const child=accepted("smb.folderCreate",{...common,folderId:"folder-2",name:"A4"},julie.id).folder;
+ const file=accepted("smb.fileCreate",{...common,folderId:child.id,name:"a4.txt",content:"Document fictif"},julie.id).file;
+ assert.equal(read(file.id).data.file.content,"Document fictif");
+ accepted("smb.fileRename",{...common,fileId:file.id,name:"a4-renomme.txt"},julie.id);
+ accepted("smb.fileUpdate",{...common,fileId:file.id,content:"Modifie"},julie.id);
+ assert.equal(read(file.id).data.file.content,"Modifie");
+ assert.equal(read(file.id).data.file.name,"a4-renomme.txt");
+ accepted("smb.folderRename",{...common,folderId:child.id,name:"A4-renomme"},julie.id);
+ assert.ok(browse("folder-2").data.folders.some(f=>f.id===child.id&&f.name==="A4-renomme"));
+ assert.equal(browse("folder-1").code,"folder_outside_share");
+ accepted("ntfs.disableInheritance",{folderId:child.id,mode:"removeInherited"},serverAdmin.id);
+ assert.equal(read(file.id).code,"ntfs_insufficient_permission");
+ assert.equal(browse("folder-2").data.folders.some(f=>f.id===child.id),false);
+ denied("smb.fileUpdate",{...common,fileId:file.id,content:"Refuse"},julie.id,"ntfs_insufficient_permission");
+ accepted("ntfs.enableInheritance",{folderId:child.id},serverAdmin.id);
+ assert.equal(read(file.id).data.file.content,"Modifie");
+ assert.equal(dispatch("network.setApplicationService",assets[2].id,{portId:ports[2].id,service:"smb",enabled:false}).status,"applied");
+ assert.equal(read(file.id).code,"service_unavailable");
+ assert.equal(dispatch("network.setApplicationService",assets[2].id,{portId:ports[2].id,service:"smb",enabled:true}).status,"applied");
+ assert.equal(read(file.id).data.file.content,"Modifie");
+ const saved=h.exportState();h=createAssembly({...settings,savedState:saved});assert.deepEqual(h.exportState(),saved);assert.equal(read(file.id).data.file.content,"Modifie");
+ accepted("smb.fileDelete",{...common,fileId:file.id},julie.id);
+ accepted("smb.folderDelete",{...common,folderId:child.id},julie.id);
+ assert.equal(read(file.id).code,"file_not_found");
+});
