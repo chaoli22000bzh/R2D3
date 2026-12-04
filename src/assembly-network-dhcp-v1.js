@@ -4,7 +4,7 @@
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
-import {observeRouterRelayPath} from "./router-dhcp-service-v1.js?v=1.3.0";
+import {validateRouterRelayInterfaces} from "./router-dhcp-service-v1.js?v=1.3.0";
 import {interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 const subnet=(address,prefix)=>{
  if(typeof address!=="string"||!Number.isInteger(prefix)||prefix<1||prefix>30)return null;
@@ -42,20 +42,15 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
    return noResponse("server_network");
   // L'exception DHCP ne rend jamais le trafic IP ordinaire autorisé.
  }else{
-  // L'ancien validateur routeur reçoit uniquement des chemins L2 prouvés,
-  // sans fabriquer de liaison dans le registre ni modifier ses règles.
+  // Le domaine client est déjà prouvé par observeDirectDhcp, y compris
+  // pour un SSID associé. Le domaine serveur doit atteindre le même routeur.
   const domain=observeAssemblyLayer2(registry,port.id,port.id);
   if(domain.storm)return noResponse("broadcast_storm");
   if(domain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
   const ports=authority.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id));
   if(!ports.length)return noResponse("relay_path_down");
   if(ports.length!==1)return unknownRelay("relay_router_port_not_determined");
-  const view={getAsset:id=>registry.getAsset(id),explorePhysicalPath(from,to){
-   return {connected:from===portId?to===clientInterface.id:from===port.id&&to===ports[0].id};
-  }};
-  const path=observeRouterRelayPath({registry:view,routerId:authority.id,clientId:assetId,clientPortId:portId,
-   serverId:asset.id,serverPortId:port.id,serverAddress:helper.serverAddress});
-  // Le validateur lit aussi la configuration IP Helper canonique.
+  const path=validateRouterRelayInterfaces(registry,authority.id,clientInterface.id,ports[0].id,helper.serverAddress);
   if(!path.success)return unknownRelay(path.code);
  }
  const source=subnet(iface.address,iface.prefix);

@@ -90,6 +90,16 @@ export function observeRouterRelayPath({registry,routerId,clientId,clientPortId,
  const cp=connected(registry,client,rt,clientPortId),sp=connected(registry,server,rt,serverPortId);
  if(!cp.success)return cp;
  if(!sp.success)return sp;
+ return validateRouterRelayInterfaces(registry,routerId,cp.portId,sp.portId,serverAddress);
+}
+// Validation commune des interfaces, après preuve de transport par l'appelant.
+// Le laboratoire historique vérifie ses câbles ; l'assemblage vérifie ses domaines L2.
+export function validateRouterRelayInterfaces(registry,routerId,clientRouterPortId,serverRouterPortId,serverAddress){
+ const rt=router(registry,routerId),helper=getAssetIpHelperConfig(registry,routerId);
+ if(!rt||!helper||rt.status!=="En service")return fail("assets_missing","Routeur IP Helper indisponible");
+ const cp={portId:clientRouterPortId},sp={portId:serverRouterPortId};
+ if(!ethernet(rt).some(p=>p.id===cp.portId)||!ethernet(rt).some(p=>p.id===sp.portId))
+  return fail("invalid_interface","Interfaces Ethernet du routeur requises");
  if(cp.portId===sp.portId)return fail("same_interface","Serveur et client doivent être sur des interfaces différentes");
  const ci=rt.routerConfig.interfaces[cp.portId],si=rt.routerConfig.interfaces[sp.portId];
  if(!ci||!si||!["lan","dmz"].includes(ci.role)||!["lan","dmz"].includes(si.role)||
