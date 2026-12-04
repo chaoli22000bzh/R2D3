@@ -12,6 +12,7 @@ import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
 import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
+import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -159,6 +160,8 @@ export function createAssembly({scenario,savedState}={}){
  const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
   modules:{registry:registry.exportState(),network:copy(network)},appliedCommandIds:[...applied]});
+ let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
+ function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function dnsEngine(){
   return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
      const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
@@ -191,6 +194,9 @@ export function createAssembly({scenario,savedState}={}){
     if(m.administrativeStatus!=="En service")return {status:"unavailable"};
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
+   case "network.vpn.remote.status":return vpnEngine().status(q.clientId);
+   case "network.vpn.remote.ping":return vpnEngine().remote(q);
+   case "network.vpn.site.ping":return vpnEngine().site(q);
    case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
@@ -244,6 +250,12 @@ export function createAssembly({scenario,savedState}={}){
   let run;
   let dhcpCandidate,clockCandidate,dnsCandidate;
   switch(c.type){
+   case "network.vpn.remote.connect":
+    if(!id(p.routerId)||!id(p.clientPortId))break;
+    run=()=>vpnEngine().connect({...p,clientId:target});break;
+   case "network.vpn.remote.disconnect":
+    if(Object.keys(p).length)break;
+    run=()=>vpnEngine().disconnect(target);break;
    case "network.setApplicationService":{
     if(!id(p.portId)||!["http","https"].includes(p.service)||typeof p.enabled!=="boolean")break;
     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
@@ -265,11 +277,6 @@ export function createAssembly({scenario,savedState}={}){
      if(args.length!==1||!obj(args[0])||args[0].assetId!==target)break;
      const config=args[0];
      if(operation==="setAssetManagementConfig"&&config.mode==="dhcp"&&(config.address!==null||config.lease!==null||config.prefix!==null||config.gateway!==null||config.dns?.length))return reject("invalid_management_dhcp","Le bail est attribué uniquement par le Core commun.");
-     // VPN reste inchangé jusqu’au raccordement A2.5.3.
-     if(operation==="setAssetRouterConfig"){
-      const previous=registry.getAsset(target)?.routerConfig;
-      if(["remoteVpn","siteVpn"].some(k=>JSON.stringify(config[k])!==JSON.stringify(previous?.[k])))return reject("router_transport_deferred","VPN réservé au lot A2.5.3.");
-     }
      run=()=>registry[operation](target,config);
     }else if(operation==="updateAssetVlanDefinition"&&args.length===3&&id(args[0])&&Number.isInteger(args[1])&&typeof args[2]==="string"){
      run=()=>registry.updateAssetVlanDefinition(target,...args);
