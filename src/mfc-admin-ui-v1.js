@@ -42,7 +42,7 @@ function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf",show
   '<div data-mfc-readers></div><div data-mfc-files></div>'+ 
   '</section>';
 }
-export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig,cloudClient,savedCloudConfig,sharedSpool,sharedScan,sharedSmb,sharedSmtp}={}){
+export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig,cloudClient,savedCloudConfig,sharedSpool,sharedScan,sharedSmb,sharedSmtp,sharedCloud}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
@@ -85,9 +85,9 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  }
  function updateCloudLogin(){
   const slot=scannerRoot.querySelector("[data-cloud-login]");if(!slot||typeof mountIdentityLogin!=="function")return;
-  if(cloudLoginRoot){slot.replaceWith(cloudLoginRoot);updateCloud();return;}
+  if(cloudLoginRoot){slot.replaceWith(cloudLoginRoot);if(sharedCloud)cloudLoginUi?.refresh();updateCloud();return;}
   cloudLoginRoot=slot;
-  cloudLoginUi=mountIdentityLogin({root:slot,idleMs:0,authenticate:credentials=>{
+  cloudLoginUi=mountIdentityLogin({root:slot,idleMs:0,...(sharedCloud?{getIdentity:()=>cloudClient.getIdentity()}:{}),authenticate:credentials=>{
    const field=slot.querySelector("[data-cloud-url]");cloudUrl=field?.value.trim()??cloudUrl;
    const r=cloudClient.authenticate({...credentials,url:cloudUrl});cloudAuthError=r.success?"":r.networkCode==="dns_failed"?"Résolution DNS impossible.":r.message;return r;
   },disconnect:()=>cloudClient.disconnect(),onChange:state=>{
@@ -224,6 +224,6 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   exportSmbConfig:()=>({paths:[...smbConfig.paths]}),
   getStorage:scan.getStorage,
   getUsbSpaceId:scan.getUsbSpaceId,
-  destroy(){cloudLoginUi?.destroy();cloudClient?.disconnect();loginUi?.destroy();journal.destroy();progress.dispose();root.removeEventListener("click",onClick);root.removeEventListener("submit",onSubmit);printer.destroy();root.replaceChildren();}
+  destroy(){cloudLoginUi?.destroy();if(!sharedCloud)cloudClient?.disconnect();loginUi?.destroy();journal.destroy();progress.dispose();root.removeEventListener("click",onClick);root.removeEventListener("submit",onSubmit);printer.destroy();root.replaceChildren();}
  };
 }
