@@ -3,7 +3,7 @@ import "./windows-c2.js";
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
-export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false}){
+export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
  const appMap=new Map(applications.map(a=>[a.id,a]));
@@ -30,7 +30,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   if(next===signature)return;
   signature=next;desktop?.destroy();desktop=null;
   if(!a||a.status!=="En service"){surface.textContent=a?a.name+" : "+a.status:"Poste indisponible.";return;}
-  desktop=new window.C2Windows11(surface,{computer:a.name,apps:applications.map(({id,label,icon})=>({id,label,icon})),host:{modeLabel:"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
+  desktop=new window.C2Windows11(surface,{computer:a.name,apps:applications.map(({id,label,icon})=>({id,label,icon})),host:{modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
  const unsubscribe=assembly.subscribe(refresh);refresh();
