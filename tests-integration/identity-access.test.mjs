@@ -492,6 +492,7 @@ test("A4.3 : dossiers et fichiers SMB natifs, droits, panne et reprise",()=>{
  accepted("smb.folderRename",{...common,folderId:child.id,name:"A4-renomme"},julie.id);
  assert.ok(browse("folder-2").data.folders.some(f=>f.id===child.id&&f.name==="A4-renomme"));
  assert.equal(browse("folder-1").code,"folder_outside_share");
+ accepted("ntfs.setPermission",{folderId:child.id,principalId:"account-1",level:"admin",inheritable:true},serverAdmin.id);
  accepted("ntfs.disableInheritance",{folderId:child.id,mode:"removeInherited"},serverAdmin.id);
  assert.equal(read(file.id).code,"ntfs_insufficient_permission");
  assert.equal(browse("folder-2").data.folders.some(f=>f.id===child.id),false);

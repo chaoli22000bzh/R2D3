@@ -361,6 +361,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "identity.query":{
     if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    if(q.request.type==="file.list"){
+     if(!id(q.request.sessionId))return {status:"unavailable",code:"unsupported_query"};
+     const session=smb.query({type:"session.profile",sessionId:q.request.sessionId});
+     if(!session.success)return session;
+     const files=smb.query({type:"file.list"});if(!files.success)return files;
+     const items=files.data.items.filter(f=>smb.query({type:"file.read",sessionId:q.request.sessionId,fileId:f.id}).success);
+     return {...files,data:{items}};
+    }
     return smb.query(q.request);
    }
    case "scan.attempts":

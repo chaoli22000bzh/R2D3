@@ -11,7 +11,7 @@ export function mountIdentityExplorer({root,assembly,assetId,session,commandId})
  function command(type,params){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request:{type,actorSessionId:session.id,params}},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=result.code??result.message??"";notice.dataset.success=String(result.success===true);return result;}
  function refresh(){
   body.replaceChildren();
-  const folders=items("folder.list"),shares=items("share.list"),files=items("file.list"),accounts=items("account.list");
+  const folders=items("folder.list"),shares=items("share.list"),files=q({type:"file.list",sessionId:session.id}).data?.items??[],accounts=items("account.list");
   const active=q({type:"session.list",machineId:assetId}).data?.items?.find(s=>s.id===session.id&&s.active);
   if(!active){body.textContent="Session fermée.";return;}
   const select=el("select");select.name="identity-resource";

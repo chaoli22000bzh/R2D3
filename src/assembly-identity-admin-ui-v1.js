@@ -6,7 +6,7 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
  if(!session){root.replaceChildren(el("p","Ouvrez une session Windows."));return {destroy(){root.replaceChildren();}};}
  const body=el("div");root.replaceChildren(el("h3","Administration des identités"),notice,body);
  function command(type,params){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request:{type,actorSessionId:session.id,params}},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=result.code??result.message??"";notice.dataset.success=String(result.success===true);}
- const field=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
+ const field=(title,node)=>{const l=el("label",title+" ");node.setAttribute("aria-label",title);l.append(node);return l;};
  const input=()=>{const n=el("input");n.required=true;return n;};
  const select=choices=>{const n=el("select");for(const [v,t] of choices)n.add(new Option(t,v));return n;};
  const button=(title,fn)=>{const b=el("button",title);b.type="button";b.onclick=fn;return b;};
