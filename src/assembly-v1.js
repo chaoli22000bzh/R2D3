@@ -15,7 +15,7 @@ import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
-import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js";
+import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.11";
 import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
 import {createScanServiceV1} from "./scan-service-v1.js";
 import {createStorageCore} from "./storage-core-v1.js";
