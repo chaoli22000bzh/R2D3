@@ -26,7 +26,7 @@ export function createAssemblySmb({assembly,definition,identityModule,resolveSmb
  const make=savedState=>createAssemblyIdentityIntegration({assembly,machines,identityModule,scenario:definition.scenario,savedState}).engine;
  let engine=make(savedIdentity),candidate=null;
  if(savedIdentity!==undefined&&!sameKeys(savedIdentity,Object.keys(make().exportState())))throw Error("État Identity Access inattendu");
- const clients=new Map();
+ const clients=new Map(),sessionServers=new Map();
  const resolveServer=name=>typeof name==="string"?aliases.get(name.toLowerCase())??null:null;
  const current=()=>candidate??engine;
  const credential=({machineId,login,password})=>{
@@ -47,10 +47,10 @@ export function createAssemblySmb({assembly,definition,identityModule,resolveSmb
  return {
   has:id=>clients.has(id),
   config:id=>copy(config[id]),
-  status(id){const c=clients.get(id);return {identity:c.getIdentity(),...c.destinationStatus()};},
-  authenticate(id,p){return clients.get(id).authenticate({login:p.login,password:p.password},config[id],p.server);},
-  disconnect:id=>clients.get(id).disconnect(),
-  configure(id,paths){config={...config,[id]:copy(paths)};clients.get(id).disconnect();return {success:true};},
+  status(id){const c=clients.get(id);return {identity:c.getIdentity(),server:sessionServers.get(id)??null,...c.destinationStatus()};},
+  authenticate(id,p){sessionServers.delete(id);const r=clients.get(id).authenticate({login:p.login,password:p.password},config[id],p.server);if(r.success)sessionServers.set(id,p.server);return r;},
+  disconnect(id){sessionServers.delete(id);return clients.get(id).disconnect();},
+  configure(id,paths){config={...config,[id]:copy(paths)};clients.get(id).disconnect();sessionServers.delete(id);return {success:true};},
   scanClient(id){const c=clients.get(id);return {getIdentity:c.getIdentity,deposit:(p,document)=>config[id].includes(p.path)?c.depositAuthenticated(p,document):{success:false,code:"invalid_unc"}};},
   begin(){if(candidate)throw Error("Transaction Identity déjà ouverte");candidate=make(engine.exportState());},
   command:c=>{if(!candidate)throw Error("Transaction Identity requise");return candidate.command(c);},
