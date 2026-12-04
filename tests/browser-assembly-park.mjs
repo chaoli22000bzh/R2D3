@@ -514,6 +514,9 @@ try{
   const smb=admin.locator("[data-smb-login]"),slash=String.fromCharCode(92);await smb.locator("[data-smb-server]").selectOption("SRV-FICHIERS");await smb.locator("[name=login]").fill("CYBERNET"+slash+"julie");await smb.locator("[name=password]").fill("demo-julie");await smb.getByRole("button",{name:"Se connecter",exact:true}).click();await scan("smb","global-smb.pdf");
   await admin.locator('[data-mfc-form="smtp-scan"] [name=to]').fill("accueil@atelier.test");await scan("smtp","global-mail.pdf");
   await page.locator("#mail-inbox").getByText("Pièce jointe : global-mail.pdf",{exact:true}).waitFor();
+  const usb=page.locator("#storage");await usb.locator("[name=usb-asset]").selectOption({label:"MFC01"});await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();
+  await scan("usb","global-usb.pdf");await usb.getByText("global-usb.pdf",{exact:true}).waitFor();await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).click();await usb.locator("[name=usb-asset]").selectOption({label:"PC02"});await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();await usb.getByText("global-usb.pdf",{exact:true}).waitFor();
+  await admin.locator('[data-mfc-tab="printing"]').click();await admin.locator("[name=print-source]").selectOption({label:"PC01 / LAN1"});await admin.locator('[name="document"]:visible').fill("global-print.pdf");await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();await admin.getByRole("cell",{name:"global-print.pdf",exact:true}).waitFor();
   const saved=await exportPark(),state=JSON.parse(saved);assert.equal(state.schemaVersion,8);
   assert.ok(state.modules.identity.files.some(f=>f.name==="global-smb.pdf"));
   assert.equal(Object.values(state.modules.mail).reduce((n,s)=>n+s.messages.length,0),1);
