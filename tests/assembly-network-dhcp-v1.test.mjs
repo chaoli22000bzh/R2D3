@@ -787,3 +787,47 @@ test("A2.6.4 : ajout, raccordement, configuration et retrait d'un poste en explo
  assert.equal(h.query({type:"asset.get",targetId:third.id}).status,"unavailable");assert.equal(read().objectsById[key(third,tp)],undefined);
  const final=h.exportState();h=createAssembly({scenario,savedState:final});assert.deepEqual(h.exportState(),final);stable();
 });
+
+test("A2.6.5 : sauvegarde JSON en incident, refus de rejeu et reprise du temps restant",()=>{
+ const f=fixture(),r=f.reg;
+ const p=r.createProfile("DNS").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));ok(r.setProfileNetworkCapability(p.id,"dns-server",true));
+ const dns=r.createAsset(p.id,{name:"DNS"}).asset;
+ const ip=(address,dns=[])=>({mode:"static",status:"connected",address,prefix:24,gateway:null,dns});
+ ok(r.setAssetInterfaceIpv4(dns.id,dns.ports[0].id,ip("192.168.20.2")));
+ ok(r.setAssetInterfaceIpv4(f.pc.id,f.lan2.id,ip("192.168.20.3",["192.168.20.2"])));
+ ok(r.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"host.atelier.test",type:"A",value:"192.168.20.10",ttl:120}]}]}));
+ const cable=r.createCable().cable;ok(r.connectCableEnd(cable.id,0,dns.ports[0].id));ok(r.connectCableEnd(cable.id,1,f.lan2.id));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a265-json",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario});
+ const command=(id,type,targetId,params)=>({commandVersion:1,id,type,targetId,params});
+ const apply=c=>{const x=h.dispatch(c);assert.equal(x.status,"applied",JSON.stringify(x));return x.result;};
+ const dhcp=command("lease","network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const resolve=command("resolve","network.dns.clientResolve",f.pc.id,{portId:f.lan2.id,name:"host.atelier.test"});
+ const advance=command("advance","simulation.advanceTime","simulation-clock",{seconds:60});
+ const cut1=command("cut-dhcp","cable.detach",f.cable.id,{end:1}),cut2=command("cut-dns","cable.detach",cable.id,{end:0});
+ assert.equal(apply(dhcp).configuration.address,"192.168.10.100");assert.equal(apply(resolve).dnsResult.address,"192.168.20.10");
+ apply(advance);apply(cut1);apply(cut2);
+ const key=interfaceObjectId(f.pc.id,f.lan.id),read=()=>h.exportState().modules.network;
+ const lease=()=>read().objectsById[key].config.ipv4.lease;
+ const cache=()=>h.query({type:"network.dns.cache",targetId:f.pc.id,portId:f.lan2.id}).entries;
+ const ping=()=>h.query({type:"network.ping",sourceId:f.pc.id,sourcePortId:f.lan2.id,targetId:dns.id,targetPortId:dns.ports[0].id});
+ assert.equal(lease().expires-read().simulationClock,3540);assert.equal(cache().length,1);assert.equal(ping().success,false);
+ const saved=h.exportState(),json=JSON.stringify(saved),decoded=JSON.parse(json);
+ assert.deepEqual(decoded,saved);
+ for(const mutate of [s=>s.scenarioVersion="incompatible",s=>s.appliedCommandIds.push(s.appliedCommandIds[0]),s=>delete s.modules.network,s=>s.modules.network.objectsById[key].config.ipv4.address="192.168.10.199"]){
+  const invalid=JSON.parse(json);mutate(invalid);assert.throws(()=>createAssembly({scenario,savedState:invalid}));assert.deepEqual(h.exportState(),saved);
+ }
+ h=createAssembly({scenario,savedState:decoded});assert.deepEqual(h.exportState(),saved);assert.equal(ping().success,false);
+ for(const c of [dhcp,resolve,advance,cut1,cut2]){
+  const rejected=h.dispatch(c);assert.equal(rejected.status,"rejected");assert.equal(rejected.code,"duplicate_command");assert.deepEqual(h.exportState(),saved);
+ }
+ assert.equal(lease().expires-read().simulationClock,3540);assert.equal(cache().length,1);
+ apply(command("advance-new","simulation.advanceTime","simulation-clock",{seconds:60}));
+ assert.equal(read().simulationClock,120);assert.equal(cache().length,0);assert.equal(lease().expires-read().simulationClock,3480);
+ apply(command("restore-dns","cable.attach",cable.id,{end:0,portId:dns.ports[0].id}));
+ assert.equal(ping().success,true);assert.equal(apply({...resolve,id:"resolve-new"}).dnsResult.fromCache,false);
+ apply(command("restore-dhcp","cable.attach",f.cable.id,{end:1,portId:f.rt.ports[1].id}));
+ apply(command("renew-time","simulation.advanceTime","simulation-clock",{seconds:1680}));
+ assert.equal(read().simulationClock,1800);assert.equal(lease().start,1800);
+ const final=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:JSON.parse(JSON.stringify(final))}).exportState(),final);
+});
