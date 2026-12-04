@@ -223,6 +223,15 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  native.state.profiles.push({id:"profile-2",machineId:assets[2].id,accountId:"account-1"});
  native.state.nextIds.session=Math.max(native.state.nextIds.session??0,2);
  native.state.nextIds.profile=Math.max(native.state.nextIds.profile??0,2);
+ // A3.4d.3 : sessions de recette natives explicites (pas d'ouverture de session Windows en A3).
+ for(const [i,machineId,accountId,kind,active] of [[3,assets[2].id,"account-2","domain",true],[4,assets[2].id,"account-5","local",true],[5,assets[1].id,"account-2","domain",true],[6,assets[0].id,"account-3","local",true],[7,assets[2].id,"account-2","domain",false]]){
+  const existing=native.state.profiles.find(p=>p.machineId===machineId&&p.accountId===accountId);
+  const profileId=existing?.id??"profile-"+i;
+  if(!existing)native.state.profiles.push({id:profileId,machineId,accountId});
+  native.state.sessions.push({id:"session-"+i,machineId,accountId,kind,active,profileId,mappedDrives:[]});
+ }
+ native.state.nextIds.session=7;native.state.nextIds.profile=6;
+
  const sep=String.fromCharCode(92),path=sep+sep+"SRV-FICHIERS"+sep+"Comptabilite",login="CYBERNET"+sep+"julie";
  const m1=assets[5].id,m2=assets[6].id;
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a34b",scenarioVersion:"1",registry:registry.exportState(),storage:{spaces:[]},identity:{scenario:native,machines:assets.map((a,i)=>({assetId:a.id,portId:ports[i].id,kind:i<2?"computer":i<5?"server":"mfc"})),servers:{"SRV-FICHIERS":assets[2].id},scanPaths:{[m1]:[path],[m2]:[path]}}};
@@ -276,6 +285,24 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  assert.deepEqual(journal(m1).slice(oldAttempts).map(a=>[a.document,a.status,a.author.accountId]),[[name,"erreur","account-2"],[name,"termine","account-2"]]);
  const permission=level=>apply("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"session-1",params:{shareId:"share-1",principalId:"group-2",level}}});
  const ntfs=level=>apply("identity.command","identity",{request:{type:"ntfs.setPermission",actorSessionId:"session-2",params:{folderId:"folder-2",principalId:"group-2",level,inheritable:true}}});
+ // A3.4d.3 : consultation effective du document déposé et droits réseau natifs.
+ const deposited=files().find(f=>f.name==="julie.pdf");assert.ok(deposited);
+ const identityQuery=request=>h.query({type:"identity.query",request});
+ const read=sessionId=>identityQuery({type:"file.read",sessionId,fileId:deposited.id});
+ const access=(sessionId,operation="read")=>identityQuery({type:"access.evaluateSmb",sessionId,shareId:"share-1",operation});
+ const noLeak=(r,code)=>{assert.equal(r.success,false,JSON.stringify(r));assert.equal(r.code,code);const json=JSON.stringify(r);for(const value of [deposited.name,deposited.content])assert.equal(json.includes(value),false);assert.equal(r.data?.file,undefined);};
+ const beforeRead=h.exportState();assert.deepEqual(read("session-3").data.file,deposited);assert.equal(read("session-3").success,true);
+ noLeak(read("session-4"),"ntfs_insufficient_permission");
+ noLeak(read("session-5"),"file_not_found");
+ noLeak(read("session-7"),"actor_session_invalid");noLeak(read("missing"),"actor_session_invalid");
+ assert.equal(identityQuery({type:"file.list"}).code,"unsupported_query");
+ assert.equal(access("session-5").success,true);noLeak(access("session-6"),"identity_not_recognized");
+ noLeak(access("missing"),"actor_session_invalid");assert.deepEqual(h.exportState(),beforeRead);
+ ok(permission("read"));assert.equal(access("session-5").success,true);noLeak(access("session-5","write"),"share_insufficient_permission");ok(permission("write"));
+ ok(ntfs("read"));assert.equal(read("session-3").success,true);assert.equal(access("session-5").success,true);noLeak(access("session-5","write"),"ntfs_insufficient_permission");ok(ntfs("write"));
+ service(2,"smb",false);noLeak(access("session-5"),"service_unavailable");assert.equal(read("session-3").success,true);service(2,"smb",true);
+ ok(apply("cable.detach",cables[1].id,{end:0}));noLeak(access("session-5"),"server_unreachable");ok(apply("cable.attach",cables[1].id,{end:0,portId:ports[1].id}));assert.equal(access("session-5").success,true);
+
  const assertSessions=paths=>{for(const id of [m1,m2]){assert.equal(status(id).identity.accountId,"account-2");assert.deepEqual(status(id).paths,paths);}};
  const denied=(id,name,code)=>{
   const before=h.exportState().modules.identity,oldJournal=journal(id).length;
@@ -302,6 +329,7 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  ok(apply("scan.smb.disconnect",m1,{}));assert.equal(status(m1).identity,null);assert.equal(status(m2).identity.accountId,"account-2");assert.equal(status(m1).server,null);assert.equal(status(m2).server,"SRV-FICHIERS");
  const saved=h.exportState();assert.equal(JSON.stringify(saved).includes(password),false);assert.deepEqual(saved.modules.storage,pristine.modules.storage);
  h=create(JSON.parse(JSON.stringify(saved)));assert.deepEqual(h.exportState(),saved);assert.equal(status(m1).identity,null);assert.equal(status(m2).identity,null);assert.equal(status(m1).server,null);assert.equal(status(m2).server,null);
+ assert.deepEqual(read("session-3").data.file,deposited);noLeak(read("session-4"),"ntfs_insufficient_permission");assert.equal(access("session-5").success,true);
  assert.equal(count("julie.pdf"),1);assert.equal(count("second.pdf"),1);assert.equal(journal(m1).filter(a=>a.document==="julie.pdf").length,2);
  ok(auth(m1));ok(scan(m1,"reprise.pdf"));assert.equal(count("reprise.pdf"),1);
  for(const mutate of [s=>delete s.modules.identity,s=>delete s.modules.smb,s=>s.modules.smb[m1]=[path,path],s=>s.modules.smb.session={password},s=>s.modules.identity.secret=password]){
