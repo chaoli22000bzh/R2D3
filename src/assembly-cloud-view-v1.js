@@ -17,12 +17,12 @@ export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLog
   if(result.success)for(const file of result.files)files.append(el("li",file));
  }
  function open(){
-  busy=true;login?.destroy();if(selected)send("cloud.disconnect");selected=picker.value;host.replaceChildren();
-  if(selected){login=mountIdentityLogin({root:host,idleMs:0,authenticate:credentials=>send("cloud.authenticate",{...credentials,url:url.value.trim()}),disconnect:()=>send("cloud.disconnect"),onChange:()=>refresh()});
-   const url=el("input");url.type="url";url.required=true;url.autocomplete="off";url.name="cloud-url";const l=el("label","URL HTTPS ");l.append(url);host.querySelector("form")?.prepend(l);
+  busy=true;login?.destroy();selected=picker.value;host.replaceChildren();
+  if(selected){const url=el("input");login=mountIdentityLogin({root:host,idleMs:0,getIdentity:()=>assembly.query({type:"cloud.status",targetId:selected}).identity,authenticate:credentials=>send("cloud.authenticate",{...credentials,url:url.value.trim()}),disconnect:()=>send("cloud.disconnect"),onChange:()=>refresh()});
+   url.type="url";url.required=true;url.autocomplete="off";url.name="cloud-url";const l=el("label","URL HTTPS ");l.append(url);host.querySelector("form")?.prepend(l);
   }
   busy=false;refresh();
  }
  picker.onchange=open;folders.onchange=refresh;const unsub=assembly.subscribe(refresh);open();
- return {destroy(){unsub();busy=true;login?.destroy();if(selected)send("cloud.disconnect");root.replaceChildren();}};
+ return {destroy(){unsub();busy=true;login?.destroy();root.replaceChildren();}};
 }
