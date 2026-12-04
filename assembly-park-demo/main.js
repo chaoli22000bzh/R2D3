@@ -1,23 +1,25 @@
-import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.12";
-import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.12";
-import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.12";
-import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.12";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.12";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.12";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.12";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.12";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.12";
-import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.12";
-import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.12";
-import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.12";
-import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.12";
-import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.12";
+import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.13";
+import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.13";
+import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.13";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.13";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.13";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.13";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.13";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.13";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.13";
+import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.13";
+import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.13";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.13";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.13";
+import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js?v=1.4.13";
+import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.13";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
-const smbMode=new URLSearchParams(location.search).get("smb")==="1";
-const smtpMode=!smbMode&&new URLSearchParams(location.search).get("smtp")==="1";
+const globalMode=new URLSearchParams(location.search).get("global")==="1";
+const smbMode=globalMode||new URLSearchParams(location.search).get("smb")==="1";
+const smtpMode=globalMode||!smbMode&&new URLSearchParams(location.search).get("smtp")==="1";
 const usbMode=smtpMode||smbMode||new URLSearchParams(location.search).get("usb")==="1";
 if(usbMode){const u=registry.addPortGroup(desktop.profile.id,{type:"usb-a",prefix:"USB",start:1,count:1});if(!u.success)throw Error(u.message);}
 const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
@@ -39,7 +41,7 @@ must(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"GE",start:1,coun
 for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server"])must(registry.setProfileNetworkCapability(swp.id,c,true));
 must(registry.createAsset(swp.id,{name:"SW-L3"}));must(createWifiAccessPoint(registry,{name:"AP01"}));
 if(new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
-if(new URLSearchParams(location.search).get("print")==="1"){
+if(!globalMode&&new URLSearchParams(location.search).get("print")==="1"){
  const pc2=must(registry.createAsset(pc.profileId,{name:"PC02"})).asset;
  const imp=must(registry.createAsset(installMonochromePrinterProfile(registry).profile.id,{name:"IMP01"})).asset;
  const mfc=must(registry.createAsset(installColorMfcProfile(registry).profile.id,{name:"MFC01"})).asset;
@@ -62,22 +64,23 @@ if(usbMode){
  const v=must(registry.applyStorageLayout(pc.id,"create",{supportId:disk.id,startMB:0,name:"Volume local",capacity:1,unit:"Go"})).volume;
  must(registry.setVolumeReader(pc.id,v.id,"D"));
 }
-let identity;
+let identity,globalSwitch;
 if(smbMode){
  const pc2=registry.listAssets().find(a=>a.name==="PC02");
  const servers=["SRV-FICHIERS","DC01","DC02"].map(name=>must(registry.createAsset(pc.profileId,{name})).asset);
  const mfcs=["MFC01","MFC02"].map(name=>registry.listAssets().find(a=>a.name===name));
  const assets=[pc,pc2,...servers,...mfcs];
  const profile=must(registry.createProfile("Switch SMB")).profile;
- must(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ must(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:globalMode?16:8}));
  must(registry.setProfileNetworkCapability(profile.id,"ethernet-switching",true));
  const sw=must(registry.createAsset(profile.id,{name:"SW-SMB"})).asset;
+ if(globalMode)globalSwitch=sw;
  const ports=assets.map(a=>a.ports.find(p=>p.type==="ethernet-rj45"));
  assets.forEach((a,i)=>{
   must(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:null,dns:[]}));
   const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,ports[i].id));must(registry.connectCableEnd(wire.id,1,sw.ports[i].id));
  });
- const response=await fetch("../vendor/identity-access-v1/cybernet.json?v=1.4.12");if(!response.ok)throw Error("Scénario Identity indisponible");
+ const response=await fetch("../vendor/identity-access-v1/cybernet.json?v=1.4.13");if(!response.ok)throw Error("Scénario Identity indisponible");
  let raw=JSON.stringify(await response.json());
  ["asset-pc01","asset-pc02","asset-files","asset-dc01","asset-dc02"].forEach((id,i)=>{raw=raw.replaceAll('"'+id+'"','"'+assets[i].id+'"');});
  const native=JSON.parse(raw);
@@ -92,21 +95,29 @@ if(smtpMode){
  const mfcs=["MFC01","MFC02"].map(name=>registry.listAssets().find(a=>a.name===name));
  const pc2=registry.listAssets().find(a=>a.name==="PC02");
  const servers=["SRV-MAIL01","SRV-MAIL02"].map(name=>must(registry.createAsset(dp.id,{name})).asset);
- const profile=must(registry.createProfile("Switch SMTP")).profile;
- must(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
- must(registry.setProfileNetworkCapability(profile.id,"ethernet-switching",true));
- const sw=must(registry.createAsset(profile.id,{name:"SW-SMTP"})).asset;
+ const profile=globalMode?null:must(registry.createProfile("Switch SMTP")).profile;
+ if(!globalMode){must(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));must(registry.setProfileNetworkCapability(profile.id,"ethernet-switching",true));}
+ const sw=globalMode?globalSwitch:must(registry.createAsset(profile.id,{name:"SW-SMTP"})).asset;
  const port=a=>a.ports.find(p=>p.type==="ethernet-rj45").id;
  const assets=[...mfcs,pc,pc2,...servers,dns];
  assets.forEach((a,i)=>{
-  const address="192.168.30."+(20+i);
-  must(registry.setAssetInterfaceIpv4(a.id,port(a),{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:i<4?["192.168.30.26"]:[]}));
-  const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,port(a)));must(registry.connectCableEnd(wire.id,1,sw.ports[i].id));
+  const address=globalMode? "192.168.10."+([25,26,20,21,30,31,53][i]):"192.168.30."+(20+i);
+  must(registry.setAssetInterfaceIpv4(a.id,port(a),{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:i<4?[globalMode?"192.168.10.53":"192.168.30.26"]:[]}));
+  if(!globalMode||i>=4){const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,port(a)));must(registry.connectCableEnd(wire.id,1,sw.ports[globalMode?i+3:i].id));}
  });
  const domains=["atelier.test","bureau.test"],configs=domains.map((d,i)=>({email:"copieur"+(i+1)+"@"+d,host:"smtp."+d,port:"587",security:"starttls",username:"copieur"+(i+1)+"@"+d,password:"demo-smtp-"+(i+1)}));
  const recipients=domains.map(d=>"accueil@"+d);
- must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:domains.map((domain,i)=>({domain,records:["smtp","imap"].map(service=>({name:service+"."+domain,type:"A",value:"192.168.30."+(24+i)}))}))}));
+ must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:domains.map((domain,i)=>({domain,records:["smtp","imap"].map(service=>({name:service+"."+domain,type:"A",value:globalMode?"192.168.10."+(30+i):"192.168.30."+(24+i)}))}))}));
  mail={servers:servers.map((a,i)=>({assetId:a.id,portId:port(a),hostNames:[configs[i].host],scenario:{accounts:[configs[i].email,recipients[i]].map(email=>({email,type:"imap",settings:{incomingHost:"imap."+domains[i],incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"demo-smtp-"+(i+1),outgoingHost:configs[i].host,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"demo-smtp-"+(i+1)}})),messages:[]}})),sources:mfcs.map(a=>({assetId:a.id,portId:port(a)})),smtpConfig:Object.fromEntries(mfcs.map((a,i)=>[a.id,configs[i]])),receivers:[pc,pc2].map((a,i)=>({assetId:a.id,portId:port(a),serverId:servers[i].id,email:recipients[i]}))};
+}
+let cloud;
+if(globalMode){
+ const port=a=>a.ports.find(p=>p.type==="ethernet-rj45").id;
+ const target=must(registry.createAsset(dp.id,{name:"SRV-CLOUD"})).asset;
+ must(registry.setAssetInterfaceIpv4(target.id,port(target),{mode:"static",status:"connected",address:"192.168.10.54",prefix:24,gateway:null,dns:[]}));
+ const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,port(target)));must(registry.connectCableEnd(wire.id,1,globalSwitch.ports[10].id));
+ must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[...["atelier.test","bureau.test"].map((domain,i)=>({domain,records:["smtp","imap"].map(service=>({name:service+"."+domain,type:"A",value:"192.168.10."+(30+i)}))})),{domain:"cloud.test",records:[{name:"stockage.cloud.test",type:"A",value:"192.168.10.54"}]}]}));
+ cloud={services:[{assetId:target.id,portId:port(target),service:{url:"https://stockage.cloud.test",enabled:true},accounts:["julie","pierre"].map(login=>({id:login,login:login+"@cloud.test",password:"demo-"+login,label:login==="julie"?"Julie":"Pierre",enabled:true,folders:[{id:"scan-"+login,path:"/Numerisations",files:[]}]}))}],sources:registry.listAssets().filter(a=>["PC01","PC02","MFC01","MFC02"].includes(a.name)).map(a=>({assetId:a.id,portId:port(a)}))};
 }
 const resolveSmbCredential=({login,password})=>{
  const slash=String.fromCharCode(92);
@@ -114,11 +125,12 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(mail)for(const server of mail.servers){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"smtp",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
+if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
@@ -129,6 +141,8 @@ function mount(){
  if(usbMode)views.push(mountAssemblyStorage({root:storageRoot,assembly,commandId}));
  const mailRoot=document.getElementById("mail-inbox");mailRoot.hidden=!smtpMode;
  if(smtpMode)views.push(mountAssemblyMailInbox({root:mailRoot,assembly,commandId}));
+ const cloudRoot=document.getElementById("cloud-view");cloudRoot.hidden=!globalMode;
+ if(globalMode)views.push(mountAssemblyCloudView({root:cloudRoot,assembly,commandId,mountIdentityLogin}));
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();

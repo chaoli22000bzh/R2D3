@@ -1,0 +1,28 @@
+/* Consultation pédagogique Cloud sur un poste déclaré, sans stockage local. */
+export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLogin}){
+ const el=(tag,text)=>{const n=root.ownerDocument.createElement(tag);if(text)n.textContent=text;return n;};
+ const title=el("h2","Consultation Cloud"),label=el("label","Poste "),picker=el("select"),host=el("div"),status=el("p"),folders=el("select"),folderLabel=el("label","Dossier "),files=el("ul");
+ picker.name="cloud-pc";folders.name="cloud-folder";status.setAttribute("role","status");label.append(picker);folderLabel.append(folders);root.replaceChildren(title,label,host,folderLabel,status,files);
+ const pcs=assembly.query({type:"asset.list"}).assets.filter(a=>/^PC/.test(a.name)&&assembly.query({type:"cloud.status",targetId:a.id}).status==="ok");
+ for(const a of pcs)picker.add(new Option(a.name,a.id));
+ let login,selected="",busy=false;
+ function send(type,params={},targetId=selected){const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params});return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};}
+ function refresh(){
+  if(busy||!selected)return;
+  const previous=folders.value,r=assembly.query({type:"cloud.folders",targetId:selected});
+  folders.replaceChildren(...(r.success?r.folders.map(f=>new Option(f.path,f.id)):[]));folders.disabled=!r.success;
+  if(r.success&&r.folders.some(f=>f.id===previous))folders.value=previous;
+  files.replaceChildren();if(!r.success){status.textContent=r.message??"Connexion utilisateur requise.";return;}
+  const result=assembly.query({type:"cloud.files",targetId:selected,folderId:folders.value});status.textContent=result.message??"";
+  if(result.success)for(const file of result.files)files.append(el("li",file));
+ }
+ function open(){
+  busy=true;login?.destroy();selected=picker.value;host.replaceChildren();
+  if(selected){const url=el("input");login=mountIdentityLogin({root:host,idleMs:0,getIdentity:()=>assembly.query({type:"cloud.status",targetId:selected}).identity,authenticate:credentials=>send("cloud.authenticate",{...credentials,url:url.value.trim()}),disconnect:()=>send("cloud.disconnect"),onChange:()=>refresh()});
+   url.type="url";url.required=true;url.autocomplete="off";url.name="cloud-url";const l=el("label","URL HTTPS ");l.append(url);host.querySelector("form")?.prepend(l);
+  }
+  busy=false;refresh();
+ }
+ picker.onchange=open;folders.onchange=refresh;const unsub=assembly.subscribe(refresh);open();
+ return {destroy(){unsub();busy=true;login?.destroy();root.replaceChildren();}};
+}

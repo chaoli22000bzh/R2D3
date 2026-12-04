@@ -83,8 +83,8 @@ try{
   await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
   assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   // A2.3 : repartir du banc initial pour vérifier les services réels.
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12");
-  assert.equal(await page.title(),"Parc informatique | 1.4.12");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13");
+  assert.equal(await page.title(),"Parc informatique | 1.4.13");
   const services=page.locator("#services");
   await network.locator("[name=network-asset]").selectOption({label:"PC01"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
@@ -160,7 +160,7 @@ try{
   await admin.locator("[data-dhcp-renew]").click();
   await admin.locator(".wifi-admin-ip-status").filter({hasText:"169.254."}).waitFor();
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&box=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&box=1");
    await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
    await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("bridge");
    await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
@@ -181,7 +181,7 @@ try{
    console.log("PASS administration Box routeur/bridge, thème "+colorScheme);
    const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.12").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.13").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   // A2.6.6 : export/import de la configuration administrative dans le même parc.
   const finalDownload=page.waitForEvent("download");await page.locator("#save").click();
   const finalSaved=await readFile(await (await finalDownload).path());
@@ -198,7 +198,7 @@ try{
   const restoredDownload=page.waitForEvent("download");await page.locator("#save").click();
   const restored=JSON.parse(await readFile(await (await restoredDownload).path()));
   assert.deepEqual(restored,JSON.parse(finalSaved));
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&print=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&print=1");
   await admin.locator("[name=admin-asset]").selectOption({label:"IMP01"});
   await admin.locator("[name=print-source]").selectOption({label:"PC01 / LAN1"});
   await admin.locator('[name="document"]').fill("rapport-a3.pdf");
@@ -234,7 +234,7 @@ try{
   await admin.locator("[name=admin-asset]").selectOption({label:"MFC01"});
   await admin.getByRole("cell",{name:"mfc-a3.pdf",exact:true}).waitFor();
   console.log("PASS impression assemblée, files indépendantes, coupure et restauration, thème "+colorScheme);
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&usb=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&usb=1");
   const usb=page.locator("#storage");
   const choose=label=>usb.locator("[name=usb-asset]").selectOption({label});
   const ins=usb.getByRole("button",{name:"Insérer la clé USB",exact:true}),rem=usb.getByRole("button",{name:"Retirer la clé USB",exact:true});
@@ -293,8 +293,8 @@ try{
  for(const colorScheme of ["light","dark"]){
   const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,colorScheme});
   const errors=[];mobile.on("pageerror",e=>errors.push(e.message));
-  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&box=1");
-  assert.equal(await mobile.title(),"Parc informatique | 1.4.12");
+  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&box=1");
+  assert.equal(await mobile.title(),"Parc informatique | 1.4.13");
   assert.equal(await mobile.evaluate(()=>matchMedia("(prefers-color-scheme: dark)").matches),colorScheme==="dark");
   const admin=mobile.locator("#admin");
   await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
@@ -307,7 +307,7 @@ try{
   await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).tap();
   await admin.locator('[data-page="lan"]').tap();
   assert.equal(await admin.getByRole("button",{name:"Enregistrer LAN et DHCP",exact:true}).isEnabled(),true);
-  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&usb=1");
+  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&usb=1");
   const usb=mobile.locator("#storage");await usb.locator("[name=usb-asset]").selectOption({label:"PC01"});
   await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).tap();await usb.getByText("rapport.pdf",{exact:true}).waitFor();
   await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).tap();assert.equal(await usb.getByText("rapport.pdf",{exact:true}).count(),0);
@@ -342,7 +342,7 @@ try{
   const page=await browser.newPage({colorScheme,...(mobile?{viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true}:{})});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   const requests=[];page.on("request",r=>requests.push(r.url()));
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&smb=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&smb=1");
   const admin=page.locator("#admin");
   const open=async name=>{const picker=admin.locator("[name=admin-asset]");await picker.selectOption({label:name});assert.equal(await picker.locator("option:checked").textContent(),name);await admin.locator(".mfc-admin h2").getByText(name,{exact:true}).waitFor();await admin.locator('[data-mfc-tab="scanner"]').click();};
   const login=admin.locator("[data-smb-login]"),form=admin.locator('[data-mfc-form="smb-scan"]');
@@ -440,7 +440,7 @@ try{
   const page=await browser.newPage({colorScheme:mobile?"dark":"light",...(mobile?{viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true}:{})});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   const requests=[];page.on("request",r=>requests.push(r.url()));
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.12&smtp=1");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&smtp=1");
   const admin=page.locator("#admin"),inbox=page.locator("#mail-inbox"),form=admin.locator('[data-mfc-form="smtp-scan"]'),config=admin.locator('[data-mfc-form="smtp-config"]');
   const open=async name=>{await admin.locator("[name=admin-asset]").selectOption({label:name});await admin.locator(".mfc-admin h2").getByText(name,{exact:true}).waitFor();await admin.locator('[data-mfc-tab="scanner"]').click();};
   const exportPark=async()=>{const dl=page.waitForEvent("download");await page.locator("#save").click();return readFile(await (await dl).path());};
@@ -494,5 +494,37 @@ try{
   await admin.locator('[data-mfc-tab="journal"]').click();await admin.getByText("smtp-hors-ligne.pdf",{exact:true}).waitFor();
   assert.deepEqual(JSON.parse(await exportPark()),state);assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
   await page.close();console.log("PASS SMTP assemblé, réception indépendante, incident et restauration, "+(mobile?"smartphone sombre":"PC clair"));
+ }
+
+ // A3.7 : même parc, quatre destinations, consultation PC et restauration.
+ for(const mobile of [false,true]){
+  const page=await browser.newPage({colorScheme:mobile?"dark":"light",...(mobile?{viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true}:{})});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));const requests=[];page.on("request",r=>requests.push(r.url()));
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&global=1");
+  const admin=page.locator("#admin"),pc=page.locator("#cloud-view"),login=admin.locator("[data-cloud-login]");
+  const open=async name=>{await admin.locator("[name=admin-asset]").selectOption({label:name});await admin.locator(".mfc-admin h2").getByText(name,{exact:true}).waitFor();await admin.locator('[data-mfc-tab="scanner"]').click();};
+  const exportPark=async()=>{const dl=page.waitForEvent("download");await page.locator("#save").click();return readFile(await (await dl).path());};
+  const connect=async(root,user)=>{await root.locator("input[type=url]").fill("https://stockage.cloud.test");await root.locator("[name=login]").fill(user+"@cloud.test");await root.locator("[name=password]").fill("demo-"+user);await root.getByRole("button",{name:"Se connecter",exact:true}).click();};
+  const scan=async(type,doc)=>{const form=admin.locator('[data-mfc-form="'+type+'-scan"]');await form.locator("[name=document]").fill(doc);await form.getByRole("button",{name:"Numériser",exact:true}).click();await admin.locator('[data-scan-progress][data-phase="success"]').waitFor();};
+  await open("MFC01");await connect(login,"julie");await login.locator("[data-login-user]").getByText("Julie",{exact:true}).waitFor();await scan("cloud","cloud-julie.pdf");
+  await connect(pc,"julie");await pc.getByText("cloud-julie.pdf",{exact:true}).waitFor();
+  await open("MFC02");await connect(login,"pierre");await scan("cloud","cloud-pierre.pdf");
+  assert.equal(await pc.getByText("cloud-pierre.pdf",{exact:true}).count(),0);
+  await open("MFC01");await login.locator("[data-login-user]").getByText("Julie",{exact:true}).waitFor();
+  const smb=admin.locator("[data-smb-login]"),slash=String.fromCharCode(92);await smb.locator("[data-smb-server]").selectOption("SRV-FICHIERS");await smb.locator("[name=login]").fill("CYBERNET"+slash+"julie");await smb.locator("[name=password]").fill("demo-julie");await smb.getByRole("button",{name:"Se connecter",exact:true}).click();await scan("smb","global-smb.pdf");
+  await admin.locator('[data-mfc-form="smtp-scan"] [name=to]').fill("accueil@atelier.test");await scan("smtp","global-mail.pdf");
+  await page.locator("#mail-inbox").getByText("Pièce jointe : global-mail.pdf",{exact:true}).waitFor();
+  const usb=page.locator("#storage");await usb.locator("[name=usb-asset]").selectOption({label:"MFC01"});await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();
+  await scan("usb","global-usb.pdf");await usb.getByText("global-usb.pdf",{exact:true}).waitFor();await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).click();await usb.locator("[name=usb-asset]").selectOption({label:"PC02"});await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();await usb.getByText("global-usb.pdf",{exact:true}).waitFor();
+  await admin.locator('[data-mfc-tab="printing"]').click();await admin.locator("[name=print-source]").selectOption({label:"PC01 / LAN1"});await admin.locator('[name="document"]:visible').fill("global-print.pdf");await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();await admin.getByRole("cell",{name:"global-print.pdf",exact:true}).waitFor();
+  const saved=await exportPark(),state=JSON.parse(saved);assert.equal(state.schemaVersion,8);
+  assert.ok(state.modules.identity.files.some(f=>f.name==="global-smb.pdf"));
+  assert.equal(Object.values(state.modules.mail).reduce((n,s)=>n+s.messages.length,0),1);
+  assert.equal(Object.values(state.modules.cloud)[0].accounts.flatMap(a=>a.folders.flatMap(f=>f.files)).length,2);
+  assert.ok(state.modules.storage.spaces.some(s=>s.id==="usb-1"));
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-global.json",mimeType:"application/json",buffer:saved});await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  assert.equal(await pc.locator("[data-login-form]").isVisible(),true);await open("MFC01");assert.equal(await login.locator("[data-login-form]").isVisible(),true);
+  assert.deepEqual(JSON.parse(await exportPark()),state);assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
+  await page.close();console.log("PASS parc global A3.7, "+(mobile?"smartphone sombre":"PC clair"));
  }
 }finally{await browser.close();}
