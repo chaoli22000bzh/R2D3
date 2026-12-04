@@ -148,3 +148,36 @@ test("A2.6.3 : IP Helper site à site, acquisition sans IPv4, interruption et re
  assert.equal(h.query(ping).success,true);
  const restored=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:restored}).exportState(),restored);
 });
+
+test("A2.6.3 nomade : coupure physique temporaire et reprise de la même session",()=>{
+ const f=fixture(),a=f.router("RTR","203.0.113.1","192.168.10.1"),client=f.host("EXT","203.0.113.2","203.0.113.1"),server=f.host("SRV","192.168.10.2","192.168.10.1");
+ const wan=f.wire(client,0,a,0);f.wire(server,0,a,1);
+ const scenario=f.scenario(),h=createAssembly({scenario}),{cmd,facade}=commands(h);
+ const cfg={wanPortId:a.ports[0].id,lanPortId:a.ports[1].id,vpnNetwork:"10.10.10.0",vpnPrefix:24,username:"julie",password:"test",enabled:true};
+ assert.ok(configureRemoteVpn(facade,a.id,cfg).success);
+ const status=()=>h.query({type:"network.vpn.remote.status",clientId:client.id});
+ const ping=()=>h.query({type:"network.vpn.remote.ping",clientId:client.id,targetId:server.id,targetPortId:server.ports[0].id});
+ const common=()=>h.query({type:"network.ping",sourceId:client.id,sourcePortId:client.ports[0].id,targetId:server.id,targetPortId:server.ports[0].id});
+ const app=()=>h.query({type:"network.applicationReachability",sourceId:client.id,sourcePortId:client.ports[0].id,targetId:server.id,targetPortId:server.ports[0].id,service:"https"});
+ const applied=(type,targetId,params)=>{const r=cmd(type,targetId,params);assert.equal(r.status,"applied",JSON.stringify(r));return r;};
+ applied("network.setApplicationService",server.id,{portId:server.ports[0].id,service:"https",enabled:true});
+ assert.equal(status().connected,false);assert.equal(ping().success,false);assert.equal(common().success,false);assert.notEqual(app().status,"reachable");
+ applied("network.vpn.remote.connect",client.id,{routerId:a.id,clientPortId:client.ports[0].id,serverAddress:"203.0.113.1",username:"julie",password:"test"});
+ assert.equal(status().connected,true);
+ const session=structuredClone(status().session);
+ assert.equal(ping().success,true);assert.equal(common().success,true);assert.equal(app().status,"reachable");
+ applied("cable.detach",wan.id,{end:1});
+ const cut=h.exportState();
+ assert.equal(status().connected,false);assert.equal(ping().success,false);assert.equal(common().success,false);assert.notEqual(app().status,"reachable");
+ assert.deepEqual(h.exportState(),cut);
+ applied("cable.attach",wan.id,{end:1,portId:a.ports[0].id});
+ const recovered=h.exportState();
+ assert.equal(status().connected,true);assert.deepEqual(status().session,session);
+ assert.equal(ping().success,true);assert.equal(common().success,true);assert.equal(app().status,"reachable");assert.deepEqual(h.exportState(),recovered);
+ // Une révocation pendant une coupure ne doit pas être annulée par le retour physique.
+ applied("cable.detach",wan.id,{end:1});
+ assert.ok(setRemoteVpnEnabled(facade,a.id,false).success);
+ assert.ok(setRemoteVpnEnabled(facade,a.id,true).success);
+ applied("cable.attach",wan.id,{end:1,portId:a.ports[0].id});
+ assert.equal(status().connected,false);assert.equal(ping().success,false);assert.equal(common().success,false);assert.notEqual(app().status,"reachable");
+});
