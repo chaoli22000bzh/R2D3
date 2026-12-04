@@ -1,5 +1,6 @@
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
 import "./windows-c2.js";
+import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
 export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false}){
@@ -12,11 +13,12 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  function openApplication(id,host){
   if(id==="explorer"){
    const readers=doc.createElement("div"),files=doc.createElement("div");
-   host.append(readers,files);
+   host.append(readers,files);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
    const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh});
    const unsub=assembly.subscribe(refresh);refresh();
-   return {destroy(){unsub();host.replaceChildren();}};
+   const identityView=identityEnabled?mountIdentityExplorer({root:identityRoot,assembly,assetId,session,commandId}):null;
+   return {destroy(){unsub();identityView?.destroy();host.replaceChildren();}};
   }
   const app=appMap.get(id);
   if(app)return app.mount({root:host,assembly,assetId,session,commandId});
