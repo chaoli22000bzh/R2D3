@@ -311,6 +311,30 @@ try{
   const usb=mobile.locator("#storage");await usb.locator("[name=usb-asset]").selectOption({label:"PC01"});
   await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).tap();await usb.getByText("rapport.pdf",{exact:true}).waitFor();
   await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).tap();assert.equal(await usb.getByText("rapport.pdf",{exact:true}).count(),0);
+  await usb.locator("[name=usb-asset]").selectOption({label:"MFC01"});
+  await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).tap();
+  await admin.locator("[name=admin-asset]").selectOption({label:"MFC01"});
+  await admin.locator('[data-mfc-tab="scanner"]').tap();
+  const scanForm=admin.locator('[data-mfc-form="usb-scan"]');
+  await scanForm.locator('[name=document]').fill("mobile.pdf");
+  await scanForm.getByRole("button",{name:"Numériser",exact:true}).tap();
+  await admin.locator('[data-scan-progress][data-phase="running"]').waitFor();
+  await admin.locator('[data-scan-progress][data-phase="success"]').waitFor();
+  assert.equal(await admin.locator("[data-scan-bar]").evaluate(el=>el.value),100);
+  await admin.locator("[data-mfc-files]").getByText("mobile.pdf",{exact:true}).waitFor();
+  await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).tap();
+  await usb.locator("[name=usb-asset]").selectOption({label:"PC01"});
+  await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).tap();
+  await usb.getByText("mobile.pdf",{exact:true}).waitFor();
+  await scanForm.locator('[name=document]').fill("absent-mobile.pdf");
+  await scanForm.getByRole("button",{name:"Numériser",exact:true}).tap();
+  await admin.locator('[data-scan-progress][data-phase="error"]').waitFor();
+  await admin.getByText("Aucune clé USB insérée.",{exact:true}).waitFor();
+  assert.equal(await usb.getByText("absent-mobile.pdf",{exact:true}).count(),0);
+  await admin.locator('[data-mfc-tab="journal"]').tap();
+  await admin.getByText("mobile.pdf",{exact:true}).waitFor();
+  await admin.getByText("absent-mobile.pdf",{exact:true}).waitFor();
+  console.log("PASS scanner USB smartphone, progression, transfert, refus et journal, thème "+colorScheme);
   assert.deepEqual(errors,[]);await mobile.close();console.log("PASS recette smartphone 390 x 844, thème "+colorScheme);
  }
 }finally{await browser.close();}
