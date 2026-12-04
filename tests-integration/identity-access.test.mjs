@@ -243,7 +243,7 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  assert.deepEqual(create(old).exportState(),pristine);
  assert.equal(auth(m1,"incorrect").success,false);
  service(2,"smb",true);service(3,"ad-ds",true);service(4,"ad-ds",true);
- ok(auth(m1));assert.equal(status(m1).identity.accountId,"account-2");assert.deepEqual(status(m1).paths,[path]);assert.equal(status(m2).identity,null);
+ ok(auth(m1));assert.equal(status(m1).identity.accountId,"account-2");assert.deepEqual(status(m1).paths,[path]);assert.equal(status(m2).identity,null);assert.equal(status(m1).server,"SRV-FICHIERS");assert.equal(status(m2).server,null);
  assert.equal(scan(m2,"sans-session.pdf").success,false);assert.equal(count("sans-session.pdf"),0);
  let seen=false;const unsub=h.subscribe(e=>{if(e.type==="scan.submit"){seen=count("julie.pdf")===1&&journal(m1).some(a=>a.document==="julie.pdf"&&a.status==="termine");}});
  ok(scan(m1,"julie.pdf"));unsub();assert.equal(seen,true);assert.equal(count("julie.pdf"),1);
@@ -281,9 +281,9 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  ok(ntfs("write"));assertSessions([path]);ok(scan(m1,"droits-cumules.pdf"));assert.equal(count("droits-cumules.pdf"),1);
  // Le moteur natif décide de l'autorité administrative ; pas de contournement.
  const rejected=cmd("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"missing",params:{shareId:"share-1",principalId:"group-2",level:"read"}}});assert.equal(rejected.status,"rejected");
- ok(apply("scan.smb.disconnect",m1,{}));assert.equal(status(m1).identity,null);assert.equal(status(m2).identity.accountId,"account-2");
+ ok(apply("scan.smb.disconnect",m1,{}));assert.equal(status(m1).identity,null);assert.equal(status(m2).identity.accountId,"account-2");assert.equal(status(m1).server,null);assert.equal(status(m2).server,"SRV-FICHIERS");
  const saved=h.exportState();assert.equal(JSON.stringify(saved).includes(password),false);assert.deepEqual(saved.modules.storage,pristine.modules.storage);
- h=create(JSON.parse(JSON.stringify(saved)));assert.deepEqual(h.exportState(),saved);assert.equal(status(m1).identity,null);assert.equal(status(m2).identity,null);
+ h=create(JSON.parse(JSON.stringify(saved)));assert.deepEqual(h.exportState(),saved);assert.equal(status(m1).identity,null);assert.equal(status(m2).identity,null);assert.equal(status(m1).server,null);assert.equal(status(m2).server,null);
  assert.equal(count("julie.pdf"),1);assert.equal(count("second.pdf"),1);assert.equal(journal(m1).filter(a=>a.document==="julie.pdf").length,2);
  ok(auth(m1));ok(scan(m1,"reprise.pdf"));assert.equal(count("reprise.pdf"),1);
  for(const mutate of [s=>delete s.modules.identity,s=>delete s.modules.smb,s=>s.modules.smb[m1]=[path,path],s=>s.modules.smb.session={password},s=>s.modules.identity.secret=password]){
