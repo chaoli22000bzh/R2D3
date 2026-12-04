@@ -29,7 +29,7 @@ export function mountAssemblyStorage({root,assembly,commandId}){
   options(key,"Choisir un support",keys.map(k=>[k.name,k.id]),key.value|| (keys.length===1?keys[0].id:""));
   const a=eligible.find(a=>a.id===asset.value),k=keys.find(k=>k.id===key.value),m=k?.mount;
   const ports=(a?.ports??[]).filter(p=>p.type==="usb-a"&&!p.connectedCableIds?.length&&!keys.some(k=>k.mount?.portId===p.id));
-  options(port,"Choisir un port",ports.map(p=>[p.name??p.id,p.id]),oldPort|| (ports.length===1?ports[0].id:""));
+  options(port,"Choisir un port",ports.map(p=>[p.name??p.id,p.id]),ports.some(p=>p.id===oldPort)?oldPort:ports.length===1?ports[0].id:"");
   location.textContent=!k?"Aucun support sélectionné.":m?"Clé USB insérée dans "+(all.find(a=>a.id===m.assetId)?.name??m.assetId):"Clé USB disponible.";
   insert.disabled=!a||!k||!!m||!port.value;remove.disabled=!a||!m||m.assetId!==a.id;
   port.disabled=!!m||!a;
