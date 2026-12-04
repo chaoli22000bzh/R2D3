@@ -654,7 +654,7 @@ try{
    await form.locator('[name="email"]').fill(email);
    if(type==="m365"){await form.locator('[name="username"]').fill(email);await form.locator('[name="password"]').fill(password);}
    else{await form.locator('[name="incomingHost"]').fill((type==="pop3"?"pop":"imap")+".atelier.test");await form.locator('[name="incomingPort"]').fill(type==="pop3"?"995":"993");await form.locator('[name="incomingSecurity"]').selectOption("ssl");await form.locator('[name="incomingUsername"]').fill(email);await form.locator('[name="incomingPassword"]').fill(password);await form.locator('[name="outgoingHost"]').fill("smtp.atelier.test");await form.locator('[name="outgoingPort"]').fill("587");await form.locator('[name="outgoingSecurity"]').selectOption("starttls");}
-   await form.locator('button[type="submit"]').click();await app.locator(".ou-settings-feedback").filter({hasText:"Le compte a été configuré."}).waitFor();await app.getByRole("button",{name:"Fermer les paramètres",exact:true}).click();await app.locator(".ou-settings").waitFor({state:"hidden"});
+   await form.locator('button[type="submit"]').click();await app.locator(".ou-account-notice, .ou-settings-feedback.ou-result-error").first().waitFor();const error=app.locator(".ou-settings-feedback.ou-result-error");assert.equal(await error.count(),0,await error.allTextContents().then(x=>x.join(" | ")));await app.locator(".ou-account-notice").getByText("Paramètres enregistrés et vérifiés.",{exact:false}).waitFor();await app.locator(".ou-settings").waitFor({state:"hidden"});
   };
   const mail1=await outlookOpen(pc1),mail2=await outlookOpen(pc2);
   await configure(mail1,"accueil@atelier.test","demo-smtp-1");
