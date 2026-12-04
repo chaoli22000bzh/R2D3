@@ -1,3 +1,4 @@
+import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
 import {createAssemblyAdminRegistry} from "./assembly-network-admin-v1.js?v=1.4.0";
 import {mountBoxAdmin} from "./box-admin-ui-v1.js";
@@ -41,7 +42,33 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
    submit:req=>{if(!source.value||!destination.value)return {success:false,message:"Choisir les interfaces réseau."};const [sourceAssetId,sourcePortId]=JSON.parse(source.value);return send("print.submit",{...req,sourceAssetId,sourcePortId,targetPortId:destination.value});},
    advance:()=>send("print.advance"),release:(jobId,pin)=>send("print.release",{jobId,pin}),retry:jobId=>send("print.retry",{jobId}),setEnabled:enabled=>send("print.setEnabled",{enabled})};
   const printRegistry={...registry,setAssetPrinterConsumables:(id,levels)=>send("print.setConsumables",{levels},id),updateAsset:(id,info)=>send("asset.update",{info},id)};
-  const mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
+  const isScan=query("scan.attempts").status==="ok";
+  let mountedPrint,usbSelector;
+  if(isScan){
+   usbSelector=document.createElement("select");usbSelector.name="scan-usb-space";controls.append(label("Support de numérisation",usbSelector));
+   const refreshKeys=()=>{
+    const old=usbSelector.value,keys=assembly.query({type:"storage.usb.list"}).spaces??[];
+    usbSelector.replaceChildren(new Option("Choisir un support",""),...keys.map(k=>new Option(k.name,k.id)));
+    usbSelector.value=keys.some(k=>k.id===old)?old:keys.length===1?keys[0].id:"";
+   };
+   refreshKeys();
+   const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
+   const sharedScan={
+    getUsbSpaceId:()=>usbSelector.value,getStorage:()=>storage,
+    getUsbKey:()=>assembly.query({type:"scan.usb",targetId:a.id,spaceId:usbSelector.value}).usb??{inserted:false,available:false,documents:[]},
+    getAttempts:()=>query("scan.attempts").attempts??[],
+    submit:req=>req.spaceId?send("scan.submit",req):{success:false,message:"Choisir un support USB."},
+    exportState:()=>{throw Error("Exporter le parc complet.");}
+   };
+   const mfcRegistry={...printRegistry,
+    addAssetComponent:(id,kind,info={})=>send("component.add",{kind,info},id),
+    removeAssetComponent:(id,kind,componentId)=>send("component.remove",{kind,componentId},id),
+    updateAssetComponent:(id,kind,componentId,info)=>send("component.update",{kind,componentId,info},id)};
+   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan});
+   usbSelector.onchange=()=>mountedPrint.refresh();
+   return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
+  }
+  mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
   return {refresh(){refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
  }
  function open(){
