@@ -106,6 +106,41 @@ export function createAssembly({scenario,savedState}={}){
  }
  let projection=projectAssemblyNetwork(registry,definition);
  let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork);
+ // Import atomique des baux historiques, avant publication du parc.
+ // Le temps restant est transposé sur l'horloge commune sans renouvellement.
+ let migratedLegacy=false;
+ for(const box of registry.listAssets().filter(a=>a.boxConfig?.dhcpState?.clients?.length)){
+  const legacy=box.boxConfig.dhcpState,serverId=box.id+"/box-lan-dhcp";
+  for(const entry of legacy.clients){
+   const remaining=entry.lease.expires-legacy.clock;
+   if(remaining<=0)continue;
+   const key=interfaceObjectId(entry.assetId,entry.portId),target=network.objectsById[key];
+   const port=registry.listAssetNetworkInterfaces(entry.assetId).find(p=>p.id===entry.portId);
+   if(!target?.config.ipv4||target.config.ipv4.mode!=="dhcp"||port?.ipv4?.mode!=="dhcp"||
+      entry.lease.serverId!==box.id+"/router"||entry.lease.start>legacy.clock||
+      !network.objectsById[serverId]||port.ipv4.address!==entry.address||
+      target.config.ipv4.lease)
+    throw Error("Bail DHCP historique non migrable : "+key);
+   if(Object.values(network.objectsById).some(o=>o.config.ipv4?.lease?.serverId===serverId&&o.config.ipv4.address===entry.address))
+    throw Error("Bail DHCP historique en doublon : "+entry.address);
+   // Une horloge commune suffisamment avancée permet de conserver aussi l'âge du bail.
+   const age=legacy.clock-entry.lease.start;
+   const shift=Math.max(0,age-network.simulationClock);
+   if(shift){
+    if(restoredNetwork!==undefined||Object.values(network.objectsById).some(o=>o.config.ipv4?.lease))
+     throw Error("Horloges DHCP historiques incompatibles");
+    network.simulationClock+=shift;
+   }
+   target.config.ipv4={...target.config.ipv4,address:entry.address,prefix:entry.prefix,
+    lease:{...entry.lease,serverId,start:network.simulationClock-age,expires:network.simulationClock+remaining}};
+   target.config.networkOptions={gateway:entry.gateway,dns:copy(entry.dns)};
+   network.runtime[key]={dhcpStatus:"lease-retained"};
+  }
+  const cleared=registry.setBoxDhcpState(box.id,{clock:0,clients:[]});
+  if(!cleared.success)throw Error("Migration DHCP historique refusée");
+  migratedLegacy=true;
+ }
+ if(migratedLegacy)network=restoreEngine(projection.scenario,network).exportState();
  // A2.3.1 : seules les mutations DHCP directes effectivement raccordées
  // peuvent différer de la projection initiale. Vérification avant publication.
  function validateDirectState(reg,proj,state){
@@ -153,7 +188,7 @@ export function createAssembly({scenario,savedState}={}){
   }
   if(Object.keys(state.runtime).some(k=>!state.objectsById[k]))fail();
  }
- if(restoredNetwork!==undefined)validateDirectState(registry,projection,network);
+ if(restoredNetwork!==undefined||migratedLegacy)validateDirectState(registry,projection,network);
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
