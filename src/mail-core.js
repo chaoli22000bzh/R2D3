@@ -259,7 +259,21 @@ export function createMailEngine(scenario,savedState){
     state.failures[name]=enabled;event("mail.failureChanged",{name,enabled});
     return response(true,"updated","État du service modifié.");
   }
+  function importArchive(email,archive){
+    if(!lookup(email)||!object(archive)||norm(archive.sourceEmail)!==norm(email)||!Array.isArray(archive.messages))return response(false,"invalid_archive","Archive incompatible.");
+    const identity=m=>JSON.stringify([m.folder,m.originalFolder??null,norm(m.from),norm(m.to),m.subject,m.body,m.date,m.attachments??[]]);
+    const existing=new Set(state.messages.filter(m=>norm(m.accountEmail)===norm(email)).map(identity)),pending=[];
+    let skipped=0;
+    for(const m of archive.messages){
+      if(!object(m)||norm(m.accountEmail)!==norm(email)||!["inbox","sent","deleted"].includes(m.folder)||(m.folder==="deleted"?!["inbox","sent"].includes(m.originalFolder):m.originalFolder!==undefined)||!emailOk(m.from)||typeof m.to!=="string"||!m.to.split(/[;,]/).every(x=>emailOk(x.trim()))||typeof m.subject!=="string"||typeof m.body!=="string"||typeof m.read!=="boolean"||!validDate(m.date)||!validAttachments(m.attachments))return response(false,"invalid_archive","Courriel incompatible.");
+      const k=identity(m);if(existing.has(k)){skipped++;continue;}existing.add(k);
+      pending.push({folder:m.folder,accountEmail:lookup(email).email,from:m.from,to:m.to,subject:m.subject,body:m.body,read:m.read,date:m.date,...(m.folder==="deleted"?{originalFolder:m.originalFolder}:{}),...attachmentFields(m)});
+    }
+    for(const m of pending)state.messages.push({id:"mail-"+state.nextId++,...m});
+    if(pending.length)event("mail.archiveImported",{accountEmail:lookup(email).email,count:pending.length});
+    return response(true,"archive_imported","Archive restaurée.",{restored:pending.length,skipped});
+  }
   function getSnapshot(){return clone(state);}
-  return {createDomain,listDomains,getServerSettings,createMailbox,listMailboxes,validateAccount,validateSmtp,sendSmtp,send,receive,markRead,changeMessageFolder,emptyTrash,setFailure,getSnapshot,exportState:getSnapshot};
+  return {importArchive,createDomain,listDomains,getServerSettings,createMailbox,listMailboxes,validateAccount,validateSmtp,sendSmtp,send,receive,markRead,changeMessageFolder,emptyTrash,setFailure,getSnapshot,exportState:getSnapshot};
 }
 export const restoreMailEngine=(scenario,state)=>createMailEngine(scenario,state);
