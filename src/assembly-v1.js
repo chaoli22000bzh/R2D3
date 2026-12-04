@@ -169,7 +169,13 @@ export function createAssembly({scenario,savedState}={}){
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
-     return observeAssemblyIp(registry,x,y);
+     const direct=observeAssemblyIp(registry,x,y);
+     if(direct.success)return direct;
+     const tunnel=vpnEngine().reach(x,y);
+     return tunnel?{status:"ok",success:true,reason:tunnel.reason??tunnel.message}:direct;
+    },effectiveDnsServers:({sourceId,configured})=>{
+     const source=projection.mapping.find(m=>m.objectId===sourceId);
+     return source?vpnEngine().effectiveDns(source,configured):configured;
     }});
  }
  function query(q){
