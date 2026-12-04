@@ -527,4 +527,159 @@ try{
   assert.deepEqual(JSON.parse(await exportPark()),state);assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
   await page.close();console.log("PASS parc global A3.7, "+(mobile?"smartphone sombre":"PC clair"));
  }
+
+ // A4.1 : deux bureaux sur le même parc, stockage partagé et cycle de vie.
+ for(const mobile of [false,true]){
+  const page=await browser.newPage({colorScheme:mobile?"dark":"light",viewport:mobile?{width:390,height:844}:{width:1366,height:900},...(mobile?{deviceScaleFactor:2,isMobile:true,hasTouch:true}:{})});
+  const errors=[],requests=[],modules=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{requests.push(r.url());if(r.resourceType()==="script")modules.push(new URL(r.url()));});
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&a4=1");
+  const desktops=page.locator("#desktops"),inventory=page.locator("#inventory"),usb=page.locator("#storage");
+  const pc1=desktops.locator("[data-desktop-asset]").filter({has:page.locator(".c2win-remote strong",{hasText:"PC01 · Windows 11"})});
+  const pc2=desktops.locator("[data-desktop-asset]").filter({has:page.locator(".c2win-remote strong",{hasText:"PC02 · Windows 11"})});
+  await pc1.locator(".c2win-desktop").waitFor();await pc2.locator(".c2win-desktop").waitFor();
+  assert.equal(await desktops.locator("[data-desktop-asset]").count(),2);
+  const exportPark=async()=>{const dl=page.waitForEvent("download");await page.locator("#save").click();return readFile(await (await dl).path());};
+  const initial=JSON.parse(await exportPark());
+  const open=async p=>{await p.getByRole("button",{name:"Explorateur de fichiers",exact:true}).click();await p.locator(".c2win-hosted").waitFor();};
+  const close=async p=>{await p.locator(".c2win-window > header [data-close]").click();assert.equal(await p.locator(".c2win-hosted").count(),0);};
+  await open(pc1);await open(pc2);
+  await pc1.getByRole("button",{name:/Volume local/}).waitFor();
+  assert.equal(await pc2.getByRole("button",{name:/Volume local/}).count(),0);
+  assert.deepEqual(JSON.parse(await exportPark()),initial,"Ouvrir les bureaux et les explorateurs ne modifie pas le parc");
+  await usb.locator("[name=usb-asset]").selectOption({label:"PC01"});
+  await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();
+  await pc1.getByRole("button",{name:/Clé USB/}).click();await pc1.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.equal(await pc2.getByRole("button",{name:/Clé USB/}).count(),0);
+  await usb.getByRole("button",{name:"Retirer la clé USB",exact:true}).click();
+  assert.equal(await pc1.getByText("rapport.pdf",{exact:true}).count(),0);
+  await usb.locator("[name=usb-asset]").selectOption({label:"PC02"});
+  await usb.getByRole("button",{name:"Insérer la clé USB",exact:true}).click();
+  await pc2.getByRole("button",{name:/Clé USB/}).click();await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.equal(await pc1.getByRole("button",{name:/Clé USB/}).count(),0);
+  const saved=await exportPark(),state=JSON.parse(saved);
+  await close(pc1);await open(pc1);await close(pc1);await close(pc2);await open(pc2);
+  await pc2.getByRole("button",{name:/Clé USB/}).click();await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),state,"Fermer et remonter une application ne modifie pas le stockage");
+  await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
+  await inventory.locator("[name=asset-status]").selectOption("Hors service");
+  await inventory.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await desktops.getByText("PC01 : Hors service",{exact:true}).waitFor();
+  await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  await inventory.locator("[name=asset-status]").selectOption("En service");
+  await inventory.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await pc1.locator(".c2win-desktop").waitFor();
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-a4.json",mimeType:"application/json",buffer:saved});
+  await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  await open(pc2);await pc2.getByRole("button",{name:/Clé USB/}).click();await pc2.getByText("rapport.pdf",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),state);
+  const boxes=await desktops.locator("[data-desktop-asset]").evaluateAll(nodes=>nodes.map(n=>({x:n.offsetLeft,y:n.offsetTop,w:n.clientWidth,scroll:n.scrollWidth})));
+  assert.ok(boxes.every(b=>b.scroll<=b.w+1),"Pas de débordement horizontal du bureau");
+  assert.ok(mobile?boxes[1].y>boxes[0].y:boxes[1].x>boxes[0].x);
+  assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
+  assert.deepEqual(modules.filter(u=>u.pathname.includes("/src/")&&u.searchParams.get("v")!=="1.4.13").map(u=>u.href),[]);
+
+  // A4.2 : poursuivre sur le même parc restauré, sans nouvelle campagne ni nouvelle page.
+  const login=async(p,id,secret)=>{await p.locator('[name="identity-account"]').selectOption(id);await p.locator('[name="credential-revision"]').fill(secret);await p.getByRole("button",{name:"Ouvrir la session",exact:true}).click();};
+  await login(pc2,"account-2","99");await pc2.getByText("credential_rejected",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),state,"Une connexion refusée ne change pas le parc");
+  await login(pc1,"account-2","0");await pc1.getByText("session_opened",{exact:true}).waitFor();
+  await login(pc2,"account-2","0");await pc2.getByText("session_opened",{exact:true}).waitFor();
+  await pc1.locator(".c2win-remote").getByText(/Julie Martin/).waitFor();await pc2.locator(".c2win-remote").getByText(/Julie Martin/).waitFor();
+  const identityState=JSON.parse(await exportPark()).modules.identity;
+  const js=identityState.sessions.filter(x=>x.accountId==="account-2"&&x.active);assert.equal(js.length,2);assert.notEqual(js[0].profileId,js[1].profileId);assert.notEqual(js[0].machineId,js[1].machineId);
+  assert.ok(js.every(x=>x.mappedDrives.some(d=>d.letter==="S")));
+  const adminOpen=async p=>{await p.locator('.c2win-icons [data-app="identity-admin"]').click();return p.locator(".c2win-hosted");};
+  const form=await adminOpen(pc2),accounts=form.locator("section").filter({has:page.getByRole("heading",{name:"Comptes",exact:true})});
+  await accounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");
+  await accounts.getByLabel("Portée",{exact:true}).selectOption("domain");
+  const beforeDenied=JSON.parse(await exportPark());await accounts.getByRole("button",{name:"Créer le compte",exact:true}).click();await form.getByText("administrator_required",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),beforeDenied);
+  await pc1.locator('[name="identity-session"]').selectOption("session-1");await pc1.locator(".c2win-remote").getByText(/Administrateur fictif/).waitFor();
+  const adminForm=await adminOpen(pc1),adminAccounts=adminForm.locator("section").filter({has:page.getByRole("heading",{name:"Comptes",exact:true})});
+  await adminAccounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");await adminAccounts.getByLabel("Portée",{exact:true}).selectOption("domain");await adminAccounts.getByRole("button",{name:"Créer le compte",exact:true}).click();
+  await adminForm.getByText("account_created",{exact:true}).waitFor();
+  assert.ok(JSON.parse(await exportPark()).modules.identity.accounts.some(a=>a.login==="sophie-a4"));
+  // A4.5 : les deux prises en main partagent le parc, mais pas leur session ni leurs droits.
+  await pc1.locator(".c2win-remote").getByText("PRISE EN MAIN À DISTANCE",{exact:true}).waitFor();
+  await pc2.locator(".c2win-remote").getByText("PRISE EN MAIN À DISTANCE",{exact:true}).waitFor();
+  await pc1.locator(".c2win-remote").getByText(/Administrateur fictif/).waitFor();
+  await pc2.locator(".c2win-remote").getByText(/Julie Martin/).waitFor();
+  const remoteBefore=JSON.parse(await exportPark());
+  await pc1.locator(".c2win-window > header [data-close]").click();
+  assert.ok(await pc2.locator(".c2win-hosted").isVisible(),"La fermeture de la vue PC01 préserve celle de PC02");
+  assert.deepEqual(JSON.parse(await exportPark()),remoteBefore,"Fermer une fenêtre distante ne ferme ni ne modifie les sessions natives");
+  console.log("PASS A4.5 deux bureaux distants et deux utilisateurs indépendants");
+  await pc2.getByRole("button",{name:"Fermer la session",exact:true}).click();await pc2.getByText("session_closed",{exact:true}).waitFor();
+  const afterClose=JSON.parse(await exportPark()).modules.identity;
+  assert.equal(afterClose.sessions.find(x=>x.id===js[1].id).active,false);
+  assert.equal(afterClose.sessions.find(x=>x.id===js[0].id).active,true);
+  assert.deepEqual(errors,[]);
+  console.log("PASS A4.2 sessions, profils, administration et refus, "+(mobile?"smartphone sombre":"PC clair"));
+
+  // A4.3 : même parc, mêmes bureaux, fichier canonique du partage.
+  await pc1.locator('[name="identity-session"]').selectOption(js[0].id);
+  await open(pc1);
+  const explorer=pc1.locator(".c2win-hosted");
+  await explorer.locator('[name="identity-resource"]').selectOption("smb:share-1");
+  await explorer.getByRole("heading",{name:"Comptabilite",exact:true}).waitFor();
+  await explorer.locator('[name="identity-file-name"]').fill("a4-explorateur.txt");
+  await explorer.locator('[name="identity-file-content"]').fill("Contenu fictif A4");
+  await explorer.getByRole("button",{name:"Créer un fichier",exact:true}).click();
+  await explorer.getByRole("button",{name:"a4-explorateur.txt",exact:true}).click();
+  await explorer.locator("pre").getByText("Contenu fictif A4",{exact:true}).waitFor();
+  const fileState=JSON.parse(await exportPark());
+  assert.equal(fileState.modules.identity.files.filter(f=>f.name==="a4-explorateur.txt").length,1);
+  await login(pc2,"account-2","0");await open(pc2);
+  const explorer2=pc2.locator(".c2win-hosted");
+  await explorer2.locator('[name="identity-resource"]').selectOption("smb:share-1");
+  await explorer2.getByRole("button",{name:"a4-explorateur.txt",exact:true}).click();
+  await explorer2.locator("pre").getByText("Contenu fictif A4",{exact:true}).waitFor();
+  await explorer2.locator('[name="identity-file-name"]').fill("a4-renomme.txt");
+  await explorer2.getByRole("button",{name:"Renommer a4-explorateur.txt",exact:true}).click();
+  await explorer.getByRole("button",{name:"a4-renomme.txt",exact:true}).waitFor();
+  assert.equal(await explorer.getByRole("button",{name:"a4-explorateur.txt",exact:true}).count(),0);
+  await explorer2.getByRole("button",{name:"Supprimer a4-renomme.txt",exact:true}).click();
+  assert.equal(await explorer.getByRole("button",{name:"a4-renomme.txt",exact:true}).count(),0);
+  assert.deepEqual(errors,[]);
+  console.log("PASS A4.3 explorateur SMB commun, "+(mobile?"smartphone sombre":"PC clair"));
+
+
+  // A4.4 : Outlook sur deux profils du même parc, même boîte, brouillons indépendants.
+  const outlookOpen=async p=>{const close=p.locator(".c2win-window > header [data-close]");if(await close.isVisible())await close.click();await p.locator('.c2win-icons [data-app="outlook"]').click();const app=p.locator(".ou-app");await app.waitFor();return app;};
+  const configure=async(app,email,password,type="imap")=>{
+   await app.locator('[data-action="settings"]').click();
+   await app.locator('[data-action="add-account"]').click();
+   const form=app.locator("#ou-account");
+   await form.locator('[name="type"]').selectOption(type);
+   await form.locator('[name="email"]').fill(email);
+   if(type==="m365"){await form.locator('[name="username"]').fill(email);await form.locator('[name="password"]').fill(password);}
+   else{await form.locator('[name="incomingHost"]').fill((type==="pop3"?"pop":"imap")+".atelier.test");await form.locator('[name="incomingPort"]').fill(type==="pop3"?"995":"993");await form.locator('[name="incomingSecurity"]').selectOption("ssl");await form.locator('[name="incomingUsername"]').fill(email);await form.locator('[name="incomingPassword"]').fill(password);await form.locator('[name="outgoingHost"]').fill("smtp.atelier.test");await form.locator('[name="outgoingPort"]').fill("587");await form.locator('[name="outgoingSecurity"]').selectOption("starttls");}
+   await form.locator('button[type="submit"]').click();await app.locator(".ou-account-notice, .ou-settings-feedback.ou-result-error").first().waitFor();const error=app.locator(".ou-settings-feedback.ou-result-error");assert.equal(await error.count(),0,await error.allTextContents().then(x=>x.join(" | ")));await app.locator(".ou-account-notice").getByText("Paramètres enregistrés et vérifiés.",{exact:false}).waitFor();await app.locator(".ou-settings").waitFor({state:"hidden"});
+  };
+  const mail1=await outlookOpen(pc1),mail2=await outlookOpen(pc2);
+  await configure(mail1,"accueil@atelier.test","demo-smtp-1");
+  await configure(mail2,"accueil@atelier.test","demo-smtp-1");
+  await configure(mail1,"sav@atelier.test","demo-pop-1","pop3");
+  await configure(mail1,"bureau@atelier.test","demo-m365-1","m365");
+   if(mobile&&!(await mail1.locator('[data-action="compose"]').isVisible()))await mail1.getByRole("button",{name:"Choisir un compte ou un dossier"}).click();
+  await mail1.locator('[data-action="compose"]').click();
+  const compose=mail1.locator("#ou-compose-form");
+  await compose.locator('[name="to"]').fill("accueil@atelier.test");
+  await compose.locator('[name="subject"]').fill("Brouillon A4");
+  await compose.locator('[name="body"]').fill("Texte local");
+  await compose.locator('[data-action="save-draft"]').click();
+  const outlookSaved=await exportPark(),outlookState=JSON.parse(outlookSaved);
+  assert.equal(outlookState.schemaVersion,9);
+  const profiles=Object.values(outlookState.modules.outlook);
+  assert.ok(profiles.some(p=>p.accounts.length===3&&p.drafts.some(d=>d.subject==="Brouillon A4")));
+  assert.ok(profiles.some(p=>p.accounts.length===1&&p.drafts.length===0));
+  const mailBefore=outlookState.modules.mail;
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-outlook.json",mimeType:"application/json",buffer:outlookSaved});await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()).modules.mail,mailBefore,"Pas de rejeu de messagerie");
+  assert.deepEqual(JSON.parse(await exportPark()).modules.outlook,outlookState.modules.outlook);
+  assert.deepEqual(errors,[]);
+  console.log("PASS A4.4 comptes et projections Outlook, "+(mobile?"smartphone sombre":"PC clair"));
+
+  await page.close();console.log("PASS A4.1 bureaux, stockage partagé, état réel et restauration, "+(mobile?"smartphone sombre":"PC clair"));
+ }
 }finally{await browser.close();}

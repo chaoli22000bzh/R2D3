@@ -131,13 +131,15 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const storageEnabled=own(definition,"storage"),identityEnabled=own(definition,"identity");
  let restoredIdentity,restoredSmb,restoredMail,restoredSmtp;
  const mailEnabled=own(definition,"mail"),cloudEnabled=own(definition,"cloud");
- let restoredCloud;
+ let restoredCloud,restoredOutlook;
+ const outlookEnabled=mailEnabled&&definition.mail.outlook===true;
+ if(outlookEnabled&&!identityEnabled)throw Error("Identity Access requis pour Outlook");
  if(cloudEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.6");
  if(mailEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.5");
  if(identityEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.4");
  if(savedState!==undefined){
   const s=copy(savedState);
-  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5,6,7,8].includes(s.schemaVersion)||
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5,6,7,8,9].includes(s.schemaVersion)||
      s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
      !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
@@ -146,7 +148,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(s.schemaVersion>=6){
    const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
    if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
-      !exact(s.modules,["registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion===8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion===8?["cloud"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
+      !exact(s.modules,["registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
    if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
       !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
        (own(a,"timestamp")&&typeof a.timestamp!=="string")||
@@ -171,14 +173,15 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(!identityEnabled||!obj(s.modules.identity)||!obj(s.modules.smb))throw Error("État Identity Access incompatible");
    restoredIdentity=s.modules.identity;restoredSmb=s.modules.smb;
   }else if(own(s.modules,"identity")||own(s.modules,"smb"))throw Error("État Identity Access inattendu");
-  if(s.schemaVersion===7||(s.schemaVersion===8&&mailEnabled)){
+  if(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)){
    if(!mailEnabled||!obj(s.modules.mail)||!obj(s.modules.smtp))throw Error("État messagerie incompatible");
    restoredMail=s.modules.mail;restoredSmtp=s.modules.smtp;
   }else if(own(s.modules,"mail")||own(s.modules,"smtp"))throw Error("État messagerie inattendu");
-  if(s.schemaVersion===8){if(!cloudEnabled||!obj(s.modules.cloud))throw Error("État Cloud incompatible");restoredCloud=s.modules.cloud;}
-  else if(own(s.modules,"cloud"))throw Error("État Cloud inattendu");
+  if(s.schemaVersion>=8&&cloudEnabled){if(!cloudEnabled||!obj(s.modules.cloud))throw Error("État Cloud incompatible");restoredCloud=s.modules.cloud;}
+  else if(own(s.modules,"cloud")||s.schemaVersion===8)throw Error("État Cloud inattendu");
+  if(s.schemaVersion===9){if(!outlookEnabled||!obj(s.modules.outlook))throw Error("État Outlook incompatible");restoredOutlook=s.modules.outlook;}
   if(s.schemaVersion>=5){
-   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>!((["usb_key",...(s.schemaVersion>=6&&identityEnabled?["smb"]:[]),...(s.schemaVersion>=7&&mailEnabled?["smtp"]:[]),...(s.schemaVersion===8&&cloudEnabled?["cloud"]:[])]).includes(a?.destination)))))throw Error("État scan partagé incompatible");
+   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>!((["usb_key",...(s.schemaVersion>=6&&identityEnabled?["smb"]:[]),...(s.schemaVersion>=7&&mailEnabled?["smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[])]).includes(a?.destination)))))throw Error("État scan partagé incompatible");
    restoredScan=s.modules.scan;scanVersion=true;
   }else if(own(s.modules,"scan"))throw Error("État scan inattendu");
   revision=s.revision;
@@ -271,7 +274,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(own(normalized.config,"applicationServices")){
     const m=proj.mapping.find(x=>x.objectId===key),services=normalized.config.applicationServices;
     if(!base.config.ipv4||!m||m.configurationDeferred||!obj(services)||
-       Object.entries(services).some(([name,enabled])=>!["http","https","ad-ds","smb","smtp"].includes(name)||typeof enabled!=="boolean"))fail();
+       Object.entries(services).some(([name,enabled])=>!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(name)||typeof enabled!=="boolean"))fail();
     delete normalized.config.applicationServices;
    }
    if(JSON.stringify(normalized)!==JSON.stringify(base))fail();
@@ -285,6 +288,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  if(smb&&definition.identity.machines.some(m=>m.kind==="mfc"&&!own(scanState,m.assetId)))throw Error("Multifonction Identity incohérent");
  const mail=mailEnabled?createAssemblyMail({assembly:{query},definition:definition.mail,savedMail:restoredMail,savedSmtp:restoredSmtp}):null;
  if(mail&&mail.sourceIds().some(id=>!own(scanState,id)))throw Error("Multifonction SMTP incohérent");
+ let outlookState=restoredOutlook??{};
+ const profileFor=(assetId,sessionId)=>smb?.query({type:"session.list",machineId:assetId}).data?.items?.find(x=>x.id===sessionId&&x.active);
+ const validProjection=v=>{
+  const strings=(o,keys)=>obj(o)&&keys.every(k=>typeof o[k]==="string");
+  const attachment=a=>strings(a,["name"])&&Object.keys(a).every(k=>["name","type","size"].includes(k))&&(a.type===undefined||typeof a.type==="string")&&(a.size===undefined||Number.isSafeInteger(a.size)&&a.size>=0);
+  const fields=o=>strings(o,["to","subject","body"])&&(o.attachments===undefined||Array.isArray(o.attachments)&&o.attachments.every(attachment));
+  return obj(v)&&Object.keys(v).sort().join(",")==="accounts,cache,calendar,compose,contacts,drafts"&&Array.isArray(v.accounts)&&Array.isArray(v.drafts)&&Array.isArray(v.contacts)&&Array.isArray(v.calendar)&&Array.isArray(v.cache)&&v.accounts.every(a=>strings(a,["email","type","id"])&&["pop3","imap","m365"].includes(a.type))&&new Set(v.accounts.map(a=>a.email.toLowerCase())).size===v.accounts.length&&new Set(v.accounts.map(a=>a.id)).size===v.accounts.length&&v.drafts.every(d=>fields(d)&&strings(d,["id","accountEmail"])&&d.folder==="drafts"&&d.localDraft===true&&v.accounts.some(a=>a.email===d.accountEmail))&&v.contacts.every(c=>strings(c,["email","name"]))&&v.calendar.every(c=>obj(c)&&typeof c.title==="string")&&v.cache.every(m=>strings(m,["id","canonicalId","serverId","accountEmail","folder","from","to","subject","body","date"])&&typeof m.read==="boolean"&&["inbox","sent","deleted"].includes(m.folder)&&v.accounts.some(a=>a.email.toLowerCase()===m.accountEmail.toLowerCase())&&(m.attachments===undefined||Array.isArray(m.attachments)&&m.attachments.every(attachment)))&&(v.compose===null||obj(v.compose)&&v.compose.open===true&&fields(v.compose.fields));
+ };
+ const blankOutlook=()=>({accounts:[],drafts:[],contacts:[],calendar:[],cache:[],compose:null});
+ if(outlookEnabled){const profiles=smb.exportIdentity().profiles;for(const [key,value] of Object.entries(outlookState))if(!profiles.some(p=>p.id===key)||!validProjection(value))throw Error("Projection Outlook incompatible");}
  const cloud=cloudEnabled?createAssemblyCloud({assembly:{query},definition:definition.cloud,saved:restoredCloud}):null;
  if(Object.keys(scanState).length)scanVersion=true;
  let printState=printStateFor(registry,restoredPrint);
@@ -292,9 +305,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
- const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:cloudEnabled?8:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:outlookEnabled?9:cloudEnabled?8:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{})},appliedCommandIds:[...applied]});
+  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function dnsEngine(){
@@ -322,6 +335,17 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "cloud.status":return cloud?.has(q.targetId)?{status:"ok",identity:cloud.identity(q.targetId)}:{status:"unavailable",code:"not_configured"};
    case "cloud.folders":return cloud?.has(q.targetId)?cloud.folders(q.targetId):{success:false,code:"not_configured"};
    case "cloud.files":return cloud?.has(q.targetId)?cloud.files(q.targetId,q.folderId):{success:false,code:"not_configured"};
+   case "outlook.profile":{
+    const session=outlookEnabled?profileFor(q.targetId,q.sessionId):null;
+    if(!session)return {success:false,code:"session_invalid"};
+    return {success:true,projection:copy(outlookState[session.profileId]??blankOutlook())};
+   }
+   case "outlook.messages":{
+    const session=outlookEnabled?profileFor(q.targetId,q.sessionId):null;
+    if(!session)return {success:false,code:"session_invalid"};
+    const account=outlookState[session.profileId]?.accounts.find(a=>a.email.toLowerCase()===String(q.email).toLowerCase());
+    return account?mail.outlookMessages(q.targetId,account):{success:false,code:"unknown_account"};
+   }
    case "mail.inbox":{
     const inbox=mail?.inbox(q.targetId);return inbox?{status:"ok",...inbox}:{status:"unavailable",code:"not_configured"};
    }
@@ -336,7 +360,15 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
    }
    case "identity.query":{
-    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    if(q.request.type==="file.list"){
+     if(!id(q.request.sessionId))return {status:"unavailable",code:"unsupported_query"};
+     const session=smb.query({type:"session.profile",sessionId:q.request.sessionId});
+     if(!session.success)return session;
+     const files=smb.query({type:"file.list"});if(!files.success)return files;
+     const items=files.data.items.filter(f=>smb.query({type:"file.read",sessionId:q.request.sessionId,fileId:f.id}).success);
+     return {...files,data:{items}};
+    }
     return smb.query(q.request);
    }
    case "scan.attempts":
@@ -379,7 +411,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
    case "network.applicationService":{
     const m=projection.mapping.find(x=>x.assetId===q.targetId&&x.portId===q.portId);
-    if(!m||m.configurationDeferred||!["http","https","ad-ds","smb","smtp"].includes(q.service))return {status:"unknown"};
+    if(!m||m.configurationDeferred||!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(q.service))return {status:"unknown"};
     if(m.administrativeStatus!=="En service")return {status:"unavailable"};
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
@@ -449,7 +481,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   const p=copy(c.params),target=c.targetId;
   let run;
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
+  let outlookCandidate;
   switch(c.type){
+   case "outlook.profile.save":
+   case "outlook.operation":{
+    const session=outlookEnabled?profileFor(target,p.sessionId):null;if(!session)break;
+    const previous=outlookState[session.profileId]??blankOutlook();
+    if(c.type==="outlook.profile.save"){
+     if(!validProjection(p.projection)||p.projection.accounts.some(a=>!previous.accounts.some(b=>b.email.toLowerCase()===a.email.toLowerCase()&&JSON.stringify(Object.fromEntries(Object.entries({...a,id:b.id}).sort()))===JSON.stringify(Object.fromEntries(Object.entries(b).sort())))))break;
+     run=()=>{outlookCandidate={...outlookState,[session.profileId]:copy(p.projection)};return {success:true};};break;
+    }
+    if(!["validate","send","read","folder","emptyTrash","archive"].includes(p.operation)||!obj(p.account))break;
+    const account=p.operation==="validate"?{...p.account,id:p.account.id||"acct-"+p.account.email}:previous.accounts.find(a=>a.email.toLowerCase()===String(p.account.email).toLowerCase());if(!account)break;
+    run=()=>{mail.begin();mailTransaction=true;const result=mail.outlookOperation(target,account,p.operation,p.data??{});if(result.success&&p.operation==="validate"){outlookCandidate={...outlookState,[session.profileId]:{...previous,accounts:[...previous.accounts.filter(a=>a.email.toLowerCase()!==account.email.toLowerCase()),copy(account)]}};}return result;};break;
+   }
    case "cloud.authenticate":
    case "cloud.disconnect":{
     if(!cloud?.has(target))break;
@@ -477,7 +522,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>{sessionAction=true;return c.type==="scan.smb.authenticate"?smb.authenticate(target,p):c.type==="scan.smb.disconnect"?smb.disconnect(target):smb.configure(target,p.paths);};break;
    }
    case "identity.command":{
-    if(!smb||target!=="identity"||!obj(p.request)||!["share.setPermission","share.removePermission","folder.setPermission","folder.removePermission","ntfs.setPermission","ntfs.removePermission"].includes(p.request.type))break;
+    if(!smb||target!=="identity"||!obj(p.request)||!["share.setPermission","share.removePermission","folder.setPermission","folder.removePermission","ntfs.setPermission","ntfs.removePermission","ntfs.disableInheritance","ntfs.enableInheritance","session.open","session.close","account.create","account.rename","account.setEnabled","account.setLocked","account.resetCredential","account.delete","group.create","group.rename","group.delete","group.addMember","group.removeMember","ou.create","ou.rename","ou.move","ou.delete","ou.assignObject","domain.configure","domain.joinMachine","domain.leaveMachine","administrator.grant","administrator.revoke","driveRule.create","driveRule.update","driveRule.delete","folder.create","folder.rename","folder.delete","file.create","file.update","file.rename","file.delete","share.create","share.rename","share.delete","smb.fileCreate","smb.fileUpdate","smb.fileDelete","smb.fileRename","smb.folderCreate","smb.folderRename","smb.folderDelete"].includes(p.request.type))break;
+    if(p.request.type==="session.open"&&registry.getAsset(p.request.params?.machineId)?.status!=="En service")break;
     run=()=>{smb.begin();identityTransaction=true;return smb.command(p.request);};break;
    }
    case "scan.submit":{
@@ -566,7 +612,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(Object.keys(p).length)break;
     run=()=>vpnEngine().disconnect(target);break;
    case "network.setApplicationService":{
-    if(!id(p.portId)||!["http","https","ad-ds","smb","smtp"].includes(p.service)||typeof p.enabled!=="boolean")break;
+    if(!id(p.portId)||!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(p.service)||typeof p.enabled!=="boolean")break;
     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
     if(!m||m.configurationDeferred||m.administrativeStatus!=="En service")break;
     run=()=>{
@@ -779,7 +825,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
     const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
-    changed=sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    changed=outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -822,6 +868,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(scanCandidate!==undefined){scanState=scanCandidate;if(Object.keys(scanState).length)scanVersion=true;}
     if(identityTransaction)smb.commit();
     if(mailTransaction)mail.commit();
+    if(outlookCandidate!==undefined)outlookState=outlookCandidate;
     if(cloudTransaction)cloud.commit();
     if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
    }catch(e){if(cloudTransaction)cloud.rollback();if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}

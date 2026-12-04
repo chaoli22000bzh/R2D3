@@ -13,11 +13,15 @@ import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.13";
 import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js?v=1.4.13";
 import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.13";
+import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.13";
+import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.13";
+import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.13";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
-const globalMode=new URLSearchParams(location.search).get("global")==="1";
+const a4Mode=new URLSearchParams(location.search).get("a4")==="1";
+const globalMode=a4Mode||new URLSearchParams(location.search).get("global")==="1";
 const smbMode=globalMode||new URLSearchParams(location.search).get("smb")==="1";
 const smtpMode=globalMode||!smbMode&&new URLSearchParams(location.search).get("smtp")==="1";
 const usbMode=smtpMode||smbMode||new URLSearchParams(location.search).get("usb")==="1";
@@ -107,8 +111,9 @@ if(smtpMode){
  });
  const domains=["atelier.test","bureau.test"],configs=domains.map((d,i)=>({email:"copieur"+(i+1)+"@"+d,host:"smtp."+d,port:"587",security:"starttls",username:"copieur"+(i+1)+"@"+d,password:"demo-smtp-"+(i+1)}));
  const recipients=domains.map(d=>"accueil@"+d);
- must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:domains.map((domain,i)=>({domain,records:["smtp","imap"].map(service=>({name:service+"."+domain,type:"A",value:globalMode?"192.168.10."+(30+i):"192.168.30."+(24+i)}))}))}));
+ must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:domains.map((domain,i)=>({domain,records:(a4Mode?["smtp","imap","pop"]:["smtp","imap"]).map(service=>({name:service+"."+domain,type:"A",value:globalMode?"192.168.10."+(30+i):"192.168.30."+(24+i)}))}))}));
  mail={servers:servers.map((a,i)=>({assetId:a.id,portId:port(a),hostNames:[configs[i].host],scenario:{accounts:[configs[i].email,recipients[i]].map(email=>({email,type:"imap",settings:{incomingHost:"imap."+domains[i],incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"demo-smtp-"+(i+1),outgoingHost:configs[i].host,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"demo-smtp-"+(i+1)}})),messages:[]}})),sources:mfcs.map(a=>({assetId:a.id,portId:port(a)})),smtpConfig:Object.fromEntries(mfcs.map((a,i)=>[a.id,configs[i]])),receivers:[pc,pc2].map((a,i)=>({assetId:a.id,portId:port(a),serverId:servers[i].id,email:recipients[i]}))};
+ if(a4Mode){mail.outlook=true;for(const [i,server] of mail.servers.entries()){const domain=domains[i],email="sav@"+domain,password="demo-pop-"+(i+1);server.scenario.accounts.push({email,type:"pop3",settings:{incomingHost:"pop."+domain,incomingPort:"995",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:password,outgoingHost:configs[i].host,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:password}},{email:"bureau@"+domain,type:"m365",settings:{username:"bureau@"+domain,password:"demo-m365-"+(i+1)}});}}
 }
 let cloud;
 if(globalMode){
@@ -116,7 +121,7 @@ if(globalMode){
  const target=must(registry.createAsset(dp.id,{name:"SRV-CLOUD"})).asset;
  must(registry.setAssetInterfaceIpv4(target.id,port(target),{mode:"static",status:"connected",address:"192.168.10.54",prefix:24,gateway:null,dns:[]}));
  const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,port(target)));must(registry.connectCableEnd(wire.id,1,globalSwitch.ports[10].id));
- must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[...["atelier.test","bureau.test"].map((domain,i)=>({domain,records:["smtp","imap"].map(service=>({name:service+"."+domain,type:"A",value:"192.168.10."+(30+i)}))})),{domain:"cloud.test",records:[{name:"stockage.cloud.test",type:"A",value:"192.168.10.54"}]}]}));
+ must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[...["atelier.test","bureau.test"].map((domain,i)=>({domain,records:(a4Mode?["smtp","imap","pop"]:["smtp","imap"]).map(service=>({name:service+"."+domain,type:"A",value:"192.168.10."+(30+i)}))})),{domain:"cloud.test",records:[{name:"stockage.cloud.test",type:"A",value:"192.168.10.54"}]}]}));
  cloud={services:[{assetId:target.id,portId:port(target),service:{url:"https://stockage.cloud.test",enabled:true},accounts:["julie","pierre"].map(login=>({id:login,login:login+"@cloud.test",password:"demo-"+login,label:login==="julie"?"Julie":"Pierre",enabled:true,folders:[{id:"scan-"+login,path:"/Numerisations",files:[]}]}))}],sources:registry.listAssets().filter(a=>["PC01","PC02","MFC01","MFC02"].includes(a.name)).map(a=>({assetId:a.id,portId:port(a)}))};
 }
 const resolveSmbCredential=({login,password})=>{
@@ -125,11 +130,11 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
-if(mail)for(const server of mail.servers){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"smtp",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
+if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","imap","pop3","m365"]:["smtp"])){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
@@ -143,6 +148,12 @@ function mount(){
  if(smtpMode)views.push(mountAssemblyMailInbox({root:mailRoot,assembly,commandId}));
  const cloudRoot=document.getElementById("cloud-view");cloudRoot.hidden=!globalMode;
  if(globalMode)views.push(mountAssemblyCloudView({root:cloudRoot,assembly,commandId,mountIdentityLogin}));
+ const desktopRoot=document.getElementById("desktops");desktopRoot.hidden=!a4Mode;
+ if(a4Mode){
+  desktopRoot.replaceChildren();const title=document.createElement("h2");title.textContent="Prise en main à distance";desktopRoot.append(title);const hint=document.createElement("p");hint.textContent="Deux postes distincts peuvent être consultés et utilisés simultanément. Chaque bureau conserve sa propre session Windows.";desktopRoot.append(hint);
+  const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
+  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
+ }
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
