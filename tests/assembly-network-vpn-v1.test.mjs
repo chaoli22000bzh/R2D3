@@ -44,9 +44,16 @@ test("A2.5.3 nomade : configuration, authentification, session volatile et révo
  const connect=password=>cmd("network.vpn.remote.connect",client.id,{routerId:a.id,clientPortId:client.ports[0].id,serverAddress:"203.0.113.1",username:"julie",password});
  const ping=()=>h.query({type:"network.vpn.remote.ping",clientId:client.id,targetId:server.id,targetPortId:server.ports[0].id});
  assert.equal(ping().success,false);assert.equal(connect("wrong").status,"rejected");
+ const app=()=>h.query({type:"network.applicationReachability",sourceId:client.id,sourcePortId:client.ports[0].id,targetId:server.id,targetPortId:server.ports[0].id,service:"https"});
+ assert.equal(cmd("network.setApplicationService",server.id,{portId:server.ports[0].id,service:"https",enabled:true}).status,"applied");
+ assert.notEqual(app().status,"reachable");
  assert.equal(connect("test").status,"applied");assert.equal(ping().success,true,JSON.stringify(ping()));
+ assert.equal(app().status,"reachable");
+ assert.equal(cmd("network.setApplicationService",server.id,{portId:server.ports[0].id,service:"https",enabled:false}).status,"applied");
+ assert.equal(app().status,"unreachable");
+ assert.equal(cmd("network.setApplicationService",server.id,{portId:server.ports[0].id,service:"https",enabled:true}).status,"applied");
  const saved=h.exportState();assert.equal(createAssembly({scenario,savedState:saved}).query({type:"network.vpn.remote.status",clientId:client.id}).connected,false);
- assert.ok(setRemoteVpnEnabled(facade,a.id,false).success);assert.equal(ping().success,false);
+ assert.ok(setRemoteVpnEnabled(facade,a.id,false).success);assert.equal(ping().success,false);assert.notEqual(app().status,"reachable");
  assert.ok(setRemoteVpnEnabled(facade,a.id,true).success);assert.equal(ping().success,false);
  assert.equal(connect("test").status,"applied");assert.equal(ping().success,true);
  assert.equal(cmd("network.vpn.remote.disconnect",client.id,{}).status,"applied");assert.equal(ping().success,false);
