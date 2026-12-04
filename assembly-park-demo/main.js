@@ -1,17 +1,20 @@
-import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.7";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.7";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.7";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.7";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.7";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.7";
-import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.7";
-import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.7";
-import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.7";
-import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.7";
+import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.8";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.8";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.8";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.8";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.8";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.8";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.8";
+import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.8";
+import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.8";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.8";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.8";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
+const usbMode=new URLSearchParams(location.search).get("usb")==="1";
+if(usbMode){const u=registry.addPortGroup(desktop.profile.id,{type:"usb-a",prefix:"USB",start:1,count:1});if(!u.success)throw Error(u.message);}
 const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
 const pc=registry.createAsset(registry.listProfiles().find(p=>p.name==="Ordinateur").id,{name:"PC01"}).asset;
 registry.moveAssetToPlace(pc.id,office.id);
@@ -45,7 +48,16 @@ if(new URLSearchParams(location.search).get("print")==="1"){
   const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,port.id));must(registry.connectCableEnd(wire.id,1,sw.ports[i].id));
  });
 }
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState()};
+if(usbMode){
+ must(registry.createAsset(pc.profileId,{name:"PC02"}));
+ const m=must(installColorMfcProfile(registry)).profile;
+ must(registry.addPortGroup(m.id,{type:"usb-a",prefix:"USB",start:1,count:1}));
+ must(registry.createAsset(m.id,{name:"MFC01"}));must(registry.createAsset(m.id,{name:"MFC02"}));
+ const disk=must(registry.addAssetComponent(pc.id,"disk",{type:"SSD NVMe",capaciteGo:1000})).component;
+ const v=must(registry.applyStorageLayout(pc.id,"create",{supportId:disk.id,startMB:0,name:"Volume local",capacity:1,unit:"Go"})).volume;
+ must(registry.setVolumeReader(pc.id,v.id,"D"));
+}
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 function mount(){
@@ -54,6 +66,8 @@ function mount(){
  views.push(mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId}));
  views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  views.push(mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
+ const storageRoot=document.getElementById("storage");storageRoot.hidden=!usbMode;
+ if(usbMode)views.push(mountAssemblyStorage({root:storageRoot,assembly,commandId}));
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
