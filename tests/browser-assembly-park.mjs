@@ -589,13 +589,13 @@ try{
   const js=identityState.sessions.filter(x=>x.accountId==="account-2"&&x.active);assert.equal(js.length,2);assert.notEqual(js[0].profileId,js[1].profileId);assert.notEqual(js[0].machineId,js[1].machineId);
   assert.ok(js.every(x=>x.mappedDrives.some(d=>d.letter==="S")));
   const adminOpen=async p=>{await p.locator('.c2win-icons [data-app="identity-admin"]').click();return p.locator(".c2win-hosted");};
-  const form=await adminOpen(pc2),accounts=form.locator("section").filter({has:form.getByRole("heading",{name:"Comptes",exact:true})});
+  const form=await adminOpen(pc2),accounts=form.locator("section").filter({has:page.getByRole("heading",{name:"Comptes",exact:true})});
   await accounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");
   await accounts.getByLabel("Portée",{exact:true}).selectOption("domain");
   const beforeDenied=JSON.parse(await exportPark());await accounts.getByRole("button",{name:"Créer le compte",exact:true}).click();await form.getByText("administrator_required",{exact:true}).waitFor();
   assert.deepEqual(JSON.parse(await exportPark()),beforeDenied);
   await pc1.locator('[name="identity-session"]').selectOption("session-1");await pc1.locator(".c2win-remote").getByText(/Administrateur fictif/).waitFor();
-  const adminForm=await adminOpen(pc1),adminAccounts=adminForm.locator("section").filter({has:adminForm.getByRole("heading",{name:"Comptes",exact:true})});
+  const adminForm=await adminOpen(pc1),adminAccounts=adminForm.locator("section").filter({has:page.getByRole("heading",{name:"Comptes",exact:true})});
   await adminAccounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");await adminAccounts.getByLabel("Portée",{exact:true}).selectOption("domain");await adminAccounts.getByRole("button",{name:"Créer le compte",exact:true}).click();
   await adminForm.getByText("account_created",{exact:true}).waitFor();
   assert.ok(JSON.parse(await exportPark()).modules.identity.accounts.some(a=>a.login==="sophie-a4"));
