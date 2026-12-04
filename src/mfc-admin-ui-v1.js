@@ -42,7 +42,7 @@ function renderUsbScan(scan,feedback="",success=true,document="scan001.pdf",show
   '<div data-mfc-readers></div><div data-mfc-files></div>'+ 
   '</section>';
 }
-export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig,cloudClient,savedCloudConfig,sharedSpool,sharedScan}={}){
+export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue,savedScan,onUsbChange=()=>{},smbClient,savedSmbConfig,mountIdentityLogin,smtpClient,savedSmtpConfig,cloudClient,savedCloudConfig,sharedSpool,sharedScan,sharedSmb}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
@@ -103,6 +103,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   const field=(key,label,type="text")=>'<label>'+label+' <input name="'+key+'" type="'+type+'" required value="'+esc(smtpConfig[key])+'" '+(key==="port"?'inputmode="numeric" style="width:85px"':'')+'></label>';
   return '<section class="mfc-usb-scan"><h3>Numérisation vers e-mail</h3><details><summary>Configuration SMTP</summary><form data-mfc-form="smtp-config" class="mfc-smb-fields">'+field("email","Expéditeur","email")+field("host","Serveur")+field("port","Port")+'<label>Sécurité <select name="security">'+choices(["starttls","ssl","none"],smtpConfig.security)+'</select></label>'+field("username","Identifiant")+field("password","Mot de passe","password")+'<button type="submit">Enregistrer</button></form></details><form data-mfc-form="smtp-scan" class="mfc-usb-actions"><label>Destinataire <input type="email" name="to" required value="'+esc(smtpTo)+'"></label><label>Document <input name="document" required maxlength="120" value="'+esc(smtpDocument)+'"></label><button type="submit">Numériser</button></form>'+(smtpMessage?'<p role="status" class="'+(smtpSuccess?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(smtpMessage)+'</p>':"")+(activeScan==="smtp"?scanProgressMarkup():"")+'</section>';
  }
+ function saveSmbPaths(paths){if(sharedSmb){const r=sharedSmb.configure(paths);if(!r.success){smbSuccess=false;smbMessage=r.message;return false;}}loginUi?.logout();smbConfig={paths:[...paths]};return true;}
  function smbServers(){return [...new Map(smbConfig.paths.map(p=>parseSmbUnc(p).server).map(s=>[s.toLowerCase(),s])).values()];}
  function captureSmb(){const f=scannerRoot.querySelector('[data-mfc-form="smb-config"]');if(f){const field=f.querySelector('[name="path"]');if(field)smbDraft=field.value;}const selection=scannerRoot.querySelector('[data-smb-destination]');if(selection)selectedPath=selection.value;}
  function renderSmb(){return '<section class="mfc-usb-scan"><h3>Numérisation vers un dossier réseau</h3><details><summary>Configuration des destinations SMB</summary><form data-mfc-form="smb-config" class="mfc-smb-fields"><label>Chemin réseau SMB<input name="path" required value="'+esc(smbDraft)+'" autocomplete="off"></label><button type="submit">Ajouter</button></form><div>'+smbConfig.paths.map((path,i)=>'<div class="mfc-usb-actions"><span>'+esc(path)+'</span><button type="button" data-mfc-action="smb-remove" data-path-index="'+i+'">Supprimer</button></div>').join("")+'</div></details><div data-smb-login></div><p data-smb-availability role="status" class="mfc-scan-bad" hidden></p>'+(smbMessage?'<p data-smb-feedback role="status" class="'+(smbSuccess?"mfc-scan-good":"mfc-scan-bad")+'">'+esc(smbMessage)+'</p>':"")+'<form data-mfc-form="smb-scan" class="mfc-usb-actions"><label>Dossier de destination <select data-smb-destination name="destination" disabled></select></label><label>Document <input name="document" required maxlength="120" value="'+esc(smbDocument)+'"></label><button type="submit" disabled>Numériser</button></form>'+(activeScan==="smb"?scanProgressMarkup():"")+'</section>';}
@@ -138,7 +139,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   const button=e.target.closest?.("[data-mfc-tab],[data-mfc-action]");
   if(!button||!root.contains(button))return;
   if(button.dataset.mfcTab){tab(button.dataset.mfcTab);return;}
-  if(button.dataset.mfcAction==="smb-remove"){if(progress.getState().phase==="running")return;const index=Number(button.dataset.pathIndex);if(Number.isInteger(index)&&smbConfig.paths[index]){loginUi?.logout();smbConfig.paths.splice(index,1);scannerView();}return;}
+  if(button.dataset.mfcAction==="smb-remove"){if(progress.getState().phase==="running")return;const index=Number(button.dataset.pathIndex);if(Number.isInteger(index)&&smbConfig.paths[index]){saveSmbPaths(smbConfig.paths.filter((_,i)=>i!==index));scannerView();}return;}
   if(["usb-insert","usb-remove"].includes(button.dataset.mfcAction)){
    const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;
    const result=button.dataset.mfcAction==="usb-insert"?scan.insertUsbKey():scan.removeUsbKey();
@@ -179,7 +180,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
   }
   if(form?.dataset?.mfcForm==="smb-config"){
    e.preventDefault();captureSmb();if(progress.getState().phase==="running")return;
-   if(!parseSmbUnc(smbDraft)){smbSuccess=false;smbMessage="Chemin UNC invalide.";}else if(smbConfig.paths.some(p=>p.toLowerCase()===smbDraft.toLowerCase())){smbSuccess=false;smbMessage="Destination déjà enregistrée.";}else{loginUi?.logout();smbConfig.paths.push(smbDraft);smbSuccess=true;smbMessage="Destination SMB enregistrée.";}scannerView();return;
+   if(!parseSmbUnc(smbDraft)){smbSuccess=false;smbMessage="Chemin UNC invalide.";}else if(smbConfig.paths.some(p=>p.toLowerCase()===smbDraft.toLowerCase())){smbSuccess=false;smbMessage="Destination déjà enregistrée.";}else{if(saveSmbPaths([...smbConfig.paths,smbDraft])){smbSuccess=true;smbMessage="Destination SMB enregistrée.";}}scannerView();return;
   }
   if(form?.dataset?.mfcForm==="smb-scan"){
    e.preventDefault();selectedPath=String(new FormData(form).get("destination")??"");if(progress.getState().phase==="running"||!smbClient.destinations().includes(selectedPath)||!loginUi?.snapshot().identity)return;
@@ -208,7 +209,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  root.addEventListener("submit",onSubmit);
  scannerView();
  return {
-  refresh(){printer.refresh();if(sharedScan){const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;if(scan.getUsbKey().available)explorer.openUsb(scan.getUsbSpaceId());}scannerView();if(!journalRoot.hidden)journalView();},
+  refresh(){printer.refresh();if(sharedSmb){smbConfig={paths:sharedSmb.getConfig()};const input=scannerRoot.querySelector('[data-mfc-form="smb-scan"] input');if(input)smbDocument=input.value;}if(sharedScan){const input=scannerRoot.querySelector('[data-mfc-form="usb-scan"] input');if(input)scanDocument=input.value;if(scan.getUsbKey().available)explorer.openUsb(scan.getUsbSpaceId());}scannerView();if(!journalRoot.hidden)journalView();},
   refreshSmbDestinations(){updateDestinations();},
   refreshCloudDestinations(){updateCloud();},
   exportCloudConfig:()=>({url:cloudUrl}),
