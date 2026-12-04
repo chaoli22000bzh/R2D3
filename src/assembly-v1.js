@@ -218,7 +218,10 @@ export function createAssembly({scenario,savedState}={}){
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    return observeAssemblyIp(registry,source,target);
+    const direct=observeAssemblyIp(registry,source,target);
+    if(direct.success||!source||!target)return direct;
+    const tunnel=vpnEngine().reach(source,target);
+    return tunnel?{status:"ok",success:true,reason:tunnel.reason??tunnel.message}:direct;
    }
    case "network.dns.cache":
    case "network.dns.lastResult":{
