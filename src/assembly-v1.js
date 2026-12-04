@@ -211,6 +211,7 @@ export function createAssembly({scenario,savedState}={}){
     return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
    }
    case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
+   case "network.box.wan":return {configuration:registry.getBoxWanEffective(q.targetId)};
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     return observeAssemblyInternet(registry,source,q,definition.internetServices);
