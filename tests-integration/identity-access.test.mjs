@@ -6,6 +6,7 @@ import {pathToFileURL} from "node:url";
 import {createAssetRegistry,restoreAssetRegistry,installColorMfcProfile} from "../src/asset-profiles.js";
 import {createEngine,restoreEngine} from "../src/r2d3-core.js";
 import {createR2D3IdentityIntegration} from "../src/identity-access-host.js";
+import {createScanProgress} from "../src/scan-progress-ui-v1.js";
 // Dépendance GitHub distincte et figée, jamais une copie du moteur d'identités.
 const identityRoot=resolve(process.env.IDENTITY_ACCESS_SOURCE_ROOT||"../identity-source/identity-access-v1");
 const identityModule=await import(pathToFileURL(resolve(identityRoot,"src/identity-access-core.js")).href);
@@ -256,6 +257,23 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  ok(apply("cable.attach",cables[5].id,{end:1,portId:sw.ports[5].id}));ok(scan(m1,"coupure.pdf"));
  service(3,"ad-ds",false);service(4,"ad-ds",false);assert.equal(scan(m2,"dc.pdf").code,"smb_domain_controller_unavailable");assert.equal(count("dc.pdf"),0);
  service(4,"ad-ds",true);ok(scan(m2,"dc.pdf"));
+ // A3.4d.2 : animation historique, horloge déterministe et coordinateur réel.
+ service(3,"ad-ds",true);
+ let clock=0,timers=[];
+ const progress=createScanProgress({now:()=>clock,schedule:(fn,delay)=>{timers.push({fn,at:clock+delay});return timers.length;},cancel:()=>{}});
+ const advance=to=>{while(timers.length&&timers[0].at<=to){const task=timers.shift();clock=task.at;task.fn();}clock=to;};
+ const name="incident-animation.pdf",oldAttempts=journal(m1).length;
+ assert.equal(progress.start(()=>scan(m1,name)),true);advance(400);
+ assert.equal(progress.getState().phase,"running");assert.ok(progress.getState().percent>0);assert.equal(count(name),0);assert.equal(journal(m1).length,oldAttempts);
+ ok(apply("cable.detach",cables[5].id,{end:0}));
+ assert.equal(status(m1).identity.accountId,"account-2");assert.deepEqual(status(m1).paths,[]);assert.deepEqual(status(m2).paths,[path]);
+ const nativeBeforeFailure=h.exportState().modules.identity;
+ advance(3000);assert.equal(progress.getState().phase,"error");assert.equal(count(name),0);assert.deepEqual(h.exportState().modules.identity,nativeBeforeFailure);
+ assert.equal(journal(m1).length,oldAttempts+1);assert.equal(journal(m1).at(-1).code,"smb_server_unreachable");assert.equal(journal(m1).at(-1).author.accountId,"account-2");
+ ok(scan(m2,"autre-mfc-pendant-coupure.pdf"));assert.equal(count("autre-mfc-pendant-coupure.pdf"),1);
+ ok(apply("cable.attach",cables[5].id,{end:0,portId:ports[5].id}));assert.deepEqual(status(m1).paths,[path]);assert.equal(status(m1).identity.accountId,"account-2");
+ assert.equal(progress.start(()=>scan(m1,name)),true);advance(6000);assert.equal(progress.getState().phase,"success");assert.equal(count(name),1);
+ assert.deepEqual(journal(m1).slice(oldAttempts).map(a=>[a.document,a.status,a.author.accountId]),[[name,"erreur","account-2"],[name,"termine","account-2"]]);
  const permission=level=>apply("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"session-1",params:{shareId:"share-1",principalId:"group-2",level}}});
  const ntfs=level=>apply("identity.command","identity",{request:{type:"ntfs.setPermission",actorSessionId:"session-2",params:{folderId:"folder-2",principalId:"group-2",level,inheritable:true}}});
  const assertSessions=paths=>{for(const id of [m1,m2]){assert.equal(status(id).identity.accountId,"account-2");assert.deepEqual(status(id).paths,paths);}};
