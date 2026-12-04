@@ -66,8 +66,12 @@ test("A2.5.3 site à site : coupure WAN, reprise automatique et restauration",()
  const q={type:"network.vpn.site.ping",routerAId:a.id,routerBId:b.id,sourceId:x.id,sourcePortId:x.ports[0].id,targetId:y.id,targetPortId:y.ports[0].id};
  assert.equal(h.query(q).success,false);
  for(const [r,peer,remoteNetwork] of [[a,"203.0.113.2","192.168.20.0"],[b,"203.0.113.1","192.168.10.0"]])assert.ok(configureSiteVpn(facade,r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,enabled:true}).success);
+ const common={type:"network.ping",sourceId:x.id,sourcePortId:x.ports[0].id,targetId:y.id,targetPortId:y.ports[0].id};
+ const app={...common,type:"network.applicationReachability",service:"http"};
+ assert.equal(cmd("network.setApplicationService",y.id,{portId:y.ports[0].id,service:"http",enabled:true}).status,"applied");
  assert.equal(h.query(q).success,true,JSON.stringify(h.query(q)));
- assert.equal(cmd("cable.detach",wan.id,{end:1}).status,"applied");assert.equal(h.query(q).success,false);
+ assert.equal(h.query(common).success,true);assert.equal(h.query(app).status,"reachable");
+ assert.equal(cmd("cable.detach",wan.id,{end:1}).status,"applied");assert.equal(h.query(q).success,false);assert.equal(h.query(common).success,false);assert.notEqual(h.query(app).status,"reachable");
  assert.equal(cmd("cable.attach",wan.id,{end:1,portId:b.ports[0].id}).status,"applied");assert.equal(h.query(q).success,true);
  const saved=h.exportState();assert.equal(createAssembly({scenario,savedState:saved}).query(q).success,true);assert.deepEqual(h.exportState(),saved);
 });
