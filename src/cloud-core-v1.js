@@ -22,6 +22,12 @@ export function createCloudCore({service,accounts=[],saved,observe}={}){
  const state=copy(saved===undefined?{version:1,service,accounts}:saved);validate(state);state.service.url=normalizeUrl(state.service.url);
  // Sessions volatiles ; identité opaque par instance, impossible à réutiliser après restauration.
  const sessions=new Map();
+ // Transaction facultative de l'hôte assemblé : les sessions restent volatiles.
+ let transaction=null;
+ function begin(){if(transaction)throw Error("Transaction Cloud déjà ouverte.");transaction=copy(state);}
+ function commit(){transaction=null;}
+ function rollback(){if(transaction){state.service=transaction.service;state.accounts=transaction.accounts;transaction=null;}}
+
  function network(sourceId){
   if(!state.service.enabled)return fail("service_unavailable");
   if(!str(sourceId))return fail("network_unknown");
@@ -63,5 +69,5 @@ export function createCloudCore({service,accounts=[],saved,observe}={}){
  }
  function disconnect({sessionId}={}){return sessions.delete(sessionId)?ok("disconnected"):fail("session_invalid");}
  function setServiceEnabled(enabled){if(typeof enabled!=="boolean")return fail("invalid_config");state.service.enabled=enabled;return ok("service_changed");}
- return {authenticate,listFolders,listFiles,deposit,disconnect,setServiceEnabled,exportState:()=>copy(state)};
+ return {authenticate,listFolders,listFiles,deposit,disconnect,setServiceEnabled,begin,commit,rollback,exportState:()=>copy(state)};
 }
