@@ -239,11 +239,11 @@ export function createAssembly({scenario,savedState}={}){
     normalized.config.ipv4=base.config.ipv4;
     normalized.config.networkOptions=base.config.networkOptions;
    }else if(state.runtime[key]!==undefined)fail();
-   // États Web explicitement commandés dans le Core, sur une interface cliente.
+   // États applicatifs explicitement commandés dans le Core, sur une interface cliente.
    if(own(normalized.config,"applicationServices")){
     const m=proj.mapping.find(x=>x.objectId===key),services=normalized.config.applicationServices;
     if(!base.config.ipv4||!m||m.configurationDeferred||!obj(services)||
-       Object.entries(services).some(([name,enabled])=>!["http","https"].includes(name)||typeof enabled!=="boolean"))fail();
+       Object.entries(services).some(([name,enabled])=>!["http","https","ad-ds","smb"].includes(name)||typeof enabled!=="boolean"))fail();
     delete normalized.config.applicationServices;
    }
    if(JSON.stringify(normalized)!==JSON.stringify(base))fail();
@@ -326,7 +326,7 @@ export function createAssembly({scenario,savedState}={}){
    case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
    case "network.applicationService":{
     const m=projection.mapping.find(x=>x.assetId===q.targetId&&x.portId===q.portId);
-    if(!m||m.configurationDeferred||!["http","https"].includes(q.service))return {status:"unknown"};
+    if(!m||m.configurationDeferred||!["http","https","ad-ds","smb"].includes(q.service))return {status:"unknown"};
     if(m.administrativeStatus!=="En service")return {status:"unavailable"};
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
@@ -336,7 +336,7 @@ export function createAssembly({scenario,savedState}={}){
    case "network.applicationReachability":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    if(!source||!target||source.configurationDeferred||target.configurationDeferred)return {status:"unknown"};
+    if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","wifi"].includes(source.medium)||!["ethernet-rj45","wifi"].includes(target.medium))return {status:"unknown"};
     if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"unreachable"};
     return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
    }
@@ -453,7 +453,7 @@ export function createAssembly({scenario,savedState}={}){
     if(Object.keys(p).length)break;
     run=()=>vpnEngine().disconnect(target);break;
    case "network.setApplicationService":{
-    if(!id(p.portId)||!["http","https"].includes(p.service)||typeof p.enabled!=="boolean")break;
+    if(!id(p.portId)||!["http","https","ad-ds","smb"].includes(p.service)||typeof p.enabled!=="boolean")break;
     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
     if(!m||m.configurationDeferred||m.administrativeStatus!=="En service")break;
     run=()=>{
