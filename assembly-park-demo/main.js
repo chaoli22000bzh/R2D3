@@ -30,6 +30,7 @@ const swp=must(registry.createProfile("Switch L3")).profile;
 must(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:8}));
 for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server"])must(registry.setProfileNetworkCapability(swp.id,c,true));
 must(registry.createAsset(swp.id,{name:"SW-L3"}));must(createWifiAccessPoint(registry,{name:"AP01"}));
+must(registry.createBoxComposite("BOX01"));
 const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState()};
 let assembly=createAssembly({scenario}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
