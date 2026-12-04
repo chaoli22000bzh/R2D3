@@ -80,9 +80,14 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
   return {refresh(){refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
  }
+ let opening=false,pendingRefresh=false;
  function open(){
-  for(const m of mounted)m?.destroy?.();mounted=[];host.replaceChildren();policy.replaceChildren();
-  selected=picker.value;
+  if(opening)return;
+  const requested=picker.value;opening=true;
+  const previous=mounted;mounted=[];selected=requested;
+  try{
+  for(const m of previous)m?.destroy?.();host.replaceChildren();policy.replaceChildren();
+  picker.value=requested;
   const a=registry.getAsset(selected);if(!a||!eligible(a))return;
   const options={root:host,registry,assetId:a.id};
   if(a.boxConfig)mounted.push(mountBoxAdmin(options));
@@ -90,6 +95,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   else if(a.wifiConfig)mounted.push(mountWifiAdmin({...options,managementDhcp:true,requestManagementDhcp:registry.requestManagementDhcp}));
   else if(a.printerConsumables)mounted.push(mountPrint(a));
   else if(a.vlanConfig){mounted.push(mountSwitchAdmin({...options,requestManagementDhcp:registry.requestManagementDhcp}));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
+  }finally{opening=false;if(pendingRefresh){pendingRefresh=false;refresh();for(const m of mounted)m?.refresh?.();}}
  }
  function refresh(){
   const assets=registry.listAssets().filter(eligible),old=selected;
@@ -97,6 +103,6 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();
  }
- picker.onchange=open;const unsub=assembly.subscribe(event=>{refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
+ picker.onchange=open;const unsub=assembly.subscribe(event=>{if(opening){pendingRefresh=true;return;}refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
  return {destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }
