@@ -14,7 +14,18 @@ import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0
 import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
+import {createPrintServiceV1} from "./print-service-v1.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
+const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
+const printerIds=reg=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>p.type==="ethernet-rj45")).map(a=>a.id);
+function printStateFor(reg,previous={}){
+ return Object.fromEntries(printerIds(reg).map(id=>[id,createPrintServiceV1({registry:reg,printerAssetId:id,saved:previous[id]}).exportState()]));
+}
+function publicPrintResult(result){
+ const r=copy(result);
+ if(r.job?.security)r.job.security={protected:true,released:r.job.security.released};
+ return r;
+}
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const id=v=>typeof v==="string"&&v.trim()===v&&v.length>0;
 const rev=v=>Number.isSafeInteger(v)&&v>=0;
@@ -87,20 +98,26 @@ export function createAssembly({scenario,savedState}={}){
  const definition=copy(scenario);
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
- let restoredNetwork;
+ let restoredNetwork,restoredPrint,printVersion=false;
  if(savedState!==undefined){
   const s=copy(savedState);
-  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2].includes(s.schemaVersion)||
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3].includes(s.schemaVersion)||
      s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
      !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
      s.revision>s.appliedCommandIds.length)
    throw Error("Sauvegarde assemblée incompatible");
   registry=validateRegistry(s.modules.registry);
-  if(s.schemaVersion===2){
+  if(s.schemaVersion>=2){
    if(!obj(s.modules.network))throw Error("État réseau manquant");
    restoredNetwork=s.modules.network;
   }else if(own(s.modules,"network"))throw Error("Sauvegarde V1 avec état réseau inattendu");
+  if(s.schemaVersion===3){
+   if(!obj(s.modules.print))throw Error("État impression manquant");
+   restoredPrint=s.modules.print;printVersion=true;
+   const expected=printerIds(registry).sort();
+   if(JSON.stringify(Object.keys(restoredPrint).sort())!==JSON.stringify(expected))throw Error("Instances impression incohérentes");
+  }else if(own(s.modules,"print"))throw Error("État impression inattendu");
   revision=s.revision;
   for(const key of s.appliedCommandIds)applied.add(key);
  }
@@ -199,12 +216,14 @@ export function createAssembly({scenario,savedState}={}){
   if(Object.keys(state.runtime).some(k=>!state.objectsById[k]))fail();
  }
  if(restoredNetwork!==undefined||migratedLegacy)validateDirectState(registry,projection,network);
+ let printState=printStateFor(registry,restoredPrint);
+ if(Object.keys(printState).length)printVersion=true;
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
- const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:2,
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{registry:registry.exportState(),network:copy(network)},appliedCommandIds:[...applied]});
+  modules:{registry:registry.exportState(),network:copy(network),...(printVersion?{print:copy(printState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function dnsEngine(){
@@ -223,9 +242,19 @@ export function createAssembly({scenario,savedState}={}){
      return source?vpnEngine().effectiveDns(source,configured):configured;
     }});
  }
+ function printEngine(target,saved,observeIpReachability){
+  return createPrintServiceV1({registry,printerAssetId:target,saved,observeIpReachability});
+ }
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
+   case "print.status":
+   case "print.jobs":
+   case "print.journal":{
+    if(!own(printState,q.targetId))return {status:"unavailable",code:"not_found"};
+    const spool=printEngine(q.targetId,printState[q.targetId]);
+    return {status:"ok",...(q.type==="print.status"?{printer:spool.getStatus()}:q.type==="print.jobs"?{jobs:spool.getJobs()}:{entries:spool.getJournal()})};
+   }
    case "registry.snapshot":return {status:"ok",...getSnapshot()};
    case "place.list":return {status:"ok",places:registry.listPlaces()};
    case "asset.list":return {status:"ok",assets:registry.listAssets()};
@@ -310,8 +339,32 @@ export function createAssembly({scenario,savedState}={}){
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  let dhcpCandidate,clockCandidate,dnsCandidate;
+  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate;
   switch(c.type){
+   case "print.setConsumables":
+    if(!own(printState,target)||!obj(p.levels))break;
+    run=()=>registry.setAssetPrinterConsumables(target,p.levels);break;
+   case "print.submit":
+   case "print.release":
+   case "print.advance":
+   case "print.retry":
+   case "print.setEnabled":{
+    if(!own(printState,target))break;
+    if(c.type==="print.submit"){
+     if(!id(p.sourceAssetId)||p.sourceAssetId===target||!id(p.sourcePortId)||!id(p.targetPortId)||
+      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","wifi"].includes(m.medium)&&!m.configurationDeferred)||
+      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&m.medium==="ethernet-rj45"&&!m.configurationDeferred))break;
+    }else if(c.type==="print.setEnabled"&&typeof p.enabled!=="boolean")break;
+    else if(c.type==="print.release"&&(!id(p.jobId)||typeof p.pin!=="string"))break;
+    else if(c.type==="print.retry"&&!id(p.jobId))break;
+    else if(c.type==="print.advance"&&Object.keys(p).length)break;
+    run=()=>{
+     const spool=printEngine(target,printState[target],()=>query({type:"network.ping",sourceId:p.sourceAssetId,sourcePortId:p.sourcePortId,targetId:target,targetPortId:p.targetPortId}));
+     const native=c.type==="print.submit"?spool.submit(p):c.type==="print.release"?spool.release(p.jobId,p.pin):c.type==="print.retry"?spool.retry(p.jobId):c.type==="print.setEnabled"?spool.setEnabled(p.enabled):spool.advance();
+     printCandidate={...printState,[target]:spool.exportState()};
+     return publicPrintResult(native);
+    };break;
+   }
    case "network.vpn.remote.connect":
     if(!id(p.routerId)||!id(p.clientPortId))break;
     run=()=>vpnEngine().connect({...p,clientId:target});break;
@@ -502,15 +555,26 @@ export function createAssembly({scenario,savedState}={}){
   if(!run)return reject("invalid_command","Paramètres ou cible invalides.");
   busy=true;
   try{
-   const before=registry.exportState(),previousNetwork=network,previousProjection=projection;
+   const before=registry.exportState(),previousNetwork=network,previousProjection=projection,previousPrint=printState,previousPrintVersion=printVersion;
    let result,changed;
    try{
     result=run();
-    if(!result.success){
+    if(!result.success&&printCandidate===undefined){
      if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
      return reject(result.code,result.message);
     }
-    changed=registry.exportState().revision!==before.revision||clockCandidate!==undefined||dnsCandidate!==undefined;
+    const registryChanged=registry.exportState().revision!==before.revision;
+    if(registryChanged){
+     const next=printStateFor(registry,printCandidate??printState);
+     for(const a of before.assets){
+      if(a.status==="En service"&&registry.getAsset(a.id)?.status!=="En service"&&own(next,a.id)){
+       const spool=printEngine(a.id,next[a.id]);spool.syncPrinterState();next[a.id]=spool.exportState();
+      }
+     }
+     printCandidate=next;
+    }
+    const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
+    changed=registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -545,7 +609,8 @@ export function createAssembly({scenario,savedState}={}){
      validateDirectState(registry,candidate,network);
      projection=candidate;
     }
-   }catch(e){registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;return reject("network_projection_rejected",e.message);}
+    if(printCandidate!==undefined){printState=printCandidate;if(Object.keys(printState).length)printVersion=true;}
+   }catch(e){registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;return reject("network_projection_rejected",e.message);}
    applied.add(c.id);
    if(changed){
     revision++;
