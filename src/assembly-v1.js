@@ -289,6 +289,10 @@ export function createAssembly({scenario,savedState}={}){
     if(!Array.isArray(args)||typeof operation!=="string")break;
     if(operation==="setBoxPatRules"&&args.length===1&&Array.isArray(args[0])){
      run=()=>registry.setBoxPatRules(target,args[0]);
+    }else if(operation==="setBoxMode"&&args.length===1&&typeof args[0]==="string"){
+     run=()=>registry.setBoxMode(target,args[0]);
+    }else if(["setBoxLanConfig","setBoxWanConfig","setBoxWifiConfig"].includes(operation)&&args.length===1&&obj(args[0])){
+     run=()=>registry[operation](target,args[0]);
     }else if(own(adminConfigMethods,operation)){
      if(args.length!==1||!obj(args[0])||args[0].assetId!==target)break;
      const config=args[0];
