@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createBoxLanDhcpSession} from "../src/box-lan-dhcp-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
@@ -101,4 +102,20 @@ test("A2.5.4 : administration Box canonique, WAN statique, bridge et restauratio
  const lease=h.dispatch({commandVersion:1,id:"bridge-lease",type:"network.dhcp.request",targetId:f.a.id,params:{portId:f.a.ports[0].id}});
  assert.equal(lease.status,"applied");assert.equal(lease.result.dhcpStatus,"apipa");
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+});
+
+test("A2.5.1 migration : bail historique conservé, seconde attribution distincte et restauration",()=>{
+ const f=fixture();
+ const old=createBoxLanDhcpSession({registry:f.r,boxId:f.box.id,clients:[{assetId:f.a.id,portId:f.a.ports[0].id,medium:"ethernet"}]});
+ ok(old);const lease=old.request(f.a.id);ok(lease);
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ const key=f.a.id+"/interface/"+f.a.ports[0].id;
+ const migrated=h.exportState();
+ assert.equal(migrated.modules.network.objectsById[key].config.ipv4.address,lease.address);
+ assert.equal(migrated.modules.network.objectsById[key].config.ipv4.lease.serverId,f.box.id+"/box-lan-dhcp");
+ assert.equal(migrated.modules.network.objectsById[key].config.ipv4.lease.expires-migrated.modules.network.simulationClock,lease.lease.expires);
+ assert.equal(migrated.modules.registry.assets.find(a=>a.id===f.box.id).boxConfig.dhcpState.clients.length,0);
+ const b=h.dispatch({commandVersion:1,id:"next-lease",type:"network.dhcp.request",targetId:f.b.id,params:{portId:f.b.ports[0].id}});
+ assert.equal(b.status,"applied",JSON.stringify(b));assert.equal(b.result.configuration.address,"192.168.1.101");
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
 });
