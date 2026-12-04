@@ -8,6 +8,7 @@ import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
 import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
 import {setSwitchInterVlanRouting,setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
+import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const r=createAssetRegistry(),ap=createWifiAccessPoint(r,{name:"AP"}).asset;
@@ -161,4 +162,49 @@ test("A2.4.5e : Wi-Fi vers DMZ via routeur, double panne et restauration",()=>{
  cmd("restore","cable.attach",uplink.id,{end:1,portId:sw.ports[0].id});assert.equal(ping().success,false);assert.match(ping().reason,/Passerelle/);
  cmd("fix-gateway","network.ipv4.set",f.pc.id,{portId:f.port.id,configuration:config("192.168.10.10","192.168.10.1")});assert.equal(ping().success,true);assert.equal(ping(true).success,false);
  cmd("disconnect","network.wifi.disconnect",f.pc.id,{portId:f.port.id});assert.equal(ping().success,false);
+});
+
+test("A2.6.2 : salle d'attente Wi-Fi DMZ, DHCP LAN relayé et isolation",()=>{
+ const f=fixture(),r=f.r;
+ const guest={...f.ssid,name:"VISITEURS",clientIsolation:true};
+ ok(configureWifiAp(r,f.ap.id,{ssids:[guest]}));
+ const p=r.createProfile("L2").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:3}));
+ for(const c of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(p.id,c,true));
+ const sw=r.createAsset(p.id,{name:"SW-DMZ"}).asset;
+ ok(addSwitchVlan(r,sw.id,10,"VISITEURS"));ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[10]));ok(setSwitchAccessPort(r,sw.id,sw.ports[1].id,10));
+ const router=createRouter(r,{name:"RTR",ports:3}).asset;
+ ok(configureRouterPort(r,router.id,router.ports[0].id,{role:"dmz",mode:"static",address:"192.168.10.1",prefix:24}));
+ ok(configureRouterPort(r,router.id,router.ports[1].id,{role:"lan",mode:"static",address:"192.168.20.1",prefix:24}));
+ const sp=r.createProfile("Serveur DHCP").profile;ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));ok(r.setProfileNetworkCapability(sp.id,"dhcp-server",true));
+ const srv=r.createAsset(sp.id,{name:"DHCP-LAN"}).asset;
+ ok(r.setAssetInterfaceIpv4(srv.id,srv.ports[0].id,{mode:"static",status:"connected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ ok(r.setAssetDhcpServerConfig(srv.id,{assetId:srv.id,enabled:true,pools:[{id:"guest",start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:3600}]}));
+ ok(setInterfaceIpHelper(r,router.id,router.ports[0].id,"192.168.20.2",true));
+ const other=r.createAsset(f.pc.profileId,{name:"VISITEUR2"}).asset;
+ const wifi=a=>a.ports.find(p=>p.type==="wifi"),lan=a=>a.ports.find(p=>p.type==="ethernet-rj45");
+ for(const a of [f.pc,other]){
+  ok(r.setAssetInterfaceIpv4(a.id,wifi(a).id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+  ok(r.setAssetClientWifi(a.id,wifi(a).id,{ssid:guest.name,security:guest.security,password:guest.password}));
+ }
+ const wire=(x,y)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;};
+ wire(lan(f.ap),sw.ports[0]);wire(sw.ports[1],router.ports[0]);const relay=wire(router.ports[1],srv.ports[0]);
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res.result;};
+ for(const a of [f.pc,other])cmd("connect-"+a.id,"network.wifi.connect",a.id,{portId:wifi(a).id,apId:f.ap.id,ssidId:guest.id});
+ const a=cmd("lease1","network.dhcp.request",f.pc.id,{portId:f.port.id});
+ const b=cmd("lease2","network.dhcp.request",other.id,{portId:wifi(other).id});
+ assert.equal(a.configuration.address,"192.168.10.100");assert.equal(b.configuration.address,"192.168.10.101");
+ assert.equal(a.lease.serverId,srv.id+"/dhcp-service");assert.equal(b.lease.serverId,a.lease.serverId);
+ const ping=(target,port)=>h.query({type:"network.ping",sourceId:f.pc.id,sourcePortId:f.port.id,targetId:target.id,targetPortId:port.id});
+ assert.equal(ping(srv,srv.ports[0]).success,false);assert.equal(ping(other,wifi(other)).success,false);
+ const key=f.pc.id+"/interface/"+f.port.id,read=()=>h.exportState().modules.network;
+ const lease=structuredClone(read().objectsById[key].config.ipv4.lease);
+ cmd("cut","cable.detach",relay.id,{end:1});cmd("t1","simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");assert.deepEqual(read().objectsById[key].config.ipv4.lease,lease);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ cmd("restore","cable.attach",relay.id,{end:1,portId:srv.ports[0].id});
+ cmd("t2","simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
+ assert.equal(read().objectsById[key].config.ipv4.address,"192.168.10.100");
+ assert.equal(ping(srv,srv.ports[0]).success,false);assert.equal(ping(other,wifi(other)).success,false);
 });
