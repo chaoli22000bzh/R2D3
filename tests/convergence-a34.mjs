@@ -6,7 +6,7 @@ import {createHash} from "node:crypto";
 const mode=process.argv[2],root=process.argv[3];
 assert.ok(["native","lab"].includes(mode)&&root,"Usage : node tests/convergence-a34.mjs native|lab chemin-source");
 const vendors=[
- ["identity-access-core.js","src/identity-access-core.js","69ce8ad9c35fd9f604156d46af99554468ed2bc2"],
+ ["identity-access-core.js","src/identity-access-core.js","0f3fbdf8eeeef5a00ae2bcef5a4c3c9a6582623e"],
  ["cybernet.json","scenarios/cybernet.json","e6984be988f6c1af24e64b2621112ed26745f197"],
  ["identity-login-ui-v1.js","src/identity-login-ui-v1.js","ff6af844d530715782684306450b6515eac5b056"],
  ["identity-login-ui-v1.css","src/identity-login-ui-v1.css","3fd5279d27b46dbf332243557f2f2c18fe4d91d3"]
