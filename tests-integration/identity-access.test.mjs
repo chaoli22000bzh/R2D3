@@ -300,6 +300,15 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  noLeak(access("missing"),"actor_session_invalid");assert.deepEqual(h.exportState(),beforeRead);
  ok(permission("read"));assert.equal(access("session-5").success,true);noLeak(access("session-5","write"),"share_insufficient_permission");ok(permission("write"));
  ok(ntfs("read"));assert.equal(read("session-3").success,true);assert.equal(access("session-5").success,true);noLeak(access("session-5","write"),"ntfs_insufficient_permission");ok(ntfs("write"));
+ ok(apply("identity.command","identity",{request:{type:"share.removePermission",actorSessionId:"session-1",params:{shareId:"share-1",principalId:"group-2"}}}));
+ noLeak(access("session-5"),"share_insufficient_permission");assert.equal(read("session-3").success,true);ok(permission("write"));
+ // Retirer d'abord le droit explicite, puis le droit hérité de lecture : pas de refus fictif.
+ const removeNtfs=folderId=>apply("identity.command","identity",{request:{type:"ntfs.removePermission",actorSessionId:"session-2",params:{folderId,principalId:"group-2",source:"explicit"}}});
+ ok(removeNtfs("folder-2"));assert.equal(read("session-3").success,true);assert.equal(access("session-5").success,true);
+ ok(removeNtfs("folder-1"));noLeak(read("session-3"),"ntfs_insufficient_permission");noLeak(access("session-5"),"ntfs_insufficient_permission");
+ ok(apply("identity.command","identity",{request:{type:"ntfs.setPermission",actorSessionId:"session-2",params:{folderId:"folder-1",principalId:"group-2",level:"read",inheritable:true}}}));
+ ok(ntfs("write"));assert.equal(read("session-3").success,true);assert.equal(access("session-5").success,true);
+
  service(2,"smb",false);noLeak(access("session-5"),"service_unavailable");assert.equal(read("session-3").success,true);service(2,"smb",true);
  ok(apply("cable.detach",cables[1].id,{end:0}));noLeak(access("session-5"),"server_unreachable");ok(apply("cable.attach",cables[1].id,{end:0,portId:ports[1].id}));assert.equal(access("session-5").success,true);
 
