@@ -290,7 +290,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  if(mail&&mail.sourceIds().some(id=>!own(scanState,id)))throw Error("Multifonction SMTP incohérent");
  let outlookState=restoredOutlook??{};
  const profileFor=(assetId,sessionId)=>smb?.query({type:"session.list",machineId:assetId}).data?.items?.find(x=>x.id===sessionId&&x.active);
- const validProjection=v=>obj(v)&&Array.isArray(v.accounts)&&Array.isArray(v.drafts)&&Array.isArray(v.contacts)&&Array.isArray(v.calendar)&&Array.isArray(v.cache)&&v.accounts.every(a=>obj(a)&&typeof a.email==="string"&&["pop3","imap","m365"].includes(a.type))&&new Set(v.accounts.map(a=>a.email.toLowerCase())).size===v.accounts.length;
+ const validProjection=v=>{
+  const strings=(o,keys)=>obj(o)&&keys.every(k=>typeof o[k]==="string");
+  const attachment=a=>strings(a,["name"])&&Object.keys(a).every(k=>["name","type","size"].includes(k))&&(a.type===undefined||typeof a.type==="string")&&(a.size===undefined||Number.isSafeInteger(a.size)&&a.size>=0);
+  const fields=o=>strings(o,["to","subject","body"])&&(o.attachments===undefined||Array.isArray(o.attachments)&&o.attachments.every(attachment));
+  return obj(v)&&Object.keys(v).sort().join(",")==="accounts,cache,calendar,compose,contacts,drafts"&&Array.isArray(v.accounts)&&Array.isArray(v.drafts)&&Array.isArray(v.contacts)&&Array.isArray(v.calendar)&&Array.isArray(v.cache)&&v.accounts.every(a=>strings(a,["email","type","id"])&&["pop3","imap","m365"].includes(a.type))&&new Set(v.accounts.map(a=>a.email.toLowerCase())).size===v.accounts.length&&new Set(v.accounts.map(a=>a.id)).size===v.accounts.length&&v.drafts.every(d=>fields(d)&&strings(d,["id","accountEmail"])&&d.folder==="drafts"&&d.localDraft===true&&v.accounts.some(a=>a.email===d.accountEmail))&&v.contacts.every(c=>strings(c,["email","name"]))&&v.calendar.every(c=>obj(c)&&typeof c.title==="string")&&v.cache.every(m=>strings(m,["id","canonicalId","serverId","accountEmail","folder","from","to","subject","body","date"])&&typeof m.read==="boolean"&&["inbox","sent","deleted"].includes(m.folder)&&v.accounts.some(a=>a.email.toLowerCase()===m.accountEmail.toLowerCase())&&(m.attachments===undefined||Array.isArray(m.attachments)&&m.attachments.every(attachment)))&&(v.compose===null||obj(v.compose)&&v.compose.open===true&&fields(v.compose.fields));
+ };
  const blankOutlook=()=>({accounts:[],drafts:[],contacts:[],calendar:[],cache:[],compose:null});
  if(outlookEnabled){const profiles=smb.exportIdentity().profiles;for(const [key,value] of Object.entries(outlookState))if(!profiles.some(p=>p.id===key)||!validProjection(value))throw Error("Projection Outlook incompatible");}
  const cloud=cloudEnabled?createAssemblyCloud({assembly:{query},definition:definition.cloud,saved:restoredCloud}):null;
@@ -475,10 +480,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const session=outlookEnabled?profileFor(target,p.sessionId):null;if(!session)break;
     const previous=outlookState[session.profileId]??blankOutlook();
     if(c.type==="outlook.profile.save"){
-     if(!validProjection(p.projection)||p.projection.accounts.some(a=>!previous.accounts.some(b=>JSON.stringify(a)===JSON.stringify(b))))break;
+     if(!validProjection(p.projection)||p.projection.accounts.some(a=>!previous.accounts.some(b=>b.email.toLowerCase()===a.email.toLowerCase()&&JSON.stringify({...a,id:b.id})===JSON.stringify(b))))break;
      run=()=>{outlookCandidate={...outlookState,[session.profileId]:copy(p.projection)};return {success:true};};break;
     }
-    if(!["validate","send","read","folder","emptyTrash"].includes(p.operation)||!obj(p.account))break;
+    if(!["validate","send","read","folder","emptyTrash","archive"].includes(p.operation)||!obj(p.account))break;
     const account=p.operation==="validate"?p.account:previous.accounts.find(a=>a.email.toLowerCase()===String(p.account.email).toLowerCase());if(!account)break;
     run=()=>{mail.begin();mailTransaction=true;const result=mail.outlookOperation(target,account,p.operation,p.data??{});if(result.success&&p.operation==="validate"){outlookCandidate={...outlookState,[session.profileId]:{...previous,accounts:[...previous.accounts.filter(a=>a.email.toLowerCase()!==account.email.toLowerCase()),copy(account)]}};}return result;};break;
    }
