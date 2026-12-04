@@ -25,3 +25,49 @@ test("A2.5.2b : configuration PAT Box et Routeur, refus atomique et restauration
  assert.ok(removeBoxPatRule(a,box.id,b.rule.id).success);assert.ok(removeRouterPatRule(a,router.id,t.rule.id).success);
  assert.deepEqual(getBoxPatRules(a,box.id),[]);assert.deepEqual(getRouterPatRules(a,router.id),[]);
 });
+
+test("A2.5.2 : PAT Box et état HTTP effectif, coupure, restauration, observation pure",()=>{
+ const r=createAssetRegistry(),box=r.createBoxComposite("BOX").asset,p=r.createProfile("Serveur").profile;
+ assert.ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}).success);
+ const server=r.createAsset(p.id,{name:"SRV"}).asset,port=server.ports[0].id,lan=box.boxConfig.ports.lanPortIds[0],c=r.createCable().cable;
+ assert.ok(r.connectCableEnd(c.id,0,port).success);assert.ok(r.connectCableEnd(c.id,1,lan).success);
+ assert.ok(r.setAssetInterfaceIpv4(server.id,port,{mode:"static",status:"connected",address:"192.168.1.110",prefix:24,gateway:"192.168.1.1",dns:[]}).success);
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a252-box-web",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),n=0;
+ const facade=()=>createAssemblyAdminRegistry({assembly:h,commandId:()=>"web-"+(++n)});
+ const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:"web-"+(++n),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const q=(patch={})=>h.query({type:"network.pat.inbound",gatewayId:box.id,wanAddress:r.getBoxWanEffective(box.id).address,externalAddress:"90.14.20.22",protocol:"tcp",port:8080,service:"http",...patch});
+ const service=enabled=>cmd("network.setApplicationService",server.id,{portId:port,service:"http",enabled});
+ assert.equal(q().success,false);
+ const rule=addBoxPatRule(facade(),box.id,{protocol:"tcp",externalPort:8080,internalAddress:"192.168.1.110",internalPort:80});
+ assert.equal(rule.success,true,JSON.stringify(rule));assert.equal(q().success,false);
+ service(true);assert.equal(q().success,true,JSON.stringify(q()));
+ const saved=h.exportState();assert.equal(q({port:8081}).success,false);assert.equal(q({protocol:"udp"}).success,false);assert.deepEqual(h.exportState(),saved);
+ h=createAssembly({scenario,savedState:saved});assert.equal(q().success,true);assert.deepEqual(h.exportState(),saved);
+ cmd("cable.detach",c.id,{end:1});assert.equal(q().success,false);
+ cmd("cable.attach",c.id,{end:1,portId:lan});assert.equal(q().success,true,JSON.stringify(q()));
+ service(false);assert.equal(q().success,false);service(true);assert.equal(q().success,true);
+ assert.ok(setBoxPatRuleEnabled(facade(),box.id,rule.rule.id,false).success);assert.equal(q().success,false);
+});
+test("A2.5.2 : PAT Routeur HTTPS publié, source WAN et état service explicites",()=>{
+ const r=createAssetRegistry(),router=createRouter(r,{name:"RTR"}).asset,p=r.createProfile("Poste").profile;
+ assert.ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}).success);
+ const outside=r.createAsset(p.id,{name:"EXT"}).asset,server=r.createAsset(p.id,{name:"SRV"}).asset;
+ const [wan,lan]=router.ports;
+ assert.ok(configureRouterPort(r,router.id,wan.id,{role:"wan",mode:"static",address:"203.0.113.10",prefix:24}).success);
+ assert.ok(configureRouterPort(r,router.id,lan.id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}).success);
+ for(const [a,port,address,gateway] of [[outside,wan,"203.0.113.20","203.0.113.10"],[server,lan,"192.168.10.10","192.168.10.1"]]){
+  const c=r.createCable().cable;
+  assert.ok(r.connectCableEnd(c.id,0,a.ports[0].id).success);assert.ok(r.connectCableEnd(c.id,1,port.id).success);
+  assert.ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}).success);
+ }
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a252-router-web",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});let n=0;
+ const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"rpat-"+(++n)});
+ const q=(patch={})=>h.query({type:"network.pat.inbound",gatewayId:router.id,sourceId:outside.id,sourcePortId:outside.ports[0].id,wanAddress:"203.0.113.10",protocol:"tcp",port:8443,service:"https",...patch});
+ const rule=addRouterPatRule(facade,router.id,{wanPortId:wan.id,protocol:"tcp",externalPort:8443,internalAddress:"192.168.10.10",internalPort:443});
+ assert.ok(rule.success);assert.equal(q().success,false);
+ const response=h.dispatch({commandVersion:1,id:"rpat-"+(++n),type:"network.setApplicationService",targetId:server.id,params:{portId:server.ports[0].id,service:"https",enabled:true}});
+ assert.equal(response.status,"applied",JSON.stringify(response));assert.equal(q().success,true,JSON.stringify(q()));assert.equal(q({sourceId:server.id,sourcePortId:server.ports[0].id}).success,false);
+ const saved=h.exportState();assert.equal(q({service:"http"}).success,false);assert.deepEqual(h.exportState(),saved);
+});
