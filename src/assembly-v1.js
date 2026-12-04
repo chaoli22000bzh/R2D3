@@ -15,6 +15,7 @@ import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
+import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
 import {createScanServiceV1} from "./scan-service-v1.js";
 import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
@@ -117,7 +118,7 @@ function restoreAssemblyNetwork(projection,saved){
  }
  return restoreEngine(current,saved).exportState();
 }
-export function createAssembly({scenario,savedState}={}){
+export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
     !id(scenario.scenarioId)||!id(scenario.scenarioVersion)||!obj(scenario.registry))
   throw Error("Scénario assemblé invalide");
@@ -125,10 +126,12 @@ export function createAssembly({scenario,savedState}={}){
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
  let restoredNetwork,restoredPrint,restoredStorage,restoredScan,printVersion=false,scanVersion=false;
- const storageEnabled=own(definition,"storage");
+ const storageEnabled=own(definition,"storage"),identityEnabled=own(definition,"identity");
+ let restoredIdentity,restoredSmb;
+ if(identityEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.4");
  if(savedState!==undefined){
   const s=copy(savedState);
-  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5].includes(s.schemaVersion)||
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5,6].includes(s.schemaVersion)||
      s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
      !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
@@ -149,8 +152,12 @@ export function createAssembly({scenario,savedState}={}){
    if(!storageEnabled||!obj(s.modules.storage))throw Error("État USB incompatible");
    restoredStorage=s.modules.storage;
   }else if(own(s.modules,"storage"))throw Error("État USB inattendu");
-  if(s.schemaVersion===5){
-   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>a?.destination!=="usb_key")))throw Error("État scan partagé incompatible");
+  if(s.schemaVersion===6){
+   if(!identityEnabled||!obj(s.modules.identity)||!obj(s.modules.smb))throw Error("État Identity Access incompatible");
+   restoredIdentity=s.modules.identity;restoredSmb=s.modules.smb;
+  }else if(own(s.modules,"identity")||own(s.modules,"smb"))throw Error("État Identity Access inattendu");
+  if(s.schemaVersion>=5){
+   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>!((s.schemaVersion===6?["usb_key","smb"]:["usb_key"]).includes(a?.destination)))))throw Error("État scan partagé incompatible");
    restoredScan=s.modules.scan;scanVersion=true;
   }else if(own(s.modules,"scan"))throw Error("État scan inattendu");
   revision=s.revision;
@@ -253,15 +260,17 @@ export function createAssembly({scenario,savedState}={}){
  if(restoredNetwork!==undefined||migratedLegacy)validateDirectState(registry,projection,network);
  let storageState=storageEnabled?storageFor(registry,definition,restoredStorage).exportState():undefined;
  let scanState=scanStateFor(registry,definition,storageState,restoredScan);
+ const smb=identityEnabled?createAssemblySmb({assembly:{query},definition:definition.identity,identityModule,resolveSmbCredential,savedIdentity:restoredIdentity,savedConfig:restoredSmb}):null;
+ if(smb&&definition.identity.machines.some(m=>m.kind==="mfc"&&!own(scanState,m.assetId)))throw Error("Multifonction Identity incohérent");
  if(Object.keys(scanState).length)scanVersion=true;
  let printState=printStateFor(registry,restoredPrint);
  if(Object.keys(printState).length)printVersion=true;
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
- const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:scanVersion?5:storageEnabled?4:printVersion?3:2,
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...(scanVersion?{scan:copy(scanState)}:{})},appliedCommandIds:[...applied]});
+  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function dnsEngine(){
@@ -286,6 +295,15 @@ export function createAssembly({scenario,savedState}={}){
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
+   case "scan.smb.config":
+   case "scan.smb.status":{
+    if(!smb?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
+    return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
+   }
+   case "identity.query":{
+    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    return smb.query(q.request);
+   }
    case "scan.attempts":
    case "scan.usb":{
     if(!own(scanState,q.targetId))return {status:"unavailable",code:"not_found"};
@@ -395,9 +413,33 @@ export function createAssembly({scenario,savedState}={}){
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate;
+  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,sessionAction=false;
   switch(c.type){
+   case "scan.smb.authenticate":
+   case "scan.smb.disconnect":
+   case "scan.smb.configure":{
+    if(!smb?.has(target))break;
+    const keys=Object.keys(p).sort().join(",");
+    if(c.type==="scan.smb.authenticate"&&(keys!=="login,password,server"||!id(p.server)||typeof p.login!=="string"||typeof p.password!=="string"))break;
+    if(c.type==="scan.smb.disconnect"&&keys!=="")break;
+    if(c.type==="scan.smb.configure"&&(keys!=="paths"||!validateSmbPaths(p.paths)))break;
+    run=()=>{sessionAction=true;return c.type==="scan.smb.authenticate"?smb.authenticate(target,p):c.type==="scan.smb.disconnect"?smb.disconnect(target):smb.configure(target,p.paths);};break;
+   }
+   case "identity.command":{
+    if(!smb||target!=="identity"||!obj(p.request)||!["share.setPermission","share.removePermission","folder.setPermission","folder.removePermission","ntfs.setPermission","ntfs.removePermission"].includes(p.request.type))break;
+    run=()=>{smb.begin();identityTransaction=true;return smb.command(p.request);};break;
+   }
    case "scan.submit":{
+    if(p.destination==="smb"){
+     if(!own(scanState,target)||!smb?.has(target)||!id(p.path)||Object.keys(p).some(k=>!["destination","path","document"].includes(k)))break;
+     run=()=>{
+      smb.begin();identityTransaction=true;
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),smbClient:smb.scanClient(target)});
+      const result=scan.submit({destination:"smb",document:p.document,config:{path:p.path}});
+      if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
+      return result;
+     };break;
+    }
     if(!own(scanState,target)||p.destination!=="usb_key"||!storageState.spaces.some(s=>s.id===p.spaceId)||Object.keys(p).some(k=>!["destination","spaceId","document"].includes(k)))break;
     run=()=>{
      const sharedStorage=storageFor(registry,definition,storageState);
@@ -643,7 +685,8 @@ export function createAssembly({scenario,savedState}={}){
    let result,changed;
    try{
     result=run();
-    if(!result.success&&printCandidate===undefined&&scanCandidate===undefined){
+    if(!result.success&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
+     if(identityTransaction)smb.rollback();
      if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
      return reject(result.code,result.message);
     }
@@ -663,7 +706,7 @@ export function createAssembly({scenario,savedState}={}){
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
     const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
-    changed=registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    changed=sessionAction||identityTransaction||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -697,11 +740,13 @@ export function createAssembly({scenario,savedState}={}){
      }
      validateDirectState(registry,candidate,network);
      projection=candidate;
+     if(smb&&(registryChanged||identityTransaction))smb.validate();
     }
     if(printCandidate!==undefined){printState=printCandidate;if(Object.keys(printState).length)printVersion=true;}
     if(storageCandidate!==undefined)storageState=storageCandidate;
     if(scanCandidate!==undefined){scanState=scanCandidate;if(Object.keys(scanState).length)scanVersion=true;}
-   }catch(e){registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
+    if(identityTransaction)smb.commit();
+   }catch(e){if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
    applied.add(c.id);
    if(changed){
     revision++;

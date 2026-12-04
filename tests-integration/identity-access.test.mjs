@@ -199,3 +199,95 @@ test("A3.4a : vrai Identity Access sur parc assemblé, interfaces explicites, se
  assert.equal(engine.query(request).success,true);
  assert.equal(host.getSimulationTime().value,h.query({type:"network.snapshot"}).state.simulationClock);
 });
+
+// A3.4b : composition effective, pas de moteur ni d'observateur factice.
+test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents et V6",()=>{
+ const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const p=registry.createProfile("Ordinateur").profile;
+ ok(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const swp=registry.createProfile("Switch simple").profile;
+ ok(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ ok(registry.setProfileNetworkCapability(swp.id,"ethernet-switching",true));
+ const sw=registry.createAsset(swp.id,{name:"SW"}).asset,mp=installColorMfcProfile(registry).profile;
+ const assets=[...names.map(name=>registry.createAsset(p.id,{name}).asset),...["MFC01","MFC02"].map(name=>registry.createAsset(mp.id,{name}).asset)];
+ const ports=assets.map(a=>a.ports.find(p=>p.type==="ethernet-rj45"));
+ const cables=assets.map((a,i)=>{
+  ok(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:null,dns:[]}));
+  const c=registry.createCable().cable;ok(registry.connectCableEnd(c.id,0,ports[i].id));ok(registry.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+ });
+ let raw=JSON.stringify(identityTemplate);for(let i=0;i<templateIds.length;i++)raw=raw.replaceAll('"'+templateIds[i]+'"','"'+assets[i].id+'"');
+ const native=JSON.parse(raw);
+ // Session administrative native sur le serveur, nécessaire aux mutations NTFS locales.
+ native.state.sessions.push({id:"session-2",machineId:assets[2].id,accountId:"account-1",kind:"domain",active:true,profileId:"profile-2",mappedDrives:[]});
+ native.state.profiles.push({id:"profile-2",machineId:assets[2].id,accountId:"account-1"});
+ native.state.nextIds.session=Math.max(native.state.nextIds.session??0,2);
+ native.state.nextIds.profile=Math.max(native.state.nextIds.profile??0,2);
+ const sep=String.fromCharCode(92),path=sep+sep+"SRV-FICHIERS"+sep+"Comptabilite",login="CYBERNET"+sep+"julie";
+ const m1=assets[5].id,m2=assets[6].id;
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a34b",scenarioVersion:"1",registry:registry.exportState(),storage:{spaces:[]},identity:{scenario:native,machines:assets.map((a,i)=>({assetId:a.id,portId:ports[i].id,kind:i<2?"computer":i<5?"server":"mfc"})),servers:{"SRV-FICHIERS":assets[2].id},scanPaths:{[m1]:[path],[m2]:[path]}}};
+ const password="fictif-test-a34b";
+ const resolveSmbCredential=p=>p.login===login&&p.password===password?{accountId:"account-2",credentialRevision:0}:null;
+ const create=savedState=>createAssembly({scenario,savedState,identityModule,resolveSmbCredential});
+ let h=create(),n=0;
+ const cmd=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"b-"+(++n),type,targetId,params});
+ const apply=(type,targetId,params)=>{const r=cmd(type,targetId,params);assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+ const service=(i,service,enabled)=>ok(apply("network.setApplicationService",assets[i].id,{portId:ports[i].id,service,enabled}));
+ const auth=(id,pw=password)=>apply("scan.smb.authenticate",id,{server:"SRV-FICHIERS",login,password:pw});
+ const status=id=>h.query({type:"scan.smb.status",targetId:id});
+ const scan=(id,document)=>apply("scan.submit",id,{destination:"smb",path,document});
+ const files=()=>h.exportState().modules.identity.files;
+ const count=name=>files().filter(f=>f.name===name).length;
+ const journal=id=>h.query({type:"scan.attempts",targetId:id}).attempts;
+ const pristine=h.exportState();assert.equal(pristine.schemaVersion,6);
+ const old=structuredClone(pristine);old.schemaVersion=5;delete old.modules.identity;delete old.modules.smb;
+ assert.deepEqual(create(old).exportState(),pristine);
+ assert.equal(auth(m1,"incorrect").success,false);
+ service(2,"smb",true);service(3,"ad-ds",true);service(4,"ad-ds",true);
+ ok(auth(m1));assert.equal(status(m1).identity.accountId,"account-2");assert.deepEqual(status(m1).paths,[path]);assert.equal(status(m2).identity,null);
+ assert.equal(scan(m2,"sans-session.pdf").success,false);assert.equal(count("sans-session.pdf"),0);
+ let seen=false;const unsub=h.subscribe(e=>{if(e.type==="scan.submit"){seen=count("julie.pdf")===1&&journal(m1).some(a=>a.document==="julie.pdf"&&a.status==="termine");}});
+ ok(scan(m1,"julie.pdf"));unsub();assert.equal(seen,true);assert.equal(count("julie.pdf"),1);
+ assert.equal(journal(m1).at(-1).author.accountId,"account-2");assert.equal(scan(m1,"julie.pdf").success,false);assert.equal(count("julie.pdf"),1);
+ ok(auth(m2));ok(scan(m2,"second.pdf"));assert.equal(count("second.pdf"),1);
+ service(2,"smb",false);assert.deepEqual(status(m1).paths,[]);assert.equal(status(m1).identity.accountId,"account-2");
+ assert.equal(scan(m1,"panne.pdf").code,"smb_service_unavailable");assert.equal(count("panne.pdf"),0);
+ service(2,"smb",true);assert.deepEqual(status(m1).paths,[path]);
+ ok(apply("cable.detach",cables[5].id,{end:1}));assert.equal(scan(m1,"coupure.pdf").code,"smb_server_unreachable");assert.equal(count("coupure.pdf"),0);
+ ok(apply("cable.attach",cables[5].id,{end:1,portId:sw.ports[5].id}));ok(scan(m1,"coupure.pdf"));
+ service(3,"ad-ds",false);service(4,"ad-ds",false);assert.equal(scan(m2,"dc.pdf").code,"smb_domain_controller_unavailable");assert.equal(count("dc.pdf"),0);
+ service(4,"ad-ds",true);ok(scan(m2,"dc.pdf"));
+ const permission=level=>apply("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"session-1",params:{shareId:"share-1",principalId:"group-2",level}}});
+ const ntfs=level=>apply("identity.command","identity",{request:{type:"ntfs.setPermission",actorSessionId:"session-2",params:{folderId:"folder-2",principalId:"group-2",level,inheritable:true}}});
+ const assertSessions=paths=>{for(const id of [m1,m2]){assert.equal(status(id).identity.accountId,"account-2");assert.deepEqual(status(id).paths,paths);}};
+ const denied=(id,name,code)=>{
+  const before=h.exportState().modules.identity,oldJournal=journal(id).length;
+  const r=scan(id,name);assert.equal(r.success,false);assert.equal(r.code,code);assert.equal(count(name),0);
+  assert.deepEqual(h.exportState().modules.identity,before);
+  assert.equal(journal(id).length,oldJournal+1);assert.equal(journal(id).at(-1).author.accountId,"account-2");assert.equal(journal(id).at(-1).code,code);
+ };
+ // SMB lecture seule, NTFS écriture : le partage limite effectivement le dépôt.
+ ok(permission("read"));assertSessions([]);
+ denied(m1,"droits-smb.pdf","smb_share_insufficient_permission");
+ denied(m2,"droits-smb-mfc2.pdf","smb_share_insufficient_permission");
+ ok(permission("write"));assertSessions([path]);ok(scan(m1,"droits-smb.pdf"));assert.equal(count("droits-smb.pdf"),1);
+ // SMB écriture, NTFS lecture seule : le droit local limite le dépôt.
+ ok(ntfs("read"));assertSessions([]);
+ denied(m1,"droits-ntfs.pdf","smb_ntfs_insufficient_permission");
+ denied(m2,"droits-ntfs-mfc2.pdf","smb_ntfs_insufficient_permission");
+ ok(ntfs("write"));assertSessions([path]);ok(scan(m2,"droits-ntfs.pdf"));assert.equal(count("droits-ntfs.pdf"),1);
+ // Les deux couches sont indépendantes : restaurer seulement SMB ne suffit pas.
+ ok(permission("read"));ok(ntfs("read"));ok(permission("write"));assertSessions([]);
+ denied(m1,"droits-cumules.pdf","smb_ntfs_insufficient_permission");
+ ok(ntfs("write"));assertSessions([path]);ok(scan(m1,"droits-cumules.pdf"));assert.equal(count("droits-cumules.pdf"),1);
+ // Le moteur natif décide de l'autorité administrative ; pas de contournement.
+ const rejected=cmd("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"missing",params:{shareId:"share-1",principalId:"group-2",level:"read"}}});assert.equal(rejected.status,"rejected");
+ ok(apply("scan.smb.disconnect",m1,{}));assert.equal(status(m1).identity,null);assert.equal(status(m2).identity.accountId,"account-2");
+ const saved=h.exportState();assert.equal(JSON.stringify(saved).includes(password),false);assert.deepEqual(saved.modules.storage,pristine.modules.storage);
+ h=create(JSON.parse(JSON.stringify(saved)));assert.deepEqual(h.exportState(),saved);assert.equal(status(m1).identity,null);assert.equal(status(m2).identity,null);
+ assert.equal(count("julie.pdf"),1);assert.equal(count("second.pdf"),1);assert.equal(journal(m1).filter(a=>a.document==="julie.pdf").length,2);
+ ok(auth(m1));ok(scan(m1,"reprise.pdf"));assert.equal(count("reprise.pdf"),1);
+ for(const mutate of [s=>delete s.modules.identity,s=>delete s.modules.smb,s=>s.modules.smb[m1]=[path,path],s=>s.modules.smb.session={password},s=>s.modules.identity.secret=password]){
+  const bad=structuredClone(saved);mutate(bad);assert.throws(()=>create(bad));
+ }
+ const before=h.exportState();assert.equal(cmd("scan.submit",m1,{destination:"smb",document:"invalid",path}).status,"rejected");assert.deepEqual(h.exportState(),before);
+});
