@@ -76,7 +76,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
    const smtp=query("scan.smtp.config");
    const sharedSmtp=smtp.status==="ok"?{getConfig:()=>query("scan.smtp.config").config,configure:config=>send("scan.smtp.configure",config)}:undefined;
    const cloudClient=query("cloud.status").status==="ok"?{authenticate:credentials=>send("cloud.authenticate",credentials),disconnect:()=>send("cloud.disconnect"),listFolders:()=>query("cloud.folders"),getIdentity:()=>query("cloud.status").identity}:undefined;
-   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
+   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
    return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
   }
