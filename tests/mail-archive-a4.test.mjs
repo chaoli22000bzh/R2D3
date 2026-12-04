@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createMailEngine} from "../src/mail-core.js";
+const email="julie@atelier.test";
+const scenario={accounts:[{email,type:"m365",settings:{username:email,password:"demo"}}],messages:[]};
+test("A4.4 archive : import atomique, doublons, purge et reprise",()=>{
+ const e=createMailEngine(scenario);
+ const message={folder:"inbox",accountEmail:email,from:"pierre@atelier.test",to:email,subject:"Document",body:"Fictif",date:"2026-12-04T10:00:00.000Z",read:false,attachments:[{name:"rapport.pdf"}]};
+ const archive={sourceEmail:email,messages:[message]};
+ assert.equal(e.importArchive(email,archive).restored,1);
+ assert.equal(e.importArchive(email,archive).skipped,1);
+ const before=e.exportState();
+ assert.equal(e.importArchive(email,{sourceEmail:email,messages:[{...message,subject:"Nouveau"},{...message,date:"invalide"}]}).success,false);
+ assert.deepEqual(e.exportState(),before);
+ const id=before.messages[0].id;
+ assert.equal(e.changeMessageFolder({id,accountEmail:email,action:"delete"}).success,true);
+ assert.equal(e.emptyTrash({accountEmail:email,confirmed:true}).success,true);
+ const saved=e.exportState();
+ assert.deepEqual(createMailEngine(scenario,saved).exportState(),saved);
+ assert.equal(saved.messages.length,0);
+});
