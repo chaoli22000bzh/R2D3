@@ -15,6 +15,7 @@ import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
+import {createScanServiceV1} from "./scan-service-v1.js";
 import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -48,6 +49,12 @@ function storageFor(reg,definition,saved){
  if(JSON.stringify(inventory(state.spaces))!==JSON.stringify(inventory(config.spaces)))throw Error("Inventaire USB incohérent");
  if(state.mounts.some(m=>!checkPort(m.assetId,m.portId)||!/^([D-Z]):$/.test(m.letter)))throw Error("Montage USB incohérent");
  return createVolumeExplorerStorage({registry:reg,usbStorage:native});
+}
+const scanIds=reg=>reg.listAssets().filter(a=>reg.getProfile(a.profileId)?.name==="Photocopieur multifonction laser couleur").map(a=>a.id);
+function scanStateFor(reg,definition,storageState,previous={}){
+ if(!own(definition,"storage"))return {};
+ const sharedStorage=storageFor(reg,definition,storageState);
+ return Object.fromEntries(scanIds(reg).map(id=>[id,createScanServiceV1({registry:reg,mfcAssetId:id,sharedStorage,saved:previous[id]}).exportState()]));
 }
 function validateRegistry(raw){
  if(!obj(raw)||!rev(raw.revision))throw Error("État du registre invalide");
@@ -117,11 +124,11 @@ export function createAssembly({scenario,savedState}={}){
  const definition=copy(scenario);
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
- let restoredNetwork,restoredPrint,restoredStorage,printVersion=false;
+ let restoredNetwork,restoredPrint,restoredStorage,restoredScan,printVersion=false,scanVersion=false;
  const storageEnabled=own(definition,"storage");
  if(savedState!==undefined){
   const s=copy(savedState);
-  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4].includes(s.schemaVersion)||
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5].includes(s.schemaVersion)||
      s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
      !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
@@ -138,10 +145,14 @@ export function createAssembly({scenario,savedState}={}){
    const expected=printerIds(registry).sort();
    if(JSON.stringify(Object.keys(restoredPrint).sort())!==JSON.stringify(expected))throw Error("Instances impression incohérentes");
   }else if(own(s.modules,"print"))throw Error("État impression inattendu");
-  if(s.schemaVersion===4){
+  if(s.schemaVersion>=4){
    if(!storageEnabled||!obj(s.modules.storage))throw Error("État USB incompatible");
    restoredStorage=s.modules.storage;
   }else if(own(s.modules,"storage"))throw Error("État USB inattendu");
+  if(s.schemaVersion===5){
+   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>a?.destination!=="usb_key")))throw Error("État scan partagé incompatible");
+   restoredScan=s.modules.scan;scanVersion=true;
+  }else if(own(s.modules,"scan"))throw Error("État scan inattendu");
   revision=s.revision;
   for(const key of s.appliedCommandIds)applied.add(key);
  }
@@ -241,14 +252,16 @@ export function createAssembly({scenario,savedState}={}){
  }
  if(restoredNetwork!==undefined||migratedLegacy)validateDirectState(registry,projection,network);
  let storageState=storageEnabled?storageFor(registry,definition,restoredStorage).exportState():undefined;
+ let scanState=scanStateFor(registry,definition,storageState,restoredScan);
+ if(Object.keys(scanState).length)scanVersion=true;
  let printState=printStateFor(registry,restoredPrint);
  if(Object.keys(printState).length)printVersion=true;
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
- const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:storageEnabled?4:printVersion?3:2,
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{})},appliedCommandIds:[...applied]});
+  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...(scanVersion?{scan:copy(scanState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function dnsEngine(){
@@ -273,6 +286,13 @@ export function createAssembly({scenario,savedState}={}){
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
+   case "scan.attempts":
+   case "scan.usb":{
+    if(!own(scanState,q.targetId))return {status:"unavailable",code:"not_found"};
+    if(q.type==="scan.usb"&&!storageState.spaces.some(s=>s.id===q.spaceId))return {status:"unavailable",code:"not_found"};
+    const scan=createScanServiceV1({registry,mfcAssetId:q.targetId,saved:scanState[q.targetId],sharedStorage:storageFor(registry,definition,storageState),spaceId:q.spaceId});
+    return q.type==="scan.attempts"?{status:"ok",attempts:scan.getAttempts()}:{status:"ok",usb:scan.getUsbKey()};
+   }
    case "storage.usb.list":
     if(!storageEnabled)return {status:"unavailable",code:"not_configured"};
     return {status:"ok",spaces:storageState.spaces.map(({id,name,type})=>({id,name,type,mount:copy(storageState.mounts.find(m=>m.spaceId===id)??null)}))};
@@ -375,8 +395,18 @@ export function createAssembly({scenario,savedState}={}){
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate;
+  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate;
   switch(c.type){
+   case "scan.submit":{
+    if(!own(scanState,target)||p.destination!=="usb_key"||!storageState.spaces.some(s=>s.id===p.spaceId)||Object.keys(p).some(k=>!["destination","spaceId","document"].includes(k)))break;
+    run=()=>{
+     const sharedStorage=storageFor(registry,definition,storageState);
+     const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage,spaceId:p.spaceId});
+     const result=scan.submit({destination:p.destination,document:p.document});
+     if(result.attempt){scanCandidate={...scanState,[target]:scan.exportState()};storageCandidate=sharedStorage.exportState();}
+     return result;
+    };break;
+   }
    case "storage.usb.mount":
    case "storage.usb.remove":
    case "storage.volume.setReader":{
@@ -609,17 +639,18 @@ export function createAssembly({scenario,savedState}={}){
   if(!run)return reject("invalid_command","Paramètres ou cible invalides.");
   busy=true;
   try{
-   const before=registry.exportState(),previousNetwork=network,previousProjection=projection,previousPrint=printState,previousPrintVersion=printVersion,previousStorage=storageState;
+   const before=registry.exportState(),previousNetwork=network,previousProjection=projection,previousPrint=printState,previousPrintVersion=printVersion,previousStorage=storageState,previousScan=scanState,previousScanVersion=scanVersion;
    let result,changed;
    try{
     result=run();
-    if(!result.success&&printCandidate===undefined){
+    if(!result.success&&printCandidate===undefined&&scanCandidate===undefined){
      if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
      return reject(result.code,result.message);
     }
     const registryChanged=registry.exportState().revision!==before.revision;
     if(storageEnabled&&(registryChanged||storageCandidate!==undefined))
      storageCandidate=storageFor(registry,definition,storageCandidate??storageState).exportState();
+    if(registryChanged&&storageEnabled)scanCandidate=scanStateFor(registry,definition,storageCandidate??storageState,scanCandidate??scanState);
     if(registryChanged){
      const next=printStateFor(registry,printCandidate??printState);
      for(const a of before.assets){
@@ -631,7 +662,8 @@ export function createAssembly({scenario,savedState}={}){
     }
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
-    changed=registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged;
+    const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
+    changed=registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -668,7 +700,8 @@ export function createAssembly({scenario,savedState}={}){
     }
     if(printCandidate!==undefined){printState=printCandidate;if(Object.keys(printState).length)printVersion=true;}
     if(storageCandidate!==undefined)storageState=storageCandidate;
-   }catch(e){registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;return reject("network_projection_rejected",e.message);}
+    if(scanCandidate!==undefined){scanState=scanCandidate;if(Object.keys(scanState).length)scanVersion=true;}
+   }catch(e){registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
    applied.add(c.id);
    if(changed){
     revision++;

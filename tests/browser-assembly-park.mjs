@@ -247,7 +247,7 @@ try{
   await rem.click();await choose("PC02");await ins.click();await usb.getByRole("button",{name:"Clé USB (D:)",exact:true}).waitFor();await rem.click();
   await choose("MFC02");await ins.click();await usb.getByText("rapport.pdf",{exact:true}).waitFor();
   const usbDownload=page.waitForEvent("download");await page.locator("#save").click();const usbSaved=await readFile(await (await usbDownload).path());
-  assert.equal(JSON.parse(usbSaved).schemaVersion,4);
+  assert.equal(JSON.parse(usbSaved).schemaVersion,5);
   await rem.click();page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-usb.json",mimeType:"application/json",buffer:usbSaved});
   await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
   await choose("MFC02");await usb.getByText("rapport.pdf",{exact:true}).waitFor();
