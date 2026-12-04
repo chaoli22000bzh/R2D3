@@ -7,7 +7,7 @@ const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const exact=(v,keys)=>obj(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const text=v=>typeof v==="string";
 const id=v=>text(v)&&v.length>0&&v===v.trim();
-const norm=v=>v.trim().toLowerCase();
+const norm=v=>String(v??"").trim().toLowerCase();
 const configKeys=["email","host","port","security","username","password"];
 export const validAssemblySmtpConfig=c=>exact(c,configKeys)&&configKeys.every(k=>text(c[k]));
 export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
@@ -96,7 +96,7 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   const service=account.type==="m365"?"m365":direction==="incoming"?account.type:"smtp",host=account.type==="m365"?null:direction==="incoming"?account.incomingHost:account.outgoingHost;
   if(host){const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===key&&x.portId===server.portId),address=assembly.query({type:"network.snapshot"}).state.objectsById[m?.objectId]?.config?.ipv4?.address;const dns=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.portId,name:host,recordType:"A"});if(!address||!dns.found||dns.address!==address)return {success:false,code:"mail_dns_failed",message:"Résolution DNS impossible."};}
   const r=assembly.query({type:"network.applicationReachability",sourceId:assetId,sourcePortId:source.portId,targetId:key,targetPortId:server.portId,service});
-  if(r.status!=="ok"||r.success!==true)return {success:false,code:"mail_network_unreachable",message:"Service de messagerie inaccessible."};
+  if(r.status!=="reachable")return {success:false,code:"mail_network_unreachable",message:"Service de messagerie inaccessible."};
   return {success:true,key};
  }
  function outlookOperation(assetId,account,operation,data={}){
@@ -106,12 +106,12 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   if(operation==="validate"&&(!incoming.success||!outgoing.success))return incoming.success?outgoing:incoming;
   if(operation==="send"&&!outgoing.success)return outgoing;
   if(!["validate","send"].includes(operation)&&!incoming.success)return incoming;
-  const result=operation==="validate"?engine.validateAccount(account):operation==="send"?engine.send({...data,from:account.email}):operation==="read"?(engine.getSnapshot().messages.some(m=>m.id===data.id&&norm(m.accountEmail)===norm(account.email))?engine.markRead(data.id):{success:false,code:"message_not_found"}):operation==="folder"?engine.changeMessageFolder({...data,accountEmail:account.email}):operation==="emptyTrash"?engine.emptyTrash({...data,accountEmail:account.email}):{success:false,code:"unsupported_operation"};
+  const result=operation==="archive"?engine.importArchive(account.email,data.archive):operation==="validate"?engine.validateAccount(account):operation==="send"?engine.send({...data,from:account.email}):operation==="read"?(engine.getSnapshot().messages.some(m=>m.id===data.id&&norm(m.accountEmail)===norm(account.email))?engine.markRead(data.id):{success:false,code:"message_not_found"}):operation==="folder"?engine.changeMessageFolder({...data,accountEmail:account.email}):operation==="emptyTrash"?engine.emptyTrash({...data,accountEmail:account.email}):{success:false,code:"unsupported_operation"};
   if(result.success){validateState(key,engine.exportState());candidate.set(key,engine);}return result;
  }
  return {
   outlookAccess,outlookOperation,
-  outlookMessages(assetId,account){const access=outlookAccess(assetId,account,"incoming");if(!access.success)return access;const messages=engines.get(access.key).getSnapshot().messages.filter(m=>norm(m.accountEmail)===norm(account.email));return {success:true,messages:messages.map(m=>({...m,id:access.key+":"+m.id,canonicalId:m.id,serverId:access.key}))};},
+  outlookMessages(assetId,account){const access=outlookAccess(assetId,account,"incoming");if(!access.success)return access;const snapshot=engines.get(access.key).getSnapshot();if(snapshot.failures[account.type==="m365"?"m365Down":"incomingDown"])return {success:false,code:"service_unavailable"};const messages=snapshot.messages.filter(m=>norm(m.accountEmail)===norm(account.email));return {success:true,messages:messages.map(m=>({...m,id:access.key+":"+m.id,canonicalId:m.id,serverId:access.key}))};},
   receiverIds:()=>[...receivers.keys()],
   inbox(id){const a=receivers.get(id),client=clients.get(id);if(!a)return null;return {account:a.email,online:client.canRestore(a.email).success,messages:client.sync()};},
   markRead(id,messageId){return clients.get(id)?.markRead(messageId)??{success:false,code:"unknown_account",message:"Compte inconnu."};},
