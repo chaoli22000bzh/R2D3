@@ -75,6 +75,9 @@ test("A2.5.2 : PAT Routeur HTTPS publié, source WAN et état service explicites
  const changed=configureRouterPort(facade,router.id,wan.id,{role:"wan",mode:"static",address:nextWan,prefix:24});
  assert.equal(changed.success,true,JSON.stringify(changed));
  assert.equal(q().success,false,"ancienne adresse WAN non publiée");
+ assert.equal(q({wanAddress:nextWan}).success,false,"passerelle du client WAN encore obsolète");
+ const updated=h.dispatch({commandVersion:1,id:"rpat-"+(++n),type:"network.ipv4.set",targetId:outside.id,params:{portId:outside.ports[0].id,configuration:{mode:"static",status:"connected",address:"203.0.113.20",prefix:24,gateway:nextWan,dns:[]}}});
+ assert.equal(updated.status,"applied",JSON.stringify(updated));
  assert.equal(q({wanAddress:nextWan}).success,true,JSON.stringify(q({wanAddress:nextWan})));
  const after=h.exportState();
  h=createAssembly({scenario,savedState:after});
