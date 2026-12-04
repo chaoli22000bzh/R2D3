@@ -6,7 +6,7 @@
 class C2Windows11{
  constructor(root,scenario={}){
   this.root=typeof root==='string'?document.querySelector(root):root;
-  this.scenario=scenario;this.state={connected:false,association:{...(scenario.association||{})},trace:[],openWindow:null,currentFile:null,currentApp:null};
+  this.scenario=scenario;this.host=scenario.host||null;this.activeView=null;this.state={connected:false,association:{...(scenario.association||{})},trace:[],openWindow:null,currentFile:null,currentApp:null};
   if(!this.root)throw new Error('Windows C²: conteneur absent');
   this.render();this.bind();
  }
@@ -16,8 +16,9 @@ class C2Windows11{
  render(){
   const apps=this.scenario.apps||[];
   this.root.classList.add('c2win');
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   this.root.innerHTML=`
-  <div class="c2win-remote"><b>PRISE EN MAIN À DISTANCE</b><strong>${this.scenario.computer||'PC-DISTANT'} · Windows 11</strong><span>● Connecté</span></div>
+  <div class="c2win-remote"><b>${this.host?esc(this.host.modeLabel||"POSTE DE TRAVAIL"):"PRISE EN MAIN À DISTANCE"}</b><strong>${esc(this.scenario.computer||"PC-DISTANT")} · Windows 11</strong><span>${this.host?esc(this.host.status||""):"● Connecté"}</span></div>
   <div class="c2win-desktop">
    <div class="c2win-icons">
     <button data-c2="explorer"><i class="c2ico folder"></i><span>Documents</span></button>
@@ -26,12 +27,12 @@ class C2Windows11{
    </div>
    <div class="c2win-stage"></div>
    <div class="c2win-start" hidden><div class="c2win-search">🔎 Rechercher des applications</div>${apps.map(a=>`<button data-app="${a.id}"><i class="c2ico ${a.icon||a.id}"></i>${a.label}</button>`).join('')}<button data-c2="settings"><i class="c2ico settings">⚙</i>Paramètres</button></div>
-   <div class="c2win-taskbar"><button data-c2="start" class="c2win-taskicon" aria-label="Démarrer"><svg class="c2win-tasksvg" viewBox="0 0 64 64" aria-hidden="true"><path fill="#25a9e0" d="M5 6h25v24H5z"/><path fill="#0786d5" d="M34 6h25v24H34z"/><path fill="#168fd7" d="M5 34h25v24H5z"/><path fill="#087bd1" d="M34 34h25v24H34z"/></svg></button><button data-c2="explorer" class="c2win-taskicon" aria-label="Explorateur de fichiers"><svg class="c2win-tasksvg" viewBox="0 0 64 64" aria-hidden="true"><path fill="#dda000" d="M6 15c0-4 3-7 7-7h14l8 8h16c4 0 7 3 7 7v5H6z"/><path fill="#ffd04b" d="M6 25c0-4 3-7 7-7h38c4 0 7 3 7 7v25c0 4-3 7-7 7H13c-4 0-7-3-7-7z"/><path fill="#147fd0" d="M23 47c0-4 3-7 7-7h12c4 0 7 3 7 7v10H23z"/><path fill="#3155a4" d="M29 44h14v3H29z"/></svg></button><span></span><time>09:58<small>04/10/2026</small></time></div>
+   <div class="c2win-taskbar"><button data-c2="start" class="c2win-taskicon" aria-label="Démarrer"><svg class="c2win-tasksvg" viewBox="0 0 64 64" aria-hidden="true"><path fill="#25a9e0" d="M5 6h25v24H5z"/><path fill="#0786d5" d="M34 6h25v24H34z"/><path fill="#168fd7" d="M5 34h25v24H5z"/><path fill="#087bd1" d="M34 34h25v24H34z"/></svg></button><button data-c2="explorer" class="c2win-taskicon" aria-label="Explorateur de fichiers"><svg class="c2win-tasksvg" viewBox="0 0 64 64" aria-hidden="true"><path fill="#dda000" d="M6 15c0-4 3-7 7-7h14l8 8h16c4 0 7 3 7 7v5H6z"/><path fill="#ffd04b" d="M6 25c0-4 3-7 7-7h38c4 0 7 3 7 7v25c0 4-3 7-7 7H13c-4 0-7-3-7-7z"/><path fill="#147fd0" d="M23 47c0-4 3-7 7-7h12c4 0 7 3 7 7v10H23z"/><path fill="#3155a4" d="M29 44h14v3H29z"/></svg></button><span></span><time>${this.host?esc(new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})):"09:58"}<small>${this.host?esc(new Date().toLocaleDateString("fr-FR")):"04/10/2026"}</small></time></div>
    <div class="c2win-toast" hidden></div>
   </div>`;
  }
  bind(){
-  this.root.addEventListener('click',e=>{
+  this.listener=e=>{
    const close=e.target.closest('[data-close]');if(close){this.close();return}
    const f=e.target.closest('[data-file]');if(f){this.openFile(f.dataset.file,f.dataset.with||'');return}
    const x=e.target.closest('[data-c2]');
@@ -46,12 +47,17 @@ class C2Windows11{
    else if(act==='settings-defaults')this.settingsDefaults();
    else if(act==='assoc-menu')this.associationMenu(x.dataset.ext);
    else if(act==='associate')this.setAssociation(x.dataset.ext,x.dataset.app);
-   else if(act==='trash')this.toast('La Corbeille est vide.');
-  });
+   else if(act==='trash'){if(this.host)this.openHosted('trash','Corbeille');else this.toast('La Corbeille est vide.');}
+  };
+  this.root.addEventListener('click',this.listener);
  }
- window(title,body,cls=''){this.root.querySelector('.c2win-start').hidden=true;const s=this.root.querySelector('.c2win-stage');s.innerHTML=`<section class="c2win-window ${cls}"><header><span>${title}</span><button data-close>×</button></header>${body}</section>`;this.state.openWindow=title}
- close(){this.root.querySelector('.c2win-stage').innerHTML='';this.state.openWindow=null}
+ releaseView(){const v=this.activeView;this.activeView=null;v?.destroy?.();}
+ destroy(){this.releaseView();this.root.removeEventListener('click',this.listener);const toast=this.root.querySelector('.c2win-toast');if(toast)clearTimeout(toast._t);this.root.replaceChildren();this.root.classList.remove('c2win');}
+ openHosted(id,label){this.window(label,'<div class="c2win-hosted"></div>','hosted');this.activeView=this.host.openApplication(id,this.root.querySelector('.c2win-hosted'))||null;}
+ window(title,body,cls=''){this.releaseView();this.root.querySelector('.c2win-start').hidden=true;const s=this.root.querySelector('.c2win-stage');s.innerHTML=`<section class="c2win-window ${cls}"><header><span>${title}</span><button data-close>×</button></header>${body}</section>`;this.state.openWindow=title}
+ close(){this.releaseView();this.root.querySelector('.c2win-stage').innerHTML='';this.state.openWindow=null}
  explorer(openWith=''){
+  if(this.host)return this.openHosted('explorer','Explorateur de fichiers');
   const files=this.scenario.files||[];
   this.window('📁 Documents',`<div class="c2win-explorerbar">Accueil　 Trier　 Afficher</div><div class="c2win-files">${files.map(f=>`<button data-file="${f.name}" ${openWith?`data-with="${openWith}"`:''}><i class="c2ico ${this.fileIcon(f)}"></i><span><b>${f.name}</b><small>${f.meta||this.meta(f.name)}</small></span></button>`).join('')}</div>`,'explorer');
   this.emit('explorer',{openWith});
@@ -61,6 +67,7 @@ class C2Windows11{
  meta(n){return n.toLowerCase().endsWith('.pdf')?'Document PDF':'Fichier'}
  openApp(id){
   const a=this.app(id);if(!a)return this.toast('Application indisponible.');
+  if(this.host)return this.openHosted(id,a.label);
   this.state.currentApp=id;this.emit('app-open',{app:id});
   if(a.kind==='reader')this.reader(a);
   else if(a.kind==='browser')this.browser(a);
@@ -93,6 +100,7 @@ class C2Windows11{
   this.window(`Aperçu avant impression · ${f.name}`,`<div class="c2win-printbar"><span>Imprimante : <b>${this.scenario.printer||'HP LaserJet - Rennes'}</b></span><button>Imprimer</button></div><div class="c2win-preview">${content}</div>`,'print');
  }
  settings(){
+  if(this.host)return this.openHosted('settings','Paramètres');
   this.window('⚙ Paramètres',`<div class="c2win-settings"><nav><h3>Paramètres</h3><span>Système</span><span>Bluetooth et appareils</span><span>Réseau et Internet</span><span>Personnalisation</span><b>Applications</b><span>Comptes</span><span>Heure et langue</span><span>Accessibilité</span><span>Confidentialité et sécurité</span><span>Windows Update</span></nav><main><h2>Applications</h2><button class="c2win-settingcard" data-c2="settings-installed"><b>Applications installées</b><small>Désinstaller et gérer les applications</small><em>›</em></button><button class="c2win-settingcard" data-c2="settings-defaults"><b>Applications par défaut</b><small>Définir les valeurs par défaut pour les types de fichiers</small><em>›</em></button><div class="c2win-settingcard muted"><b>Paramètres avancés des applications</b><small>Choisir où obtenir les applications et gérer les fonctionnalités</small></div></main></div>`,'settings');
   this.emit('settings-open');
  }
