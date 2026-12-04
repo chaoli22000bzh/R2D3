@@ -232,14 +232,16 @@ export function createAssembly({scenario,savedState}={}){
    case "network.admin.configure":{
     const operation=p.operation,args=p.args;
     if(!Array.isArray(args)||typeof operation!=="string")break;
-    if(own(adminConfigMethods,operation)){
+    if(operation==="setBoxPatRules"&&args.length===1&&Array.isArray(args[0])){
+     run=()=>registry.setBoxPatRules(target,args[0]);
+    }else if(own(adminConfigMethods,operation)){
      if(args.length!==1||!obj(args[0])||args[0].assetId!==target)break;
      const config=args[0];
      if(operation==="setAssetManagementConfig"&&config.mode==="dhcp"&&(config.address!==null||config.lease!==null||config.prefix!==null||config.gateway!==null||config.dns?.length))return reject("invalid_management_dhcp","Le bail est attribué uniquement par le Core commun.");
-     // PAT/VPN restent inchangés jusqu'au raccordement A2.5.
+     // VPN reste inchangé jusqu’au raccordement A2.5.3.
      if(operation==="setAssetRouterConfig"){
       const previous=registry.getAsset(target)?.routerConfig;
-      if(["patRules","remoteVpn","siteVpn"].some(k=>JSON.stringify(config[k])!==JSON.stringify(previous?.[k])))return reject("router_transport_deferred","PAT et VPN réservés au lot A2.5.");
+      if(["remoteVpn","siteVpn"].some(k=>JSON.stringify(config[k])!==JSON.stringify(previous?.[k])))return reject("router_transport_deferred","VPN réservé au lot A2.5.3.");
      }
      run=()=>registry[operation](target,config);
     }else if(operation==="updateAssetVlanDefinition"&&args.length===3&&id(args[0])&&Number.isInteger(args[1])&&typeof args[2]==="string"){
