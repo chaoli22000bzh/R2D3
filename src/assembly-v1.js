@@ -203,6 +203,13 @@ export function createAssembly({scenario,savedState}={}){
    case "network.vpn.remote.status":return vpnEngine().status(q.clientId);
    case "network.vpn.remote.ping":return vpnEngine().remote(q);
    case "network.vpn.site.ping":return vpnEngine().site(q);
+   case "network.applicationReachability":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    if(!source||!target||source.configurationDeferred||target.configurationDeferred)return {status:"unknown"};
+    if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"unreachable"};
+    return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
+   }
    case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
