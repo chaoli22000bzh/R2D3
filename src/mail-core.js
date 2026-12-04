@@ -134,7 +134,7 @@ export function createMailEngine(scenario,savedState){
       outgoingUsername:norm(email),outgoingPassword:password
     }};
     state.mailboxes.push(entry);
-    event("mailbox.created",{email:entry.email,type});
+    event("mailbox.created",{email:entry.email,protocol:type});
     // Mot de passe pédagogique fictif : pour un TP, l'état exporté ne doit pas être partagé publiquement.
     return response(true,"mailbox_created","Boîte créée sur le serveur simulé.",{email:entry.email,type});
   }
@@ -166,7 +166,7 @@ export function createMailEngine(scenario,savedState){
     }
     const email=ref.email;
     if(!state.configured.includes(email))state.configured.push(email);
-    event("account.validated",{email,type:a.type});
+    event("account.validated",{email,protocol:a.type});
     return response(true,"configured","Le compte a été configuré.",{testMessageSent:false});
   }
   function validateSmtp(config){

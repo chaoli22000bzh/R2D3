@@ -1,3 +1,4 @@
+import {createAssemblyMail} from "../src/assembly-mail-v1.js";
 import test from "node:test";
 import {createMailNetworkClient} from "../src/mail-network-client-v1.js";
 import assert from "node:assert/strict";
@@ -40,4 +41,16 @@ test("A4.4 : transport, pièces jointes, indisponibilités indépendantes et lec
  down.add("smtp");const initial=engine.exportState();assert.equal(client.send(message).success,false);assert.deepEqual(engine.exportState(),initial);down.delete("smtp");
  assert.equal(client.send({...message,from:configs[2].email}).success,true);
  assert.equal(engine.exportState().messages.length,4);
+});
+
+test("A4.4 : validation des trois protocoles dans le coordinateur assemblé et restauration",()=>{
+ const accounts=["imap","pop3","m365"].map(type=>{const email=type+"@atelier.test";return {email,type,settings:type==="m365"?{username:email,password:"demo"}:{incomingHost:type+".atelier.test",incomingPort:type==="imap"?"993":"995",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"demo",outgoingHost:"smtp.atelier.test",outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"demo"}};});
+ const definition={outlook:true,servers:[{assetId:"server",portId:"eth",hostNames:["smtp.atelier.test"],scenario:{accounts,messages:[]}}],sources:[],smtpConfig:{},receivers:[{assetId:"pc",portId:"eth",serverId:"server",email:accounts[0].email}]};
+ const mapping=["pc","server"].map(assetId=>({assetId,portId:"eth",medium:"ethernet-rj45",objectId:assetId,configurationDeferred:false}));
+ const down=new Set(),assembly={query:q=>q.type==="network.projection"?{mapping}:q.type==="network.snapshot"?{state:{objectsById:{server:{config:{ipv4:{address:"192.168.10.30"}}}}}}:q.type==="network.dns.resolve"?{status:"ok",found:true,address:"192.168.10.30"}:q.type==="network.applicationReachability"?{status:down.has(q.service)?"unreachable":"reachable"}:{status:"ok",success:true}};
+ const mail=createAssemblyMail({assembly,definition}),configs=accounts.map(a=>({email:a.email,type:a.type,...a.settings}));
+ for(const a of configs){mail.begin();const r=mail.outlookOperation("pc",a,"validate");assert.equal(r.success,true,JSON.stringify(r));mail.commit();}
+ const saved=mail.exportMail();assert.deepEqual(saved.server.events.map(e=>[e.type,e.protocol]),[["account.validated","imap"],["account.validated","pop3"],["account.validated","m365"]]);
+ assert.deepEqual(createAssemblyMail({assembly,definition,savedMail:saved}).exportMail(),saved);
+ down.add("smtp");mail.begin();assert.equal(mail.outlookOperation("pc",configs[0],"validate").success,false);mail.rollback();assert.deepEqual(mail.exportMail(),saved);
 });
