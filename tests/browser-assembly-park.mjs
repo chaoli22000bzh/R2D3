@@ -495,4 +495,33 @@ try{
   assert.deepEqual(JSON.parse(await exportPark()),state);assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
   await page.close();console.log("PASS SMTP assemblé, réception indépendante, incident et restauration, "+(mobile?"smartphone sombre":"PC clair"));
  }
+
+ // A3.7 : même parc, quatre destinations, consultation PC et restauration.
+ for(const mobile of [false,true]){
+  const page=await browser.newPage({colorScheme:mobile?"dark":"light",...(mobile?{viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true}:{})});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));const requests=[];page.on("request",r=>requests.push(r.url()));
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.13&global=1");
+  const admin=page.locator("#admin"),pc=page.locator("#cloud-view"),login=admin.locator("[data-cloud-login]");
+  const open=async name=>{await admin.locator("[name=admin-asset]").selectOption({label:name});await admin.locator(".mfc-admin h2").getByText(name,{exact:true}).waitFor();await admin.locator('[data-mfc-tab="scanner"]').click();};
+  const exportPark=async()=>{const dl=page.waitForEvent("download");await page.locator("#save").click();return readFile(await (await dl).path());};
+  const connect=async(root,user)=>{await root.locator("input[type=url]").fill("https://stockage.cloud.test");await root.locator("[name=login]").fill(user+"@cloud.test");await root.locator("[name=password]").fill("demo-"+user);await root.getByRole("button",{name:"Se connecter",exact:true}).click();};
+  const scan=async(type,doc)=>{const form=admin.locator('[data-mfc-form="'+type+'-scan"]');await form.locator("[name=document]").fill(doc);await form.getByRole("button",{name:"Numériser",exact:true}).click();await admin.locator('[data-scan-progress][data-phase="success"]').waitFor();};
+  await open("MFC01");await connect(login,"julie");await login.locator("[data-login-user]").getByText("Julie",{exact:true}).waitFor();await scan("cloud","cloud-julie.pdf");
+  await connect(pc,"julie");await pc.getByText("cloud-julie.pdf",{exact:true}).waitFor();
+  await open("MFC02");await connect(login,"pierre");await scan("cloud","cloud-pierre.pdf");
+  assert.equal(await pc.getByText("cloud-pierre.pdf",{exact:true}).count(),0);
+  await open("MFC01");await login.locator("[data-login-user]").getByText("Julie",{exact:true}).waitFor();
+  const smb=admin.locator("[data-smb-login]"),slash=String.fromCharCode(92);await smb.locator("[data-smb-server]").selectOption("SRV-FICHIERS");await smb.locator("[name=login]").fill("CYBERNET"+slash+"julie");await smb.locator("[name=password]").fill("demo-julie");await smb.getByRole("button",{name:"Se connecter",exact:true}).click();await scan("smb","global-smb.pdf");
+  await admin.locator('[data-mfc-form="smtp-scan"] [name=to]').fill("accueil@atelier.test");await scan("smtp","global-mail.pdf");
+  await page.locator("#mail-inbox").getByText("Pièce jointe : global-mail.pdf",{exact:true}).waitFor();
+  const saved=await exportPark(),state=JSON.parse(saved);assert.equal(state.schemaVersion,8);
+  assert.ok(state.modules.identity.files.some(f=>f.name==="global-smb.pdf"));
+  assert.equal(Object.values(state.modules.mail).reduce((n,s)=>n+s.messages.length,0),1);
+  assert.equal(Object.values(state.modules.cloud)[0].accounts.flatMap(a=>a.folders.flatMap(f=>f.files)).length,2);
+  assert.ok(state.modules.storage.spaces.some(s=>s.id==="usb-1"));
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-global.json",mimeType:"application/json",buffer:saved});await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  assert.equal(await pc.locator("[data-login-form]").isVisible(),true);await open("MFC01");assert.equal(await login.locator("[data-login-form]").isVisible(),true);
+  assert.deepEqual(JSON.parse(await exportPark()),state);assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
+  await page.close();console.log("PASS parc global A3.7, "+(mobile?"smartphone sombre":"PC clair"));
+ }
 }finally{await browser.close();}
