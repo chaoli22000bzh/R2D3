@@ -14,9 +14,9 @@ function fixture(){
   for(const [i,role,address] of [[0,"wan",wan],[1,"lan",lan]])assert.ok(configureRouterPort(r,a.id,a.ports[i].id,{role,mode:"static",address,prefix:24}).success);
   return a;
  };
- const host=(name,address,gateway)=>{
+ const host=(name,address,gateway,dns=[])=>{
   const a=r.createAsset(p.id,{name}).asset;
-  assert.ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}).success);
+  assert.ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns}).success);
   return a;
  };
  const wire=(a,i,b,j)=>{
@@ -25,8 +25,9 @@ function fixture(){
   assert.ok(r.connectCableEnd(c.id,1,b.ports[j].id).success);
   return c;
  };
+ const dnsHost=(name,address,gateway)=>{const a=r.createProfile("DNS").profile;assert.ok(r.addPortGroup(a.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}).success);assert.ok(r.setProfileNetworkCapability(a.id,"dns-server",true).success);const b=r.createAsset(a.id,{name}).asset;assert.ok(r.setAssetInterfaceIpv4(b.id,b.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}).success);assert.ok(r.setAssetDnsServerConfig(b.id,{assetId:b.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"srv.atelier.test",type:"A",value:address}]}]}).success);return b;};
  const scenario=()=>({format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a253-vpn",scenarioVersion:"1",registry:r.exportState()});
- return {r,router,host,wire,scenario};
+ return {r,router,host,dnsHost,wire,scenario};
 }
 function commands(h){
  let n=0;
@@ -62,4 +63,30 @@ test("A2.5.3 site à site : coupure WAN, reprise automatique et restauration",()
  assert.equal(cmd("cable.detach",wan.id,{end:1}).status,"applied");assert.equal(h.query(q).success,false);
  assert.equal(cmd("cable.attach",wan.id,{end:1,portId:b.ports[0].id}).status,"applied");assert.equal(h.query(q).success,true);
  const saved=h.exportState();assert.equal(createAssembly({scenario,savedState:saved}).query(q).success,true);assert.deepEqual(h.exportState(),saved);
+});
+
+test("A2.5.3b DNS nomade : DNS poussé, résolution réelle et déconnexion",()=>{
+ const f=fixture(),a=f.router("RTR","203.0.113.1","192.168.10.1"),client=f.host("EXT","203.0.113.2","203.0.113.1"),dns=f.dnsHost("DNS","192.168.10.2","192.168.10.1");
+ f.wire(client,0,a,0);f.wire(dns,0,a,1);
+ const scenario=f.scenario(),h=createAssembly({scenario}),{cmd,facade}=commands(h);
+ const cfg={wanPortId:a.ports[0].id,lanPortId:a.ports[1].id,vpnNetwork:"10.10.10.0",vpnPrefix:24,username:"julie",password:"test",enabled:true,dnsServers:["192.168.10.2"]};
+ assert.ok(configureRemoteVpn(facade,a.id,cfg).success);
+ const lookup=()=>h.query({type:"network.dns.resolve",targetId:client.id,portId:client.ports[0].id,name:"srv.atelier.test"});
+ assert.equal(lookup().status,"unavailable");
+ assert.equal(cmd("network.vpn.remote.connect",client.id,{routerId:a.id,clientPortId:client.ports[0].id,serverAddress:"203.0.113.1",username:"julie",password:"test"}).status,"applied");
+ assert.equal(lookup().address,"192.168.10.2",JSON.stringify(lookup()));
+ assert.equal(cmd("network.vpn.remote.disconnect",client.id,{}).status,"applied");
+ assert.equal(lookup().status,"unavailable");
+});
+test("A2.5.3b DNS site à site : coupure WAN et rétablissement automatique",()=>{
+ const f=fixture(),a=f.router("RTR-A","203.0.113.1","192.168.10.1"),b=f.router("RTR-B","203.0.113.2","192.168.20.1");
+ const x=f.host("PC-A","192.168.10.2","192.168.10.1",["192.168.20.2"]),y=f.dnsHost("DNS-B","192.168.20.2","192.168.20.1");
+ f.wire(x,0,a,1);const wan=f.wire(a,0,b,0);f.wire(y,0,b,1);
+ const scenario=f.scenario(),h=createAssembly({scenario}),{cmd,facade}=commands(h);
+ const lookup=()=>h.query({type:"network.dns.resolve",targetId:x.id,portId:x.ports[0].id,name:"srv.atelier.test"});
+ assert.equal(lookup().status,"unavailable");
+ for(const [r,peer,remoteNetwork] of [[a,"203.0.113.2","192.168.20.0"],[b,"203.0.113.1","192.168.10.0"]])assert.ok(configureSiteVpn(facade,r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,enabled:true}).success);
+ assert.equal(lookup().address,"192.168.20.2",JSON.stringify(lookup()));
+ assert.equal(cmd("cable.detach",wan.id,{end:1}).status,"applied");assert.equal(lookup().status,"unavailable");
+ assert.equal(cmd("cable.attach",wan.id,{end:1,portId:b.ports[0].id}).status,"applied");assert.equal(lookup().address,"192.168.20.2",JSON.stringify(lookup()));
 });
