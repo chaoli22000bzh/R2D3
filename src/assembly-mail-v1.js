@@ -1,6 +1,6 @@
 /* A3.5b : une autorité Mail Core par serveur et configuration par MFC. */
 import {createMailEngine} from "./mail-core.js";
-import {createAssemblySmtpClient} from "./assembly-smtp-client-v1.js";
+import {createAssemblySmtpClient} from "./assembly-smtp-client-v1.js?v=1.4.11";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const exact=(v,keys)=>obj(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
