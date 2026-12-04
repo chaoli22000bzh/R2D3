@@ -10,6 +10,7 @@ import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
+import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -176,6 +177,10 @@ export function createAssembly({scenario,savedState}={}){
    case "network.snapshot":return {status:"ok",state:copy(network)};
    case "network.notifications":return observeWindowsConflictNotice(registry,q.targetId);
    case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
+   case "network.internet":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    return observeAssemblyInternet(registry,source,q,definition.internetServices);
+   }
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);

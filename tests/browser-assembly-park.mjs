@@ -83,8 +83,8 @@ try{
   await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
   assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   // A2.3 : repartir du banc initial pour vérifier les services réels.
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.2");
-  assert.equal(await page.title(),"Parc informatique | 1.4.2");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.3");
+  assert.equal(await page.title(),"Parc informatique | 1.4.3");
   const services=page.locator("#services");
   await network.locator("[name=network-asset]").selectOption({label:"PC01"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
@@ -160,7 +160,7 @@ try{
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
   const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.2").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.3").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
 }finally{await browser.close();}

@@ -65,3 +65,25 @@ test("A2.5.1c : DHCP opérateur Bridge persistant, coupure, restauration et WAN 
  ok(f.r.setBoxWanConfig(f.box.id,{mode:"static",address:"90.14.10.250",prefix:24,gateway:"90.14.10.1",dns:["8.8.8.8"]}));h=createAssembly({scenario:f.scenario()});
  assert.equal(req().dhcpStatus,"apipa");
 });
+
+test("A2.5.2a : Internet NAT transparent, aucune acquisition implicite, coupure et reprise",()=>{
+ const f=fixture(),scenario={...f.scenario(),internetServices:[{id:"web",address:"80.10.246.50",kind:"http",available:true},{id:"secure",address:"80.10.246.50",kind:"https",available:false}]};
+ let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const q=(service="http",targetAddress="80.10.246.50")=>h.query({type:"network.internet",sourceId:f.a.id,sourcePortId:f.a.ports[0].id,service,targetAddress});
+ const before=h.exportState();assert.equal(q().success,false);assert.deepEqual(h.exportState(),before);
+ cmd("lease","network.dhcp.request",f.a.id,{portId:f.a.ports[0].id});
+ const assigned=h.exportState();assert.equal(q().success,true,JSON.stringify(q()));assert.equal(q().nat,undefined);assert.equal(q("https").success,false);assert.equal(q("http","80.10.246.51").status,"unavailable");assert.deepEqual(h.exportState(),assigned);
+ cmd("cut","cable.detach",f.link.id,{end:1});assert.equal(q().success,false);
+ cmd("link","cable.attach",f.link.id,{end:1,portId:f.box.boxConfig.ports.lanPortIds[0]});assert.equal(q().success,true);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.equal(q().success,true);assert.deepEqual(h.exportState(),saved);
+});
+test("A2.5.2a : Bridge LAN1, bail opérateur explicite, aucune translation",()=>{
+ const f=fixture();ok(f.r.setBoxMode(f.box.id,"bridge"));
+ const scenario={...f.scenario(),internetServices:[{id:"web",address:"80.10.246.50",kind:"http",available:true}]};
+ const h=createAssembly({scenario});
+ const q=x=>h.query({type:"network.internet",sourceId:x.id,sourcePortId:x.ports[0].id,service:"http",targetAddress:"80.10.246.50"});
+ const before=h.exportState();assert.equal(q(f.a).success,false);assert.deepEqual(h.exportState(),before);
+ for(const x of [f.a,f.b])assert.equal(h.dispatch({commandVersion:1,id:"lease-"+x.id,type:"network.dhcp.request",targetId:x.id,params:{portId:x.ports[0].id}}).status,"applied");
+ const saved=h.exportState();assert.equal(q(f.a).success,true,JSON.stringify(q(f.a)));assert.equal(q(f.a).mode,"bridge");assert.equal(q(f.a).nat,undefined);assert.equal(q(f.b).success,false);assert.deepEqual(h.exportState(),saved);
+});

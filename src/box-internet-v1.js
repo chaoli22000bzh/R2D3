@@ -19,6 +19,21 @@ const sameSubnet=(a,b,prefix)=>{
 };
 const ports={http:80,https:443,dns:53};
 const clone=x=>JSON.parse(JSON.stringify(x));
+/* Validations communes, sans acquisition DHCP ni translation de ports. */
+export function validBoxInternetWan(wan){
+ return !!wan&&ipNumber(wan.address)!==null&&ipNumber(wan.gateway)!==null&&sameSubnet(wan.address,wan.gateway,wan.prefix);
+}
+export function validBoxInternetLanClient(configured,lan){
+ if(!configured||!lan||!sameSubnet(configured.address,lan.address,lan.prefix))return false;
+ const prefix=lan.prefix,router=lan.address,address=ipNumber(configured.address);
+ const mask=(0xffffffff<<(32-prefix))>>>0;
+ const network=(ipNumber(router)&mask)>>>0,broadcast=(network|(~mask>>>0))>>>0;
+ return configured.prefix===prefix&&configured.gateway===router&&address!==network&&address!==broadcast&&address!==ipNumber(router);
+}
+export function validBoxInternetService(s){
+ return !!s&&typeof s.id==="string"&&!!s.id&&ipNumber(s.address)!==null&&Object.hasOwn(ports,s.kind)&&typeof s.available==="boolean";
+}
+
 export function createBoxInternetSession({registry,boxId,clients=[],services=[]}={}){
  const box=registry?.getAsset?.(boxId);
  if(!box?.boxConfig)return fail("box_missing","Box introuvable.");
@@ -40,8 +55,7 @@ export function createBoxInternetSession({registry,boxId,clients=[],services=[]}
   if(!current||current.status!=="En service")return fail("box_offline","Box hors service.");
   if(current.boxConfig.mode==="bridge")return fail("bridge_mode","Routage et PAT sortant désactivés en mode bridge.");
   const wan=registry.getBoxWanEffective(boxId);
-  if(!wan||ipNumber(wan.address)===null||ipNumber(wan.gateway)===null||
-     !sameSubnet(wan.address,wan.gateway,wan.prefix))
+  if(!validBoxInternetWan(wan))
     return fail("wan_invalid","WAN sans IPv4/passerelle valide.");
   if(JSON.stringify(current.boxConfig.wan)!==JSON.stringify(box.boxConfig.wan)||
      JSON.stringify(current.boxConfig.lan)!==JSON.stringify(box.boxConfig.lan))
@@ -62,13 +76,7 @@ export function createBoxInternetSession({registry,boxId,clients=[],services=[]}
    // ni sur les autres interfaces de l'équipement.
    const connected=lan.checkClient(clientId,admission.portId);
    if(!connected.success)return connected;
-   const prefix=current.boxConfig.lan.prefix,router=current.boxConfig.lan.address;
-   const address=ipNumber(configured.address),gateway=ipNumber(configured.gateway);
-   const mask=(0xffffffff<<(32-prefix))>>>0;
-   const network=(ipNumber(router)&mask)>>>0,broadcast=(network|(~mask>>>0))>>>0;
-   if(!sameSubnet(configured.address,router,prefix)||
-      configured.prefix!==prefix||gateway===null||configured.gateway!==router||
-      address===network||address===broadcast||address===ipNumber(router))
+   if(!validBoxInternetLanClient(configured,current.boxConfig.lan))
     return fail("client_network","Adresse IPv4 fixe, préfixe ou passerelle incompatibles avec le LAN de la box.");
    obtained={address:configured.address,prefix:configured.prefix,
     gateway:configured.gateway,code:"static"};
