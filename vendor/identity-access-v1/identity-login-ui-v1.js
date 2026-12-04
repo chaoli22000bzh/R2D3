@@ -1,28 +1,31 @@
 /* UI partagée : aucun annuaire, aucun calcul ACL, aucun stockage de secret. */
-export function createLoginControl({authenticate,disconnect=()=>({success:true}),onChange=()=>{},idleMs=0,schedule=setTimeout,cancel=clearTimeout}={}){
+export function createLoginControl({authenticate,disconnect=()=>({success:true}),onChange=()=>{},idleMs=0,getIdentity,schedule=setTimeout,cancel=clearTimeout}={}){
  if(typeof authenticate!=="function"||typeof disconnect!=="function"||!Number.isFinite(idleMs)||idleMs<0)throw Error("Contrat de connexion invalide.");
  let identity=null,feedback="",success=false,timer=null,closed=false;
- const snapshot=()=>({identity:identity?{...identity}:null,feedback,success});
+ const shared=typeof getIdentity==="function";
+ if(shared&&idleMs!==0)throw Error("Session partagée sans temporisation locale requise.");
+ function current(){const a=shared?getIdentity():identity;return a&&typeof a.accountId==="string"&&typeof a.label==="string"?{accountId:a.accountId,label:a.label}:null;}
+ const snapshot=()=>({identity:current(),feedback,success});
  function publish(){onChange(snapshot());}
  function clear(){if(timer!==null)cancel(timer);timer=null;}
  function touch(){clear();if(identity&&idleMs>0)timer=schedule(()=>logout("inactive"),idleMs);}
  function login(login,password){
-  if(closed||identity)return false;
+  if(closed||current())return false;
   if(typeof login!=="string"||!login.trim()||typeof password!=="string"||!password){feedback="Identifiant et mot de passe requis.";success=false;publish();return false;}
   let r;try{r=authenticate({login:login.trim(),password});}catch{r=null;}
   if(r?.success===true&&typeof r.identity?.accountId==="string"&&r.identity.accountId&&typeof r.identity?.label==="string"&&r.identity.label){
-   identity={accountId:r.identity.accountId,label:r.identity.label};success=true;feedback="Connexion réussie.";touch();publish();return true;
+   if(!shared)identity={accountId:r.identity.accountId,label:r.identity.label};success=true;feedback="Connexion réussie.";touch();publish();return true;
   }
   feedback="Connexion refusée.";success=false;publish();return false;
  }
  function logout(reason="manual"){
-  clear();if(!identity)return false;
-  const previous=identity;identity=null;
+  clear();const previous=current();if(!previous)return false;
+  identity=null;
   let r;try{r=disconnect({...previous},reason);}catch{r=null;}
   success=r?.success===true;feedback=success?(reason==="inactive"?"Déconnexion automatique.":"Déconnexion effectuée."):"Déconnexion locale effectuée ; fermeture distante non confirmée.";
   publish();return success;
  }
- function destroy(){if(closed)return;closed=true;logout("destroy");clear();}
+ function destroy(){if(closed)return;closed=true;if(!shared)logout("destroy");clear();}
  return {login,logout,touch,snapshot,destroy};
 }
 export function mountIdentityLogin({root,title="Connexion utilisateur",...options}={}){
@@ -38,5 +41,6 @@ export function mountIdentityLogin({root,title="Connexion utilisateur",...option
  function logout(){login.value="";password.value="";control.logout();login.focus();}
  function activity(){control.touch();}
  form.addEventListener("submit",submit);get("[data-login-logout]").addEventListener("click",logout);root.addEventListener("pointerdown",activity);root.addEventListener("keydown",activity);
- return {snapshot:control.snapshot,touch:control.touch,logout,destroy(){control.destroy();form.removeEventListener("submit",submit);get("[data-login-logout]").removeEventListener("click",logout);root.removeEventListener("pointerdown",activity);root.removeEventListener("keydown",activity);root.replaceChildren();}};
+ if(typeof options.getIdentity==="function")render(control.snapshot());
+ return {snapshot:control.snapshot,touch:control.touch,logout,refresh(){render(control.snapshot());},destroy(){control.destroy();form.removeEventListener("submit",submit);get("[data-login-logout]").removeEventListener("click",logout);root.removeEventListener("pointerdown",activity);root.removeEventListener("keydown",activity);root.replaceChildren();}};
 }
