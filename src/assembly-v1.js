@@ -480,11 +480,11 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const session=outlookEnabled?profileFor(target,p.sessionId):null;if(!session)break;
     const previous=outlookState[session.profileId]??blankOutlook();
     if(c.type==="outlook.profile.save"){
-     if(!validProjection(p.projection)||p.projection.accounts.some(a=>!previous.accounts.some(b=>b.email.toLowerCase()===a.email.toLowerCase()&&JSON.stringify({...a,id:b.id})===JSON.stringify(b))))break;
+     if(!validProjection(p.projection)||p.projection.accounts.some(a=>!previous.accounts.some(b=>b.email.toLowerCase()===a.email.toLowerCase()&&JSON.stringify(Object.fromEntries(Object.entries({...a,id:b.id}).sort()))===JSON.stringify(Object.fromEntries(Object.entries(b).sort())))))break;
      run=()=>{outlookCandidate={...outlookState,[session.profileId]:copy(p.projection)};return {success:true};};break;
     }
     if(!["validate","send","read","folder","emptyTrash","archive"].includes(p.operation)||!obj(p.account))break;
-    const account=p.operation==="validate"?p.account:previous.accounts.find(a=>a.email.toLowerCase()===String(p.account.email).toLowerCase());if(!account)break;
+    const account=p.operation==="validate"?{...p.account,id:p.account.id||"acct-"+p.account.email}:previous.accounts.find(a=>a.email.toLowerCase()===String(p.account.email).toLowerCase());if(!account)break;
     run=()=>{mail.begin();mailTransaction=true;const result=mail.outlookOperation(target,account,p.operation,p.data??{});if(result.success&&p.operation==="validate"){outlookCandidate={...outlookState,[session.profileId]:{...previous,accounts:[...previous.accounts.filter(a=>a.email.toLowerCase()!==account.email.toLowerCase()),copy(account)]}};}return result;};break;
    }
    case "cloud.authenticate":
