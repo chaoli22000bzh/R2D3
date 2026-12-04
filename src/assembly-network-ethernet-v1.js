@@ -117,9 +117,15 @@ export function observeAssemblyEthernet(registry,source,target,proof){
  if(endpoints.some(p=>!p.ipv4.address))return blocked("Adresse IPv4 non attribuée");
  const l2=proof??observeAssemblyLayer2(registry,source.portId,target.portId);
  if(!l2.success)return l2;
+ return observeProvenEthernetIpv4(source,target,endpoints.map(p=>p.ipv4),l2);
+}
+// Utilisable pour un endpoint d'infrastructure explicitement autorisé.
+// L'appelant doit avoir prouvé le chemin L2 et vérifié la politique.
+export function observeProvenEthernetIpv4(source,target,ips,l2){
+ if(!l2.success||l2.storm)return l2;
  const objects=[source,target].map((m,i)=>({id:m.objectId,kind:"network-interface",name:m.objectId,
   ports:[{id:m.portId,type:"rj45"}],config:{ipv4:{mode:"static",interfaceId:m.portId,
-   address:endpoints[i].ipv4.address,prefix:endpoints[i].ipv4.prefix}}}));
+   address:ips[i].address,prefix:ips[i].prefix}}}));
  const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:"assembly-ethernet-observation",
   scenarioVersion:"1",capabilities:{network:true},objects,links:[{id:"derived-ethernet-path",connected:true,
    endpoints:objects.map(o=>({objectId:o.id,portId:o.ports[0].id}))}]};
