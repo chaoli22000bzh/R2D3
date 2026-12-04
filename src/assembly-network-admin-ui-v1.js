@@ -6,7 +6,7 @@ import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
 import {mountRouterAdmin} from "./router-admin-ui-v1.js?v=1.4.0";
 import {mountWifiAdmin} from "./wifi-admin-ui-v1.js?v=1.4.0";
 import {mountSwitchAccessPolicy} from "./inter-vlan-policy-ui-v1.js?v=1.4.0";
-export function mountAssemblyAdmin({root,assembly,commandId}){
+export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin}){
  const registry=createAssemblyAdminRegistry({assembly,commandId});
  const title=document.createElement("h2");title.textContent="Administration réseau";
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
@@ -57,23 +57,37 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
     getUsbSpaceId:()=>usbSelector.value,getStorage:()=>storage,
     getUsbKey:()=>assembly.query({type:"scan.usb",targetId:a.id,spaceId:usbSelector.value}).usb??{inserted:false,available:false,documents:[]},
     getAttempts:()=>query("scan.attempts").attempts??[],
-    submit:req=>req.spaceId?send("scan.submit",req):{success:false,message:"Choisir un support USB."},
+    submit:req=>req.destination==="smb"?send("scan.submit",{destination:"smb",document:req.document,path:req.config.path}):req.spaceId?send("scan.submit",req):{success:false,message:"Choisir un support USB."},
     exportState:()=>{throw Error("Exporter le parc complet.");}
    };
    const mfcRegistry={...printRegistry,
     addAssetComponent:(id,kind,info={})=>send("component.add",{kind,info},id),
     removeAssetComponent:(id,kind,componentId)=>send("component.remove",{kind,componentId},id),
     updateAssetComponent:(id,kind,componentId,info)=>send("component.update",{kind,componentId,info},id)};
-   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan});
+   const config=query("scan.smb.config");
+   const sharedSmb=config.status==="ok"?{getConfig:()=>query("scan.smb.config").paths,configure:paths=>send("scan.smb.configure",{paths})}:undefined;
+   const smbClient=sharedSmb?{
+    authenticate:(credentials,paths,server)=>send("scan.smb.authenticate",{...credentials,server}),
+    disconnect:()=>send("scan.smb.disconnect"),
+    destinationStatus:()=>{const {paths,incident}=query("scan.smb.status");return {paths,incident};},
+    destinations:()=>query("scan.smb.status").paths,
+    getIdentity:()=>query("scan.smb.status").identity
+   }:undefined;
+   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,smbClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
    return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
   }
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
   return {refresh(){refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
  }
+ let opening=false,pendingRefresh=false;
  function open(){
-  for(const m of mounted)m?.destroy?.();mounted=[];host.replaceChildren();policy.replaceChildren();
-  selected=picker.value;
+  if(opening)return;
+  const requested=picker.value;opening=true;
+  const previous=mounted;mounted=[];selected=requested;
+  try{
+  for(const m of previous)m?.destroy?.();host.replaceChildren();policy.replaceChildren();
+  picker.value=requested;
   const a=registry.getAsset(selected);if(!a||!eligible(a))return;
   const options={root:host,registry,assetId:a.id};
   if(a.boxConfig)mounted.push(mountBoxAdmin(options));
@@ -81,6 +95,7 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
   else if(a.wifiConfig)mounted.push(mountWifiAdmin({...options,managementDhcp:true,requestManagementDhcp:registry.requestManagementDhcp}));
   else if(a.printerConsumables)mounted.push(mountPrint(a));
   else if(a.vlanConfig){mounted.push(mountSwitchAdmin({...options,requestManagementDhcp:registry.requestManagementDhcp}));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
+  }finally{opening=false;if(pendingRefresh){pendingRefresh=false;refresh();for(const m of mounted)m?.refresh?.();}}
  }
  function refresh(){
   const assets=registry.listAssets().filter(eligible),old=selected;
@@ -88,6 +103,6 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();
  }
- picker.onchange=open;const unsub=assembly.subscribe(event=>{refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
+ picker.onchange=open;const unsub=assembly.subscribe(event=>{if(opening){pendingRefresh=true;return;}refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
  return {destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }
