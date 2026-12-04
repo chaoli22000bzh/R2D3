@@ -69,5 +69,25 @@ export function createAssemblyVpn(registry){
   if(conflict(s,t,...routerEnds(q.routerAId,a),...routerEnds(q.routerBId,b)))return fail("ip_conflict","Conflit IPv4");
   return observeSiteVpnPing(view,q.routerAId,q.routerBId,s.assetId,t.assetId,addresses(s,t));
  }
- return {connect,disconnect,status,remote,site};
+ // Le chemin VPN est observé sans créer de session ni de tunnel artificiel.
+ function reach(source,target){
+  const entry=sessions.get(source.assetId);
+  if(entry&&entry.portId===source.portId){
+   const result=remote({clientId:source.assetId,targetId:target.assetId,targetPortId:target.portId});
+   if(result.success)return result;
+  }
+  const routers=registry.listAssets().filter(a=>a.routerConfig?.siteVpn?.enabled);
+  for(const a of routers)for(const b of routers){
+   if(a.id===b.id)continue;
+   const result=site({routerAId:a.id,routerBId:b.id,sourceId:source.assetId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId});
+   if(result.success)return result;
+  }
+  return null;
+ }
+ function effectiveDns(source,configured){
+  const entry=sessions.get(source.assetId);
+  if(!entry||entry.portId!==source.portId||!current(source.assetId).success)return configured;
+  return [...entry.session.dnsServers];
+ }
+ return {connect,disconnect,status,remote,site,reach,effectiveDns};
 }
