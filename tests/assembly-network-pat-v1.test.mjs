@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
-import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
+import {createRouter,configureRouterPort,configureRouterWanPing} from "../src/router-interfaces-v1.js";
 import {addBoxPatRule,getBoxPatRules,setBoxPatRuleEnabled,removeBoxPatRule} from "../src/box-pat-v1.js";
 import {addRouterPatRule,getRouterPatRules,setRouterPatRuleEnabled,removeRouterPatRule} from "../src/router-pat-v1.js";
 test("A2.5.2b : configuration PAT Box et Routeur, refus atomique et restauration",()=>{
@@ -85,4 +85,38 @@ test("A2.5.2 : PAT Routeur HTTPS publié, source WAN et état service explicites
  assert.equal(facade.getAsset(router.id).routerConfig.interfaces[wan.id].address,nextWan);
  assert.equal(q().success,false);assert.equal(q({wanAddress:nextWan}).success,true);
  assert.deepEqual(h.exportState(),after);
+});
+
+test("A2.6.3 : ICMP WAN local configurable, sans transit vers LAN ou DMZ",()=>{
+ const r=createAssetRegistry(),router=createRouter(r,{name:"RTR"}).asset,p=r.createProfile("Poste").profile;
+ const ok=x=>assert.equal(x.success,true,JSON.stringify(x));
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const hosts=["EXT","LAN","DMZ"].map(name=>r.createAsset(p.id,{name}).asset);
+ const addresses=["203.0.113.20","192.168.10.10","192.168.20.10"],gateways=["203.0.113.10","192.168.10.1","192.168.20.1"],roles=["wan","lan","dmz"];
+ const ip=(address,gateway)=>({mode:"static",status:"connected",address,prefix:24,gateway,dns:[]});
+ const cables=hosts.map((host,i)=>{
+  ok(configureRouterPort(r,router.id,router.ports[i].id,{role:roles[i],mode:"static",address:gateways[i],prefix:24}));
+  ok(r.setAssetInterfaceIpv4(host.id,host.ports[0].id,ip(addresses[i],gateways[i])));
+  const cable=r.createCable().cable;ok(r.connectCableEnd(cable.id,0,host.ports[0].id));ok(r.connectCableEnd(cable.id,1,router.ports[i].id));return cable;
+ });
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a263-icmp-wan",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),n=0;
+ const id=()=>"icmp-"+(++n),facade=()=>createAssemblyAdminRegistry({assembly:h,commandId:id});
+ const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:id(),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a;};
+ const q=(source,target,targetPortId)=>h.query({type:"network.ping",sourceId:source.id,sourcePortId:source.ports[0].id,targetId:target.id,targetPortId});
+ const wan=()=>q(hosts[0],router,router.ports[0].id);
+ const isolated=()=>{for(const x of hosts.slice(1))assert.equal(q(hosts[0],x,x.ports[0].id).success,false);};
+ const toggle=enabled=>ok(configureRouterWanPing(facade(),router.id,router.ports[0].id,enabled));
+ assert.equal(facade().getAsset(router.id).routerConfig.interfaces[router.ports[0].id].respondToPing,false);
+ assert.equal(wan().success,false);isolated();
+ toggle(true);assert.equal(wan().success,true,JSON.stringify(wan()));isolated();
+ assert.equal(q(hosts[1],router,router.ports[0].id).success,false);
+ assert.equal(q(hosts[0],router,router.ports[1].id).success,false);
+ const stable=h.exportState();assert.equal(wan().success,true);isolated();assert.deepEqual(h.exportState(),stable);
+ h=createAssembly({scenario,savedState:stable});assert.equal(wan().success,true);assert.deepEqual(h.exportState(),stable);
+ cmd("network.ipv4.set",hosts[0].id,{portId:hosts[0].ports[0].id,configuration:ip("198.51.100.20",null)});assert.equal(wan().success,false);
+ cmd("network.ipv4.set",hosts[0].id,{portId:hosts[0].ports[0].id,configuration:ip(addresses[0],gateways[0])});assert.equal(wan().success,true);
+ cmd("cable.detach",cables[0].id,{end:1});assert.equal(wan().success,false);
+ cmd("cable.attach",cables[0].id,{end:1,portId:router.ports[0].id});assert.equal(wan().success,true);
+ toggle(false);assert.equal(wan().success,false);isolated();
 });
