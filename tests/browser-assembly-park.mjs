@@ -182,6 +182,42 @@ try{
    const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
   assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.6").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  // A2.6.6 : export/import de la configuration administrative dans le même parc.
+  const finalDownload=page.waitForEvent("download");await page.locator("#save").click();
+  const finalSaved=await readFile(await (await finalDownload).path());
+  await admin.locator('[data-page="overview"]').click();
+  await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("bridge");
+  await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
+  await admin.locator('[data-page="lan"]').click();
+  assert.equal(await admin.getByRole("button",{name:"Enregistrer LAN et DHCP",exact:true}).isDisabled(),true);
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-final.json",mimeType:"application/json",buffer:finalSaved});
+  await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
+  await admin.locator('[data-page="lan"]').click();
+  assert.equal(await admin.getByRole("button",{name:"Enregistrer LAN et DHCP",exact:true}).isEnabled(),true);
+  const restoredDownload=page.waitForEvent("download");await page.locator("#save").click();
+  const restored=JSON.parse(await readFile(await (await restoredDownload).path()));
+  assert.deepEqual(restored,JSON.parse(finalSaved));
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
+ }
+ // Contrôle fonctionnel sur viewport smartphone, sans prétendre à une appréciation visuelle humaine.
+ for(const colorScheme of ["light","dark"]){
+  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,colorScheme});
+  const errors=[];mobile.on("pageerror",e=>errors.push(e.message));
+  await mobile.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.6&box=1");
+  assert.equal(await mobile.title(),"Parc informatique | 1.4.6");
+  assert.equal(await mobile.evaluate(()=>matchMedia("(prefers-color-scheme: dark)").matches),colorScheme==="dark");
+  const admin=mobile.locator("#admin");
+  await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
+  await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("bridge");
+  await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).tap();
+  await admin.locator('[data-page="lan"]').tap();
+  assert.equal(await admin.getByRole("button",{name:"Enregistrer LAN et DHCP",exact:true}).isDisabled(),true);
+  await admin.locator('[data-page="overview"]').tap();
+  await admin.locator('[data-form="box-mode"] [name="mode"]').selectOption("router");
+  await admin.getByRole("button",{name:"Enregistrer le mode",exact:true}).tap();
+  await admin.locator('[data-page="lan"]').tap();
+  assert.equal(await admin.getByRole("button",{name:"Enregistrer LAN et DHCP",exact:true}).isEnabled(),true);
+  assert.deepEqual(errors,[]);await mobile.close();console.log("PASS recette smartphone 390 x 844, thème "+colorScheme);
  }
 }finally{await browser.close();}
