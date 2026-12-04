@@ -661,6 +661,7 @@ try{
   await configure(mail2,"accueil@atelier.test","demo-smtp-1");
   await configure(mail1,"sav@atelier.test","demo-pop-1","pop3");
   await configure(mail1,"bureau@atelier.test","demo-m365-1","m365");
+   if(mobile&&!(await mail1.locator('[data-action="compose"]').isVisible()))await mail1.getByRole("button",{name:"Choisir un compte ou un dossier"}).click();
   await mail1.locator('[data-action="compose"]').click();
   const compose=mail1.locator("#ou-compose-form");
   await compose.locator('[name="to"]').fill("accueil@atelier.test");
