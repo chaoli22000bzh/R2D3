@@ -11,6 +11,7 @@ export function createAssemblyAdminRegistry({assembly,commandId}){
   return response.status==="applied"?response.result:{success:false,code:response.code,message:response.message};
  };
  const registry={
+  getProfile:id=>query("profile.list").profiles.find(p=>p.id===id)??null,
   getAsset:assetId=>query("asset.get",{targetId:assetId}).asset??null,
   listAssets:()=>query("asset.list").assets,
   listCables:()=>query("cable.list").cables,

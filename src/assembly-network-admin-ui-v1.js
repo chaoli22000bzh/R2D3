@@ -1,3 +1,4 @@
+import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
 import {createAssemblyAdminRegistry} from "./assembly-network-admin-v1.js?v=1.4.0";
 import {mountBoxAdmin} from "./box-admin-ui-v1.js";
 import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
@@ -10,7 +11,39 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
  const host=document.createElement("div"),policy=document.createElement("div");root.replaceChildren(title,picker,host,policy);
  let mounted=[],selected="";
- const eligible=a=>(a.boxConfig||a.vlanConfig||a.routerConfig||a.wifiConfig);
+ const eligible=a=>(a.boxConfig||a.vlanConfig||a.routerConfig||a.wifiConfig||assembly.query({type:"print.status",targetId:a.id}).status==="ok");
+ function mountPrint(a){
+  const controls=document.createElement("div"),view=document.createElement("div");
+  const source=document.createElement("select"),destination=document.createElement("select");
+  source.name="print-source";destination.name="print-target-port";
+  const label=(title,select)=>{const l=document.createElement("label");l.textContent=title+" ";l.append(select);return l;};
+  controls.append(label("Poste et interface source",source),label("Interface imprimante",destination));host.append(controls,view);
+  const query=type=>assembly.query({type,targetId:a.id});
+  const send=(type,params={},targetId=a.id)=>{
+   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
+   return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};
+  };
+  function refreshPorts(){
+   const assets=registry.listAssets(),mapping=assembly.query({type:"network.projection"}).mapping;
+   const sourceValue=source.value,targetValue=destination.value;
+   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur")).map(m=>{
+    const asset=assets.find(x=>x.id===m.assetId),port=asset.ports.find(p=>p.id===m.portId);
+    return new Option(asset.name+" / "+(port?.name??m.portId),JSON.stringify([m.assetId,m.portId]));
+   });
+   source.replaceChildren(new Option("Choisir une interface",""),...options);
+   source.value=options.some(o=>o.value===sourceValue)?sourceValue:"";
+   const targets=mapping.filter(m=>m.assetId===a.id&&m.medium==="ethernet-rj45"&&!m.configurationDeferred).map(m=>new Option(a.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId));
+   destination.replaceChildren(new Option("Choisir une interface",""),...targets);
+   destination.value=targets.some(o=>o.value===targetValue)?targetValue:targets.length===1?targets[0].value:"";
+  }
+  refreshPorts();
+  const spool={getStatus:()=>query("print.status").printer,getJobs:()=>query("print.jobs").jobs,getJournal:()=>query("print.journal").entries,
+   submit:req=>{if(!source.value||!destination.value)return {success:false,message:"Choisir les interfaces réseau."};const [sourceAssetId,sourcePortId]=JSON.parse(source.value);return send("print.submit",{...req,sourceAssetId,sourcePortId,targetPortId:destination.value});},
+   advance:()=>send("print.advance"),release:(jobId,pin)=>send("print.release",{jobId,pin}),retry:jobId=>send("print.retry",{jobId}),setEnabled:enabled=>send("print.setEnabled",{enabled})};
+  const printRegistry={...registry,setAssetPrinterConsumables:(id,levels)=>send("print.setConsumables",{levels},id),updateAsset:(id,info)=>send("asset.update",{info},id)};
+  const mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
+  return {refresh(){refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
+ }
  function open(){
   for(const m of mounted)m?.destroy?.();mounted=[];host.replaceChildren();policy.replaceChildren();
   selected=picker.value;
@@ -19,6 +52,7 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
   if(a.boxConfig)mounted.push(mountBoxAdmin(options));
   else if(a.routerConfig)mounted.push(mountRouterAdmin({...options,includeWanServices:true}));
   else if(a.wifiConfig)mounted.push(mountWifiAdmin({...options,managementDhcp:true,requestManagementDhcp:registry.requestManagementDhcp}));
+  else if(a.printerConsumables)mounted.push(mountPrint(a));
   else if(a.vlanConfig){mounted.push(mountSwitchAdmin({...options,requestManagementDhcp:registry.requestManagementDhcp}));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
  }
  function refresh(){
@@ -27,6 +61,6 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();
  }
- picker.onchange=open;const unsub=assembly.subscribe(event=>{refresh();if(event.type==="simulation.advanceTime")for(const m of mounted)m?.refresh?.();});refresh();
+ picker.onchange=open;const unsub=assembly.subscribe(event=>{refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
  return {destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }

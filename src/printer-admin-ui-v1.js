@@ -12,14 +12,14 @@ const supplyLabels={toner:"Noir",cyan:"Cyan",magenta:"Magenta",yellow:"Jaune",dr
 const swatches={toner:"#222222",cyan:"#00b8dc",magenta:"#d82a95",yellow:"#e7be00"};
 const errorLabel=r=>r?.message??r?.code??"Opération refusée.";
 
-export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,savedQueue}={}){
+export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,savedQueue,sharedSpool,showJournal=false}={}){
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
- if(typeof sourceAssetId!=="string"||!registry.getAsset(sourceAssetId))
+ if(!sharedSpool&&(typeof sourceAssetId!=="string"||!registry.getAsset(sourceAssetId)))
   throw Error("Le PC source de l'impression est introuvable.");
- let printerId=printerAssetId,spool=createPrintServiceV1({registry,printerAssetId:printerId,saved:savedQueue});
+ let printerId=printerAssetId,spool=sharedSpool??createPrintServiceV1({registry,printerAssetId:printerId,saved:savedQueue});
  let feedback="",feedbackOk=true,activeTab="printing",journal=null;
- const standalone=()=>registry.getProfile(registry.getAsset(printerId)?.profileId)?.name!=="Photocopieur multifonction laser couleur";
+ const standalone=()=>showJournal||registry.getProfile(registry.getAsset(printerId)?.profileId)?.name!=="Photocopieur multifonction laser couleur";
  function info(){return {printer:registry.getAsset(printerId),status:spool.getStatus(),jobs:spool.getJobs()};}
  function render(){
   journal?.destroy();journal=null;
@@ -95,7 +95,7 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   if(a==="printer"){
    const printer=registry.getAsset(printerId);
    const r=registry.updateAsset(printerId,{status:printer.status==="En service"?"Hors service":"En service"});
-   if(r.success)spool.syncPrinterState();
+   if(r.success&&!sharedSpool)spool.syncPrinterState();
    return void report(r);
   }
   if(a==="release"){
@@ -112,8 +112,9 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   getStatus:()=>spool.getStatus(),
   getJobs:()=>spool.getJobs(),
   getJournal:()=>spool.getJournal(),
-  exportQueue:()=>spool.exportState(),
+  exportQueue:()=>{if(sharedSpool)throw Error("Exporter le parc complet.");return spool.exportState();},
   setAssetId(nextId,saved){
+   if(sharedSpool)throw Error("Sélectionner un autre équipement dans le parc.");
    const next=createPrintServiceV1({registry,printerAssetId:nextId,saved});
    printerId=nextId;spool=next;feedback="";activeTab="printing";render();
   },
