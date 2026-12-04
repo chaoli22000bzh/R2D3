@@ -113,9 +113,19 @@ export function createAssembly({scenario,savedState}={}){
   const legacy=box.boxConfig.dhcpState,serverId=box.id+"/box-lan-dhcp";
   for(const entry of legacy.clients){
    const remaining=entry.lease.expires-legacy.clock;
-   if(remaining<=0)continue;
    const key=interfaceObjectId(entry.assetId,entry.portId),target=network.objectsById[key];
    const port=registry.listAssetNetworkInterfaces(entry.assetId).find(p=>p.id===entry.portId);
+   if(remaining<=0){
+    // Ne retirer que l'adresse correspondant au bail historique expiré,
+    // jamais une configuration statique ou un nouveau bail du Core.
+    if(target?.config.ipv4?.mode==="dhcp"&&!target.config.ipv4.lease&&
+       port?.ipv4?.mode==="dhcp"&&port.ipv4.address===entry.address){
+     const cleared=registry.setAssetInterfaceIpv4(entry.assetId,entry.portId,{
+      mode:"dhcp",status:port.ipv4.status,address:null,prefix:null,gateway:null,dns:[]});
+     if(!cleared.success)throw Error("Expiration DHCP historique non synchronisée : "+key);
+    }
+    continue;
+   }
    if(!target?.config.ipv4||target.config.ipv4.mode!=="dhcp"||port?.ipv4?.mode!=="dhcp"||
       entry.lease.serverId!==box.id+"/router"||entry.lease.start>legacy.clock||
       !network.objectsById[serverId]||port.ipv4.address!==entry.address||

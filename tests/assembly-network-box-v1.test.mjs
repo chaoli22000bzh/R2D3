@@ -119,3 +119,38 @@ test("A2.5.1 migration : bail historique conservé, seconde attribution distinct
  assert.equal(b.status,"applied",JSON.stringify(b));assert.equal(b.result.configuration.address,"192.168.1.101");
  const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
 });
+
+function legacyFixture(count=1,elapsed=0){
+ const f=fixture(),clients=[f.a,f.b].slice(0,count);
+ const old=createBoxLanDhcpSession({registry:f.r,boxId:f.box.id,clients:clients.map(a=>({assetId:a.id,portId:a.ports[0].id,medium:"ethernet"}))});
+ ok(old);
+ const leases=clients.map(a=>{const x=old.request(a.id);ok(x);return x;});
+ const state=f.r.getAsset(f.box.id).boxConfig.dhcpState;
+ ok(f.r.setBoxDhcpState(f.box.id,{...state,clock:elapsed}));
+ return {...f,clients,leases};
+}
+test("A2.5.1 migration : 40 minutes restantes après 20 minutes écoulées",()=>{
+ const f=legacyFixture(1,1200),scenario=f.scenario(),h=createAssembly({scenario});
+ const s=h.exportState(),n=s.modules.network,ip=n.objectsById[f.a.id+"/interface/"+f.a.ports[0].id].config.ipv4;
+ assert.equal(ip.address,f.leases[0].address);
+ assert.equal(ip.lease.expires-n.simulationClock,2400);
+ assert.equal(n.simulationClock-ip.lease.start,1200);
+ assert.deepEqual(createAssembly({scenario,savedState:s}).exportState(),s);
+});
+test("A2.5.1 migration : bail expiré, adresse réattribuable",()=>{
+ const f=legacyFixture(1,3600),h=createAssembly({scenario:f.scenario()});
+ const a=h.exportState().modules.network.objectsById[f.a.id+"/interface/"+f.a.ports[0].id].config.ipv4;
+ assert.equal(a.lease,null);assert.equal(a.address,null);
+ const b=h.dispatch({commandVersion:1,id:"expired-reuse",type:"network.dhcp.request",targetId:f.b.id,params:{portId:f.b.ports[0].id}});
+ assert.equal(b.status,"applied",JSON.stringify(b));assert.equal(b.result.configuration.address,f.leases[0].address);
+});
+test("A2.5.1 migration : deux baux simultanés conservés après 20 minutes",()=>{
+ const f=legacyFixture(2,1200),scenario=f.scenario(),h=createAssembly({scenario});
+ const s=h.exportState(),n=s.modules.network;
+ for(const [i,a] of f.clients.entries()){
+  const ip=n.objectsById[a.id+"/interface/"+a.ports[0].id].config.ipv4;
+  assert.equal(ip.address,f.leases[i].address);assert.equal(ip.lease.expires-n.simulationClock,2400);
+ }
+ assert.notEqual(f.leases[0].address,f.leases[1].address);
+ assert.deepEqual(createAssembly({scenario,savedState:s}).exportState(),s);
+});
