@@ -65,7 +65,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
     removeAssetComponent:(id,kind,componentId)=>send("component.remove",{kind,componentId},id),
     updateAssetComponent:(id,kind,componentId,info)=>send("component.update",{kind,componentId,info},id)};
    const config=query("scan.smb.config");
-   const sharedSmb=config.status==="ok"?{getConfig:()=>query("scan.smb.config").paths,configure:paths=>send("scan.smb.configure",{paths})}:undefined;
+   const sharedSmb=config.status==="ok"?{getConfig:()=>query("scan.smb.config").paths,configure:paths=>send("scan.smb.configure",{paths}),getSession:()=>query("scan.smb.status")}:undefined;
    const smbClient=sharedSmb?{
     authenticate:(credentials,paths,server)=>send("scan.smb.authenticate",{...credentials,server}),
     disconnect:()=>send("scan.smb.disconnect"),
