@@ -151,7 +151,9 @@ try{
   await admin.getByText(/^169\.254\./).first().waitFor();
   await admin.locator("[name=admin-asset]").selectOption({label:"RTR-DHCP"});
   await admin.getByRole("button",{name:"Ports et IPv4",exact:true}).waitFor();
-  assert.equal(await admin.getByRole("button",{name:"PAT entrant",exact:true}).count(),0);
+  await admin.getByRole("button",{name:"PAT entrant",exact:true}).click();
+   await admin.getByRole("button",{name:"VPN nomade",exact:true}).click();
+   await admin.getByRole("button",{name:"VPN site à site",exact:true}).click();
   await admin.locator("[name=admin-asset]").selectOption({label:"AP01"});
   await admin.locator("[data-tab=networks]").waitFor();
   await admin.locator("[data-tab=lan]").click();
