@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
+import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
+import {addBoxPatRule,getBoxPatRules,setBoxPatRuleEnabled,removeBoxPatRule} from "../src/box-pat-v1.js";
+import {addRouterPatRule,getRouterPatRules,setRouterPatRuleEnabled,removeRouterPatRule} from "../src/router-pat-v1.js";
+test("A2.5.2b : configuration PAT Box et Routeur, refus atomique et restauration",()=>{
+ const r=createAssetRegistry(),box=r.createBoxComposite("BOX").asset,router=createRouter(r,{name:"RTR"}).asset;
+ assert.ok(configureRouterPort(r,router.id,router.ports[0].id,{role:"wan",mode:"static",address:"203.0.113.10",prefix:24}).success);
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a252-pat",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),n=0;
+ const facade=()=>createAssemblyAdminRegistry({assembly:h,commandId:()=>"pat-"+(++n)});
+ let a=facade();
+ const boxRule={protocol:"tcp",externalPort:8080,internalAddress:"192.168.1.110",internalPort:80};
+ const routerRule={...boxRule,wanPortId:router.ports[0].id,internalAddress:"192.168.10.10"};
+ const b=addBoxPatRule(a,box.id,boxRule),t=addRouterPatRule(a,router.id,routerRule);
+ assert.equal(b.success,true,JSON.stringify(b));assert.equal(t.success,true,JSON.stringify(t));
+ const before=h.exportState();assert.equal(addBoxPatRule(a,box.id,boxRule).success,false);assert.equal(addRouterPatRule(a,router.id,routerRule).success,false);assert.deepEqual(h.exportState(),before);
+ assert.ok(setBoxPatRuleEnabled(a,box.id,b.rule.id,false).success);assert.ok(setRouterPatRuleEnabled(a,router.id,t.rule.id,false).success);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});a=facade();
+ assert.deepEqual(h.exportState(),saved);assert.equal(getBoxPatRules(a,box.id)[0].enabled,false);assert.equal(getRouterPatRules(a,router.id)[0].enabled,false);
+ assert.ok(setBoxPatRuleEnabled(a,box.id,b.rule.id,true).success);assert.ok(setRouterPatRuleEnabled(a,router.id,t.rule.id,true).success);
+ assert.ok(removeBoxPatRule(a,box.id,b.rule.id).success);assert.ok(removeRouterPatRule(a,router.id,t.rule.id).success);
+ assert.deepEqual(getBoxPatRules(a,box.id),[]);assert.deepEqual(getRouterPatRules(a,router.id),[]);
+});
