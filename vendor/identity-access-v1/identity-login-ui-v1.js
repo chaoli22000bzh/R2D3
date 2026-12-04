@@ -5,7 +5,7 @@ export function createLoginControl({authenticate,disconnect=()=>({success:true})
  const shared=typeof getIdentity==="function";
  if(shared&&idleMs!==0)throw Error("Session partagée sans temporisation locale requise.");
  function current(){const a=shared?getIdentity():identity;return a&&typeof a.accountId==="string"&&typeof a.label==="string"?{accountId:a.accountId,label:a.label}:null;}
- const snapshot=()=>({identity:current(),feedback,success});
+ const snapshot=()=>{const active=current();return {identity:active,feedback:shared&&!active&&feedback==="Connexion réussie."?"":feedback,success:shared&&!active&&feedback==="Connexion réussie."?false:success};};
  function publish(){onChange(snapshot());}
  function clear(){if(timer!==null)cancel(timer);timer=null;}
  function touch(){clear();if(identity&&idleMs>0)timer=schedule(()=>logout("inactive"),idleMs);}
@@ -19,6 +19,7 @@ export function createLoginControl({authenticate,disconnect=()=>({success:true})
   feedback="Connexion refusée.";success=false;publish();return false;
  }
  function logout(reason="manual"){
+  if(shared&&closed)return false;
   clear();const previous=current();if(!previous)return false;
   identity=null;
   let r;try{r=disconnect({...previous},reason);}catch{r=null;}
