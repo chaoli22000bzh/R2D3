@@ -1,4 +1,5 @@
 import {createAssemblyAdminRegistry} from "./assembly-network-admin-v1.js?v=1.4.0";
+import {mountBoxAdmin} from "./box-admin-ui-v1.js";
 import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
 import {mountRouterAdmin} from "./router-admin-ui-v1.js?v=1.4.0";
 import {mountWifiAdmin} from "./wifi-admin-ui-v1.js?v=1.4.0";
@@ -9,13 +10,14 @@ export function mountAssemblyAdmin({root,assembly,commandId}){
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
  const host=document.createElement("div"),policy=document.createElement("div");root.replaceChildren(title,picker,host,policy);
  let mounted=[],selected="";
- const eligible=a=>!a.boxConfig&&(a.vlanConfig||a.routerConfig||a.wifiConfig);
+ const eligible=a=>(a.boxConfig||a.vlanConfig||a.routerConfig||a.wifiConfig);
  function open(){
   for(const m of mounted)m?.destroy?.();mounted=[];host.replaceChildren();policy.replaceChildren();
   selected=picker.value;
   const a=registry.getAsset(selected);if(!a||!eligible(a))return;
   const options={root:host,registry,assetId:a.id};
-  if(a.routerConfig)mounted.push(mountRouterAdmin({...options,includeWanServices:false}));
+  if(a.boxConfig)mounted.push(mountBoxAdmin(options));
+  else if(a.routerConfig)mounted.push(mountRouterAdmin({...options,includeWanServices:true}));
   else if(a.wifiConfig)mounted.push(mountWifiAdmin({...options,managementDhcp:true,requestManagementDhcp:registry.requestManagementDhcp}));
   else if(a.vlanConfig){mounted.push(mountSwitchAdmin({...options,requestManagementDhcp:registry.requestManagementDhcp}));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
  }
