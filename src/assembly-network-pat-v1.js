@@ -20,7 +20,7 @@ export function observeAssemblyPat(registry,projection,request,engine){
  const rule=matched[0];
  const candidates=projection.mapping.filter(m=>!m.configurationDeferred&&m.medium==="ethernet-rj45"&&m.administrativeStatus==="En service").map(m=>({m,ip:registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId)?.ipv4})).filter(x=>x.ip?.address===rule.internalAddress);
  const internal=isBox?gateway.boxConfig.ports.lanPortIds:gateway.ports.filter(p=>["lan","dmz"].includes(gateway.routerConfig.interfaces[p.id]?.role)).map(p=>p.id);
- const reachable=candidates.flatMap(x=>internal.filter(p=>observeAssemblyLayer2(registry,x.m.portId,p).success).map(p=>({...x,gatewayPort:p})));
+ const reachable=candidates.flatMap(x=>internal.filter(p=>observeAssemblyLayer2(registry,x.m.portId,isBox?{asset:gateway,vlanId:"box-lan"}:p).success).map(p=>({...x,gatewayPort:p})));
  // Le LAN composite est un domaine unique : les prises ne sont pas des routes distinctes.
  const targets=isBox?[...new Map(reachable.map(x=>[x.m.objectId,x])).values()]:reachable;
  if(targets.length!==1)return fail("Destination publiée absente, inaccessible ou ambiguë");
