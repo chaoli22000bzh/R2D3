@@ -344,5 +344,47 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  for(const mutate of [s=>delete s.modules.identity,s=>delete s.modules.smb,s=>s.modules.smb[m1]=[path,path],s=>s.modules.smb.session={password},s=>s.modules.identity.secret=password]){
   const bad=structuredClone(saved);mutate(bad);assert.throws(()=>create(bad));
  }
+ // A3.4d.4 : refus strict des champs imprévus, sans divulgation ni publication.
+ const secret="secret-injecte-A34d4";
+ const mutations=[
+  s=>s.password=secret,s=>s.modules.password=secret,s=>s.modules.identity.password=secret,
+  s=>s.modules.identity.nextIds.password=1,s=>s.modules.identity.domain.password=secret,
+  s=>s.modules.identity.machineMemberships[0].password=secret,
+  s=>s.modules.identity.organizationalUnits[0].password=secret,
+  s=>s.modules.identity.accounts[0].password=secret,
+  s=>s.modules.identity.accounts[0].displayName={password:secret},
+  s=>s.modules.identity.groups[0].password=secret,
+  s=>s.modules.identity.groupMemberships[0].password=secret,
+  s=>s.modules.identity.administratorAssignments[0].password=secret,
+  s=>s.modules.identity.folders[0].password=secret,
+  s=>s.modules.identity.folders[0].acl[0].password=secret,
+  s=>s.modules.identity.files[0].password=secret,
+  s=>s.modules.identity.shares[0].password=secret,
+  s=>s.modules.identity.shares[0].acl[0].password=secret,
+  s=>s.modules.identity.sessions[0].password=secret,
+  s=>s.modules.identity.sessions[0].mappedDrives=[{letter:"P",shareId:"share-1",password:secret}],
+  s=>s.modules.identity.profiles[0].password=secret,
+  s=>s.modules.identity.driveMappingRules[0].password=secret,
+  s=>s.modules.smb[m1]=[{path,password:secret}],
+  s=>s.modules.smb.session={password:secret},
+  s=>s.modules.scan[m1].password=secret,
+  s=>s.modules.scan[m1].attempts[0].password=secret,
+  s=>s.modules.scan[m1].attempts[0].author.password=secret,
+  s=>s.modules.scan[m1].attempts[0].timestamp={password:secret},
+  s=>s.modules.identity.files[0].folderId="missing-folder",
+  s=>s.modules.identity.sessions[0].profileId="missing-profile",
+  s=>s.modules.scan[m1].mfcAssetId=m2
+ ];
+ const activeBefore=h.exportState(),sessionBefore=status(m1);
+ for(const [index,mutate] of mutations.entries()){
+  const bad=structuredClone(activeBefore);mutate(bad);
+  assert.throws(()=>create(bad),e=>!String(e.message).includes(secret),"mutation "+index);
+  assert.deepEqual(h.exportState(),activeBefore);assert.deepEqual(status(m1),sessionBefore);
+ }
+ // Une valeur textuelle légitime n'est pas assimilée à une propriété secrète.
+ const legitimate=structuredClone(activeBefore);
+ legitimate.modules.identity.files[0].content="Exemple pédagogique : password, secret, token.";
+ assert.deepEqual(create(legitimate).exportState(),legitimate);
+ assert.deepEqual(create(activeBefore).exportState(),activeBefore);
  const before=h.exportState();assert.equal(cmd("scan.submit",m1,{destination:"smb",document:"invalid",path}).status,"rejected");assert.deepEqual(h.exportState(),before);
 });
