@@ -633,6 +633,42 @@ try{
   assert.deepEqual(errors,[]);
   console.log("PASS A4.3 explorateur SMB commun, "+(mobile?"smartphone sombre":"PC clair"));
 
+
+  // A4.4 : Outlook sur deux profils du même parc, même boîte, brouillons indépendants.
+  const outlookOpen=async p=>{await p.locator('[data-app="outlook"]:visible').first().click();const app=p.locator(".ou-app");await app.waitFor();return app;};
+  const configure=async(app,email,password,type="imap")=>{
+   await app.locator('[data-action="settings"]').click();
+   await app.locator('[data-action="add-account"]').click();
+   const form=app.locator("#ou-account");
+   await form.locator('[name="type"]').selectOption(type);
+   await form.locator('[name="email"]').fill(email);
+   if(type==="m365"){await form.locator('[name="username"]').fill(email);await form.locator('[name="password"]').fill(password);}
+   else{await form.locator('[name="incomingHost"]').fill((type==="pop3"?"pop":"imap")+".atelier.test");await form.locator('[name="incomingPort"]').fill(type==="pop3"?"995":"993");await form.locator('[name="incomingSecurity"]').selectOption("ssl");await form.locator('[name="incomingUsername"]').fill(email);await form.locator('[name="incomingPassword"]').fill(password);await form.locator('[name="outgoingHost"]').fill("smtp.atelier.test");await form.locator('[name="outgoingPort"]').fill("587");await form.locator('[name="outgoingSecurity"]').selectOption("starttls");}
+   await form.locator('button[type="submit"]').click();await app.locator(".ou-settings").waitFor({state:"hidden"});
+  };
+  const mail1=await outlookOpen(pc1),mail2=await outlookOpen(pc2);
+  await configure(mail1,"accueil@atelier.test","demo-smtp-1");
+  await configure(mail2,"accueil@atelier.test","demo-smtp-1");
+  await configure(mail1,"sav@atelier.test","demo-pop-1","pop3");
+  await configure(mail1,"bureau@atelier.test","demo-m365-1","m365");
+  await mail1.locator('[data-action="compose"]').click();
+  const compose=mail1.locator("#ou-compose-form");
+  await compose.locator('[name="to"]').fill("accueil@atelier.test");
+  await compose.locator('[name="subject"]').fill("Brouillon A4");
+  await compose.locator('[name="body"]').fill("Texte local");
+  await compose.locator('[data-action="save-draft"]').click();
+  const outlookSaved=await exportPark(),outlookState=JSON.parse(outlookSaved);
+  assert.equal(outlookState.schemaVersion,9);
+  const profiles=Object.values(outlookState.modules.outlook);
+  assert.ok(profiles.some(p=>p.accounts.length===3&&p.drafts.some(d=>d.subject==="Brouillon A4")));
+  assert.ok(profiles.some(p=>p.accounts.length===1&&p.drafts.length===0));
+  const mailBefore=outlookState.modules.mail;
+  page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-outlook.json",mimeType:"application/json",buffer:outlookSaved});await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()).modules.mail,mailBefore,"Pas de rejeu de messagerie");
+  assert.deepEqual(JSON.parse(await exportPark()).modules.outlook,outlookState.modules.outlook);
+  assert.deepEqual(errors,[]);
+  console.log("PASS A4.4 comptes et projections Outlook, "+(mobile?"smartphone sombre":"PC clair"));
+
   await page.close();console.log("PASS A4.1 bureaux, stockage partagé, état réel et restauration, "+(mobile?"smartphone sombre":"PC clair"));
  }
 }finally{await browser.close();}
