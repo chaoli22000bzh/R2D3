@@ -7,8 +7,10 @@ on:
     branches: [main, storage-core-v2-integration, 'assembly/**']
     paths:
       - "src/**"
+      - "vendor/identity-access-v1/**"
       - "scenarios/**"
       - "tests/browser-smoke.mjs"
+      - "tests/convergence-a34.mjs"
       - "tests/browser-storage-v2.mjs"
       - "tests/browser-assembly-park.mjs"
       - "assembly-park-demo/**"
@@ -17,8 +19,10 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "vendor/identity-access-v1/**"
       - "scenarios/**"
       - "tests/browser-smoke.mjs"
+      - "tests/convergence-a34.mjs"
       - "tests/browser-storage-v2.mjs"
       - "tests/browser-assembly-park.mjs"
       - "assembly-park-demo/**"
@@ -43,6 +47,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Vérifier les miroirs et la distribution A3.4
+        run: node tests/convergence-a34.mjs lab c2-lab
       - name: Installer le navigateur de test
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2
