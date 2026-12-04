@@ -3,14 +3,34 @@
  */
 import {checkAssemblyConflicts,conflictFailure} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
-import {observeAssemblyLayer2,observeAssemblyEthernet} from "./assembly-network-ethernet-v1.js?v=1.3.0";
+import {observeAssemblyLayer2,observeAssemblyEthernet,observeProvenEthernetIpv4} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {evaluateInterVlanLogicalEndpoints} from "./inter-vlan-routing-v01.js?v=1.3.0";
 import {observeRouterPing,evaluateRouterLogicalEndpoints} from "./router-routing-v01.js?v=1.3.0";
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const fail=reason=>({status:"ok",success:false,reason});
 const eth=p=>p.type==="ethernet-rj45";
+// Réponse locale ICMP du WAN : aucun transit, aucune translation.
+function observeRouterWanIcmp(registry,source,target){
+ const router=registry.getAsset(target.assetId);
+ const iface=router?.routerConfig?.interfaces?.[target.portId];
+ if(!router?.networkCapabilities?.includes("ipv4-router")||iface?.role!=="wan")return null;
+ const client=registry.getAsset(source.assetId);
+ if(source.configurationDeferred||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||source.assetId===target.assetId)
+  return unknown("Client Ethernet WAN explicite requis");
+ if(client?.status!=="En service"||router.status!=="En service")return fail("Équipement hors service");
+ if(iface.mode!=="static"||!iface.address)return unknown("Adresse WAN statique requise");
+ const ip=registry.listAssetNetworkInterfaces(source.assetId).find(p=>p.id===source.portId)?.ipv4;
+ if(!ip?.address)return fail("Adresse IPv4 non attribuée");
+ const l2=observeAssemblyLayer2(registry,source.portId,target.portId);
+ if(!l2.success||l2.storm)return l2;
+ if(iface.respondToPing!==true)return fail("Réponse au ping WAN désactivée");
+ if(checkAssemblyConflicts(registry,[source,target]))return conflictFailure();
+ return observeProvenEthernetIpv4(source,target,[ip,iface],l2);
+}
 export function observeAssemblyIp(registry,source,target){
  if(!source||!target)return unknown("Interfaces clientes explicites requises");
+ const wan=observeRouterWanIcmp(registry,source,target);
+ if(wan)return wan;
  const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
  const broken=paths.find(p=>!p.success);
  if(broken)return {status:broken.status,success:false,reason:broken.reason};
