@@ -70,13 +70,11 @@ function segment(registry,source,sourcePort,srcIp,target,targetPort,dstIp){
  const observed=createEngine(scenario).query({type:"network.ping",sourceId:"left",targetId:"right"});
  return observed.success?{success:true}:fail("segment_down",observed.reason||"Liaison IP inaccessible");
 }
-export function observeSiteVpnPing(registry,routerAId,routerBId,sourceId,targetId,addresses){
- if(!registry?.explorePhysicalPath)return fail("registry_missing","Registre physique indisponible");
- const a=asset(registry,routerAId),b=asset(registry,routerBId),
-  source=registry?.getAsset?.(sourceId),target=registry?.getAsset?.(targetId);
- if(!a||!b||!source||!target||new Set([routerAId,routerBId,sourceId,targetId]).size!==4)
-  return fail("assets_missing","Équipements manquants ou identiques");
- if([a,b,source,target].some(x=>x.status!=="En service"))return fail("device_down","Un équipement est arrêté");
+// Validation commune de la paire, indépendante de l'adressage des clients.
+export function validateSiteVpnPair(registry,routerAId,routerBId){
+ const a=asset(registry,routerAId),b=asset(registry,routerBId);
+ if(!a||!b||a.id===b.id)return fail("assets_missing","Routeurs manquants ou identiques");
+ if([a,b].some(x=>x.status!=="En service"))return fail("device_down","Un routeur est arrêté");
  const ca=config(a),cb=config(b);
  if(!ca||!cb||!ca.enabled||!cb.enabled)return fail("tunnel_off","Tunnel VPN désactivé");
  const wa=intf(a,ca.wanPortId),wb=intf(b,cb.wanPortId),
@@ -90,6 +88,35 @@ export function observeSiteVpnPing(registry,routerAId,routerBId,sourceId,targetI
     !same(net(ca.remoteNetwork,ca.remotePrefix),lanB)||
     !same(net(cb.remoteNetwork,cb.remotePrefix),lanA))
   return fail("mirror_mismatch","Configurations des deux VPN non concordantes");
+ return {success:true,ca,cb,wa,wb,la,lb,lanA,lanB};
+}
+// Le relais émet depuis l'interface LAN réelle du routeur, pas depuis
+// une adresse inventée pour le client DHCP. Le domaine client est prouvé en amont.
+export function observeSiteVpnRelay(registry,routerAId,routerBId,clientRouterPortId,serverId,serverPortId,serverIp){
+ const tunnel=validateSiteVpnPair(registry,routerAId,routerBId);
+ if(!tunnel.success)return tunnel;
+ const a=asset(registry,routerAId),b=asset(registry,routerBId),server=registry.getAsset(serverId);
+ const {ca,cb,wa,wb,lb,lanB}=tunnel;
+ if(clientRouterPortId!==ca.lanPortId)return fail("client_invalid","Interface LAN du VPN requise");
+ if(!server||server.id===a.id||server.id===b.id||server.status!=="En service")return fail("device_down","Serveur indisponible");
+ if(!serverIp||!same(net(serverIp.address,serverIp.prefix),lanB)||serverIp.gateway!==lb.address||serverIp.address===lb.address)
+  return fail("address_invalid","Adresse ou passerelle du serveur incorrecte");
+ for(const [left,lp,lip,right,rp,rip] of [[a,ca.wanPortId,wa,b,cb.wanPortId,wb],[b,cb.lanPortId,lb,server,serverPortId,serverIp]]){
+  const checked=segment(registry,left,lp,lip,right,rp,rip);
+  if(!checked.success)return checked;
+ }
+ return {success:true,status:"ok"};
+}
+export function observeSiteVpnPing(registry,routerAId,routerBId,sourceId,targetId,addresses){
+ if(!registry?.explorePhysicalPath)return fail("registry_missing","Registre physique indisponible");
+ const a=asset(registry,routerAId),b=asset(registry,routerBId),
+  source=registry?.getAsset?.(sourceId),target=registry?.getAsset?.(targetId);
+ if(!a||!b||!source||!target||new Set([routerAId,routerBId,sourceId,targetId]).size!==4)
+  return fail("assets_missing","Équipements manquants ou identiques");
+ if([a,b,source,target].some(x=>x.status!=="En service"))return fail("device_down","Un équipement est arrêté");
+ const tunnel=validateSiteVpnPair(registry,a.id,b.id);
+ if(!tunnel.success)return tunnel;
+ const {ca,cb,wa,wb,la,lb,lanA,lanB}=tunnel;
  const srcPort=source.ports.filter(p=>p.type==="ethernet-rj45");
  const dstPort=target.ports.filter(p=>p.type==="ethernet-rj45");
  if(srcPort.length!==1||dstPort.length!==1)return fail("client_invalid","Ce lot exige un port RJ45 par PC");

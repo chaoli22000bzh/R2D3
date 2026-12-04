@@ -5,6 +5,8 @@ import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {validateRouterRelayInterfaces} from "./router-dhcp-service-v1.js?v=1.3.0";
+import {observeSiteVpnRelay} from "./router-vpn-site-v01.js";
+import {checkAssemblyConflicts} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 const subnet=(address,prefix)=>{
  if(typeof address!=="string"||!Number.isInteger(prefix)||prefix<1||prefix>30)return null;
@@ -13,6 +15,25 @@ const subnet=(address,prefix)=>{
 };
 const noResponse=reason=>({status:"ok",kind:"relay_no_response",reason});
 const unknownRelay=reason=>({status:"unavailable",reason});
+// Uniquement le LAN du VPN site à site existant. Pas de route de secours
+// pour une interface locale déjà candidate, ni de diffusion DHCP sur le WAN.
+function observeVpnRelay(registry,authority,clientPortId,server,serverPort,serverDomain){
+ const local=authority.routerConfig?.siteVpn;
+ if(!local||!local.enabled||clientPortId!==local.lanPortId)return noResponse("relay_path_down");
+ if(subnet(serverPort.ipv4.address,local.remotePrefix)!==subnet(local.remoteNetwork,local.remotePrefix))return noResponse("relay_path_down");
+ const peers=registry.listAssets().filter(a=>a.id!==authority.id&&a.routerConfig?.siteVpn&&
+  a.routerConfig.interfaces?.[a.routerConfig.siteVpn.wanPortId]?.address===local.peerAddress);
+ if(peers.length>1)return unknownRelay("relay_vpn_peer_not_determined");
+ if(peers.length!==1)return noResponse("relay_path_down");
+ const peer=peers[0],remote=peer.routerConfig.siteVpn;
+ if(!serverDomain.sourcePorts.includes(remote.lanPortId))return noResponse("relay_path_down");
+ const endpoints=[{assetId:server.id,portId:serverPort.id},
+  ...[ [authority,local],[peer,remote] ].flatMap(([a,c])=>[c.wanPortId,c.lanPortId].map(portId=>({assetId:a.id,portId})))];
+ if(checkAssemblyConflicts(registry,endpoints))return noResponse("ip_conflict");
+ const view={getAsset:id=>registry.getAsset(id),explorePhysicalPath:(from,to)=>({connected:observeAssemblyLayer2(registry,from,to).success})};
+ const result=observeSiteVpnRelay(view,authority.id,peer.id,clientPortId,server.id,serverPort.id,serverPort.ipv4);
+ return result.success?{status:"ok",enabled:true}:noResponse(result.code);
+}
 function observeRelay(registry,assetId,portId,authority,clientInterface,iface,helper){
  const servers=[];
  for(const a of registry.listAssets()){
@@ -27,6 +48,7 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
  const {asset,port}=servers[0];
  if(asset.status!=="En service")return noResponse("offline");
  const isVlan=typeof clientInterface==="number";
+ let viaVpn=false;
  if(!iface||subnet(iface.address,iface.prefix)===null)return unknownRelay("relay_client_interface_invalid");
  if(isVlan){
   if(!authority.routingConfig?.routingEnabled||!iface.enabled)return noResponse("routing_or_svi_disabled");
@@ -48,10 +70,19 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
   if(domain.storm)return noResponse("broadcast_storm");
   if(domain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
   const ports=authority.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id));
-  if(!ports.length)return noResponse("relay_path_down");
-  if(ports.length!==1)return unknownRelay("relay_router_port_not_determined");
-  const path=validateRouterRelayInterfaces(registry,authority.id,clientInterface.id,ports[0].id,helper.serverAddress);
-  if(!path.success)return unknownRelay(path.code);
+  if(!ports.length){
+   // Une destination appartenant à un LAN local ne doit jamais basculer
+   // artificiellement vers le VPN après une coupure de câble.
+   const localDestination=Object.values(authority.routerConfig.interfaces).some(i=>["lan","dmz"].includes(i.role)&&i.mode==="static"&&subnet(i.address,i.prefix)!==null&&subnet(helper.serverAddress,i.prefix)===subnet(i.address,i.prefix));
+   if(localDestination)return noResponse("relay_path_down");
+   const path=observeVpnRelay(registry,authority,clientInterface.id,asset,port,domain);
+   if(!path.enabled)return path;
+   viaVpn=true;
+  }else{
+   if(ports.length!==1)return unknownRelay("relay_router_port_not_determined");
+   const path=validateRouterRelayInterfaces(registry,authority.id,clientInterface.id,ports[0].id,helper.serverAddress);
+   if(!path.success)return unknownRelay(path.code);
+  }
  }
  const source=subnet(iface.address,iface.prefix);
  const pools=asset.dhcpServerConfig.pools.filter(p=>p.prefix===iface.prefix&&
@@ -59,7 +90,7 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
  if(!asset.dhcpServerConfig.enabled||pools.length===0)
   return noResponse(asset.dhcpServerConfig.enabled?"missing_pool":"service_disabled");
  if(pools.length!==1)return unknownRelay("relay_pool_not_determined");
- return {status:"ok",kind:isVlan?"relay_vlan":"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,enabled:true};
+ return {status:"ok",kind:viaVpn?"relay_vpn":isVlan?"relay_vlan":"relay_router",serverId:asset.id+"/dhcp-service",poolId:pools[0].id,enabled:true};
 }
 function observePeer(registry,assetId,portId,a,p){
  const unknown=reason=>({status:"unavailable",reason});
@@ -203,7 +234,7 @@ export function assemblyDhcpTransport(registry,projection){
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","box_lan","box_bridge_wan","relay_router","relay_vlan","relay_no_response","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","box_lan","box_bridge_wan","relay_router","relay_vlan","relay_vpn","relay_no_response","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);
