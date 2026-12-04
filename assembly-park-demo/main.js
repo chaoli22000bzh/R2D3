@@ -14,6 +14,7 @@ import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.13";
 import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js?v=1.4.13";
 import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.13";
 import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.13";
+import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.13";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
@@ -149,7 +150,7 @@ function mount(){
  if(a4Mode){
   desktopRoot.replaceChildren();const title=document.createElement("h2");title.textContent="Postes de travail";desktopRoot.append(title);
   const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
-  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId}));}
+  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,applications:[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin}]}));}
  }
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
