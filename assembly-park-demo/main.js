@@ -13,11 +13,13 @@ import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.13";
 import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js?v=1.4.13";
 import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.13";
+import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.13";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
-const globalMode=new URLSearchParams(location.search).get("global")==="1";
+const a4Mode=new URLSearchParams(location.search).get("a4")==="1";
+const globalMode=a4Mode||new URLSearchParams(location.search).get("global")==="1";
 const smbMode=globalMode||new URLSearchParams(location.search).get("smb")==="1";
 const smtpMode=globalMode||!smbMode&&new URLSearchParams(location.search).get("smtp")==="1";
 const usbMode=smtpMode||smbMode||new URLSearchParams(location.search).get("usb")==="1";
@@ -125,7 +127,7 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
@@ -143,6 +145,12 @@ function mount(){
  if(smtpMode)views.push(mountAssemblyMailInbox({root:mailRoot,assembly,commandId}));
  const cloudRoot=document.getElementById("cloud-view");cloudRoot.hidden=!globalMode;
  if(globalMode)views.push(mountAssemblyCloudView({root:cloudRoot,assembly,commandId,mountIdentityLogin}));
+ const desktopRoot=document.getElementById("desktops");desktopRoot.hidden=!a4Mode;
+ if(a4Mode){
+  desktopRoot.replaceChildren();const title=document.createElement("h2");title.textContent="Postes de travail";desktopRoot.append(title);
+  const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
+  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId}));}
+ }
  views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
