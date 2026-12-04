@@ -605,6 +605,34 @@ try{
   assert.equal(afterClose.sessions.find(x=>x.id===js[0].id).active,true);
   assert.deepEqual(errors,[]);
   console.log("PASS A4.2 sessions, profils, administration et refus, "+(mobile?"smartphone sombre":"PC clair"));
+
+  // A4.3 : même parc, mêmes bureaux, fichier canonique du partage.
+  await pc1.locator('[name="identity-session"]').selectOption(js[0].id);
+  await open(pc1);
+  const explorer=pc1.locator(".c2win-hosted");
+  await explorer.locator('[name="identity-resource"]').selectOption("smb:share-1");
+  await explorer.getByRole("heading",{name:"Comptabilite",exact:true}).waitFor();
+  await explorer.locator('[name="identity-file-name"]').fill("a4-explorateur.txt");
+  await explorer.locator('[name="identity-file-content"]').fill("Contenu fictif A4");
+  await explorer.getByRole("button",{name:"Créer un fichier",exact:true}).click();
+  await explorer.getByRole("button",{name:"a4-explorateur.txt",exact:true}).click();
+  await explorer.locator("pre").getByText("Contenu fictif A4",{exact:true}).waitFor();
+  const fileState=JSON.parse(await exportPark());
+  assert.equal(fileState.modules.identity.files.filter(f=>f.name==="a4-explorateur.txt").length,1);
+  await login(pc2,"account-2","0");await open(pc2);
+  const explorer2=pc2.locator(".c2win-hosted");
+  await explorer2.locator('[name="identity-resource"]').selectOption("smb:share-1");
+  await explorer2.getByRole("button",{name:"a4-explorateur.txt",exact:true}).click();
+  await explorer2.locator("pre").getByText("Contenu fictif A4",{exact:true}).waitFor();
+  await explorer2.locator('[name="identity-file-name"]').fill("a4-renomme.txt");
+  await explorer2.getByRole("button",{name:"Renommer a4-explorateur.txt",exact:true}).click();
+  await explorer.getByRole("button",{name:"a4-renomme.txt",exact:true}).waitFor();
+  assert.equal(await explorer.getByRole("button",{name:"a4-explorateur.txt",exact:true}).count(),0);
+  await explorer2.getByRole("button",{name:"Supprimer a4-renomme.txt",exact:true}).click();
+  assert.equal(await explorer.getByRole("button",{name:"a4-renomme.txt",exact:true}).count(),0);
+  assert.deepEqual(errors,[]);
+  console.log("PASS A4.3 explorateur SMB commun, "+(mobile?"smartphone sombre":"PC clair"));
+
   await page.close();console.log("PASS A4.1 bureaux, stockage partagé, état réel et restauration, "+(mobile?"smartphone sombre":"PC clair"));
  }
 }finally{await browser.close();}
