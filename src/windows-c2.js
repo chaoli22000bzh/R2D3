@@ -33,6 +33,7 @@ class C2Windows11{
  }
  bind(){
   this.listener=e=>{
+   if(this.host&&e.target.closest('.c2win-hosted'))return;
    const close=e.target.closest('[data-close]');if(close){this.close();return}
    const f=e.target.closest('[data-file]');if(f){this.openFile(f.dataset.file,f.dataset.with||'');return}
    const x=e.target.closest('[data-c2]');
