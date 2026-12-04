@@ -1,13 +1,13 @@
-import {createAssetRegistry,installDesktopProfile,installScreenProfile} from "../src/asset-profiles.js?v=1.4.6";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.6";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.6";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.6";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.6";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.6";
-import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.6";
-import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.6";
-import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.6";
-import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.6";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.7";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.7";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.7";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.7";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.7";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.7";
+import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.7";
+import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.7";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.7";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.7";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
@@ -31,6 +31,20 @@ must(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"GE",start:1,coun
 for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server"])must(registry.setProfileNetworkCapability(swp.id,c,true));
 must(registry.createAsset(swp.id,{name:"SW-L3"}));must(createWifiAccessPoint(registry,{name:"AP01"}));
 if(new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
+if(new URLSearchParams(location.search).get("print")==="1"){
+ const pc2=must(registry.createAsset(pc.profileId,{name:"PC02"})).asset;
+ const imp=must(registry.createAsset(installMonochromePrinterProfile(registry).profile.id,{name:"IMP01"})).asset;
+ const mfc=must(registry.createAsset(installColorMfcProfile(registry).profile.id,{name:"MFC01"})).asset;
+ const simple=must(registry.createProfile("Switch simple")).profile;
+ must(registry.addPortGroup(simple.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ must(registry.setProfileNetworkCapability(simple.id,"ethernet-switching",true));
+ const sw=must(registry.createAsset(simple.id,{name:"SW-PRINT"})).asset;
+ [pc,pc2,imp,mfc].forEach((a,i)=>{
+  const port=a.ports.find(p=>p.type==="ethernet-rj45");
+  must(registry.setAssetInterfaceIpv4(a.id,port.id,{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:null,dns:[]}));
+  const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,port.id));must(registry.connectCableEnd(wire.id,1,sw.ports[i].id));
+ });
+}
 const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState()};
 let assembly=createAssembly({scenario}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
