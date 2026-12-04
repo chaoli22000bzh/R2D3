@@ -4,6 +4,34 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const sameKeys=(o,keys)=>obj(o)&&JSON.stringify(Object.keys(o).sort())===JSON.stringify([...keys].sort());
+// Schéma de distribution Identity Access 1.0.0 : contrôle de structure à la frontière V6.
+// Les références, autorisations et contraintes métier restent validées par le moteur natif.
+function validateIdentityShape(state){
+ const reject=()=>{throw Error("Structure Identity Access inattendue.");};
+ const string=v=>typeof v==="string",nullable=v=>v===null||string(v),bool=v=>typeof v==="boolean",counter=v=>Number.isSafeInteger(v)&&v>=0;
+ const array=check=>v=>Array.isArray(v)&&v.every(check);
+ const record=(required,optional={})=>v=>obj(v)&&Object.keys(v).every(k=>own(required,k)||own(optional,k))&&Object.entries(required).every(([k,test])=>own(v,k)&&test(v[k]))&&Object.entries(optional).every(([k,test])=>!own(v,k)||test(v[k]));
+ const acl=array(record({principalId:string,level:string,inheritable:bool},{converted:v=>v===true}));
+ const mappings=array(record({letter:string,shareId:string}));
+ const counters=v=>obj(v)&&Object.entries(v).every(([k,n])=>["domain","account","group","folder","file","share","session","profile","driveRule","ou"].includes(k)&&counter(n));
+ const shape=record({
+  format:string,schemaVersion:counter,revision:counter,nextIds:counters,
+  domain:v=>v===null||record({id:string,shortName:string,dnsName:string,controllerAssetIds:array(string)})(v),
+  machineMemberships:array(record({machineId:string,joined:bool},{ouId:nullable})),
+  organizationalUnits:array(record({id:string,name:string},{parentId:nullable})),
+  accounts:array(record({id:string,kind:string,ownerId:string,login:string,enabled:bool,locked:bool,credentialRevision:counter},{displayName:string,ouId:nullable})),
+  groups:array(record({id:string,kind:string,ownerId:string,name:string},{ouId:nullable})),
+  groupMemberships:array(record({groupId:string,memberType:string,memberId:string})),
+  administratorAssignments:array(v=>record({principalId:string,scope:x=>x==="domain"})(v)||record({principalId:string,scope:x=>x==="machine",machineId:string})(v)),
+  folders:array(record({id:string,machineId:string,name:string,inheritanceEnabled:bool,acl},{parentId:nullable})),
+  files:array(record({id:string,folderId:string,name:string,content:string})),
+  shares:array(record({id:string,machineId:string,folderId:string,name:string,acl})),
+  sessions:array(record({id:string,machineId:string,accountId:string,kind:string,active:bool,profileId:string,mappedDrives:mappings})),
+  profiles:array(record({id:string,machineId:string,accountId:string})),
+  driveMappingRules:array(record({id:string,principalId:string,shareId:string,letter:string}))
+ });
+ if(!shape(state))reject();
+}
 export function validateSmbPaths(paths){
  return Array.isArray(paths)&&paths.every(p=>parseSmbUnc(p))&&new Set(paths.map(p=>p.toLowerCase())).size===paths.length;
 }
@@ -24,8 +52,9 @@ export function createAssemblySmb({assembly,definition,identityModule,resolveSmb
  validateConfig(definition.scanPaths);
  let config=validateConfig(savedConfig??definition.scanPaths);
  const make=savedState=>createAssemblyIdentityIntegration({assembly,machines,identityModule,scenario:definition.scenario,savedState}).engine;
+ if(savedIdentity!==undefined)validateIdentityShape(savedIdentity);
  let engine=make(savedIdentity),candidate=null;
- if(savedIdentity!==undefined&&!sameKeys(savedIdentity,Object.keys(make().exportState())))throw Error("État Identity Access inattendu");
+ validateIdentityShape(engine.exportState());
  const clients=new Map(),sessionServers=new Map();
  const resolveServer=name=>typeof name==="string"?aliases.get(name.toLowerCase())??null:null;
  const current=()=>candidate??engine;
