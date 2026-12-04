@@ -1,4 +1,5 @@
 import test from "node:test";
+import {createMailNetworkClient} from "../src/mail-network-client-v1.js";
 import assert from "node:assert/strict";
 import {createMailEngine} from "../src/mail-core.js";
 const email="julie@atelier.test";
@@ -18,4 +19,25 @@ test("A4.4 archive : import atomique, doublons, purge et reprise",()=>{
  const saved=e.exportState();
  assert.deepEqual(createMailEngine(scenario,saved).exportState(),saved);
  assert.equal(saved.messages.length,0);
+});
+
+test("A4.4 : transport, pièces jointes, indisponibilités indépendantes et lecture locale",()=>{
+ const accounts=["imap","pop3","m365"].map(type=>{const email=type+"@atelier.test";return {email,type,settings:type==="m365"?{username:email,password:"demo"}:{incomingHost:type+".atelier.test",incomingPort:type==="imap"?"993":"995",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"demo",outgoingHost:"smtp.atelier.test",outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"demo"}};});
+ const engine=createMailEngine({accounts,messages:[]}),down=new Set();
+ const client=createMailNetworkClient({getEngine:()=>engine,observe:({service})=>({status:"ok",success:!down.has(service)})});
+ const configs=accounts.map(a=>({email:a.email,type:a.type,...a.settings}));
+ for(const a of configs)assert.equal(client.validateAccount(a).success,true);
+ const message={from:configs[0].email,to:configs[1].email,subject:"Rapport A4",body:"Document fictif",attachments:[{name:"rapport.pdf"}]};
+ const sent=client.send(message);assert.equal(sent.success,true);
+ assert.equal(engine.exportState().messages.length,2);
+ const received=client.sync().find(m=>m.folder==="inbox");assert.deepEqual(received.attachments,message.attachments);
+ down.add("pop3");const before=engine.exportState();assert.equal(client.markRead(received.id).code,"read_local");assert.equal(client.sync().find(m=>m.id===received.id).read,true);assert.deepEqual(engine.exportState(),before);
+ assert.equal(client.validateAccount(configs[1]).success,false);assert.equal(client.validateAccount(configs[0]).success,true);
+ down.delete("pop3");assert.equal(client.sync().find(m=>m.id===received.id).read,true);
+ for(const [service,idx] of [["imap",0],["pop3",1],["m365",2],["smtp",0]]){
+  down.add(service);const initial=engine.exportState();assert.equal(client.validateAccount(configs[idx]).success,false);assert.deepEqual(engine.exportState(),initial);down.delete(service);
+ }
+ down.add("smtp");const initial=engine.exportState();assert.equal(client.send(message).success,false);assert.deepEqual(engine.exportState(),initial);down.delete("smtp");
+ assert.equal(client.send({...message,from:configs[2].email}).success,true);
+ assert.equal(engine.exportState().messages.length,4);
 });
