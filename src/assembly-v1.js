@@ -11,6 +11,7 @@ import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
+import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -140,6 +141,13 @@ export function createAssembly({scenario,savedState}={}){
     normalized.config.ipv4=base.config.ipv4;
     normalized.config.networkOptions=base.config.networkOptions;
    }else if(state.runtime[key]!==undefined)fail();
+   // États Web explicitement commandés dans le Core, sur une interface cliente.
+   if(own(normalized.config,"applicationServices")){
+    const m=proj.mapping.find(x=>x.objectId===key),services=normalized.config.applicationServices;
+    if(!base.config.ipv4||!m||m.configurationDeferred||!obj(services)||
+       Object.entries(services).some(([name,enabled])=>!["http","https"].includes(name)||typeof enabled!=="boolean"))fail();
+    delete normalized.config.applicationServices;
+   }
    if(JSON.stringify(normalized)!==JSON.stringify(base))fail();
   }
   if(Object.keys(state.runtime).some(k=>!state.objectsById[k]))fail();
@@ -177,6 +185,13 @@ export function createAssembly({scenario,savedState}={}){
    case "network.snapshot":return {status:"ok",state:copy(network)};
    case "network.notifications":return observeWindowsConflictNotice(registry,q.targetId);
    case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
+   case "network.applicationService":{
+    const m=projection.mapping.find(x=>x.assetId===q.targetId&&x.portId===q.portId);
+    if(!m||m.configurationDeferred||!["http","https"].includes(q.service))return {status:"unknown"};
+    if(m.administrativeStatus!=="En service")return {status:"unavailable"};
+    return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
+   }
+   case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     return observeAssemblyInternet(registry,source,q,definition.internetServices);
@@ -229,6 +244,18 @@ export function createAssembly({scenario,savedState}={}){
   let run;
   let dhcpCandidate,clockCandidate,dnsCandidate;
   switch(c.type){
+   case "network.setApplicationService":{
+    if(!id(p.portId)||!["http","https"].includes(p.service)||typeof p.enabled!=="boolean")break;
+    const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
+    if(!m||m.configurationDeferred||m.administrativeStatus!=="En service")break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network);
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:m.objectId,params:{service:p.service,enabled:p.enabled}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true};
+    };break;
+   }
    case "network.admin.configure":{
     const operation=p.operation,args=p.args;
     if(!Array.isArray(args)||typeof operation!=="string")break;
