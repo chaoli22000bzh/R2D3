@@ -768,7 +768,7 @@ test("A2.6.4 : ajout, raccordement, configuration et retrait d'un poste en explo
    const k=key(a,p);
    assert.deepEqual(state.objectsById[k],before.objectsById[k]);assert.deepEqual(state.runtime[k],before.runtime[k]);
    assert.deepEqual(state.domainState.dnsCaches[k],before.domainState.dnsCaches[k]);
-   assert.deepEqual(state.domainState.arpCaches[k],before.domainState.arpCaches[k]);
+   assert.deepEqual(state.domainState.arpCaches?.[k],before.domainState.arpCaches?.[k]);
    assert.equal(h.query({type:"network.interfaces",targetId:a.id}).interfaces.find(x=>x.id===p.id).ipv4.address,state.objectsById[k].config.ipv4.address);
   }
   assert.equal(state.simulationClock,30);assert.equal(ping().success,true,JSON.stringify(ping()));
