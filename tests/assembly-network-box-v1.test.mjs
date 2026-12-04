@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const r=createAssetRegistry(),box=r.createBoxComposite("BOX").asset,p=r.createProfile("PC").profile;
@@ -86,4 +87,18 @@ test("A2.5.2a : Bridge LAN1, bail opérateur explicite, aucune translation",()=>
  const before=h.exportState();assert.equal(q(f.a).success,false);assert.deepEqual(h.exportState(),before);
  for(const x of [f.a,f.b])assert.equal(h.dispatch({commandVersion:1,id:"lease-"+x.id,type:"network.dhcp.request",targetId:x.id,params:{portId:x.ports[0].id}}).status,"applied");
  const saved=h.exportState();assert.equal(q(f.a).success,true,JSON.stringify(q(f.a)));assert.equal(q(f.a).mode,"bridge");assert.equal(q(f.a).nat,undefined);assert.equal(q(f.b).success,false);assert.deepEqual(h.exportState(),saved);
+});
+
+test("A2.5.4 : administration Box canonique, WAN statique, bridge et restauration",()=>{
+ const f=fixture(),scenario=f.scenario();let h=createAssembly({scenario}),n=0;
+ const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"box-admin-"+(++n)});
+ const wan={mode:"static",address:"90.14.10.250",prefix:24,gateway:"90.14.10.1",dns:["8.8.8.8"]};
+ ok(facade.setBoxWanConfig(f.box.id,wan));
+ assert.deepEqual(facade.getAsset(f.box.id).boxConfig.wan,wan);
+ const before=h.exportState();assert.equal(facade.setBoxMode(f.box.id,"invalid").success,false);assert.deepEqual(h.exportState(),before);
+ ok(facade.setBoxMode(f.box.id,"bridge"));
+ assert.equal(facade.getAsset(f.box.id).boxConfig.mode,"bridge");
+ const lease=h.dispatch({commandVersion:1,id:"bridge-lease",type:"network.dhcp.request",targetId:f.a.id,params:{portId:f.a.ports[0].id}});
+ assert.equal(lease.status,"applied");assert.equal(lease.result.dhcpStatus,"apipa");
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
 });
