@@ -19,6 +19,7 @@ export function createAssemblyAdminRegistry({assembly,commandId}){
    const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.management.dhcp.request",targetId:id,params:{},expectedRevision:assembly.getSnapshot().revision});
    return r.status==="applied"?{...r.result,success:true,code:r.result.dhcpStatus,message:r.result.dhcpStatus==="apipa"?"Aucun bail DHCP : APIPA attribuée par le Core.":"Bail DHCP attribué par le Core."}:{success:false,code:r.code,message:r.message};
   },
+  getBoxWanEffective:id=>query("network.box.wan",{targetId:id}).configuration??null,
   setBoxMode:(id,mode)=>dispatch(id,"setBoxMode",[mode]),
   setBoxLanConfig:(id,config)=>dispatch(id,"setBoxLanConfig",[config]),
   setBoxWanConfig:(id,config)=>dispatch(id,"setBoxWanConfig",[config]),

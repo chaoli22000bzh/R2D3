@@ -83,8 +83,8 @@ try{
   await cab.getByRole("button",{name:"Créer un câble libre",exact:true}).click();
   assert.equal(await visual.locator(".cv-wire-incomplete").count(),1);
   // A2.3 : repartir du banc initial pour vérifier les services réels.
-  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.5");
-  assert.equal(await page.title(),"Parc informatique | 1.4.5");
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.6");
+  assert.equal(await page.title(),"Parc informatique | 1.4.6");
   const services=page.locator("#services");
   await network.locator("[name=network-asset]").selectOption({label:"PC01"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
@@ -151,7 +151,9 @@ try{
   await admin.getByText(/^169\.254\./).first().waitFor();
   await admin.locator("[name=admin-asset]").selectOption({label:"RTR-DHCP"});
   await admin.getByRole("button",{name:"Ports et IPv4",exact:true}).waitFor();
-  assert.equal(await admin.getByRole("button",{name:"PAT entrant",exact:true}).count(),0);
+  await admin.getByRole("button",{name:"PAT entrant",exact:true}).click();
+   await admin.getByRole("button",{name:"VPN nomade",exact:true}).click();
+   await admin.getByRole("button",{name:"VPN site à site",exact:true}).click();
   await admin.locator("[name=admin-asset]").selectOption({label:"AP01"});
   await admin.locator("[data-tab=networks]").waitFor();
   await admin.locator("[data-tab=lan]").click();
@@ -160,7 +162,7 @@ try{
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
   const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.5").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.6").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   assert.deepEqual(errors,[]);await page.close();console.log("PASS parc partagé et composants, thème "+colorScheme);
  }
 }finally{await browser.close();}
