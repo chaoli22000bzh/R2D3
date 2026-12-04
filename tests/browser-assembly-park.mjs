@@ -577,6 +577,34 @@ try{
   assert.ok(mobile?boxes[1].y>boxes[0].y:boxes[1].x>boxes[0].x);
   assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
   assert.deepEqual(modules.filter(u=>u.pathname.includes("/src/")&&u.searchParams.get("v")!=="1.4.13").map(u=>u.href),[]);
+
+  // A4.2 : poursuivre sur le même parc restauré, sans nouvelle campagne ni nouvelle page.
+  const login=async(p,id,secret)=>{await p.locator('[name="identity-account"]').selectOption(id);await p.locator('[name="credential-revision"]').fill(secret);await p.getByRole("button",{name:"Ouvrir la session",exact:true}).click();};
+  await login(pc2,"account-2","99");await pc2.getByText("credential_rejected",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),state,"Une connexion refusée ne change pas le parc");
+  await login(pc1,"account-2","0");await pc1.getByText("session_opened",{exact:true}).waitFor();
+  await login(pc2,"account-2","0");await pc2.getByText("session_opened",{exact:true}).waitFor();
+  await pc1.locator(".c2win-remote").getByText(/Julie Martin/).waitFor();await pc2.locator(".c2win-remote").getByText(/Julie Martin/).waitFor();
+  const identityState=JSON.parse(await exportPark()).modules.identity;
+  const js=identityState.sessions.filter(x=>x.accountId==="account-2"&&x.active);assert.equal(js.length,2);assert.notEqual(js[0].profileId,js[1].profileId);assert.notEqual(js[0].machineId,js[1].machineId);
+  assert.ok(js.every(x=>x.mappedDrives.some(d=>d.letter==="S")));
+  const adminOpen=async p=>{await p.locator('.c2win-icons [data-app="identity-admin"]').click();return p.locator(".c2win-hosted");};
+  const form=await adminOpen(pc2),accounts=form.locator("section").filter({has:form.getByRole("heading",{name:"Comptes",exact:true})});
+  await accounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");
+  await accounts.getByLabel("Portée",{exact:true}).selectOption("domain");
+  const beforeDenied=JSON.parse(await exportPark());await accounts.getByRole("button",{name:"Créer le compte",exact:true}).click();await form.getByText("administrator_required",{exact:true}).waitFor();
+  assert.deepEqual(JSON.parse(await exportPark()),beforeDenied);
+  await pc1.locator('[name="identity-session"]').selectOption("session-1");await pc1.locator(".c2win-remote").getByText(/Administrateur fictif/).waitFor();
+  const adminForm=await adminOpen(pc1),adminAccounts=adminForm.locator("section").filter({has:adminForm.getByRole("heading",{name:"Comptes",exact:true})});
+  await adminAccounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");await adminAccounts.getByLabel("Portée",{exact:true}).selectOption("domain");await adminAccounts.getByRole("button",{name:"Créer le compte",exact:true}).click();
+  await adminForm.getByText("account_created",{exact:true}).waitFor();
+  assert.ok(JSON.parse(await exportPark()).modules.identity.accounts.some(a=>a.login==="sophie-a4"));
+  await pc2.getByRole("button",{name:"Fermer la session",exact:true}).click();await pc2.getByText("session_closed",{exact:true}).waitFor();
+  const afterClose=JSON.parse(await exportPark()).modules.identity;
+  assert.equal(afterClose.sessions.find(x=>x.id===js[1].id).active,false);
+  assert.equal(afterClose.sessions.find(x=>x.id===js[0].id).active,true);
+  assert.deepEqual(errors,[]);
+  console.log("PASS A4.2 sessions, profils, administration et refus, "+(mobile?"smartphone sombre":"PC clair"));
   await page.close();console.log("PASS A4.1 bureaux, stockage partagé, état réel et restauration, "+(mobile?"smartphone sombre":"PC clair"));
  }
 }finally{await browser.close();}
