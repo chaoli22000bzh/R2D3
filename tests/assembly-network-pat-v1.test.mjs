@@ -62,12 +62,24 @@ test("A2.5.2 : PAT Routeur HTTPS publié, source WAN et état service explicites
   assert.ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}).success);
  }
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a252-router-web",scenarioVersion:"1",registry:r.exportState()};
- const h=createAssembly({scenario});let n=0;
- const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"rpat-"+(++n)});
+ let h=createAssembly({scenario});let n=0;
+ let facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"rpat-"+(++n)});
  const q=(patch={})=>h.query({type:"network.pat.inbound",gatewayId:router.id,sourceId:outside.id,sourcePortId:outside.ports[0].id,wanAddress:"203.0.113.10",protocol:"tcp",port:8443,service:"https",...patch});
  const rule=addRouterPatRule(facade,router.id,{wanPortId:wan.id,protocol:"tcp",externalPort:8443,internalAddress:"192.168.10.10",internalPort:443});
  assert.ok(rule.success);assert.equal(q().success,false);
  const response=h.dispatch({commandVersion:1,id:"rpat-"+(++n),type:"network.setApplicationService",targetId:server.id,params:{portId:server.ports[0].id,service:"https",enabled:true}});
  assert.equal(response.status,"applied",JSON.stringify(response));assert.equal(q().success,true,JSON.stringify(q()));assert.equal(q({sourceId:server.id,sourcePortId:server.ports[0].id}).success,false);
  const saved=h.exportState();assert.equal(q({service:"http"}).success,false);assert.deepEqual(h.exportState(),saved);
+ // A2.5.1 : changement WAN via administration, observation immédiate et restauration.
+ const nextWan="203.0.113.11";
+ const changed=configureRouterPort(facade,router.id,wan.id,{role:"wan",mode:"static",address:nextWan,prefix:24});
+ assert.equal(changed.success,true,JSON.stringify(changed));
+ assert.equal(q().success,false,"ancienne adresse WAN non publiée");
+ assert.equal(q({wanAddress:nextWan}).success,true,JSON.stringify(q({wanAddress:nextWan})));
+ const after=h.exportState();
+ h=createAssembly({scenario,savedState:after});
+ facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"rpat-"+(++n)});
+ assert.equal(facade.getAsset(router.id).routerConfig.interfaces[wan.id].address,nextWan);
+ assert.equal(q().success,false);assert.equal(q({wanAddress:nextWan}).success,true);
+ assert.deepEqual(h.exportState(),after);
 });
