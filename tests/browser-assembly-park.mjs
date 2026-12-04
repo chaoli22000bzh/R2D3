@@ -355,7 +355,11 @@ try{
   await login.locator("[data-login-status]").getByText(/incorrect|refusée/i).waitFor();
   await connect("CYBERNET"+slash+"julie","demo-julie");
   await login.locator("[data-login-user]").getByText("Julie Martin",{exact:true}).waitFor();
-  await form.locator("[data-smb-destination]").locator("option").filter({hasText:"Comptabilite"}).waitFor();
+  const destination=form.locator("[data-smb-destination]");
+  await destination.waitFor({state:"visible"});
+  assert.equal(await destination.isEnabled(),true);
+  assert.equal(await destination.locator("option:checked").textContent(),"Comptabilite");
+  assert.equal(await destination.inputValue(),slash+slash+"SRV-FICHIERS"+slash+"Comptabilite");
   await scan("smb-julie.pdf");
   await admin.locator('[data-mfc-tab="journal"]').click();
   await admin.getByText("smb-julie.pdf",{exact:true}).waitFor();await admin.getByText("Julie Martin",{exact:true}).waitFor();
