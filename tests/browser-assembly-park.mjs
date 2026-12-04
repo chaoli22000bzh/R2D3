@@ -599,6 +599,16 @@ try{
   await adminAccounts.getByLabel("Identifiant",{exact:true}).fill("sophie-a4");await adminAccounts.getByLabel("Portée",{exact:true}).selectOption("domain");await adminAccounts.getByRole("button",{name:"Créer le compte",exact:true}).click();
   await adminForm.getByText("account_created",{exact:true}).waitFor();
   assert.ok(JSON.parse(await exportPark()).modules.identity.accounts.some(a=>a.login==="sophie-a4"));
+  // A4.5 : les deux prises en main partagent le parc, mais pas leur session ni leurs droits.
+  await pc1.locator(".c2win-remote").getByText("PRISE EN MAIN À DISTANCE",{exact:true}).waitFor();
+  await pc2.locator(".c2win-remote").getByText("PRISE EN MAIN À DISTANCE",{exact:true}).waitFor();
+  await pc1.locator(".c2win-remote").getByText(/Administrateur fictif/).waitFor();
+  await pc2.locator(".c2win-remote").getByText(/Julie Martin/).waitFor();
+  const remoteBefore=JSON.parse(await exportPark());
+  await pc1.locator(".c2win-window > header [data-close]").click();
+  assert.ok(await pc2.locator(".c2win-hosted").isVisible(),"La fermeture de la vue PC01 préserve celle de PC02");
+  assert.deepEqual(JSON.parse(await exportPark()),remoteBefore,"Fermer une fenêtre distante ne ferme ni ne modifie les sessions natives");
+  console.log("PASS A4.5 deux bureaux distants et deux utilisateurs indépendants");
   await pc2.getByRole("button",{name:"Fermer la session",exact:true}).click();await pc2.getByText("session_closed",{exact:true}).waitFor();
   const afterClose=JSON.parse(await exportPark()).modules.identity;
   assert.equal(afterClose.sessions.find(x=>x.id===js[1].id).active,false);
