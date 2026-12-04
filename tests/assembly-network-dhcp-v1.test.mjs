@@ -728,3 +728,62 @@ test("A2.4.4d : IP Helper VLAN via Trunk, plage client et routage désactivé",(
  ok(setSwitchInterVlanRouting(r,l3.id,false));h=createAssembly({scenario:f.scenario()});assert.equal(req(h).result.dhcpStatus,"apipa");
  ok(setSwitchInterVlanRouting(r,l3.id,true));ok(setVlanIpHelper(r,l3.id,10,"192.168.20.2",false));h=createAssembly({scenario:f.scenario()});assert.equal(req(h).result.dhcpStatus,"apipa");
 });
+
+test("A2.6.4 : ajout, raccordement, configuration et retrait d'un poste en exploitation",()=>{
+ const f=fixture(),r=f.reg;
+ const p=r.createProfile("Switch simple").profile;
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:6}));
+ ok(r.setProfileNetworkCapability(p.id,"ethernet-switching",true));
+ const sw=r.createAsset(p.id,{name:"SW"}).asset;
+ const wire=(a,b)=>{const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,a.id));ok(r.connectCableEnd(c.id,1,b.id));return c;};
+ ok(r.disconnectCableEnd(f.cable.id,1));ok(r.connectCableEnd(f.cable.id,1,sw.ports[0].id));
+ wire(f.rt.ports[1],sw.ports[1]);
+ const second=r.createAsset(f.pc.profileId,{name:"PC02"}).asset;
+ const secondPort=second.ports[0];
+ const dhcp={mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]};
+ ok(r.setAssetInterfaceIpv4(second.id,secondPort.id,dhcp));wire(secondPort,sw.ports[2]);
+ const dp=r.createProfile("DNS").profile;ok(r.addPortGroup(dp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));ok(r.setProfileNetworkCapability(dp.id,"dns-server",true));
+ const dns=r.createAsset(dp.id,{name:"DNS"}).asset;
+ ok(r.setAssetInterfaceIpv4(dns.id,dns.ports[0].id,{mode:"static",status:"connected",address:"192.168.10.2",prefix:24,gateway:"192.168.10.1",dns:[]}));
+ ok(r.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"host.atelier.test",type:"A",value:"192.168.10.2",ttl:120}]}]}));
+ wire(dns.ports[0],sw.ports[3]);
+ ok(configureRouterDhcp(r,f.rt.id,{enabled:true,pools:[{...f.pool,dns:["192.168.10.2"]}]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a264-live",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),n=0;
+ const raw=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"a264-"+(++n),type,targetId,params});
+ const cmd=(type,targetId,params)=>{const x=raw(type,targetId,params);assert.equal(x.status,"applied",JSON.stringify(x));return x.result;};
+ const request=(a,p)=>cmd("network.dhcp.request",a.id,{portId:p.id});
+ const read=()=>h.exportState().modules.network;
+ const key=(a,p)=>interfaceObjectId(a.id,p.id);
+ const first=request(f.pc,f.lan),other=request(second,secondPort);
+ assert.equal(first.configuration.address,"192.168.10.100");assert.equal(other.configuration.address,"192.168.10.101");
+ const resolve=(a,p)=>cmd("network.dns.clientResolve",a.id,{portId:p.id,name:"host.atelier.test"}).dnsResult;
+ assert.equal(resolve(f.pc,f.lan).address,"192.168.10.2");assert.equal(resolve(second,secondPort).address,"192.168.10.2");
+ cmd("simulation.advanceTime","simulation-clock",{seconds:30});
+ const before=structuredClone(read());
+ const ping=()=>h.query({type:"network.ping",sourceId:f.pc.id,sourcePortId:f.lan.id,targetId:second.id,targetPortId:secondPort.id});
+ const stable=()=>{
+  const state=read();
+  for(const [a,p] of [[f.pc,f.lan],[second,secondPort]]){
+   const k=key(a,p);
+   assert.deepEqual(state.objectsById[k],before.objectsById[k]);assert.deepEqual(state.runtime[k],before.runtime[k]);
+   assert.deepEqual(state.domainState.dnsCaches[k],before.domainState.dnsCaches[k]);
+   assert.deepEqual(state.domainState.arpCaches[k],before.domainState.arpCaches[k]);
+   assert.equal(h.query({type:"network.interfaces",targetId:a.id}).interfaces.find(x=>x.id===p.id).ipv4.address,state.objectsById[k].config.ipv4.address);
+  }
+  assert.equal(state.simulationClock,30);assert.equal(ping().success,true,JSON.stringify(ping()));
+ };
+ stable();
+ const third=cmd("asset.create","registry",{profileId:f.pc.profileId,info:{name:"PC03"}}).asset;stable();
+ const tp=third.ports[0];
+ cmd("network.ipv4.set",third.id,{portId:tp.id,configuration:dhcp});stable();
+ const cable=cmd("cable.connect","registry",{fromPortId:tp.id,toPortId:sw.ports[4].id}).cable;stable();
+ assert.equal(request(third,tp).configuration.address,"192.168.10.102");stable();
+ const saved=h.exportState();assert.equal(raw("asset.remove",third.id,{}).status,"rejected");assert.deepEqual(h.exportState(),saved);
+ assert.equal(raw("cable.connect","registry",{fromPortId:tp.id,toPortId:sw.ports[5].id}).status,"rejected");assert.deepEqual(h.exportState(),saved);
+ cmd("asset.update",third.id,{info:{name:"PC03-RENOMME"}});stable();
+ cmd("cable.remove",cable.id,{});stable();
+ cmd("asset.remove",third.id,{});stable();
+ assert.equal(h.query({type:"asset.get",targetId:third.id}).status,"unavailable");assert.equal(read().objectsById[key(third,tp)],undefined);
+ const final=h.exportState();h=createAssembly({scenario,savedState:final});assert.deepEqual(h.exportState(),final);stable();
+});
