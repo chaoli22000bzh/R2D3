@@ -217,6 +217,11 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  });
  let raw=JSON.stringify(identityTemplate);for(let i=0;i<templateIds.length;i++)raw=raw.replaceAll('"'+templateIds[i]+'"','"'+assets[i].id+'"');
  const native=JSON.parse(raw);
+ // Session administrative native sur le serveur, nécessaire aux mutations NTFS locales.
+ native.state.sessions.push({id:"session-2",machineId:assets[2].id,accountId:"account-1",kind:"domain",active:true,profileId:"profile-2",mappedDrives:[]});
+ native.state.profiles.push({id:"profile-2",machineId:assets[2].id,accountId:"account-1"});
+ native.state.nextIds.session=Math.max(native.state.nextIds.session??0,2);
+ native.state.nextIds.profile=Math.max(native.state.nextIds.profile??0,2);
  const sep=String.fromCharCode(92),path=sep+sep+"SRV-FICHIERS"+sep+"Comptabilite",login="CYBERNET"+sep+"julie";
  const m1=assets[5].id,m2=assets[6].id;
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a34b",scenarioVersion:"1",registry:registry.exportState(),storage:{spaces:[]},identity:{scenario:native,machines:assets.map((a,i)=>({assetId:a.id,portId:ports[i].id,kind:i<2?"computer":i<5?"server":"mfc"})),servers:{"SRV-FICHIERS":assets[2].id},scanPaths:{[m1]:[path],[m2]:[path]}}};
@@ -252,6 +257,28 @@ test("A3.4b : deux MFC, sessions isolées, dépôt atomique, droits, incidents e
  service(3,"ad-ds",false);service(4,"ad-ds",false);assert.equal(scan(m2,"dc.pdf").code,"smb_domain_controller_unavailable");assert.equal(count("dc.pdf"),0);
  service(4,"ad-ds",true);ok(scan(m2,"dc.pdf"));
  const permission=level=>apply("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"session-1",params:{shareId:"share-1",principalId:"group-2",level}}});
+ const ntfs=level=>apply("identity.command","identity",{request:{type:"ntfs.setPermission",actorSessionId:"session-2",params:{folderId:"folder-2",principalId:"group-2",level,inheritable:true}}});
+ const assertSessions=paths=>{for(const id of [m1,m2]){assert.equal(status(id).identity.accountId,"account-2");assert.deepEqual(status(id).paths,paths);}};
+ const denied=(id,name,code)=>{
+  const before=h.exportState().modules.identity,oldJournal=journal(id).length;
+  const r=scan(id,name);assert.equal(r.success,false);assert.equal(r.code,code);assert.equal(count(name),0);
+  assert.deepEqual(h.exportState().modules.identity,before);
+  assert.equal(journal(id).length,oldJournal+1);assert.equal(journal(id).at(-1).author.accountId,"account-2");assert.equal(journal(id).at(-1).code,code);
+ };
+ // SMB lecture seule, NTFS écriture : le partage limite effectivement le dépôt.
+ ok(permission("read"));assertSessions([]);
+ denied(m1,"droits-smb.pdf","smb_share_insufficient_permission");
+ denied(m2,"droits-smb-mfc2.pdf","smb_share_insufficient_permission");
+ ok(permission("write"));assertSessions([path]);ok(scan(m1,"droits-smb.pdf"));assert.equal(count("droits-smb.pdf"),1);
+ // SMB écriture, NTFS lecture seule : le droit local limite le dépôt.
+ ok(ntfs("read"));assertSessions([]);
+ denied(m1,"droits-ntfs.pdf","smb_ntfs_insufficient_permission");
+ denied(m2,"droits-ntfs-mfc2.pdf","smb_ntfs_insufficient_permission");
+ ok(ntfs("write"));assertSessions([path]);ok(scan(m2,"droits-ntfs.pdf"));assert.equal(count("droits-ntfs.pdf"),1);
+ // Les deux couches sont indépendantes : restaurer seulement SMB ne suffit pas.
+ ok(permission("read"));ok(ntfs("read"));ok(permission("write"));assertSessions([]);
+ denied(m1,"droits-cumules.pdf","smb_ntfs_insufficient_permission");
+ ok(ntfs("write"));assertSessions([path]);ok(scan(m1,"droits-cumules.pdf"));assert.equal(count("droits-cumules.pdf"),1);
  // Le moteur natif décide de l'autorité administrative ; pas de contournement.
  const rejected=cmd("identity.command","identity",{request:{type:"share.setPermission",actorSessionId:"missing",params:{shareId:"share-1",principalId:"group-2",level:"read"}}});assert.equal(rejected.status,"rejected");
  ok(apply("scan.smb.disconnect",m1,{}));assert.equal(status(m1).identity,null);assert.equal(status(m2).identity.accountId,"account-2");
