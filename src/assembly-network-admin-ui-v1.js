@@ -57,7 +57,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
     getUsbSpaceId:()=>usbSelector.value,getStorage:()=>storage,
     getUsbKey:()=>assembly.query({type:"scan.usb",targetId:a.id,spaceId:usbSelector.value}).usb??{inserted:false,available:false,documents:[]},
     getAttempts:()=>query("scan.attempts").attempts??[],
-    submit:req=>req.destination==="smb"?send("scan.submit",{destination:"smb",document:req.document,path:req.config.path}):req.spaceId?send("scan.submit",req):{success:false,message:"Choisir un support USB."},
+    submit:req=>req.destination==="smb"?send("scan.submit",{destination:"smb",document:req.document,path:req.config.path}):req.destination==="smtp"?send("scan.submit",{destination:"smtp",document:req.document,to:req.to}):req.spaceId?send("scan.submit",req):{success:false,message:"Choisir un support USB."},
     exportState:()=>{throw Error("Exporter le parc complet.");}
    };
    const mfcRegistry={...printRegistry,
@@ -73,7 +73,9 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
     destinations:()=>query("scan.smb.status").paths,
     getIdentity:()=>query("scan.smb.status").identity
    }:undefined;
-   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,smbClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
+   const smtp=query("scan.smtp.config");
+   const sharedSmtp=smtp.status==="ok"?{getConfig:()=>query("scan.smtp.config").config,configure:config=>send("scan.smtp.configure",config)}:undefined;
+   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
    return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
   }

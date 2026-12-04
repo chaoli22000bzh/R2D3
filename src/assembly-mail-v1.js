@@ -1,6 +1,7 @@
 /* A3.5b : une autorité Mail Core par serveur et configuration par MFC. */
+import {createMailNetworkClient} from "./mail-network-client-v1.js";
 import {createMailEngine} from "./mail-core.js";
-import {createAssemblySmtpClient} from "./assembly-smtp-client-v1.js?v=1.4.11";
+import {createAssemblySmtpClient} from "./assembly-smtp-client-v1.js?v=1.4.12";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const exact=(v,keys)=>obj(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -11,7 +12,7 @@ const configKeys=["email","host","port","security","username","password"];
 export const validAssemblySmtpConfig=c=>exact(c,configKeys)&&configKeys.every(k=>text(c[k]));
 export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
  const fail=()=>{throw Error("Configuration ou sauvegarde de messagerie incompatible.");};
- if(!exact(definition,["servers","sources","smtpConfig"])||!Array.isArray(definition.servers)||!Array.isArray(definition.sources))fail();
+ if(!exact(definition,["servers","sources","smtpConfig",...(Object.hasOwn(definition??{},"receivers")?["receivers"]:[])])||!Array.isArray(definition.servers)||!Array.isArray(definition.sources))fail();
  const servers=new Map(),sources=new Map(),aliases=new Map();
  for(const s of definition.servers){
   if(!exact(s,["assetId","portId","hostNames","scenario"])||!id(s.assetId)||!id(s.portId)||servers.has(s.assetId)||!Array.isArray(s.hostNames)||!s.hostNames.length||s.hostNames.some(n=>!id(n)))fail();
@@ -21,6 +22,14 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
  for(const s of definition.sources){
   if(!exact(s,["assetId","portId"])||!id(s.assetId)||!id(s.portId)||sources.has(s.assetId)||servers.has(s.assetId))fail();
   sources.set(s.assetId,s);
+ }
+ const receivers=new Map(),clients=new Map();
+ if(!Array.isArray(definition.receivers??[]))fail();
+ for(const a of definition.receivers??[]){
+  if(!exact(a,["assetId","portId","serverId","email"])||!id(a.assetId)||!id(a.portId)||!id(a.email)||receivers.has(a.assetId)||sources.has(a.assetId)||servers.has(a.assetId))fail();
+  const server=servers.get(a.serverId),account=server?.scenario.accounts.find(x=>norm(x.email)===norm(a.email));
+  if(!account||!["imap","pop3"].includes(account.type)||!id(account.settings.incomingHost))fail();
+  receivers.set(a.assetId,{...a,account:{email:account.email,type:account.type,incomingHost:account.settings.incomingHost}});
  }
  const validateConfig=c=>{if(!exact(c,[...sources.keys()])||Object.values(c).some(v=>!validAssemblySmtpConfig(v)))fail();return copy(c);};
  validateConfig(definition.smtpConfig);
@@ -40,6 +49,7 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   for(const [i,e] of state.events.entries()){
    if(!obj(e)||e.id!==i+1)fail();
    if(e.type==="mail.received"){if(!exact(e,["id","type","messageId","to"])||!ids.has(e.messageId)||!text(e.to))fail();}
+   else if(e.type==="mail.read"){if(!exact(e,["id","type","messageId","accountEmail"])||!ids.has(e.messageId)||!text(e.accountEmail))fail();}
    else if(e.type==="smtp.submitted"){if(!exact(e,["id","type","from","to","receivedIds"])||!text(e.from)||!text(e.to)||!Array.isArray(e.receivedIds)||e.receivedIds.some(x=>!ids.has(x)))fail();}
    else fail();
   }
@@ -52,9 +62,26 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===end.assetId&&x.portId===end.portId);
   return m&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium);
  };
- function validate(){if([...sources.values(),...servers.values()].some(s=>!validMapping(s)))fail();}
+ function validate(){if([...sources.values(),...servers.values(),...receivers.values()].some(s=>!validMapping(s)))fail();}
  validate();
+ function observation(receiver){
+  const server=servers.get(receiver.serverId),m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===server.assetId&&x.portId===server.portId);
+  const address=assembly.query({type:"network.snapshot"}).state.objectsById[m?.objectId]?.config?.ipv4?.address;
+  const dns=assembly.query({type:"network.dns.resolve",targetId:receiver.assetId,portId:receiver.portId,name:receiver.account.incomingHost,recordType:"A"});
+  if(!address||dns.status!=="ok"||!dns.found||dns.address!==address)return {status:"unavailable",success:false,reason:"Résolution DNS impossible."};
+  return assembly.query({type:"network.ping",sourceId:receiver.assetId,sourcePortId:receiver.portId,targetId:server.assetId,targetPortId:server.portId});
+ }
+ for(const [key,a] of receivers){
+  // La projection locale du client historique n'est pas une deuxième autorité.
+  clients.set(key,createMailNetworkClient({accounts:[a.account],observe:()=>observation(a),getEngine:()=>({
+   getSnapshot:()=>{const state=engines.get(a.serverId).getSnapshot();return {failures:state.failures,messages:state.messages.filter(m=>norm(m.accountEmail)===norm(a.email))};},
+   markRead:id=>{if(!candidate)fail();const engine=make(servers.get(a.serverId),candidate.get(a.serverId).exportState());const m=engine.getSnapshot().messages.find(m=>m.id===id&&norm(m.accountEmail)===norm(a.email));if(!m)return {success:false,code:"message_not_found",message:"Courriel indisponible."};const result=engine.markRead(id);if(result.success){validateState(a.serverId,engine.exportState());candidate.set(a.serverId,engine);}return result;}
+  })}));
+ }
  return {
+  receiverIds:()=>[...receivers.keys()],
+  inbox(id){const a=receivers.get(id),client=clients.get(id);if(!a)return null;return {account:a.email,online:client.canRestore(a.email).success,messages:client.sync()};},
+  markRead(id,messageId){return clients.get(id)?.markRead(messageId)??{success:false,code:"unknown_account",message:"Compte inconnu."};},
   has:id=>sources.has(id),
   sourceIds:()=>[...sources.keys()],
   config:id=>copy(config[id]),

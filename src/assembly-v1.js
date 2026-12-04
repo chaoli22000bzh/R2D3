@@ -15,7 +15,7 @@ import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
-import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.11";
+import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.12";
 import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
 import {createScanServiceV1} from "./scan-service-v1.js";
 import {createStorageCore} from "./storage-core-v1.js";
@@ -313,6 +313,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
+   case "mail.inbox":{
+    const inbox=mail?.inbox(q.targetId);return inbox?{status:"ok",...inbox}:{status:"unavailable",code:"not_configured"};
+   }
+   case "mail.receivers":return {status:"ok",assetIds:mail?.receiverIds()??[]};
    case "scan.smtp.config":{
     if(!mail?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
     return {status:"ok",config:mail.config(q.targetId)};
@@ -437,6 +441,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   let run;
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,smtpConfigCandidate,sessionAction=false;
   switch(c.type){
+   case "mail.markRead":{
+    if(!mail?.receiverIds().includes(target)||!id(p.messageId)||Object.keys(p).length!==1)break;
+    run=()=>{mail.begin();mailTransaction=true;return mail.markRead(target,p.messageId);};break;
+   }
    case "scan.smtp.configure":{
     if(!mail?.has(target)||!validAssemblySmtpConfig(p))break;
     run=()=>{smtpConfigCandidate=p;return {success:true};};break;
