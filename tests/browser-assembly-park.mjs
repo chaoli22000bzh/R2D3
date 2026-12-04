@@ -382,7 +382,8 @@ try{
   const visual=page.locator("#cabling-visual");
   await visual.getByRole("button",{name:wire.id,exact:true}).click();
   // Horloge virtuelle : garantir que le câble est débranché AVANT la fin du scan.
-  await page.clock.install();
+  await page.clock.install({time:new Date("2026-12-04T12:00:00Z")});
+  await page.clock.pauseAt(new Date("2026-12-04T12:01:00Z"));
   await form.locator("[name=document]").fill("smb-incident.pdf");
   await form.getByRole("button",{name:"Numériser",exact:true}).click();
   await admin.locator('[data-scan-progress][data-phase="running"]').waitFor();
