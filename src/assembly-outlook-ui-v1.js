@@ -6,7 +6,7 @@ export function mountAssemblyOutlook({root,assembly,assetId,session,commandId}){
  const dispatch=(type,params)=>{const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params:{sessionId:session.id,...params},expectedRevision:assembly.getSnapshot().revision});return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};};
  const norm=s=>String(s??"").trim().toLowerCase();
  const initial=query("outlook.profile");if(!initial.success){root.textContent="Profil Outlook indisponible.";return {destroy(){root.replaceChildren();}};}
- let projection=initial.projection,cache=projection.cache,view,closed=false,queued=false,updating=false;
+ let projection=initial.projection,cache=projection.cache,view,closed=false,queued=false,updating=false,validating=false;
  const notice=root.ownerDocument.createElement("p");notice.setAttribute("role","status");root.append(notice);
  const host=root.ownerDocument.createElement("div");root.append(host);
  const operation=(operation,account,data={})=>dispatch("outlook.operation",{operation,account,data});
@@ -31,12 +31,12 @@ export function mountAssemblyOutlook({root,assembly,assetId,session,commandId}){
    save(view.getProjection());
   }finally{updating=false;}
  }
- function schedule(){if(closed||queued)return;queued=true;queueMicrotask(()=>{queued=false;sync();});}
+ function schedule(){if(closed||queued||validating)return;queued=true;queueMicrotask(()=>{queued=false;sync();});}
  const resultFor=(op,email,data)=>{const a=accountFor(email);if(!a)return {success:false,message:"Compte non configuré."};const r=operation(op,a,data);schedule();return r;};
  function canonical(id){return cache.find(m=>m.id===id)?.canonicalId;}
  view=mountOutlook(host,{accounts:projection.accounts,messages:[...cache,...projection.drafts],contacts:projection.contacts,calendarItems:projection.calendar,projection,messageStore:"external",callbacks:{
   onProjectionChange(value){if(view&&!updating)save(value);},
-  onTestAccount(account){const r=operation("validate",account);schedule();return r;},
+  onTestAccount(account){validating=true;try{return operation("validate",account);}finally{validating=false;}},
   onAccountAdded(){schedule();},
   onAccountRemoved(){schedule();},
   onSend(mail){return resultFor("send",mail.from,{to:mail.to,subject:mail.subject,body:mail.body,...(mail.attachments?{attachments:mail.attachments}:{})});},
