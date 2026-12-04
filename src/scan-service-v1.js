@@ -45,21 +45,23 @@ function validateState(saved,mfcAssetId){
  id:a.id,document:a.document,destination:a.destination,status:a.status,code:a.code,message:a.message,...(a.timestamp?{timestamp:a.timestamp}:{}),...(a.author?{author:{accountId:a.author.accountId,label:a.author.label}}:{})
  }))};
 }
-export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpClient,cloudClient,now=()=>new Date()}={}){
+export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpClient,cloudClient,sharedStorage,spaceId,now=()=>new Date()}={}){
  if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function")throw Error("Registre d'actifs requis.");
  const mfc=registry.getAsset(mfcAssetId);
  if(!mfc||registry.getProfile(mfc.profileId)?.name!=="Photocopieur multifonction laser couleur")throw Error("Profil multifonction laser couleur requis.");
  const state=saved===undefined?{version:3,mfcAssetId,nextScanId:1,attempts:[]}:validateState(saved,mfcAssetId);
- const keyId="usb-"+mfcAssetId;
+ const shared=sharedStorage!==undefined;
+ const keyId=shared?spaceId:"usb-"+mfcAssetId;
  function usbPorts(assetId=mfcAssetId){return (registry.getAsset(assetId)?.ports??[]).filter(p=>p.type==="usb-a");}
  function checkPort(assetId,portId){const p=usbPorts(assetId).find(p=>p.id===portId);return !!p&&!p.connectedCableIds?.length;}
  // Migration unique des anciennes sauvegardes ; les nouveaux fichiers ne sont jamais déduits du journal.
- const legacyFiles=[...new Map(state.attempts.filter(a=>a.destination==="usb_key"&&a.status==="termine").map(a=>[a.document.toLowerCase(),a.document])).values()];
- if(saved?.version===3&&!saved.storage)throw Error("Sauvegarde StorageCore invalide.");
- const usbStorage=createStorageCore({spaces:[{id:keyId,name:"Clé USB",type:"usb",files:legacyFiles}],mounts:state.legacyPort?[{spaceId:keyId,assetId:mfcAssetId,portId:state.legacyPort,letter:"D:"}]:[],saved:saved?.version===3?saved.storage:undefined,checkPort});
- const combined=typeof registry.listVolumeReaders==="function"?createVolumeExplorerStorage({registry,usbStorage}):null;
- const storage=combined?{...combined,mountUsb:combined.mountFirstAvailableUsb}:usbStorage;
- if(!storage.exportState().spaces.some(s=>s.id===keyId&&s.type==="usb"))throw Error("Clé USB invalide.");
+ if(shared&&saved!==undefined&&(saved.version!==3||Object.keys(saved).some(k=>!["version","mfcAssetId","nextScanId","attempts"].includes(k))))throw Error("Sauvegarde scan partagé invalide.");
+ const legacyFiles=shared?[]:[...new Map(state.attempts.filter(a=>a.destination==="usb_key"&&a.status==="termine").map(a=>[a.document.toLowerCase(),a.document])).values()];
+ if(!shared&&saved?.version===3&&!saved.storage)throw Error("Sauvegarde StorageCore invalide.");
+ const usbStorage=shared?null:createStorageCore({spaces:[{id:keyId,name:"Clé USB",type:"usb",files:legacyFiles}],mounts:state.legacyPort?[{spaceId:keyId,assetId:mfcAssetId,portId:state.legacyPort,letter:"D:"}]:[],saved:saved?.version===3?saved.storage:undefined,checkPort});
+ const combined=!shared&&typeof registry.listVolumeReaders==="function"?createVolumeExplorerStorage({registry,usbStorage}):null;
+ const storage=shared?sharedStorage:combined?{...combined,mountUsb:combined.mountFirstAvailableUsb}:usbStorage;
+ if((!shared||keyId!==undefined)&&!storage.exportState().spaces.some(s=>s.id===keyId&&s.type==="usb"))throw Error("Clé USB invalide.");
  delete state.legacyPort;
  function mount(){return storage.exportState().mounts.find(m=>m.spaceId===keyId&&m.assetId===mfcAssetId);}
  function portError(){
@@ -70,6 +72,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
   return null;
  }
  function insertUsbKey(){
+  if(shared)return fail("shared_usb_control","Utiliser le montage USB du parc.");
   if(storage.exportState().mounts.some(m=>m.spaceId===keyId))return fail("usb_already_inserted");
   const ports=usbPorts();
   if(!ports.length)return fail("usb_port_missing");
@@ -79,6 +82,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
   return r.success?good("usb_inserted"):fail("usb_storage_error");
  }
  function removeUsbKey(){
+  if(shared)return fail("shared_usb_control","Utiliser le retrait USB du parc.");
   return storage.removeUsb({spaceId:keyId,assetId:mfcAssetId}).success?good("usb_removed"):fail("usb_absent");
  }
  function getUsbKey(){
@@ -117,5 +121,5 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
   state.attempts.push(attempt);
   return {success,code,message,attempt:copy(attempt)};
  }
- return {submit,insertUsbKey,removeUsbKey,getUsbKey,getAttempts:()=>copy(state.attempts),getStorage:()=>storage,getUsbSpaceId:()=>keyId,exportState:()=>copy({...state,storage:storage.exportState()})};
+ return {submit,insertUsbKey,removeUsbKey,getUsbKey,getAttempts:()=>copy(state.attempts),getStorage:()=>storage,getUsbSpaceId:()=>keyId,exportState:()=>copy(shared?state:{...state,storage:storage.exportState()})};
 }
