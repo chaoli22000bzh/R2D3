@@ -1,19 +1,22 @@
-import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.9";
-import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.9";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.9";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.9";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.9";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.9";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.9";
-import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.9";
-import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.9";
-import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.9";
-import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.9";
+import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.10";
+import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.10";
+import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.10";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.10";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.10";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.10";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.10";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.10";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.10";
+import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.10";
+import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.10";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.10";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.10";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
-const usbMode=new URLSearchParams(location.search).get("usb")==="1";
+const smbMode=new URLSearchParams(location.search).get("smb")==="1";
+const usbMode=smbMode||new URLSearchParams(location.search).get("usb")==="1";
 if(usbMode){const u=registry.addPortGroup(desktop.profile.id,{type:"usb-a",prefix:"USB",start:1,count:1});if(!u.success)throw Error(u.message);}
 const office=registry.createPlace({name:"Bureau"}).place;registry.createPlace({name:"Réserve"});
 const pc=registry.createAsset(registry.listProfiles().find(p=>p.name==="Ordinateur").id,{name:"PC01"}).asset;
@@ -57,13 +60,45 @@ if(usbMode){
  const v=must(registry.applyStorageLayout(pc.id,"create",{supportId:disk.id,startMB:0,name:"Volume local",capacity:1,unit:"Go"})).volume;
  must(registry.setVolumeReader(pc.id,v.id,"D"));
 }
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
-let assembly=createAssembly({scenario}),views=[],seq=0;
+let identity;
+if(smbMode){
+ const pc2=registry.listAssets().find(a=>a.name==="PC02");
+ const servers=["SRV-FICHIERS","DC01","DC02"].map(name=>must(registry.createAsset(pc.profileId,{name})).asset);
+ const mfcs=["MFC01","MFC02"].map(name=>registry.listAssets().find(a=>a.name===name));
+ const assets=[pc,pc2,...servers,...mfcs];
+ const profile=must(registry.createProfile("Switch SMB")).profile;
+ must(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ must(registry.setProfileNetworkCapability(profile.id,"ethernet-switching",true));
+ const sw=must(registry.createAsset(profile.id,{name:"SW-SMB"})).asset;
+ const ports=assets.map(a=>a.ports.find(p=>p.type==="ethernet-rj45"));
+ assets.forEach((a,i)=>{
+  must(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:null,dns:[]}));
+  const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,ports[i].id));must(registry.connectCableEnd(wire.id,1,sw.ports[i].id));
+ });
+ const response=await fetch("../vendor/identity-access-v1/cybernet.json?v=1.4.10");if(!response.ok)throw Error("Scénario Identity indisponible");
+ let raw=JSON.stringify(await response.json());
+ ["asset-pc01","asset-pc02","asset-files","asset-dc01","asset-dc02"].forEach((id,i)=>{raw=raw.replaceAll('"'+id+'"','"'+assets[i].id+'"');});
+ const native=JSON.parse(raw);
+ // Compte local du serveur explicitement autorisé dans le scénario de recette.
+ native.state.shares.find(s=>s.id==="share-1").acl.push({principalId:"account-5",level:"write",inheritable:false});
+ native.state.folders.find(f=>f.id==="folder-2").acl.push({principalId:"account-5",level:"write",inheritable:true});
+ const slash=String.fromCharCode(92),path=slash+slash+"SRV-FICHIERS"+slash+"Comptabilite";
+ identity={scenario:native,machines:assets.map((a,i)=>({assetId:a.id,portId:ports[i].id,kind:i<2?"computer":i<5?"server":"mfc"})),servers:{"SRV-FICHIERS":servers[0].id},scanPaths:Object.fromEntries(mfcs.map(a=>[a.id,[path]]))};
+}
+const resolveSmbCredential=({login,password})=>{
+ const slash=String.fromCharCode(92);
+ if(login==="CYBERNET"+slash+"julie"&&password==="demo-julie")return {accountId:"account-2",credentialRevision:0};
+ if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
+ return null;
+};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
+if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
- views.push(mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId}));
+ views.push(mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
  views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  views.push(mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
  const storageRoot=document.getElementById("storage");storageRoot.hidden=!usbMode;
@@ -82,7 +117,7 @@ file.onchange=async()=>{
  const selected=file.files[0];file.value="";if(!selected)return;
  const previous=assembly;
  try{
-  const candidate=createAssembly({scenario,savedState:JSON.parse(await selected.text())});
+  const candidate=createAssembly({scenario,identityModule,resolveSmbCredential,savedState:JSON.parse(await selected.text())});
   if(assembly!==previous)throw Error("Le parc a changé pendant la lecture.");
   if(!window.confirm("Remplacer le parc courant par cette sauvegarde ?")){message("Restauration annulée.",false);return;}
   // Reprendre le compteur sans réutiliser les identifiants présents dans la sauvegarde.
