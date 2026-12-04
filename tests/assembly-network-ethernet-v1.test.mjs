@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
-import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
+import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort,updateSwitchVlan} from "../src/vlan-v1.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {setSwitchInterVlanRouting,setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {setSwitchAccessRule} from "../src/inter-vlan-access-policy-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
@@ -131,4 +132,76 @@ test("A2.4.3 : routeur LAN/DMZ via commutation, interfaces choisies et absence d
  configure(2,"dmz","192.168.20.1");assert.equal(f.ping(h(),f.a,f.b).success,true);assert.equal(f.ping(h(),f.b,f.a).success,false);
  ip(f.b,"192.168.20.20","192.168.20.254");assert.equal(f.ping(h(),f.a,f.b).success,false);
  configure(2,"wan","192.168.20.1");assert.equal(f.ping(h(),f.b,f.a).status,"unavailable");
+});
+
+test("A2.6.1 / V03 A : corriger le VLAN ne corrige pas la passerelle",()=>{
+ const f=fixture(),r=f.reg;
+ const p=r.createProfile("L3").profile;ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing"])ok(r.setProfileNetworkCapability(p.id,cap,true));
+ const l3=r.createAsset(p.id,{name:"SW-L3"}).asset;
+ for(const n of [10,20,30])ok(addSwitchVlan(r,l3.id,n,"VLAN"+n));
+ ok(setSwitchAccessPort(r,l3.id,l3.ports[0].id,30));ok(setSwitchAccessPort(r,l3.id,l3.ports[1].id,20));
+ ok(setSwitchVlanInterface(r,l3.id,10,"192.168.10.1",24));ok(setSwitchVlanInterface(r,l3.id,20,"192.168.20.1",24));ok(setSwitchInterVlanRouting(r,l3.id,true));
+ const config=(address,gateway)=>({mode:"static",status:"connected",address,prefix:24,gateway,dns:[]});
+ ok(r.setAssetInterfaceIpv4(f.a.id,f.a.ports[0].id,config("192.168.10.10","192.168.10.254")));
+ ok(r.setAssetInterfaceIpv4(f.b.id,f.b.ports[0].id,config("192.168.20.20","192.168.20.1")));
+ f.wire(f.a.ports[0],l3.ports[0]);f.wire(f.b.ports[0],l3.ports[1]);
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ let seq=0;const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"a261-admin-"+(++seq)});
+ const ping=()=>f.ping(h,f.a,f.b);
+ assert.equal(ping().success,false);
+ ok(setSwitchAccessPort(facade,l3.id,l3.ports[0].id,10));
+ assert.equal(ping().success,false);
+ assert.equal(h.dispatch({commandVersion:1,id:"fix-gw",type:"network.ipv4.set",targetId:f.a.id,params:{portId:f.a.ports[0].id,configuration:config("192.168.10.10","192.168.10.1")}}).status,"applied");
+ const before=h.exportState();assert.equal(ping().success,true);assert.deepEqual(h.exportState(),before);
+ assert.equal(f.ping(createAssembly({scenario,savedState:before}),f.a,f.b).success,true);
+});
+
+test("A2.6.1 / V03 B : liaison de secours sans VLAN requis",()=>{
+ const f=fixture(),w=f.reg.createAsset(f.v.profileId,{name:"SW-VLAN2"}).asset;
+ for(const x of [f.v,w]){
+  for(const n of [10,20])ok(addSwitchVlan(f.reg,x.id,n,"VLAN"+n));
+  ok(setSwitchAccessPort(f.reg,x.id,x.ports[0].id,10));
+  for(const p of [1,2])ok(setSwitchTrunkPort(f.reg,x.id,x.ports[p].id,[10,20]));
+ }
+ f.wire(f.a.ports[0],f.v.ports[0]);f.wire(f.b.ports[0],w.ports[0]);
+ const first=f.wire(f.v.ports[1],w.ports[1]),second=f.wire(f.v.ports[2],w.ports[2]);
+ const h=createAssembly({scenario:f.scenario()});
+ let seq=0;const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"a261-stp-"+(++seq)});
+ assert.equal(f.ping(h,f.a,f.b).success,true);assert.equal(f.ping(h,f.a,f.b).blockedLinks.length,1);
+ ok(setSwitchTrunkPort(facade,w.id,w.ports[2].id,[20]));
+ assert.equal(f.ping(h,f.a,f.b).success,true);
+ assert.equal(h.dispatch({commandVersion:1,id:"cut-active",type:"cable.detach",targetId:first.id,params:{end:1}}).status,"applied");
+ assert.equal(f.ping(h,f.a,f.b).success,false);
+ ok(setSwitchTrunkPort(facade,w.id,w.ports[2].id,[10,20]));
+ assert.equal(f.ping(h,f.a,f.b).success,true);
+});
+
+test("A2.6.1 / V03 E : suppression de la boucle, erreur IPv4 restante",()=>{
+ const f=fixture();f.wire(f.a.ports[0],f.s1.ports[0]);f.wire(f.b.ports[0],f.s1.ports[1]);
+ const loop=f.wire(f.s1.ports[2],f.s1.ports[3]);
+ const config=address=>({mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]});
+ ok(f.reg.setAssetInterfaceIpv4(f.b.id,f.b.ports[0].id,config("192.168.99.20")));
+ const h=createAssembly({scenario:f.scenario()});
+ assert.equal(f.ping(h,f.a,f.b).success,false);
+ assert.equal(h.dispatch({commandVersion:1,id:"cut-loop",type:"cable.detach",targetId:loop.id,params:{end:1}}).status,"applied");
+ assert.equal(f.ping(h,f.a,f.b).success,false);
+ assert.equal(h.dispatch({commandVersion:1,id:"fix-ip",type:"network.ipv4.set",targetId:f.b.id,params:{portId:f.b.ports[0].id,configuration:config("192.168.10.20")}}).status,"applied");
+ assert.equal(f.ping(h,f.a,f.b).success,true);
+});
+
+test("A2.6.1 / V03 F : renumérotation locale et correspondance Trunk",()=>{
+ const f=fixture(),w=f.reg.createAsset(f.v.profileId,{name:"SW-VLAN2"}).asset;
+ for(const x of [f.v,w]){
+  ok(addSwitchVlan(f.reg,x.id,10,"PRO"));ok(setSwitchAccessPort(f.reg,x.id,x.ports[0].id,10));ok(setSwitchTrunkPort(f.reg,x.id,x.ports[1].id,[10]));
+ }
+ f.wire(f.a.ports[0],f.v.ports[0]);f.wire(f.b.ports[0],w.ports[0]);f.wire(f.v.ports[1],w.ports[1]);
+ const h=createAssembly({scenario:f.scenario()});let seq=0;
+ const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=>"a261-vlan-"+(++seq)});
+ const vlanId=id=>facade.getAsset(id).vlanConfig.vlans.find(v=>v.number===10).id;
+ assert.equal(f.ping(h,f.a,f.b).success,true);
+ ok(updateSwitchVlan(facade,f.v.id,vlanId(f.v.id),20,"PRO"));
+ assert.equal(f.ping(h,f.a,f.b).success,false);
+ ok(updateSwitchVlan(facade,w.id,vlanId(w.id),20,"PRO"));
+ assert.equal(f.ping(h,f.a,f.b).success,true);
 });
