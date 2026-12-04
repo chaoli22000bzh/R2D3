@@ -11,6 +11,7 @@ import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
+import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 
 const copy=v=>JSON.parse(JSON.stringify(v));
 const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -190,6 +191,7 @@ export function createAssembly({scenario,savedState}={}){
     if(m.administrativeStatus!=="En service")return {status:"unavailable"};
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
+   case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     return observeAssemblyInternet(registry,source,q,definition.internetServices);
