@@ -137,6 +137,15 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
      s.revision>s.appliedCommandIds.length)
    throw Error("Sauvegarde assemblée incompatible");
+  if(s.schemaVersion===6){
+   const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
+   if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
+      !exact(s.modules,["registry","network","print","storage","scan","identity","smb"]))throw Error("Structure de sauvegarde V6 inattendue.");
+   if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
+      !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
+       (own(a,"timestamp")&&typeof a.timestamp!=="string")||
+       (own(a,"author")&&(!exact(a.author,["accountId","label"])||typeof a.author.accountId!=="string"||typeof a.author.label!=="string")))))throw Error("Structure de journal de numérisation V6 inattendue.");
+  }
   registry=validateRegistry(s.modules.registry);
   if(s.schemaVersion>=2){
    if(!obj(s.modules.network))throw Error("État réseau manquant");
