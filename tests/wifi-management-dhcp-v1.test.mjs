@@ -105,3 +105,20 @@ test("Borne DHCP/APIPA : deux bornes connectées au même switch L3 reçoivent d
  assert.equal(b.address,"192.168.50.101");
  assert.deepEqual(b.dns,["1.1.1.1"]);
 });
+
+test("Borne DHCP : synchronisation explicite de l'épuisement APIPA sans ancienne IPv4",()=>{
+ const f=fixture(),initial=requestWifiManagementDhcp({registry:f.registry,apId:f.ap.id});
+ good(initial);assert.equal(initial.code,"lease");
+ // Isoler le contrat de publication du résultat Core ; la saturation réelle
+ // de l'allocateur est couverte séparément par dhcp-expiry-apipa.test.mjs.
+ const snapshot=initial.engine.getSnapshot();
+ snapshot.runtime[f.ap.id]={dhcpStatus:"apipa-exhausted"};
+ Object.assign(snapshot.objectsById[f.ap.id].config.ipv4,{address:null,prefix:null,lease:null});
+ snapshot.objectsById[f.ap.id].config.networkOptions={gateway:null,dns:[]};
+ const result=syncWifiManagementDhcp({registry:f.registry,apId:f.ap.id,engine:{getSnapshot:()=>snapshot}});
+ good(result);assert.equal(result.code,"apipa-exhausted");
+ assert.equal(result.dhcpStatus,"apipa-exhausted");
+ const expected={assetId:f.ap.id,mode:"dhcp",address:null,prefix:null,gateway:null,dns:[],lease:null};
+ assert.deepEqual(f.registry.getAsset(f.ap.id).managementConfig,expected);
+ assert.deepEqual(restoreAssetRegistry(f.registry.exportState()).getAsset(f.ap.id).managementConfig,expected);
+});
