@@ -90,14 +90,14 @@ test("MAC.2 : collision réelle d’allocation évitée sans remplacer l’ident
  assert.notEqual(b.ports[0].macAddress,candidate);
  assert.equal(restored.getAssetInterfaceMac(saved.assets[0].id,saved.assets[0].ports[0].id),candidate.toLowerCase());
 });
-test("MAC.2 : états historiques non enrichis prématurément, identités explicites conservées",()=>{
+test("MAC.4 : scénario sans MAC complété, identité attribuée conservée",()=>{
  const {r,p}=park(),a=create(r,p,"PC01","HP"),saved=r.exportState();
  delete saved.assets[0].ports[0].macAddress;
- saved.assets[0].ports[1].macAddress="02-00-01-00-00-02";
+ const retained=saved.assets[0].ports[1].macAddress;
  const restored=restoreAssetRegistry(saved);
- assert.equal(restored.getAssetInterfaceMac(a.id,a.ports[0].id),null);
- assert.equal(restored.getAssetInterfaceMac(a.id,a.ports[1].id),"02-00-01-00-00-02");
- assert.deepEqual(restored.exportState(),saved);
+ assert.equal(restored.getAssetInterfaceMac(a.id,a.ports[0].id),a.ports[0].macAddress);
+ assert.equal(restored.getAssetInterfaceMac(a.id,a.ports[1].id),retained);
+ assert.deepEqual(restored.exportState(),r.exportState());
 });
 test("MAC.2 : collisions et adresses explicites invalides diagnostiquées",()=>{
  const {r,p}=park();create(r,p,"PC01","Dell");
