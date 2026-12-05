@@ -150,3 +150,44 @@ test("ARP assemblé : apprentissage local, cache par interface, purge et restaur
  assert.equal(cmd("arp-isolated","network.arpLearn",{portId:f.b.ports[0].id,peerId:f.d.id,peerPortId:f.d.ports[0].id}).status,"rejected");
  assert.equal(cmd("arp-clear","network.arpClear",{portId:f.b.ports[0].id}).status,"applied");assert.deepEqual(table(),[]);
 });
+
+test("IPv4 numérique : une interface sans adresse ne répond pas à une destination invalide",()=>{
+ const r=createAssetRegistry(),profile=r.createProfile("Client sans adresse").profile;
+ ok(r.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const {asset}=r.createAsset(profile.id,{name:"Client"});
+ const portId=asset.ports[0].id;
+ ok(r.setAssetInterfaceIpv4(asset.id,portId,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"invalid-address",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});
+ for(const address of [null,undefined,"","169.254.10.256"]){
+  const result=h.query({type:"network.pingAddress",sourceId:asset.id,sourcePortId:portId,address});
+  assert.equal(result.success,false);
+  assert.equal(result.status,"unavailable");
+ }
+});
+
+test("IP et DNS assemblés : accès numérique avec DNS absent ou erroné, résolution par DNS joignable",()=>{
+ const f=fixture();
+ f.ip(f.c,f.c.ports[0],12);
+ const profile=f.r.createProfile("Serveur DNS").profile;
+ ok(f.r.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(f.r.setProfileNetworkCapability(profile.id,"dns-server",true));
+ const {asset:server}=f.r.createAsset(profile.id,{name:"DNS"});
+ f.ip(server,server.ports[0],53);
+ ok(f.r.setAssetDnsServerConfig(server.id,{assetId:server.id,enabled:true,zones:[
+  {domain:"atelier.test",records:[{name:"host.atelier.test",type:"A",value:"192.168.10.10"}]},
+ ]}));
+ ok(setSwitchAccessPort(f.r,f.sw.id,f.sw.ports[5].id,10));
+ f.wire(server.ports[0],f.sw.ports[5]);
+ const portId=f.b.ports[0].id;
+ for(const dns of [[],["192.168.10.250"],["192.168.10.53"]]){
+  ok(f.r.setAssetInterfaceIpv4(f.b.id,portId,{mode:"static",status:"connected",address:"192.168.10.11",prefix:24,gateway:null,dns}));
+  const h=createAssembly({scenario:f.scenario()});
+  const numeric=h.query({type:"network.pingAddress",sourceId:f.b.id,sourcePortId:portId,address:"192.168.10.10"});
+  assert.equal(numeric.success,true,JSON.stringify(numeric));
+  const result=h.query({type:"network.dns.resolve",targetId:f.b.id,portId,name:"host.atelier.test"});
+  const expected=dns[0]==="192.168.10.53";
+  assert.equal(result.found===true,expected,JSON.stringify(result));
+  if(expected)assert.equal(result.address,"192.168.10.10");
+ }
+});

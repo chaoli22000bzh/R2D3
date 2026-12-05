@@ -2,7 +2,7 @@
 const clone = value => JSON.parse(JSON.stringify(value));
 const fail = (code, message) => ({status:"rejected", code, message});
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
-function ipv4ToInt(s) {
+export function ipv4ToInt(s) {
   if (typeof s !== "string" || !/^(\d{1,3}\.){3}\d{1,3}$/.test(s)) return null;
   const a = s.split(".").map(Number);
   if (a.some(n => n > 255)) return null;

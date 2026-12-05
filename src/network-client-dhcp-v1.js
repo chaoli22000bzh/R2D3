@@ -6,25 +6,32 @@ import {createEngine} from "./r2d3-core.js";
 import {createBoxLanDhcpSession} from "./box-lan-dhcp-v1.js?dhcp-sync-v1=1";
 import {ethernetPortReachable} from "./ethernet-switching-v1.js?dhcp-wired-v1=1";
 
+import {assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js";
+
 const fail=(code,message)=>({success:false,code,message});
 const isLive=a=>a?.status==="En service";
 const isWifi=p=>p?.type==="wifi";
 const clientId=(assetId,portId)=>assetId+"/interface/"+portId;
 function noServer(registry,asset,port){
- // Un même scénario Core contient les deux interfaces, afin de produire des
- // adresses APIPA distinctes pour Ethernet et Wi-Fi de l'actif.
- const ports=registry.listAssetNetworkInterfaces(asset.id);
- const objects=ports.map(p=>({
-  id:clientId(asset.id,p.id),kind:"pc-windows",name:asset.name+" / "+p.name,
-  ports:[{id:p.id,type:"rj45"}],
-  config:{macAddress:registry.getAssetInterfaceMac(asset.id,p.id),ipv4:{interfaceId:p.id,mode:"dhcp",address:p.ipv4?.mode==="dhcp"&&p.ipv4.prefix===16&&/^169\.254\./.test(p.ipv4.address??"")?p.ipv4.address:null,prefix:p.ipv4?.mode==="dhcp"&&p.ipv4.prefix===16&&/^169\.254\./.test(p.ipv4.address??"")?16:null,lease:null},
-   networkOptions:{gateway:null,dns:[]}}
- }));
+ const interfaces=registry.listAssets().filter(isLive).flatMap(a=>
+  registry.listAssetNetworkInterfaces(a.id).filter(p=>a.id===asset.id||p.ipv4?.address?.startsWith("169.254."))
+   .map(p=>({assetId:a.id,objectId:clientId(a.id,p.id),portId:p.id,medium:p.type,port:p})));
+ const observeLinkLocalDomain=assemblyLinkLocalDomain(registry,{mapping:interfaces});
+ const sourceId=clientId(asset.id,port.id);
+ const objects=interfaces.filter(({assetId,objectId})=>
+  assetId===asset.id||observeLinkLocalDomain({sourceId,targetId:objectId})!==false)
+  .map(({assetId,objectId,port:p})=>{
+   const ip=p.ipv4,apipa=ip?.address?.startsWith("169.254.");
+   return {id:objectId,kind:"pc-windows",name:p.name,ports:[{id:p.id,type:"rj45"}],
+    config:{macAddress:registry.getAssetInterfaceMac(assetId,p.id),
+     ipv4:{interfaceId:p.id,mode:apipa?ip.mode:"dhcp",address:apipa?ip.address:null,prefix:apipa?ip.prefix:null,lease:null},
+     networkOptions:{gateway:null,dns:[]}}};
+  });
  const scenario={format:"r2d3-scenario",schemaVersion:1,
   scenarioId:"client-dhcp-"+asset.id,scenarioVersion:"1.0.0",
   capabilities:{network:true},objects,links:[]};
  let engine;
- try{engine=createEngine(scenario);}catch(e){return fail("core_scenario_invalid",e.message);}
+ try{engine=createEngine(scenario,{observeLinkLocalDomain});}catch(e){return fail("core_scenario_invalid",e.message);}
  const snap=engine.getSnapshot();
  const res=engine.dispatch({commandVersion:1,id:"client-dhcp-"+(snap.revision+1),
   type:"dhcp.request",targetId:clientId(asset.id,port.id),params:{}});

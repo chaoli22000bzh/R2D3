@@ -288,3 +288,21 @@ test("NetCam Live : équipement hors service ou sans IPv4 utilisable indique ind
  assert.doesNotMatch(root.innerHTML,/<img class="nc-live-scene"/);
  ui.destroy();
 });
+
+test("APIPA autonome : doublon autorisé hors liaison et résolu après raccordement",()=>{
+ const f=fixture(),peer=f.registry.createAsset(f.cam.profileId,{name:"NETCAM-02"});
+ good(peer);
+ const peerPort=peer.asset.ports.find(p=>p.type==="ethernet-rj45");
+ const request=(asset,port)=>requestAssetInterfaceDhcp({registry:f.registry,assetId:asset.id,portId:port.id});
+ const first=request(f.cam,f.eth),isolated=request(peer.asset,peerPort);
+ good(first);good(isolated);
+ assert.equal(first.code,"apipa");assert.equal(isolated.code,"apipa");
+ assert.equal(first.address,isolated.address);
+ const cable=f.registry.createCable();good(cable);
+ good(f.registry.connectCableEnd(cable.cable.id,0,f.eth.id));
+ good(f.registry.connectCableEnd(cable.cable.id,1,peerPort.id));
+ const joined=request(peer.asset,peerPort);
+ good(joined);assert.equal(joined.code,"apipa");assert.notEqual(joined.address,first.address);
+ assert.equal(request(f.cam,f.eth).address,first.address);
+ assert.equal(request(peer.asset,peerPort).address,joined.address);
+});
