@@ -8,14 +8,14 @@ import {evaluateInterVlanLogicalEndpoints} from "./inter-vlan-routing-v01.js?v=1
 import {observeRouterPing,evaluateRouterLogicalEndpoints} from "./router-routing-v01.js?v=1.3.0";
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const fail=reason=>({status:"ok",success:false,reason});
-const eth=p=>p.type==="ethernet-rj45";
+const eth=p=>["ethernet-rj45","ethernet-fibre"].includes(p.type);
 // Réponse locale ICMP du WAN : aucun transit, aucune translation.
 function observeRouterWanIcmp(registry,source,target){
  const router=registry.getAsset(target.assetId);
  const iface=router?.routerConfig?.interfaces?.[target.portId];
  if(!router?.networkCapabilities?.includes("ipv4-router")||iface?.role!=="wan")return null;
  const client=registry.getAsset(source.assetId);
- if(source.configurationDeferred||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||source.assetId===target.assetId)
+ if(source.configurationDeferred||!["ethernet-rj45","ethernet-fibre"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre"].includes(target.medium)||source.assetId===target.assetId)
   return unknown("Client Ethernet WAN explicite requis");
  if(client?.status!=="En service"||router.status!=="En service")return fail("Équipement hors service");
  if(iface.mode!=="static"||!iface.address)return unknown("Adresse WAN statique requise");
