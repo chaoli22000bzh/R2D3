@@ -709,6 +709,8 @@ export function createAssetRegistry(saved){
     if(!a.networkCapabilities.includes("ipv4-router")&&a.routerConfig!==undefined)throw Error("Configuration routeur sans capacité");
   if(!Array.isArray(a.networkCapabilities)||new Set(a.networkCapabilities).size!==a.networkCapabilities.length||
      a.networkCapabilities.some(x=>!supportedNetworkCapabilities.includes(x)))throw Error("Capacités réseau d’équipement invalides");
+  // Migration des anciens inventaires : seuls les ports fibre auparavant ignorés sont initialisés.
+  if(a.networkCapabilities.includes("vlan")&&a.vlanConfig?.ports)for(const p of a.ports.filter(p=>p.type==="ethernet-fibre"))if(!Object.hasOwn(a.vlanConfig.ports,p.id))a.vlanConfig.ports[p.id]={mode:"access",vlanId:"vlan-1"};
   if(a.networkCapabilities.includes("vlan")&&(!a.networkCapabilities.includes("ethernet-switching")||!validVlanConfiguration(a,a.vlanConfig)))throw Error("Configuration VLAN d’équipement invalide");
   if(!a.networkCapabilities.includes("vlan")&&a.vlanConfig!==undefined)throw Error("VLAN présent sans capacité");
   if(a.networkCapabilities.includes("inter-vlan-routing")&&!validRoutingConfiguration(a,a.routingConfig))
