@@ -9,12 +9,15 @@ try{
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
   const archir=page.locator("#archir");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.1 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore 1.0.2 • Vue physique",exact:true}).waitFor();
   const isolated=await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).boundingBox();
   const routerBox=await archir.getByRole("button",{name:/^RTR-DHCP /}).boundingBox();
   assert.ok(isolated&&routerBox&&Math.abs(isolated.y-routerBox.y)<10,"Les isolés doivent partager une rangée sur écran large");
+  await archir.getByRole("button",{name:"SW-L3 Switch L3",exact:true}).click();
+  assert.equal(await inventory.locator("[name=asset-name]").inputValue(),"SW-L3");
+  assert.equal(await archir.getByRole("button",{name:"Ouvrir la fiche",exact:true}).count(),0);
+  assert.equal(await archir.getByText("GE01 : libre",{exact:true}).count(),0);
   await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).click();
-  await archir.getByRole("button",{name:"Ouvrir la fiche",exact:true}).click();
   assert.equal(await inventory.locator("[name=asset-name]").inputValue(),"PC01");
   await inventory.getByRole("button",{name:"Interfaces réseau",exact:true}).click();
   assert.equal(await page.locator('#network [name="network-asset"] option:checked').innerText(),"PC01");
