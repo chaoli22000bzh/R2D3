@@ -1,31 +1,35 @@
 import {projectPhysicalPark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
+export const ARCHIR_UI_VERSION="1.0.1";
 export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
  const search=el("input"),zoom=el("input"),summary=el("p"),canvas=el("div"),detail=el("section"),from=el("select"),to=el("select"),result=el("div");
- search.placeholder="Nom, profil ou lieu";search.setAttribute("aria-label","Rechercher un équipement");zoom.type="range";zoom.min=50;zoom.max=150;zoom.value=100;zoom.setAttribute("aria-label","Zoom graphique");
+ search.placeholder="Nom, profil ou lieu";search.style.cssText="width:28ch;flex:1 1 220px;max-width:380px";search.setAttribute("aria-label","Rechercher un équipement");zoom.type="range";zoom.min=50;zoom.max=150;zoom.step=5;zoom.value=100;zoom.style.width="140px";zoom.setAttribute("aria-label","Zoom graphique");
  canvas.style.cssText="overflow:auto;max-height:70vh;border:1px solid #8795a5;border-radius:12px;background:Canvas;color:CanvasText";
- const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,fit);
+ const zoomLabel=el("output","100 %");zoomLabel.style.minWidth="55px";const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,zoomLabel,fit);
  const verify=el("button","Vérifier la continuité"),via=el("button","Explorer via les switchs");verify.type=via.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
- root.replaceChildren(el("h2","ArchirCore • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,via,result);
+ root.replaceChildren(el("h2","ArchirCore "+ARCHIR_UI_VERSION+" • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,via,result);
  let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,viaSwitches=false,baseWidth=1,graph=null;
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
  function zoomGroups(){return Number(zoom.value)<75&&!search.value.trim()&&!highlight.size&&!requested;}
+ function iconFor(n){const p=n.profile.toLocaleLowerCase("fr");return n.kind==="panel"?"panel":n.kind==="outlet"?"outlet":p.includes("switch")?"switch":p.includes("routeur")||p.includes("box")?"router":p.includes("wi-fi")||p.includes("wifi")?"wifi":p.includes("serveur")?"server":p.includes("ordinateur")||p.includes("écran")?"computer":p.includes("imprimante")||p.includes("multifonction")?"printer":"device";}
+ const glyphs={computer:"M2 3H22V16H2ZM8 21H16M12 16V21",switch:"M2 6H22V18H2ZM5 10H8M10 10H13M15 10H18M5 14H8M10 14H13M15 14H18",router:"M3 10H21V19H3ZM7 10V3M17 10V3M7 15H9M12 15H14M17 15H19",wifi:"M2 8Q12 -1 22 8M5 12Q12 5 19 12M9 16Q12 13 15 16M12 20H12.1",server:"M3 2H21V10H3ZM3 14H21V22H3ZM6 6H8M6 18H8",panel:"M2 5H22V19H2ZM5 9H8V15H5ZM11 9H14V15H11ZM17 9H20V15H17Z",outlet:"M3 3H21V21H3ZM8 8H16V15H8Z",printer:"M6 8V2H18V8M6 17H2V8H22V17H18M6 14H18V22H6Z",device:"M3 3H21V21H3ZM7 7H17V13H7Z"};
  function choose(n){selected=n.id;detail.replaceChildren(el("h3",n.name),el("p",[n.profile,n.place,n.status].filter(Boolean).join(" · ")));if(n.kind==="asset"&&onOpenAsset){const b=el("button","Ouvrir la fiche");b.type="button";b.onclick=()=>onOpenAsset(n.id);detail.append(b);const snapshot=assembly.getSnapshot().registry;const asset=snapshot.assets.find(a=>a.id===n.id);if(asset)for(const action of assetActions.filter(a=>a.available(asset,snapshot))){const button=el("button",action.label);button.type="button";button.onclick=()=>action.open(n.id);detail.append(button);}}for(const p of n.ports){const row=el("p",p.label+" : "+(model.edges.some(e=>e.ends.some(x=>x.port===p.id))?"raccordé":"libre"));detail.append(row);}}
  function draw(){
-  compactGroups.replaceChildren();compactGroups.hidden=!zoomGroups();canvas.hidden=zoomGroups();
-  if(zoomGroups()){
-   const byId=new Map(model.nodes.map(n=>[n.id,n]));
-   model.groups.forEach((group,i)=>{const b=el("button",group.length===1?"Équipement isolé ou sans liaison complète : "+byId.get(group[0]).name:"Groupe "+(i+1)+" : "+group.length+" éléments");b.type="button";b.onclick=()=>{zoom.value=100;choose(byId.get(group[0]));draw();};const section=el("section");section.append(b,el("p",group.map(id=>byId.get(id).name).join(", ")));compactGroups.append(section);});
-  }
-  const nodes=new Map(model.nodes.map(n=>[n.id,n])),positions=new Map(),padding=28,w=168,h=76,gapX=75,gapY=80;
-  let y=padding,maxW=580;
+  compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;zoomLabel.textContent=zoom.value+" %";
+  const nodes=new Map(model.nodes.map(n=>[n.id,n])),positions=new Map(),padding=20,w=212,h=100,gapX=38,gapY=38;
+  const scale=Number(zoom.value)/100,available=Math.max(280,canvas.clientWidth||root.clientWidth||580),maxW=Math.max(w+2*padding+gapX,Math.floor(available/scale));
+  const columns=Math.max(1,Math.floor((maxW-2*padding)/(w+gapX)));
+  let x=0,y=padding,rowHeight=0;
+  // Chaque composante occupe un rectangle compact, les isolés partagent une rangée.
   for(const group of model.groups){
-   const columns=Math.min(4,Math.max(1,Math.ceil(Math.sqrt(group.length))));
-   group.forEach((id,i)=>positions.set(id,{x:padding+(i%columns)*(w+gapX),y:y+Math.floor(i/columns)*(h+gapY)}));
-   maxW=Math.max(maxW,padding*2+columns*(w+gapX));y+=Math.ceil(group.length/columns)*(h+gapY)+28;
+   const cols=Math.min(columns,Math.max(1,Math.ceil(Math.sqrt(group.length)))),rows=Math.ceil(group.length/cols);
+   if(x+cols>columns){x=0;y+=rowHeight;rowHeight=0;}
+   group.forEach((id,i)=>positions.set(id,{x:padding+(x+i%cols)*(w+gapX),y:y+Math.floor(i/cols)*(h+gapY)}));
+   x+=cols;rowHeight=Math.max(rowHeight,rows*(h+gapY));
   }
-  baseWidth=maxW;graph=svg("svg",{viewBox:"0 0 "+maxW+" "+Math.max(y,150),width:maxW*Number(zoom.value)/100,role:"group","aria-label":"Cartographie physique du parc"});graph.style.display="block";graph.style.color="CanvasText";
+  const compact=zoomGroups();
+  baseWidth=maxW;graph=svg("svg",{viewBox:"0 0 "+maxW+" "+Math.max(y+rowHeight,150),width:maxW*scale,role:"group","aria-label":"Cartographie physique du parc"});graph.style.display="block";graph.style.color="CanvasText";
   const q=search.value.trim().toLocaleLowerCase("fr");
   const free=model.edges.filter(e=>e.ends.every(x=>!x.node));
   if(free.length){const section=el("section");section.append(el("h3","Cordons sans raccordement"),...free.map(e=>el("p",e.id+" : deux extrémités libres")));compactGroups.append(section);compactGroups.hidden=false;}
@@ -36,8 +40,8 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
    if(!pa||!pb)line.setAttribute("stroke-dasharray","6 4");const title=svg("title");title.textContent=e.id+" : "+a.label+" / "+b.label;line.append(title);graph.append(line);
   }
   for(const n of model.nodes){const p=positions.get(n.id),match=!q||[n.name,n.profile,n.place].some(v=>String(v??"").toLocaleLowerCase("fr").includes(q));const g=svg("g",{transform:"translate("+p.x+" "+p.y+")",tabindex:0,role:"button","aria-label":n.name+" "+n.profile,opacity:match?1:.2});g.style.cursor="pointer";
-   const linked=model.edges.some(e=>e.ends.some(x=>x.node===n.id));const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});g.append(rect);
-   for(const [i,t] of [n.name,n.profile,linked?"Raccordé":"Sans cordon",n.status??""].entries()){const line=svg("text",{x:12,y:17+i*17,fill:"currentColor","font-size":i===0?13:11,"font-weight":i===0?600:400});line.textContent=t.length>23?t.slice(0,22)+"…":t;g.append(line);}
+   const linked=model.edges.some(e=>e.ends.some(x=>x.node===n.id));const category=iconFor(n);const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});g.append(rect);const symbol=svg("g",{transform:"translate(12 13)",stroke:"currentColor","stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round",fill:"none","aria-hidden":"true"});symbol.append(svg("path",{d:glyphs[category]}));g.append(symbol);
+   for(const [i,t] of (compact?[n.name,n.profile,linked?"Raccordé":"Sans cordon"]:[n.name,n.profile,linked?"Raccordé":"Sans cordon",n.status??""]).entries()){const line=svg("text",{x:45,y:22+i*21,fill:"currentColor","font-size":i===0?16:13,"font-weight":i===0?600:400});line.textContent=t.length>24?t.slice(0,23)+"…":t;g.append(line);}
    const title=svg("title");title.textContent=[n.name,n.profile,n.place,n.status].filter(Boolean).join(" · ");g.append(title);g.onclick=()=>{choose(n);draw();};g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(n);draw();}};graph.append(g);
   }
   canvas.replaceChildren(graph);
@@ -62,5 +66,5 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  }
  verify.onclick=()=>{viaSwitches=false;explore();};via.onclick=()=>{viaSwitches=true;explore();};
  from.onchange=to.onchange=()=>{requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";draw();};
- const unsub=assembly.subscribe(refresh);refresh();return {destroy(){unsub();root.replaceChildren();}};
+ const unsub=assembly.subscribe(refresh);refresh();const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{if(model)draw();}):null;observer?.observe(root);return {destroy(){observer?.disconnect();unsub();root.replaceChildren();}};
 }
