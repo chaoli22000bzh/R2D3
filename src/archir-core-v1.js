@@ -39,7 +39,7 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
   function add(id,from,segments){if(!seen.has(id)){seen.add(id);queue.push(id);previous.set(id,{from,segments});}}
   for(let i=0;i<queue.length;i++){
    const id=queue[i],r=passive(id,id);
-   for(const p of r.fromEnds??[])ends.set(p.portId,p);
+   for(const p of r.fromEnds??[])if(byId.has(p.portId))ends.set(p.portId,p);
    for(const p of r.fromReachable??[]){
     if(p.portId===id||!byId.has(p.portId)||seen.has(p.portId))continue;
     const link=passive(id,p.portId);if(link.connected)add(p.portId,id,link.segments??[]);
@@ -47,7 +47,7 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
    const sw=switchPorts.get(id);
    if(sw)for(const peer of sw.ids)if(peer!==id)add(peer,id,[{kind:"switch",id:sw.assetId,fromPortId:id,toPortId:peer}]);
   }
-  return {queue,seen,previous,ends:[...ends.values()]};
+  return {queue,seen,previous,ends:[...ends.values()].filter(p=>!switchPorts.has(p.portId)||!p.occupied)};
  }
  const left=scan(fromPortId),right=scan(toPortId),connected=left.seen.has(toPortId);
  const segments=[];
