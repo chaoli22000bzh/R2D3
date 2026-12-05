@@ -31,7 +31,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
  const status=(message,isError=false)=>{feedback=message;feedbackError=isError;const box=root.querySelector("[data-feedback]");if(box){box.textContent=message;box.hidden=!message;box.classList.toggle("error",isError);}};
  const note=()=>dirty?'<span class="wifi-admin-pending">Modifications non enregistrées</span>':"";
  const overview=()=>{
-  const a=asset(),ethernet=(a?.ports||[]).filter(p=>p.type==="ethernet-rj45"),radio=(a?.ports||[]).filter(p=>p.type==="wifi");
+  const a=asset(),ethernet=(a?.ports||[]).filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)),radio=(a?.ports||[]).filter(p=>p.type==="wifi");
   const cables=registry.listCables?.()||[];
   const wired=port=>cables.some(c=>c.ends?.some(end=>end?.portId===port.id));
   const lan=ethernet.length?ethernet.map(p=>'<div class="wifi-admin-lan-row"><strong>'+esc(p.name)+'</strong><span>'+(wired(p)?"Câble raccordé":"Port non raccordé")+'</span></div>').join(""):'<p>Aucun port Ethernet.</p>';
@@ -40,7 +40,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    '<section class="wifi-admin-panel"><h3>État du Wi-Fi</h3><label class="wifi-admin-check"><input type="checkbox" data-global-enabled'+(draft.enabled?" checked":"")+'> Activer la borne Wi-Fi</label></section>';
  };
  const lan=()=>{
-  const a=asset(),ports=(a?.ports||[]).filter(p=>p.type==="ethernet-rj45"),cables=registry.listCables?.()||[];
+  const a=asset(),ports=(a?.ports||[]).filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)),cables=registry.listCables?.()||[];
   const physical=ports.map(p=>'<div class="wifi-admin-lan-row"><strong>'+esc(p.name)+'</strong><span>'+
    (cables.some(c=>c.ends?.some(end=>end?.portId===p.id))?"Raccordé":"Non raccordé")+'</span></div>').join("");
   const mode=lanDraft.mode,dhcp=mode==="dhcp";
