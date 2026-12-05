@@ -40,7 +40,7 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
   if(a.id===assetId||a.id===authority.id||!a.dhcpServerConfig||
      a.networkCapabilities.some(c=>["ipv4-router","inter-vlan-routing","ethernet-switching","wifi-ap","box-internet"].includes(c)))continue;
   for(const p of registry.listAssetNetworkInterfaces(a.id)){
-   if(p.type==="ethernet-rj45"&&p.ipv4?.mode==="static"&&p.ipv4.address===helper.serverAddress)
+   if(["ethernet-rj45","ethernet-fibre"].includes(p.type)&&p.ipv4?.mode==="static"&&p.ipv4.address===helper.serverAddress)
     servers.push({asset:a,port:p});
   }
  }
@@ -69,7 +69,7 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
   const domain=observeAssemblyLayer2(registry,port.id,port.id);
   if(domain.storm)return noResponse("broadcast_storm");
   if(domain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
-  const ports=authority.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id));
+  const ports=authority.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)&&domain.sourcePorts.includes(p.id));
   if(!ports.length){
    // Une destination appartenant à un LAN local ne doit jamais basculer
    // artificiellement vers le VPN après une coupure de câble.
@@ -147,14 +147,14 @@ export function observeDirectDhcp(registry,assetId,portId){
    const vlan=client.vlanConfig.vlans.find(v=>v.number===1);
    if(!vlan)return unknown("management_vlan_missing");
    endpoint={asset:client,vlanId:vlan.id};
-  }else if(client.wifiConfig&&client.ports.filter(p=>p.type==="ethernet-rj45").length===1)endpoint={asset:client,vlanId:"management"};
+  }else if(client.wifiConfig&&client.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)).length===1)endpoint={asset:client,vlanId:"management"};
   else return unknown("management_endpoint_not_evaluated");
  }else if(port.type==="wifi"){
   if(!port.clientWifi)return unknown("radio_not_evaluated");
   const path=observeWifiAttachment(registry,assetId,portId);
   if(!path.success)return path.status==="ok"?{status:"ok",kind:"no_direct_peer",reason:path.code}:unknown(path.code);
   endpoint=path.endpoint;
- }else if(port.type!=="ethernet-rj45")return unknown("radio_not_evaluated");
+ }else if(!["ethernet-rj45","ethernet-fibre"].includes(port.type))return unknown("radio_not_evaluated");
  const domain=observeAssemblyLayer2(registry,endpoint,endpoint);
  if(domain.storm)return {status:"ok",kind:"relay_no_response",reason:"broadcast_storm"};
  if(domain.status!=="ok")return unknown("ethernet_domain_not_evaluated");
@@ -171,7 +171,7 @@ export function observeDirectDhcp(registry,assetId,portId){
     else if(c.lan.dhcpEnabled&&c.lan.pools.length>1)pending.push("box_pool_not_determined");
    }else if(c.mode==="bridge"&&domain.sourcePorts.includes(c.ports.lanPortIds[0])){
     // Périmètre historique : un client filaire directement raccordé à LAN1.
-    if(port.type!=="ethernet-rj45"||!registry.explorePhysicalPath(portId,c.ports.lanPortIds[0]).connected){pending.push("bridge_client_not_determined");continue;}
+    if(!["ethernet-rj45","ethernet-fibre"].includes(port.type)||!registry.explorePhysicalPath(portId,c.ports.lanPortIds[0]).connected){pending.push("bridge_client_not_determined");continue;}
     if(c.wan.mode==="dhcp"&&registry.getBoxWanEffective(a.id)?.address)candidates.push({status:"ok",kind:"box_bridge_wan",serverId:a.id+"/internet-dhcp",poolId:"internet-wan",enabled:true});
     else candidates.push(noResponse("bridge_static_wan"));
    }
@@ -199,7 +199,7 @@ export function observeDirectDhcp(registry,assetId,portId){
     candidates.push({status:"ok",kind:"switch_l3",serverId:a.id+"/dhcp-service",poolId:pool.id,enabled:true});
    }
   }
-  for(const p of a.ports.filter(p=>p.type==="ethernet-rj45"&&domain.sourcePorts.includes(p.id))){
+  for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)&&domain.sourcePorts.includes(p.id))){
    if(a.boxConfig||caps.some(c=>/wifi-ap|access-point|box/i.test(c))){pending.push("active_boundary_not_evaluated");continue;}
    if(!a.dhcpServerConfig&&!caps.includes("ipv4-router"))continue;
    candidates.push(observePeer(registry,assetId,portId,a,p));
@@ -215,7 +215,7 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(candidates.length)return candidates[0];
  // Preserve the distinction between an unplugged port and a connected
  // segment with no responding DHCP server.
- const physical=management||port.type==="wifi"||registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&p.type==="ethernet-rj45"&&registry.explorePhysicalPath(portId,p.id).connected));
+ const physical=management||port.type==="wifi"||registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&["ethernet-rj45","ethernet-fibre"].includes(p.type)&&registry.explorePhysicalPath(portId,p.id).connected));
  return physical?{status:"ok",kind:"relay_no_response",reason:"no_server"}:{status:"ok",kind:"no_direct_peer"};
 }
 
