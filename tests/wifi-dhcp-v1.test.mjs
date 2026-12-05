@@ -48,3 +48,10 @@ test("Wi-Fi : une authentification refusée n'attribue aucun bail",()=>{
  assert.equal(configureWifiAp(f.registry,f.ap.id,{enabled:false}).success,true);
  assert.equal(requestWifiRouterDhcp(f.args).code,"ap_disabled");
 });
+
+test("MAC.3 : DHCP Wi-Fi routeur utilise la MAC du registre et conserve la MAC explicite",()=>{
+ const f=fixture(),mac=f.client.ports[0].macAddress;
+ assert.ok(mac);
+ assert.equal(requestWifiRouterDhcp(f.args).macAddress,mac);
+ assert.equal(requestWifiRouterDhcp({...f.args,macAddress:"02-00-00-00-10-99"}).macAddress,"02-00-00-00-10-99");
+});
