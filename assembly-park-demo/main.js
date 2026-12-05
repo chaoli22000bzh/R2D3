@@ -144,8 +144,9 @@ function mount(){
  const register=(key,view)=>{targets.set(key,view);views.push(view);};
  const open=(key,id)=>{if(targets.get(key)?.selectAsset?.(id))document.getElementById(key).scrollIntoView({block:"start"});};
  const actions=[{label:"Câblage de l’équipement",available:a=>a.ports.length>0,open:id=>open("cabling",id)},{label:"Interfaces réseau",available:a=>a.ports.some(p=>["ethernet-rj45","wifi"].includes(p.type)),open:id=>open("network",id)},{label:"Administrer",available:a=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables),open:id=>open("admin",id)}];
+ if(a4Mode)actions.push({label:"Ouvrir le bureau",available:a=>identity.machines.some(m=>m.assetId===a.id&&m.kind==="computer"),open:id=>Array.from(document.querySelectorAll("[data-desktop-asset]")).find(p=>p.dataset.desktopAsset===id)?.scrollIntoView({block:"start"})});
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory",assetActions:actions}));
- views.push(mountArchirCore({root:document.getElementById("archir"),assembly,onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));
+ views.push(mountArchirCore({root:document.getElementById("archir"),assembly,assetActions:actions,onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));
  register("admin",mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
  register("network",mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  register("services",mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
