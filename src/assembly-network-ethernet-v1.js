@@ -51,7 +51,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  const list=[...terminals.values()].filter(e=>live(e.a));
  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
   const x=list[i],y=list[j];
-  if(!registry.explorePhysicalPath(x.p.id,y.p.id).connected)continue;
+  if(x.p.type!==y.p.type||!registry.explorePhysicalPath(x.p.id,y.p.id).connected)continue;
   const a=modes(x),b=modes(y);
   if(a.mode==="inactive"||b.mode==="inactive")continue;
   const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
