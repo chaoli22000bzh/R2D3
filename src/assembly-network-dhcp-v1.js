@@ -221,7 +221,28 @@ export function observeDirectDhcp(registry,assetId,portId){
 
 // Même preuve à l'acquisition et aux renouvellements, jamais pour le ping.
 export function assemblyDhcpTransport(registry,projection){
- return {observeDhcpReachability:({clientId,serverId,poolId})=>{
+ const endpoint=m=>{
+  if(!m)return null;
+  const a=registry.getAsset(m.assetId);
+  if(!a||a.status!=="En service")return null;
+  if(m.medium==="management"){
+   const vlan=a.vlanConfig?.vlans.find(v=>v.number===1);
+   if(vlan)return {endpoint:{asset:a,vlanId:vlan.id}};
+   if(a.wifiConfig)return {endpoint:{asset:a,vlanId:"management"}};
+   return null;
+  }
+  if(m.medium==="wifi")return observeWifiAttachment(registry,m.assetId,m.portId);
+  return {endpoint:m.portId};
+ };
+ return {observeLinkLocalDomain:({sourceId,targetId})=>{
+  const a=endpoint(projection.mapping.find(m=>m.objectId===sourceId));
+  const b=endpoint(projection.mapping.find(m=>m.objectId===targetId));
+  if(!a||!b)return undefined;
+  if(a.success===false||b.success===false)return undefined;
+  if(a.association&&b.association&&a.association.apId===b.association.apId&&a.association.ssidId===b.association.ssidId&&a.association.clientIsolation)return false;
+  const proof=observeAssemblyLayer2(registry,a.endpoint,b.endpoint);
+  return proof.status==="ok"&&!proof.storm?proof.success:undefined;
+ },observeDhcpReachability:({clientId,serverId,poolId})=>{
   const m=projection.mapping.find(x=>x.objectId===clientId);
   if(!m)return false;
   const o=observeDirectDhcp(registry,m.assetId,m.portId);
@@ -243,7 +264,7 @@ export function requestDirectDhcpCandidate({registry,projection,state,assetId,po
  if(response.status!=="applied")return {success:false,code:response.code||"core_rejected"};
  const next=engine.exportState(),client=next.objectsById[targetId],ip=client.config.ipv4;
  const dhcpStatus=next.runtime[targetId]?.dhcpStatus;
- if(!["lease","lease-retained","apipa"].includes(dhcpStatus))return {success:false,code:"dhcp_outcome_deferred"};
+ if(!["lease","lease-retained","apipa","apipa-exhausted"].includes(dhcpStatus))return {success:false,code:"dhcp_outcome_deferred"};
  return {success:true,state:next,dhcpStatus,configuration:{mode:"dhcp",status:observation.kind==="no_direct_peer"?"disconnected":"connected",address:ip.address,prefix:ip.prefix,
   gateway:client.config.networkOptions.gateway,dns:client.config.networkOptions.dns},lease:ip.lease};
 }
