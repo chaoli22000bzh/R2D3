@@ -31,7 +31,7 @@ export function mountAssemblyCabling({root,assembly,commandId}){
   for(const name of registry.cableConnectors()){const o=el("option",name);o.value=name;s.append(o);}s.value="rj45-male";
   controls.append(s);
  }
- let selectedPort=null,selectedCable=null,pending=null,disposed=false;
+ let selectedPort=null,selectedCable=null,pending=null,disposed=false,cableFilter=null;
  function say(r){status.textContent=r.message;status.dataset.success=String(r.success);}
  function refresh(){
   if(disposed)return;
@@ -40,7 +40,7 @@ export function mountAssemblyCabling({root,assembly,commandId}){
   if(!cables.some(c=>c.id===selectedCable))selectedCable=null;
   if(pending&&!cables.some(c=>c.id===pending.id&&!c.ends[pending.end]))pending=null;
   renderCablingVisual(visual,buildCablingViewModel(registry),{
-   selectedPortId:selectedPort,selectedCableId:selectedCable,
+   selectedPortId:selectedPort,selectedCableId:selectedCable,cableFilter,onClearCableFilter(){cableFilter=null;refresh();},
    onPortClick(id){
     if(pending){const p=pending;const r=registry.connectCableEnd(p.id,p.end,id);if(r.success){pending=null;selectedCable=p.id;}say(r);refresh();return;}
     if(selectedPort===id){selectedPort=null;refresh();return;}
@@ -62,5 +62,5 @@ export function mountAssemblyCabling({root,assembly,commandId}){
  // Notifications synchrones : le composant ayant lancé l'action termine d'abord son traitement.
  const unsub=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refresh();panel.refresh();}}));
  refresh();
- return {selectCable(id){if(!registry.listCables().some(c=>c.id===id))return false;selectedCable=id;selectedPort=null;pending=null;refresh();const row=visual.querySelector(".cv-connection-selected");row?.scrollIntoView({block:"center"});return !!row;},selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;selectedPort=null;selectedCable=null;pending=null;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();}};
+ return {selectCables(ids){const known=new Set(registry.listCables().map(c=>c.id));if(!ids.length||!ids.every(id=>known.has(id)))return false;cableFilter=[...new Set(ids)];selectedCable=ids.length===1?ids[0]:null;selectedPort=null;pending=null;refresh();const row=visual.querySelector(".cv-connection-selected")??visual.querySelector(".cv-connections");row?.scrollIntoView({block:"center"});return !!row;},selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;cableFilter=null;selectedPort=null;selectedCable=null;pending=null;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();}};
 }
