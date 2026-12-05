@@ -17,7 +17,7 @@ function noServer(registry,asset,port){
  const objects=ports.map(p=>({
   id:clientId(asset.id,p.id),kind:"pc-windows",name:asset.name+" / "+p.name,
   ports:[{id:p.id,type:"rj45"}],
-  config:{macAddress:registry.getAssetInterfaceMac(asset.id,p.id),ipv4:{interfaceId:p.id,mode:"dhcp",address:null,prefix:null,lease:null},
+  config:{macAddress:registry.getAssetInterfaceMac(asset.id,p.id),ipv4:{interfaceId:p.id,mode:"dhcp",address:p.ipv4?.mode==="dhcp"&&p.ipv4.prefix===16&&/^169\.254\./.test(p.ipv4.address??"")?p.ipv4.address:null,prefix:p.ipv4?.mode==="dhcp"&&p.ipv4.prefix===16&&/^169\.254\./.test(p.ipv4.address??"")?16:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}
  }));
  const scenario={format:"r2d3-scenario",schemaVersion:1,
