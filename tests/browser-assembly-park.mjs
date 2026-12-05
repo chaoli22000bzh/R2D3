@@ -76,8 +76,13 @@ try{
   await visual.getByRole("button",{name:"cable-1",exact:true}).click();
   await visual.getByRole("button",{name:"Débrancher B",exact:true}).click();
   await visual.locator(".cv-wire-incomplete").waitFor();
+  await archir.getByText("Aucun chemin physique continu.",{exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"Derniers ports accessibles depuis le départ",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"Derniers ports accessibles depuis l\u0027arrivée",exact:true}).waitFor();
+  assert.match(await archir.getByRole("status").innerText(),/PC04/);assert.match(await archir.getByRole("status").innerText(),/PC05/);
   await visual.getByRole("button",{name:"Raccorder B",exact:true}).click();await p2.click();
   await visual.locator(".cv-wire-complete").waitFor();
+  await archir.getByText("Continuité physique établie.",{exact:true}).waitFor();
   const network=page.locator("#network");
   await network.locator("[name=network-asset]").selectOption({label:"PC04"});
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
