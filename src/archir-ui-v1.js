@@ -1,6 +1,6 @@
 import {projectPhysicalPark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-export const ARCHIR_UI_VERSION="1.0.1";
-export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
+export const ARCHIR_UI_VERSION="1.0.2";
+export function mountArchirCore({root,assembly,onOpenAsset}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
  const search=el("input"),zoom=el("input"),summary=el("p"),canvas=el("div"),detail=el("section"),from=el("select"),to=el("select"),result=el("div");
@@ -14,7 +14,14 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  function zoomGroups(){return Number(zoom.value)<75&&!search.value.trim()&&!highlight.size&&!requested;}
  function iconFor(n){const p=n.profile.toLocaleLowerCase("fr");return n.kind==="panel"?"panel":n.kind==="outlet"?"outlet":p.includes("switch")?"switch":p.includes("routeur")||p.includes("box")?"router":p.includes("wi-fi")||p.includes("wifi")?"wifi":p.includes("serveur")?"server":p.includes("ordinateur")||p.includes("écran")?"computer":p.includes("imprimante")||p.includes("multifonction")?"printer":"device";}
  const glyphs={computer:"M2 3H22V16H2ZM8 21H16M12 16V21",switch:"M2 6H22V18H2ZM5 10H8M10 10H13M15 10H18M5 14H8M10 14H13M15 14H18",router:"M3 10H21V19H3ZM7 10V3M17 10V3M7 15H9M12 15H14M17 15H19",wifi:"M2 8Q12 -1 22 8M5 12Q12 5 19 12M9 16Q12 13 15 16M12 20H12.1",server:"M3 2H21V10H3ZM3 14H21V22H3ZM6 6H8M6 18H8",panel:"M2 5H22V19H2ZM5 9H8V15H5ZM11 9H14V15H11ZM17 9H20V15H17Z",outlet:"M3 3H21V21H3ZM8 8H16V15H8Z",printer:"M6 8V2H18V8M6 17H2V8H22V17H18M6 14H18V22H6Z",device:"M3 3H21V21H3ZM7 7H17V13H7Z"};
- function choose(n){selected=n.id;detail.replaceChildren(el("h3",n.name),el("p",[n.profile,n.place,n.status].filter(Boolean).join(" · ")));if(n.kind==="asset"&&onOpenAsset){const b=el("button","Ouvrir la fiche");b.type="button";b.onclick=()=>onOpenAsset(n.id);detail.append(b);const snapshot=assembly.getSnapshot().registry;const asset=snapshot.assets.find(a=>a.id===n.id);if(asset)for(const action of assetActions.filter(a=>a.available(asset,snapshot))){const button=el("button",action.label);button.type="button";button.onclick=()=>action.open(n.id);detail.append(button);}}for(const p of n.ports){const row=el("p",p.label+" : "+(model.edges.some(e=>e.ends.some(x=>x.port===p.id))?"raccordé":"libre"));detail.append(row);}}
+ function showPassive(n){
+  detail.replaceChildren();detail.hidden=!n||n.kind==="asset";
+  if(detail.hidden)return;
+  detail.append(el("h3",n.name),el("p",[n.profile,n.place].filter(Boolean).join(" · ")));
+  for(const p of n.ports)detail.append(el("p",p.label+" : "+(model.edges.some(e=>e.ends.some(x=>x.port===p.id))?"raccordé":"libre")));
+ }
+ function choose(n){selected=n.id;showPassive(n);if(n.kind==="asset")onOpenAsset?.(n.id);}
+
  function draw(){
   compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;zoomLabel.textContent=zoom.value+" %";
   const nodes=new Map(model.nodes.map(n=>[n.id,n])),positions=new Map(),padding=20,w=212,h=100,gapX=38,gapY=38;
@@ -46,7 +53,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
   }
   canvas.replaceChildren(graph);
  }
- function refresh(){model=projectPhysicalPark(assembly);highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";const old=[from.value,to.value];for(const [i,s] of [from,to].entries()){s.replaceChildren(new Option("Choisir un port",""),...model.nodes.flatMap(n=>n.ports.map(p=>new Option(n.name+" / "+p.label,p.id))));s.value=old[i];}summary.textContent=model.nodes.length+" éléments • "+model.edges.filter(e=>e.ends.every(x=>x.node)).length+" câbles raccordés • "+model.edges.filter(e=>!e.ends.every(x=>x.node)).length+" câbles incomplets ou libres";const n=model.nodes.find(n=>n.id===selected);if(n)choose(n);else detail.replaceChildren();if(requested&&from.value&&to.value)explore();else{requested=false;draw();}}
+ function refresh(){model=projectPhysicalPark(assembly);highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";const old=[from.value,to.value];for(const [i,s] of [from,to].entries()){s.replaceChildren(new Option("Choisir un port",""),...model.nodes.flatMap(n=>n.ports.map(p=>new Option(n.name+" / "+p.label,p.id))));s.value=old[i];}summary.textContent=model.nodes.length+" éléments • "+model.edges.filter(e=>e.ends.every(x=>x.node)).length+" câbles raccordés • "+model.edges.filter(e=>!e.ends.every(x=>x.node)).length+" câbles incomplets ou libres";const n=model.nodes.find(n=>n.id===selected);showPassive(n);if(requested&&from.value&&to.value)explore();else{requested=false;draw();}}
  search.oninput=draw;zoom.oninput=draw;fit.onclick=()=>{zoom.value=100;search.value="";draw();canvas.scrollTo(0,0);};
  function describePoint(p){const node=model.nodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
  function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
