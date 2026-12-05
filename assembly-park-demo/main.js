@@ -4,6 +4,7 @@ import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.13";
 import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.13";
 import {createAssembly} from "../src/assembly-v1.js?v=1.4.13";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.13";
+import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.13";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.13";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.13";
@@ -139,7 +140,12 @@ if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","i
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
+ const targets=new Map();
+ const register=(key,view)=>{targets.set(key,view);views.push(view);};
+ const open=(key,id)=>{if(targets.get(key)?.selectAsset?.(id))document.getElementById(key).scrollIntoView({block:"start"});};
+ const actions=[{label:"Câblage de l’équipement",available:a=>a.ports.length>0,open:id=>open("cabling",id)},{label:"Interfaces réseau",available:a=>a.ports.some(p=>["ethernet-rj45","wifi"].includes(p.type)),open:id=>open("network",id)},{label:"Administrer",available:a=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables),open:id=>open("admin",id)}];
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory",assetActions:actions}));
+ views.push(mountArchirCore({root:document.getElementById("archir"),assembly,onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));
  register("admin",mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
  register("network",mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  register("services",mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
