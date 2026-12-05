@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {switchProfileLevel,projectActivePark,projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
+import test from "node:test";import assert from "node:assert/strict";import {projectSemanticZoom,switchProfileLevel,projectActivePark,projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
 test("Projection : groupes, isolés, cordon libre et pont conservés",()=>{const assets=[{id:"a",name:"PC",profileId:"p"},{id:"b",name:"SW",profileId:"p"},{id:"c",name:"Stock",profileId:"p"}];const points=[{portId:"a1",assetId:"a"},{portId:"b1",assetId:"b"},{portId:"p1",infrastructureId:"p"},{portId:"p2",infrastructureId:"p"}];const cables=[{id:"1",ends:[{portId:"a1"},{portId:"p1"}]},{id:"2",ends:[{portId:"p2"},{portId:"b1"}]},{id:"3",ends:[null,null]}];const assembly={getSnapshot:()=>({registry:{profiles:[],places:[]}}),query:q=>({"asset.list":{assets},"infrastructure.list":{panels:[{id:"p",name:"Panneau"}],outlets:[]},"cable.points":{points},"cable.list":{cables}}[q.type])};const m=projectPhysicalPark(assembly);assert.equal(m.nodes.length,4);assert.deepEqual(m.groups.map(g=>g.length).sort(),[1,3]);assert.equal(m.edges[2].ends[0].node,null);});
 
 import {createAssetRegistry} from "../src/asset-profiles.js";
@@ -61,4 +61,11 @@ test("Archir : nuage Internet unique, accès implicites sans transit ni câble f
  const h=assembly(),before=h.exportState(),m=projectActivePark(h),cloud=m.nodes.filter(n=>n.kind==="internet");assert.equal(cloud.length,1);
  const links=m.edges.filter(e=>e.kind==="internet");assert.equal(links.length,2);assert.ok(links.every(e=>e.cableIds.length===0&&e.ends[1].node===cloud[0].id));assert.deepEqual(new Set(links.map(e=>e.ends[0].node)),new Set([a.id,b.id]));
  assert.equal(physicalPath(h,a.boxConfig.ports.wanPortId,b.boxConfig.ports.wanPortId).connected,false);assert.equal(exploreViaSwitches(h,a.boxConfig.ports.wanPortId,b.boxConfig.ports.wanPortId).connected,false);assert.deepEqual(h.exportState(),before);
+});
+
+test("Zoom : regroupement explicite des terminaux, puis des composantes locales sans traverser Internet",()=>{
+ const f=fixture(),{r,a,b,s,t,p,wire,assembly,must}=f;const box=must(r.createBoxComposite("BOX")).asset;wire(p(a),p(s));wire(p(b),p(s,1));wire(p(s,2),box.boxConfig.ports.lanPortIds[0]);
+ const h=assembly(),before=h.exportState(),m=projectActivePark(h),middle=projectSemanticZoom(m,"intermediate"),far=projectSemanticZoom(m,"overview");
+ const group=middle.nodes.find(n=>n.kind==="group");assert.deepEqual(new Set(group.members.map(n=>n.id)),new Set([a.id,b.id]));assert.ok(middle.edges.some(e=>e.aggregate&&e.count===2&&e.cableIds.length===0));
+ const local=far.nodes.find(n=>n.kind==="group");assert.deepEqual(new Set(local.members.map(n=>n.id)),new Set([a.id,b.id,s.id]));assert.ok(far.nodes.some(n=>n.id===box.id));assert.ok(far.nodes.some(n=>n.kind==="internet"));assert.ok(far.nodes.some(n=>n.id===t.id));assert.equal(projectSemanticZoom(m,"detail"),m);assert.deepEqual(h.exportState(),before);
 });
