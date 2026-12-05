@@ -78,8 +78,18 @@ function validateRegistry(raw){
 }
 // La restauration réseau conserve les identités MAC du registre et refuse
 // toute divergence. Les projections préproduction sans MAC ne sont plus migrées.
-function restoreAssemblyNetwork(projection,saved){
- return restoreEngine(projection.scenario,saved).exportState();
+function restoreAssemblyNetwork(projection,saved,registry,validate){
+ const next=projection.scenario;
+ const fibreIds=new Set(projection.mapping.filter(m=>m.medium==="ethernet-fibre").map(m=>m.objectId));
+ const previous={...next,objects:next.objects.filter(o=>!fibreIds.has(o.id)),links:next.links.filter(l=>!l.endpoints.some(e=>fibreIds.has(e.objectId)))};
+ // Only the exact pre-fibre projection qualifies; no repair of arbitrary missing objects.
+ const sameKeys=(map,list)=>obj(map)&&JSON.stringify(Object.keys(map).sort())===JSON.stringify(list.map(o=>o.id).sort());
+ if(fibreIds.size&&sameKeys(saved.objectsById,previous.objects)&&sameKeys(saved.linksById,previous.links)){
+  const old=restoreEngine(previous,saved).exportState();
+  validate(registry,{...projection,scenario:previous,mapping:projection.mapping.filter(m=>!fibreIds.has(m.objectId))},old);
+  return reconcileAssemblyNetwork({previousScenario:previous,previousState:old,nextScenario:next});
+ }
+ return restoreEngine(next,saved).exportState();
 }
 export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
@@ -149,7 +159,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   for(const key of s.appliedCommandIds)applied.add(key);
  }
  let projection=projectAssemblyNetwork(registry,definition);
- let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork);
+ let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork,registry,validateDirectState);
  // Import atomique des baux historiques, avant publication du parc.
  // Le temps restant est transposé sur l'horloge commune sans renouvellement.
  let migratedLegacy=false;
