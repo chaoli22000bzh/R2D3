@@ -109,7 +109,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   for(const a of registry.listAssets())for(const p of a.ports.filter(p=>p.type==="wifi")){
    const x=assembly.query({type:"network.wifi.association",targetId:a.id,portId:p.id});
    if(!x.success||x.apId!==ap.id)continue;
-   const item=document.createElement("li");item.textContent=a.name+" · "+(ap.wifiConfig.ssids.find(s=>s.id===x.ssidId)?.name??"")+" · "+x.band+" GHz";list.append(item);
+   const item=document.createElement("li");item.textContent=a.name+" · "+x.ssid+" · "+x.band+" GHz";list.append(item);
   }
   if(!list.children.length){const p=document.createElement("p");p.textContent="Aucun client associé.";clients.append(p);}else clients.append(list);
  }

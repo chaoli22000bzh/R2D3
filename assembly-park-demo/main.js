@@ -1,3 +1,4 @@
+import {prepareArchirFixture} from "./archir-fixture.js?v=1.0.4";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
@@ -6,8 +7,8 @@ import {createAssembly} from "../src/assembly-v1.js?v=1.4.14";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&archir=1.0.3";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.4";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.4";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";
@@ -45,15 +46,12 @@ must(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:
 const swp=must(registry.createProfile("Switch L3")).profile;
 must(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:8}));
 for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server"])must(registry.setProfileNetworkCapability(swp.id,c,true));
-must(registry.createAsset(swp.id,{name:"SW-L3"}));must(createWifiAccessPoint(registry,{name:"AP01"}));
+const physicalSwitch=must(registry.createAsset(swp.id,{name:"SW-L3"})).asset;
+const physicalAp=must(createWifiAccessPoint(registry,{name:"AP01"})).asset;
 if(new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
-if(new URLSearchParams(location.search).get("multicable")==="1"&&!globalMode&&!smbMode&&!smtpMode&&!usbMode){
- const sw=registry.listAssets().find(a=>a.name==="SW-L3");
- const panel=must(registry.createPanel({name:"Panneau",placeId:office.id,count:2,start:1})).panel;
- const outlet=must(registry.createWallOutlet({name:"Prise PC01",location:"Bureau"})).outlet;
- const o=outlet.ports[0],q=panel.ports[0],p=pc.ports.find(p=>p.type==="ethernet-rj45");
- for(const [a,b] of [[p.id,o.front.id],[o.back.id,q.back.id],[q.front.id,sw.ports[0].id]])must(registry.connectNewCable(a,b,["rj45-male","rj45-male"]));
-}
+const physicalParams=new URLSearchParams(location.search);
+const physicalFixture=physicalParams.get("multicable")==="1"&&!a4Mode&&!globalMode&&!smbMode&&!smtpMode&&!usbMode;
+if(physicalFixture)prepareArchirFixture(registry,{pc,router,switchAsset:physicalSwitch,ap:physicalAp,office,dense:physicalParams.get("dense")==="1"});
 if(!globalMode&&new URLSearchParams(location.search).get("print")==="1"){
  const pc2=must(registry.createAsset(pc.profileId,{name:"PC02"})).asset;
  const imp=must(registry.createAsset(installMonochromePrinterProfile(registry).profile.id,{name:"IMP01"})).asset;
@@ -139,7 +137,7 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
@@ -150,7 +148,7 @@ function mount(){
  const targets=new Map();
  const register=(key,view)=>{targets.set(key,view);views.push(view);};
  const open=(key,id)=>{if(targets.get(key)?.selectAsset?.(id))document.getElementById(key).scrollIntoView({block:"start"});};
- const actions=[{label:"Câblage de l’équipement",available:a=>a.ports.length>0,open:id=>open("cabling",id)},{label:"Interfaces réseau",available:a=>a.ports.some(p=>["ethernet-rj45","wifi"].includes(p.type)),open:id=>open("network",id)},{label:"Administrer",available:a=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables),open:id=>open("admin",id)}];
+ const actions=[{label:"Câblage de l’équipement",available:a=>a.ports.length>0,open:id=>open("cabling",id)},{label:"Interfaces réseau",available:a=>a.ports.some(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)),open:id=>open("network",id)},{label:"Administrer",available:a=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables),open:id=>open("admin",id)}];
  if(a4Mode)actions.push({label:"Ouvrir le bureau",available:a=>identity.machines.some(m=>m.assetId===a.id&&m.kind==="computer"),open:id=>Array.from(document.querySelectorAll("[data-desktop-asset]")).find(p=>p.dataset.desktopAsset===id)?.scrollIntoView({block:"start"})});
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory",assetActions:actions}));
  views.push(mountArchirCore({root:document.getElementById("archir"),assembly,onOpenCable:id=>targets.get("cabling")?.selectCable(id),onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));

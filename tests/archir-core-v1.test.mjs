@@ -80,3 +80,38 @@ test("Placement physique : évite le masquage d'une liaison Wi-Fi par un switch"
  assert.ok(!(a[1]===b[1]&&b[1]===s[1]&&s[0]>Math.min(a[0],b[0])&&s[0]<Math.max(a[0],b[0])));
  assert.deepEqual(orderPhysicalGroup(["a","b"],[],2),["a","b"]);
 });
+
+test("Cartographie mixte : cuivre passif, LC direct et occupation sans continuité",()=>{
+ const {r,a,s,p,panel,outlet,assembly,must,wire}=fixture();
+ const aLc=must(r.addExtension(a.id,{type:"ethernet-fibre",prefix:"LC",start:1,count:1})).ports[0];
+ const swLc=must(r.addExtension(s.id,{type:"ethernet-fibre",prefix:"LC",start:1,count:1})).ports[0];
+ const fibre=must(r.connectNewCable(aLc.id,swLc.id,["lc-plug","lc-plug"])).cableId;
+ const [o,q]=[outlet.ports[0],panel.ports[0]];
+ const copper=[wire(p(a),o.front.id),wire(o.back.id,q.back.id),wire(q.front.id,p(s))];
+ const h=assembly(),initial=h.exportState(),model=projectActivePark(h);
+ assert.deepEqual(model.edges.find(e=>e.medium==="cuivre").cableIds,copper);
+ assert.deepEqual(model.edges.find(e=>e.medium==="fibre").cableIds,[fibre]);
+ assert.equal(physicalPath(h,p(a),aLc.id).connected,false);
+ assert.equal(physicalPath(h,aLc.id,swLc.id).connected,true);
+ assert.deepEqual(h.exportState(),initial);
+ const change=(id,type,params)=>assert.equal(h.dispatch({commandVersion:1,id,type,targetId:copper[2],params}).status,"applied");
+ change("cut-mixed","cable.detach",{end:1});
+ assert.equal(physicalPath(h,p(a),p(s)).connected,false);
+ const broken=projectActivePark(h);
+ assert.deepEqual(broken.looseCables.map(c=>c.id),[copper[2]]);
+ assert.equal(broken.looseCables[0].ends[0].port,q.front.id);
+ assert.equal(broken.edges.find(e=>e.medium==="fibre").id,fibre);
+ change("restore-mixed","cable.attach",{end:1,portId:p(s)});
+ assert.equal(physicalPath(h,p(a),p(s)).connected,true);
+ assert.deepEqual(projectActivePark(h).edges,model.edges);
+});
+
+test("Placement dense : préserve une permutation déterministe et rapproche les voisins",()=>{
+ const group=Array.from({length:240},(_,i)=>"actif-"+i);
+ const links=group.slice(1).map((id,i)=>({ends:[{node:group[i]},{node:id}]}));
+ const arranged=orderPhysicalGroup(group,links,12);
+ assert.deepEqual(arranged,orderPhysicalGroup(group,links,12));
+ assert.deepEqual(new Set(arranged),new Set(group));
+ const pos=new Map(arranged.map((id,i)=>[id,i]));
+ for(const [i,id] of group.slice(1,-1).entries())assert.ok(Math.abs(pos.get(id)-pos.get(group[i+2]))<=2);
+});

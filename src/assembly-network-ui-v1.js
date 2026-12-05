@@ -10,7 +10,14 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
  let assetId="",portId="";
  function act(type,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});
-  notice.textContent=type==="network.wifi.connect"&&r.status==="applied"&&r.result?.association?.success?"Wi-Fi associé avec succès.":type==="network.wifi.disconnect"&&r.status==="applied"?"Wi-Fi déconnecté.":r.result?.dhcpStatus?("DHCP : "+(r.result.configuration?.address??"aucune adresse")+" ("+r.result.dhcpStatus+")"):r.result?.message??r.message??r.code??"Commande appliquée.";notice.dataset.success=String(r.status==="applied");
+  let message=r.result?.message??r.message??r.code??"Commande appliquée.";
+  if(r.status==="applied"){
+   if(type==="network.wifi.connect"&&r.result?.association?.success)message="Wi-Fi associé avec succès.";
+   if(type==="network.wifi.disconnect")message="Wi-Fi déconnecté.";
+   if(r.result?.dhcpStatus)message="DHCP : "+(r.result.configuration?.address??"aucune adresse")+" ("+r.result.dhcpStatus+")";
+  }
+  notice.textContent=message;
+  notice.dataset.success=String(r.status==="applied");
  }
  function render(){
   const assets=assembly.query({type:"asset.list"}).assets;
@@ -22,21 +29,24 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
   const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
   if(!ports.some(p=>p.id===portId))portId="";
-  const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":"Ethernet")+")"])],portId);
+  const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":"Ethernet")+")"])],portId);
   portSelect.onchange=()=>{portId=portSelect.value;render();};body.append(label("Interface",portSelect));
-  const mapping=assembly.query({type:"network.projection"}).mapping;
-  for(const p of ports.filter(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type))){
+  const mapping=new Map(assembly.query({type:"network.projection"}).mapping.map(m=>[m.portId,m]));
+  const configured=new Map(ports.map(p=>[p.id,p]));
+  const physical=assets.find(a=>a.id===assetId).ports;
+  for(const p of physical.filter(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type))){
    const association=p.type==="wifi"?assembly.query({type:"network.wifi.association",targetId:assetId,portId:p.id}):null;
-   const point=mapping.find(m=>m.portId===p.id);
    const peer=association?.success?assets.find(a=>a.id===association.apId):null;
-   const state=association?(association.success?"Associé · "+p.clientWifi?.ssid+" · "+(peer?.name??association.apId)+" · "+association.band+" GHz":"Non associé"):point?.physicalOccupied?"Port raccordé":"Port libre";
-   const ip=p.ipv4;
-   const line=el("p",p.name+" : "+state+" ; IPv4 : "+(ip?.address?ip.address+"/"+ip.prefix:"aucune adresse")+(ip?.mode?" ("+ip.mode.toUpperCase()+")":""));
+   const state=association?(association.success?"Associé · "+association.ssid+" · "+(peer?.name??association.apId)+" · "+association.band+" GHz":"Non associé"):
+    p.connectedCableIds?.length?"Port occupé par un cordon":"Port libre";
+   const ip=configured.get(p.id)?.ipv4;
+   const address=!configured.has(p.id)?"non exposée par le moteur":ip?.address?ip.address+"/"+ip.prefix:"aucune adresse";
+   const line=el("p",p.name+" : "+state+" ; IPv4 : "+address+(ip?.mode?" ("+ip.mode.toUpperCase()+")":""));
    line.dataset.interfaceSummary=p.id;body.append(line);
   }
   const port=ports.find(p=>p.id===portId);if(!port)return;
-  const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.portId===portId);
-  body.append(el("p","État équipement : "+(m?.administrativeStatus??"inconnu")+" ; "+(port.type==="wifi"?(assembly.query({type:"network.wifi.association",targetId:assetId,portId}).success?"Wi-Fi associé":"Wi-Fi non associé"):m?.physicalOccupied?"port occupé":"port libre")));
+  const m=mapping.get(portId);
+  body.append(el("p","État équipement : "+(m?.administrativeStatus??"inconnu")));
   if(m?.configurationDeferred){body.append(el("p","Configuration dédiée à un lot ultérieur."));return;}
   const v=port.ipv4,mode=select("network-mode",[["static","Statique"],["dhcp","DHCP"]],v?.mode??"dhcp");
   const fields=el("div");fields.className="park-fields";

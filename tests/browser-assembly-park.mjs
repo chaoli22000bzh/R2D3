@@ -9,7 +9,7 @@ try{
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
   const archir=page.locator("#archir");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.3 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore 1.0.4 • Vue physique",exact:true}).waitFor();
   const zoom=archir.getByLabel("Zoom graphique",{exact:true});
   const setZoom=async value=>{await zoom.evaluate((e,v)=>{e.value=String(v);e.dispatchEvent(new Event("input",{bubbles:true}));},value);};
   await setZoom(50);await archir.locator("svg[data-zoom-level=overview]").waitFor();
