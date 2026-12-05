@@ -3,7 +3,7 @@ import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
 import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14";
 import {createAssembly} from "../src/assembly-v1.js?v=1.4.14";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&archir=1.0.3";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14";
@@ -146,7 +146,7 @@ function mount(){
  const actions=[{label:"Câblage de l’équipement",available:a=>a.ports.length>0,open:id=>open("cabling",id)},{label:"Interfaces réseau",available:a=>a.ports.some(p=>["ethernet-rj45","wifi"].includes(p.type)),open:id=>open("network",id)},{label:"Administrer",available:a=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables),open:id=>open("admin",id)}];
  if(a4Mode)actions.push({label:"Ouvrir le bureau",available:a=>identity.machines.some(m=>m.assetId===a.id&&m.kind==="computer"),open:id=>Array.from(document.querySelectorAll("[data-desktop-asset]")).find(p=>p.dataset.desktopAsset===id)?.scrollIntoView({block:"start"})});
  views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory",assetActions:actions}));
- views.push(mountArchirCore({root:document.getElementById("archir"),assembly,assetActions:actions,onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));
+ views.push(mountArchirCore({root:document.getElementById("archir"),assembly,onOpenCable:id=>targets.get("cabling")?.selectCable(id),onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));
  register("admin",mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
  register("network",mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  register("services",mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));

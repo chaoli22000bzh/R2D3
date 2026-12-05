@@ -7,7 +7,7 @@ export function projectPhysicalPark(assembly){
  const {cables}=assembly.query({type:"cable.list"});
  const owner=new Map(points.map(p=>[p.portId,p.assetId??p.infrastructureId]));
  const labels=new Map(points.map(p=>[p.portId,p.portName]));
- const nodes=[...assets.map(a=>({id:a.id,name:a.name,kind:"asset",profile:profiles.find(p=>p.id===a.profileId)?.name??"Équipement",status:a.status,place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.assetId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))}))];
+ const nodes=[...assets.map(a=>({id:a.id,name:a.name,kind:"asset",switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profiles.find(p=>p.id===a.profileId)?.name??""),profile:profiles.find(p=>p.id===a.profileId)?.name??"Équipement",status:a.status,place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.assetId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))}))];
  const edges=cables.filter(c=>!c.internalBoxId).map(c=>({id:c.id,ends:c.ends.map(e=>({port:e?.portId??null,node:owner.get(e?.portId)??null,label:labels.get(e?.portId)??"Libre"}))}));
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));
  for(const e of edges){const [a,b]=e.ends.map(x=>x.node);if(a&&b&&neighbors.has(a)&&neighbors.has(b)){neighbors.get(a).add(b);neighbors.get(b).add(a);}}
@@ -56,4 +56,72 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
  return {success:true,connected,segments,path:ids.map(id=>byId.get(id)).filter(Boolean),
  fromReachable:left.queue.map(id=>byId.get(id)),toReachable:right.queue.map(id=>byId.get(id)),
  fromEnds:left.ends,toEnds:right.ends};
+}
+
+/* Cartographie synthétique : seuls les actifs et les parcours passifs réels sont affichés. */
+export function projectActivePark(assembly){
+ const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>n.kind==="asset"),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
+ const points=nodes.flatMap(n=>n.ports.map(p=>({...p,node:n.id}))),byPort=new Map(points.map(p=>[p.id,p]));
+ const direct=full.edges.filter(e=>e.ends.every(p=>ids.has(p.node)));
+ for(const e of direct){edges.push({...e,cableIds:[e.id]});seen.add(JSON.stringify(e.ends.map(p=>p.port).sort()));}
+ const passiveStarts=new Set(full.edges.filter(e=>e.ends.every(p=>p.node)&&e.ends.some(p=>!ids.has(p.node))).flatMap(e=>e.ends.filter(p=>ids.has(p.node)).map(p=>p.port)));
+ for(const a of points){
+  if(!passiveStarts.has(a.id))continue;
+  const scan=physicalPath(assembly,a.id,a.id);
+  for(const p of scan.fromReachable??[]){const b=byPort.get(p.portId);if(!b||a.id===b.id)continue;
+   const key=JSON.stringify([a.id,b.id].sort());if(seen.has(key))continue;seen.add(key);
+   const route=physicalPath(assembly,a.id,b.id);if(!route.connected)continue;
+   const cableIds=route.segments.filter(s=>s.kind==="cable").map(s=>s.id);if(!cableIds.length)continue;
+   edges.push({id:cableIds.length===1?cableIds[0]:"path:"+key,cableIds,ends:[a,b].map(p=>({port:p.id,node:p.node,label:p.label}))});
+  }
+ }
+ // Association radio effective : aucune exigence de VLAN, DHCP ou câble montant.
+ for(const a of assembly.query({type:"asset.list"}).assets)for(const p of a.ports??[]){
+  if(p.type!=="wifi")continue;
+  const r=assembly.query({type:"network.wifi.association",targetId:a.id,portId:p.id});
+  if(!r?.success||!ids.has(r.apId)||r.apId===a.id)continue;
+  edges.push({id:"wifi:"+a.id+":"+p.id,kind:"wifi",cableIds:[],ssid:r.ssid,band:r.band,ends:[{node:a.id,port:p.id,label:p.name},{node:r.apId,port:null,label:r.ssid}]});
+ }
+ // Le nuage est un objet de projection, jamais un actif ni un équipement de transit.
+ const boxes=assembly.query({type:"asset.list"}).assets.filter(a=>a.boxConfig);
+ if(boxes.length){
+  const internetId="archir:internet";
+  nodes.push({id:internetId,name:"Internet",kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:[],place:""});
+  for(const a of boxes)edges.push({id:"internet:"+a.id,kind:"internet",cableIds:[],ends:[{node:a.id,port:a.boxConfig.ports.wanPortId,label:"WAN"},{node:internetId,port:null,label:"Internet"}]});
+ }
+ const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
+ const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
+ return {nodes,edges,groups,allNodes:full.nodes};
+}
+
+export function switchProfileLevel(a){const c=a.networkCapabilities??[];return !a.boxConfig&&c.includes("ethernet-switching")?(c.includes("inter-vlan-routing")?"L3":c.includes("vlan")?"L2":"0"):null;}
+
+/* Zoom de présentation uniquement : conserver les membres et les liens observés. */
+export function projectSemanticZoom(model,level){
+ if(level==="detail")return model;
+ const byId=new Map(model.nodes.map(n=>[n.id,n])),adj=new Map(model.nodes.map(n=>[n.id,new Set()]));
+ for(const e of model.edges){const [a,b]=e.ends.map(p=>p.node);if(a!==b){adj.get(a).add(b);adj.get(b).add(a);}}
+ const preserve=n=>n.kind==="internet"||n.boundary;
+ const infrastructure=n=>preserve(n)||n.switchLevel!=null||n.accessPoint;
+ const buckets=[],seen=new Set();
+ if(level==="intermediate"){
+  const candidates=new Map();
+  for(const n of model.nodes){if(infrastructure(n)||adj.get(n.id).size!==1)continue;const peer=[...adj.get(n.id)][0];if(!infrastructure(byId.get(peer)))continue;if(!candidates.has(peer))candidates.set(peer,[]);candidates.get(peer).push(n.id);}
+  for(const ids of candidates.values())if(ids.length>1)buckets.push(ids);
+ }else{
+  for(const n of model.nodes){if(preserve(n)||seen.has(n.id))continue;const ids=[n.id];seen.add(n.id);for(let i=0;i<ids.length;i++)for(const p of adj.get(ids[i]))if(!seen.has(p)&&!preserve(byId.get(p))){seen.add(p);ids.push(p);}if(ids.length>1)buckets.push(ids);}
+ }
+ const membership=new Map(),groups=[];
+ for(const ids of buckets){const members=ids.map(id=>byId.get(id));const id="archir:group:"+JSON.stringify([...ids].sort());for(const member of ids)membership.set(member,id);groups.push({id,kind:"group",name:members.length+" équipements",profile:level==="intermediate"?"Terminaux regroupés":"Groupe physique",switchLevel:null,ports:[],place:"",members});}
+ const nodes=[...model.nodes.filter(n=>!membership.has(n.id)),...groups],edgeMap=new Map();
+ for(const e of model.edges){const ends=e.ends.map(p=>({...p,node:membership.get(p.node)??p.node}));const [a,b]=ends.map(p=>p.node);if(a===b&&e.ends[0].node!==e.ends[1].node)continue;
+  const grouped=ends.some((p,i)=>p.node!==e.ends[i].node);
+  if(!grouped){edgeMap.set("individual:"+e.id,e);continue;}
+  const key=JSON.stringify([[a,b].sort(),e.kind??"wired"]);const existing=edgeMap.get(key);if(existing){existing.count++;continue;}
+  edgeMap.set(key,{...e,id:"archir:aggregate:"+key,ends,cableIds:[],aggregate:true,count:1});
+ }
+ const edges=[...edgeMap.values()],neighbors=new Map(nodes.map(n=>[n.id,new Set()]));
+ for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
+ const components=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const g=[n.id];visited.add(n.id);for(let i=0;i<g.length;i++)for(const id of neighbors.get(g[i]))if(!visited.has(id)){visited.add(id);g.push(id);}components.push(g);}
+ return {...model,nodes,edges,groups:components};
 }
