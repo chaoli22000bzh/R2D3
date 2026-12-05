@@ -18,3 +18,42 @@ export function projectPhysicalPark(assembly){
 export function physicalPath(assembly,fromPortId,toPortId){
  return assembly.query({type:"cable.path",fromPortId,toPortId});
 }
+
+/* Exploration de raccordements : les segments passifs restent ceux de cable.path.
+ * Une transition switch est conceptuelle, jamais une continuité électrique ou L2. */
+export function exploreViaSwitches(assembly,fromPortId,toPortId){
+ const {points}=assembly.query({type:"cable.points"});
+ const byId=new Map(points.filter(p=>p.portType==="ethernet-rj45").map(p=>[p.portId,p]));
+ if(!byId.has(fromPortId)||!byId.has(toPortId))return {success:false,message:"Deux ports Ethernet sont nécessaires."};
+ const switchPorts=new Map();
+ for(const a of assembly.query({type:"asset.list"}).assets){
+  if(!a.boxConfig&&a.networkCapabilities?.includes("ethernet-switching")){
+   const ids=points.filter(p=>p.assetId===a.id&&byId.has(p.portId)).map(p=>p.portId);
+   for(const id of ids)switchPorts.set(id,{assetId:a.id,ids});
+  }
+ }
+ const cache=new Map();
+ function passive(a,b){const key=JSON.stringify([a,b]);if(!cache.has(key))cache.set(key,physicalPath(assembly,a,b));return cache.get(key);}
+ function scan(start){
+  const queue=[start],seen=new Set(queue),previous=new Map(),ends=new Map();
+  function add(id,from,segments){if(!seen.has(id)){seen.add(id);queue.push(id);previous.set(id,{from,segments});}}
+  for(let i=0;i<queue.length;i++){
+   const id=queue[i],r=passive(id,id);
+   for(const p of r.fromEnds??[])ends.set(p.portId,p);
+   for(const p of r.fromReachable??[]){
+    if(p.portId===id||!byId.has(p.portId)||seen.has(p.portId))continue;
+    const link=passive(id,p.portId);if(link.connected)add(p.portId,id,link.segments??[]);
+   }
+   const sw=switchPorts.get(id);
+   if(sw)for(const peer of sw.ids)if(peer!==id)add(peer,id,[{kind:"switch",id:sw.assetId,fromPortId:id,toPortId:peer}]);
+  }
+  return {queue,seen,previous,ends:[...ends.values()]};
+ }
+ const left=scan(fromPortId),right=scan(toPortId),connected=left.seen.has(toPortId);
+ const segments=[];
+ if(connected){let id=toPortId;while(id!==fromPortId){const step=left.previous.get(id);segments.unshift(...step.segments);id=step.from;}}
+ const ids=connected?[fromPortId,...segments.map(s=>s.toPortId)]:[];
+ return {success:true,connected,segments,path:ids.map(id=>byId.get(id)).filter(Boolean),
+ fromReachable:left.queue.map(id=>byId.get(id)),toReachable:right.queue.map(id=>byId.get(id)),
+ fromEnds:left.ends,toEnds:right.ends};
+}
