@@ -711,6 +711,17 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(!dhcpCandidate.success)return dhcpCandidate;
      return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
     };break;
+   case "warranty.create":
+    if(target!=="registry"||typeof p.name!=="string")break;
+    run=()=>registry.createWarrantyType(p.name);break;
+   case "warranty.rename":
+    if(typeof p.name!=="string")break;
+    run=()=>registry.renameWarrantyType(target,p.name);break;
+   case "warranty.remove":
+    run=()=>registry.removeWarrantyType(target);break;
+   case "asset.warranty":
+    if(!obj(p.info))break;
+    run=()=>registry.setAssetWarranty(target,p.info);break;
    case "profile.create":
     if(target!=="registry"||typeof p.name!=="string")break;
     run=()=>registry.createProfile(p.name);break;
