@@ -43,7 +43,7 @@ export function observeRouterPing(registry,routerId,sourceId,targetId,addresses)
  const clients=[src,dst],ports=clients.map(a=>a.ports.filter(ether)),config=clients.map(a=>addresses?.[a.id]);
  if(ports.some(p=>p.length!==1))return unsupported("Ce lot exige un port Ethernet cuivre ou fibre par PC");
  if(config.some(c=>!c||!network(c.address,c.prefix)))return unsupported("Adressage IPv4 des PC invalide");
- const attached=ports.map(p=>router.ports.filter(ether).filter(r=>registry.explorePhysicalPath(p[0].id,r.id).connected));
+ const attached=ports.map(p=>router.ports.filter(ether).filter(r=>r.type===p[0].type&&registry.explorePhysicalPath(p[0].id,r.id).connected));
  if(attached.some(p=>p.length!==1))
   return attached.some(p=>p.length===0)?fail("Câble Ethernet débranché"):unsupported("Plusieurs raccordements simultanés non pris en charge");
  const [a,b]=attached.map(x=>x[0]);
