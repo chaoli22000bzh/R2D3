@@ -11,7 +11,7 @@ import {associateWifiClient} from "./wifi-ap-v1.js";
 const fail=(code,message)=>({success:false,code,message});
 const ipNumber=x=>typeof x==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(x)&&x.split(".").every(n=>+n<=255)?x.split(".").reduce((a,n)=>(a*256+(+n))>>>0,0):null;
 const sameNetwork=(a,b,p)=>{const x=ipNumber(a),y=ipNumber(b);return x!==null&&y!==null&&Number.isInteger(p)&&p>0&&p<=30&&(x&((0xffffffff<<(32-p))>>>0))===(y&((0xffffffff<<(32-p))>>>0));};
-export function validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,password="",bands=["2.4","5"],security=["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],macAddress="02-00-00-00-10-01"}={}){
+export function validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,password="",bands=["2.4","5"],security=["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],macAddress,clientPortId}={}){
  const association=associateWifiClient(registry,{apId,ssidId,password,bands,security});
  if(!association.success)return association;
  const ap=registry.getAsset(apId),sw=registry.getAsset(switchId),client=registry.getAsset(clientId);
@@ -36,13 +36,16 @@ export function validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,pas
  const pool=pools[0],svi=sw.routingConfig?.interfaces?.[String(vlanNumber)];
  if(!svi?.enabled||pool.gateway!==svi.address||pool.prefix!==svi.prefix||!sameNetwork(pool.start,svi.address,pool.prefix))
   return fail("invalid_interface","Interface VLAN et plage DHCP incompatibles.");
+ const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
+ if(clientPortId&&radios.length!==1||macAddress===undefined&&radios.length>1)return fail("ambiguous_interface","Préciser une interface Wi-Fi du client.");
+ macAddress??=radios[0]?.macAddress??"02-00-00-00-10-01";
  if(typeof macAddress!=="string"||!/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(macAddress))
   return fail("invalid_mac","Adresse MAC du client invalide.");
- return {success:true,code:"path_ok",association,ssid:selected.name,ap,sw,client,vlanNumber,portId:port.id,pool,svi};
+ return {success:true,code:"path_ok",association,ssid:selected.name,ap,sw,client,vlanNumber,portId:port.id,pool,svi,macAddress};
 }
 
-export function requestWifiVlanDhcp({registry,apId,switchId,clientId,ssidId,password="",bands=["2.4","5"],security=["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],macAddress="02-00-00-00-10-01"}={}){
- const path=validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,password,bands,security,macAddress});
+export function requestWifiVlanDhcp({registry,apId,switchId,clientId,ssidId,password="",bands=["2.4","5"],security=["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],macAddress,clientPortId}={}){
+ const path=validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,password,bands,security,macAddress,clientPortId});
  if(!path.success)return path;
  const {client,ssid,vlanNumber,portId,pool}=path;
  const server=createSwitchDhcpCoreObject(registry,switchId);
@@ -52,7 +55,7 @@ export function requestWifiVlanDhcp({registry,apId,switchId,clientId,ssidId,pass
  // Cette projection n'altère ni le registre R2D3 ni les plages DHCP.
  server.config.ipv4={interfaceId:portId,mode:"static",address:path.svi.address,prefix:path.svi.prefix};
  const clientObject={id:clientId,kind:"pc-windows",name:client.name,ports:[{id:"wifi-logical",type:"rj45"}],
-  config:{macAddress,ipv4:{interfaceId:"wifi-logical",mode:"dhcp",address:null,prefix:null,lease:null},networkOptions:{gateway:null,dns:[]}}};
+  config:{macAddress:path.macAddress,ipv4:{interfaceId:"wifi-logical",mode:"dhcp",address:null,prefix:null,lease:null},networkOptions:{gateway:null,dns:[]}}};
  let engine;
  try{
   engine=createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"wifi-vlan-l3",scenarioVersion:"1",
@@ -66,6 +69,6 @@ export function requestWifiVlanDhcp({registry,apId,switchId,clientId,ssidId,pass
  const gatewayPing=engine.query({type:"network.ping",sourceId:clientId,targetId:switchId});
  return {success:lease,code:lease?"lease":"apipa",message:lease?"Bail attribué par le Core DHCP du VLAN.":"Aucun bail DHCP : APIPA.",
   address:ip.address,prefix:ip.prefix,gateway:c.config.networkOptions.gateway,dns:c.config.networkOptions.dns,
-  lease:ip.lease,vlanNumber,ssid,portId,
+  lease:ip.lease,vlanNumber,ssid,portId,macAddress:c.config.macAddress,
   gatewayReachable:gatewayPing.status==="ok"&&gatewayPing.success};
 }
