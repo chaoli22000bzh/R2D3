@@ -8,6 +8,14 @@ try{
   await page.goto("http://127.0.0.1:8766/assembly-park-demo/");
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).waitFor();
+  const table=inventory.locator("table.park-table");
+  assert.equal(await table.count(),1);
+  const search=inventory.locator('[name="inventory-search"]');
+  await search.fill("zzz-absent");assert.equal(await table.locator("tbody tr[data-asset-id]").count(),0);
+  await search.fill("PC01");assert.equal(await table.locator("tbody tr[data-asset-id]").count(),1);
+  await search.fill("");
+  await table.getByRole("button",{name:"Nom ↑",exact:true}).click();
+  assert.equal(await table.getByRole("columnheader").first().getAttribute("aria-sort"),"descending");
   await inventory.locator('[name="asset-name"]').fill("PC02");await inventory.getByRole("button",{name:"Enregistrer",exact:true}).click();
   await places.getByRole("button",{name:"PC02 · En service",exact:true}).waitFor();
   await places.locator('[name="asset-place"]').selectOption({label:"Réserve"});await places.getByRole("button",{name:"Déplacer",exact:true}).click();

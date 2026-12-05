@@ -8,7 +8,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
  const btn=(title,action)=>{const b=el("button",title);b.type="button";b.addEventListener("click",action);return b;};
  const title=el("h2",mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(title,body,notice);
- let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection="";
+ let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection="",searchText="",sortKey="name",sortDirection=1;
  function act(type,targetId,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
   notice.textContent=r.result?.message??r.message??r.code??"";
@@ -73,6 +73,44 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   }
   body.append(section);
  }
+ function renderInventoryList(container,assets,profiles,places){
+  const profileName=a=>profiles.find(p=>p.id===a.profileId)?.name??"";
+  const location=a=>places.find(p=>p.id===a.placeId)?.name??(a.location||"Sans lieu");
+  const columns=[["name","Nom",a=>a.name],["profile","Profil",profileName],["manufacturer","Fabricant",a=>a.manufacturer??""],["model","Modèle",a=>a.model??""],["serialNumber","N° de série",a=>a.serialNumber??""],["status","Statut",a=>a.status],["place","Lieu",location]];
+  const normalize=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr");
+  const search=input("inventory-search",searchText);search.type="search";
+  const count=el("p");count.setAttribute("aria-live","polite");
+  const wrap=el("div");wrap.style.overflowX="auto";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Tableau des équipements");
+  const table=el("table");table.className="park-table";table.style.width="100%";table.style.borderCollapse="collapse";
+  const thead=el("thead"),tr=el("tr"),tbody=el("tbody");
+  const headers=[];
+  for(const [key,title] of columns){
+   const th=el("th");th.scope="col";const button=btn(title,()=>{sortDirection=sortKey===key?-sortDirection:1;sortKey=key;draw();});
+   th.append(button);tr.append(th);headers.push({key,th,button,title});
+  }
+  thead.append(tr);table.append(thead,tbody);wrap.append(table);
+  function draw(){
+   const query=normalize(searchText).trim(),col=columns.find(c=>c[0]===sortKey)??columns[0];
+   const rows=assets.filter(a=>!query||columns.some(c=>normalize(c[2](a)).includes(query))).sort((a,b)=>sortDirection*String(col[2](a)).localeCompare(String(col[2](b)),"fr",{numeric:true,sensitivity:"base"})||a.id.localeCompare(b.id));
+   for(const h of headers){h.th.setAttribute("aria-sort",h.key===sortKey?(sortDirection===1?"ascending":"descending"):"none");h.button.textContent=h.title+(h.key===sortKey?(sortDirection===1?" ↑":" ↓"):"");}
+   count.textContent=rows.length+" / "+assets.length+" équipements";
+   tbody.replaceChildren();
+   for(const a of rows){
+    const row=el("tr");row.dataset.assetId=a.id;
+    for(const [key,,get] of columns){
+     const cell=el("td");cell.style.padding="5px";cell.style.borderBottom="1px solid var(--line,currentColor)";
+     if(key==="name"){
+      const b=btn(a.name+" · "+a.status,()=>{selection=a.id;componentId="";render();});b.textContent=a.name;b.setAttribute("aria-label",a.name+" · "+a.status);b.setAttribute("aria-pressed",String(a.id===selection));cell.append(b);
+     }else cell.textContent=get(a)||"";
+     row.append(cell);
+    }
+    tbody.append(row);
+   }
+   if(!rows.length){const row=el("tr"),cell=el("td","Aucun équipement");cell.colSpan=columns.length;row.append(cell);tbody.append(row);}
+  }
+  search.addEventListener("input",()=>{searchText=search.value;draw();});
+  container.append(label("Rechercher",search),count,wrap);draw();
+ }
  function render(){
   const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
   body.replaceChildren();
@@ -88,9 +126,12 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   if(mode==="inventory"&&allowProfileEditing)renderProfiles(profiles);
   const visible=mode==="places"&&placeFilter?assets.filter(a=>placeFilter==="unassigned"?!a.placeId:a.placeId===placeFilter):assets;
   if(!visible.some(a=>a.id===selection))selection=visible[0]?.id??"";
+  if(mode==="inventory")renderInventoryList(body,visible,profiles,places);
+  else {
   const list=el("ul");list.className="park-list";
   for(const a of visible){const li=el("li");const b=btn(a.name+" · "+a.status,()=>{selection=a.id;componentId="";render();});b.setAttribute("aria-pressed",String(a.id===selection));li.append(b,el("small",places.find(p=>p.id===a.placeId)?.name??"Sans lieu"));list.append(li);}
   body.append(list);
+  }
   const a=assets.find(a=>a.id===selection);if(!a)return;
   const detail=el("section");detail.append(el("h3",a.name));
   const place=select("asset-place",placeOptions,a.placeId??"");
