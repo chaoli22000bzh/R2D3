@@ -22,3 +22,5 @@ jobs:
         run: node --test tests/mac-oui-registry-v1.test.mjs tests/asset-mac-v1.test.mjs
       - name: Non-regression du registre et de la projection
         run: node --test tests/asset-profiles.test.mjs tests/assembly-network-projection-v1.test.mjs tests/assembly-network-persistence-v1.test.mjs tests/assembly-network-reconcile-v1.test.mjs
+      - name: MAC.3 DHCP ARP Wi-Fi et projection
+        run: node --test tests/assembly-network-dhcp-v1.test.mjs tests/assembly-network-wifi-v1.test.mjs tests/network-client-dhcp-v1.test.mjs tests/box-lan-dhcp-v1.test.mjs tests/wifi-management-dhcp-v1.test.mjs tests/wifi-dhcp-v1.test.mjs tests/wifi-vlan-dhcp-v1.test.mjs tests/arp-windows.test.mjs tests/dhcp*.test.mjs
