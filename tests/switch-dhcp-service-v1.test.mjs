@@ -33,7 +33,7 @@ function setup(){
  const config=enabled=>good(configureSwitchDhcp(r,sw.id,{enabled,pools}));
  const build=()=>{
   const client=x=>({id:x.id,kind:"pc-windows",name:x.name,ports:[{id:x.ports[0].id,type:"rj45"}],
-   config:{macAddress:x.id===pc1.id?"02-00-00-00-10-01":"02-00-00-00-20-01",ipv4:{interfaceId:x.ports[0].id,mode:"dhcp",address:null,prefix:null,lease:null},
+   config:{macAddress:r.getAssetInterfaceMac(x.id,x.ports[0].id),ipv4:{interfaceId:x.ports[0].id,mode:"dhcp",address:null,prefix:null,lease:null},
     networkOptions:{gateway:null,dns:[]}}});
   const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:"dhcp-switch-l3",
    scenarioVersion:"1",capabilities:{network:true},
@@ -111,7 +111,7 @@ test("DHCP L3 : mauvais VLAN, IP passerelle et absence de synchro Core refusés"
 test("DHCP L3 : exclusions et réservations restent celles du Core commun",()=>{
  const f=setup();
  f.pools[0].exclusions=["192.168.10.100"];
- f.pools[0].reservations=[{mac:"02-00-00-00-10-01",address:"192.168.10.103"}];
+ f.pools[0].reservations=[{mac:f.r.getAssetInterfaceMac(f.pc1.id,f.pc1.ports[0].id),address:"192.168.10.103"}];
  f.config(true);const e=f.build();
  assert.equal(f.request(e,f.pc1.id).address,"192.168.10.103");
  const leases=e.query({type:"dhcp.leases",serverId:f.sw.id});
