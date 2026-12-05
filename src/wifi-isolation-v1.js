@@ -22,7 +22,7 @@ export function createWifiIsolationSession({registry,apId,switchId,ssidId,client
  const checks=clients.map((client,i)=>requestWifiVlanDhcp({
    registry,apId,switchId,ssidId,clientId:client.clientId,password:client.password,
    bands:client.bands??["2.4","5"],security:client.security??["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],
-   macAddress:client.macAddress??("02-00-00-00-10-0"+(i+1))
+   macAddress:client.macAddress,clientPortId:client.clientPortId
  }));
  const bad=checks.find(c=>!c.success);if(bad)return bad;
  const vlanNumber=checks[0].vlanNumber;
@@ -35,7 +35,7 @@ export function createWifiIsolationSession({registry,apId,switchId,ssidId,client
  const coreClients=clients.map((c,i)=>({
    id:c.clientId,kind:"pc-windows",name:registry.getAsset(c.clientId).name,
    ports:[{id:"wifi-client",type:"rj45"}],
-   config:{macAddress:c.macAddress??("02-00-00-00-10-0"+(i+1)),
+   config:{macAddress:checks[i].macAddress,
     ipv4:{interfaceId:"wifi-client",mode:"dhcp",address:null,prefix:null,lease:null},
     networkOptions:{gateway:null,dns:[]}}
  }));
