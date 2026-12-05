@@ -18,7 +18,9 @@ const move=({registry,aps},x,previous=null)=>updateWifiRoaming({registry,accessP
 test("Association initiale : borne la plus proche et BSSID déterministe",()=>{
  const env=setup(),s=move(env,24,{ipv4:"192.168.10.100"});
  assert.equal(s.success,true);assert.equal(s.code,"wifi_associated");
- assert.equal(s.apId,env.aps[0].id);assert.match(s.bssid,/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/);
+ assert.equal(s.apId,env.aps[0].id);assert.match(s.bssid,/^02:00:03:(?:[0-9A-F]{2}:){2}[0-9A-F]{2}$/);
+ const physical=env.registry.listAssets().flatMap(a=>[...a.ports.map(p=>p.macAddress),a.managementMacAddress]).filter(Boolean);
+ assert.ok(!physical.includes(s.bssid.replaceAll(":","-")));
  assert.equal(s.ipv4,"192.168.10.100");
  assert.equal(s.bssid,move(env,24,{ipv4:"192.168.10.100"}).bssid);
 });
