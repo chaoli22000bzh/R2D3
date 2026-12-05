@@ -8,6 +8,10 @@ try{
   await page.goto("http://127.0.0.1:8766/assembly-park-demo/");
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).waitFor();
+  await inventory.getByRole("button",{name:"Interfaces réseau",exact:true}).click();
+  assert.equal(await page.locator('#network [name="network-asset"] option:checked').innerText(),"PC01");
+  await inventory.getByRole("button",{name:"Câblage de l’équipement",exact:true}).click();
+  assert.match(await page.locator('#cabling [role="status"]').first().innerText(),/PC01/);
   const table=inventory.locator("table.park-table");
   assert.equal(await table.count(),1);
   const search=inventory.locator('[name="inventory-search"]');

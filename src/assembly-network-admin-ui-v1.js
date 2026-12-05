@@ -107,5 +107,5 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   if(old!==picker.value)open();
  }
  picker.onchange=open;const unsub=assembly.subscribe(event=>{if(opening){pendingRefresh=true;return;}refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
- return {destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
+ return {selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }

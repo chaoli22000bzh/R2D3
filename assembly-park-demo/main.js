@@ -138,12 +138,12 @@ if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","i
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
- views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory"}));
- views.push(mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
- views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
- views.push(mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
+ views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory",assetActions:actions}));
+ register("admin",mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
+ register("network",mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
+ register("services",mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
  const storageRoot=document.getElementById("storage");storageRoot.hidden=!usbMode;
- if(usbMode)views.push(mountAssemblyStorage({root:storageRoot,assembly,commandId}));
+ if(usbMode)register("storage",mountAssemblyStorage({root:storageRoot,assembly,commandId}));
  const mailRoot=document.getElementById("mail-inbox");mailRoot.hidden=!smtpMode;
  if(smtpMode)views.push(mountAssemblyMailInbox({root:mailRoot,assembly,commandId}));
  const cloudRoot=document.getElementById("cloud-view");cloudRoot.hidden=!globalMode;
@@ -154,7 +154,7 @@ function mount(){
   const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
   for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
  }
- views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
+ register("cabling",mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
 const status=document.getElementById("save-status"),file=document.getElementById("restore-file");

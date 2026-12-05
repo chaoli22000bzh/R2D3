@@ -1,6 +1,6 @@
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
-export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false}){
+export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,assetActions=[]}){
  if(!root||!assembly||typeof commandId!=="function"||!["inventory","places"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const label=(title,control)=>{const l=el("label",title+" ");l.append(control);return l;};
@@ -194,6 +194,8 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   const place=select("asset-place",placeOptions,a.placeId??"");
   detail.append(label("Emplacement",place),btn("Déplacer",()=>act("asset.move",a.id,{placeId:place.value||null})));
   if(mode==="inventory"){
+   const actions=assetActions.filter(action=>action.available(a,r));
+   if(actions.length){const nav=el("nav");nav.setAttribute("aria-label","Fonctions de l’équipement");for(const action of actions)nav.append(btn(action.label,()=>action.open(a.id)));detail.append(nav);}
    const name=input("asset-name",a.name),status=select("asset-status",["En service","Hors service","En stock"].map(x=>[x,x]),a.status),manufacturer=input("manufacturer",a.manufacturer??""),model=input("model",a.model??""),serial=input("serialNumber",a.serialNumber??""),reservable=el("input");reservable.type="checkbox";reservable.name="reservable";reservable.checked=!!a.reservable;
    const fields=el("div");fields.className="park-fields";fields.append(label("Nom",name),label("État",status),label("Marque",manufacturer),label("Modèle",model),label("Numéro de série",serial),label("Réservable",reservable),btn("Enregistrer",()=>act("asset.update",a.id,{info:{name:name.value,status:status.value,manufacturer:manufacturer.value,model:model.value,serialNumber:serial.value,reservable:reservable.checked}})),btn("Supprimer",()=>{if(window.confirm("Supprimer cet équipement ?"))act("asset.remove",a.id,{});}));detail.append(fields);
    renderWarranty(detail,a,r.warrantyTypes??[]);
@@ -227,5 +229,5 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   body.append(detail);
  }
  const unsubscribe=assembly.subscribe(render);render();
- return {destroy(){unsubscribe();root.replaceChildren();}};
+ return {selectAsset(id){if(!assembly.getSnapshot().registry.assets.some(a=>a.id===id))return false;selection=id;placeFilter="";searchText="";componentId="";render();return true;},destroy(){unsubscribe();root.replaceChildren();}};
 }
