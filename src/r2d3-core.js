@@ -267,22 +267,22 @@ function makeEngine(scenario, existing, options={}) {
     if(av.address===bv.address) return {status:"ok",success:false,reason:"Conflit d'adresse IPv4"};
     return {status:"ok",success:true,reason:"Réponse reçue",source:av.address,target:bv.address};
   }
-  function physicalPath(from,to) {
-    const visited=new Set([from]), queue=[from];
-    while(queue.length) {
-      const id=queue.shift();
-      if(id===to)return true;
-      for(const l of Object.values(state.linksById)){
-        if(!l.connected)continue;
-        const [x,y]=l.endpoints.map(e=>e.objectId);
-        const neighbor=x===id?y:y===id?x:null;
-        if(neighbor && !visited.has(neighbor)){
-          visited.add(neighbor);queue.push(neighbor);
-        }
-      }
+  function physicalComponent(from,current=state) {
+    const adjacent=new Map();
+    for(const l of Object.values(current.linksById)){
+      if(!l.connected)continue;
+      const [x,y]=l.endpoints.map(e=>e.objectId);
+      if(!adjacent.has(x))adjacent.set(x,[]);
+      if(!adjacent.has(y))adjacent.set(y,[]);
+      adjacent.get(x).push(y);adjacent.get(y).push(x);
     }
-    return false;
+    const visited=new Set([from]),queue=[from];
+    for(let i=0;i<queue.length;i++)for(const peer of adjacent.get(queue[i])??[]){
+      if(!visited.has(peer)){visited.add(peer);queue.push(peer);}
+    }
+    return visited;
   }
+  function physicalPath(from,to){return physicalComponent(from).has(to);}
   // Transport DHCP spécifique : ne modifie ni le graphe Ethernet ni le ping.
   function dhcpPath(clientId,serverId,poolId){
     if(typeof options.observeDhcpReachability==="function")
@@ -303,7 +303,8 @@ function makeEngine(scenario, existing, options={}) {
       const remaining=new Set(ids),conflicts=[];
       while(remaining.size){
         const id=remaining.values().next().value;
-        const connected=[...remaining].filter(other=>other===id||physicalPath(id,other));
+        const domain=physicalComponent(id);
+        const connected=[...remaining].filter(other=>domain.has(other));
         for(const member of connected)remaining.delete(member);
         if(connected.length>=2)conflicts.push({address,ids:connected});
       }
@@ -356,8 +357,9 @@ function makeEngine(scenario, existing, options={}) {
       // Pour les objets DNS logiques, vérifier la carte qui porte l'adresse,
       // non le service dépourvu de port. Ne pas confondre deux domaines isolés.
       const logical=candidates.some(c=>c.server.config.dnsZones!==undefined);
-      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id).success):candidates;
-      if((logical||options.observeIpReachability)&&reachable.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
+      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id).success):
+        candidates.length>1&&typeof options.observeIpReachability!=="function"?candidates.filter(c=>physicalPath(client.id,c.endpoint.id)):candidates;
+      if(reachable.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
       const selected=reachable[0],server=selected?.server;
       if(!server||!server.config.dnsEnabled)return {status:"unavailable",reason:"Serveur DNS indisponible"};
       if(!networkPing(client.id,selected.endpoint.id).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
@@ -405,7 +407,8 @@ function makeEngine(scenario, existing, options={}) {
       // Dans le Core autonome, le domaine local détermine la destination.
       // Un doublon isolé n'est pas un conflit sur le réseau de la source.
       if(typeof options.observeIpReachability!=="function"){
-        const local=targets.filter(o=>physicalPath(q.sourceId,o.id));
+        const domain=physicalComponent(q.sourceId);
+        const local=targets.filter(o=>domain.has(o.id));
         if(local.length===1)return networkPing(q.sourceId,local[0].id);
         if(local.length>1)return {status:"ok",success:false,reason:"Conflit d'adresse IPv4 sur le réseau local",conflict:true};
         return {status:"ok",success:false,reason:"Destination inaccessible sur le réseau local"};
@@ -435,6 +438,7 @@ function makeEngine(scenario, existing, options={}) {
   function apipaAddress(clientId, current) {
     // Conserver les attributions existantes, sans renuméroter les autres clients.
     const first=ipv4ToInt("169.254.1.0"),last=ipv4ToInt("169.254.254.255");
+    const domain=typeof options.observeLinkLocalDomain==="function"?null:physicalComponent(clientId,current);
     const peers=Object.values(current.objectsById).filter(o=>{
       if(o.id===clientId)return false;
       const n=ipv4ToInt(o.config.ipv4?.address);
@@ -442,13 +446,16 @@ function makeEngine(scenario, existing, options={}) {
       // Un domaine inconnu n'est pas une preuve d'isolation.
       if(typeof options.observeLinkLocalDomain==="function")
         return options.observeLinkLocalDomain({sourceId:clientId,targetId:o.id})!==false;
-      return physicalPath(clientId,o.id);
+      return domain.has(o.id);
     });
     const used=new Set(peers.map(o=>ipv4ToInt(o.config.ipv4?.address)));
     const prior=ipv4ToInt(current.objectsById[clientId]?.config.ipv4?.address);
     if(prior!==null&&prior>=first&&prior<=last&&!used.has(prior))return current.objectsById[clientId].config.ipv4.address;
     const count=last-first+1;
-    const start=ipv4ToInt("169.254.10.20")-first;
+    // Préférence historique au premier adressage seulement, sans limite globale.
+    // Les adresses déjà attribuées ne dépendent plus de cet ordre.
+    const ids=Object.values(current.objectsById).filter(o=>o.config.ipv4?.mode==="dhcp").map(o=>o.id).sort();
+    const start=(ipv4ToInt("169.254.10.20")-first+Math.max(0,ids.indexOf(clientId)))%count;
     for(let i=0;i<count;i++){
       const n=first+(start+i)%count;
       if(!used.has(n))return [24,16,8,0].map(k=>(n>>>k)&255).join(".");
