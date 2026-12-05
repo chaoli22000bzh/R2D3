@@ -138,7 +138,7 @@ if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","i
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
- views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
+ views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory"}));
  views.push(mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
  views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
  views.push(mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));

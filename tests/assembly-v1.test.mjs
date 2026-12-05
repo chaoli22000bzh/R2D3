@@ -74,3 +74,34 @@ test("A1 - restauration incompatible sans altération de l'actif courant",()=>{
   assert.deepEqual(a.exportState(),saved);
  }
 });
+
+test("R2-P1 - profils et valeurs via le coordinateur, protections et reprise",()=>{
+ const {scenario,profile,asset}=fixture(),h=createAssembly({scenario});let n=0;
+ const run=(type,targetId,params)=>h.dispatch(cmd("r2-"+(++n),type,targetId,params,h.getSnapshot().revision));
+ const apply=(type,targetId,params)=>{const r=run(type,targetId,params);assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+ const field=apply("profile.field.add",profile.id,{field:{label:"Capacité",type:"number",unit:"Go"}}).field;
+ assert.equal(h.query({type:"asset.get",targetId:asset.id}).asset.values[field.key],null);
+ apply("asset.field",asset.id,{key:field.key,value:0});
+ const before=h.exportState();
+ assert.equal(run("profile.field.remove",profile.id,{key:field.key}).code,"field_in_use");
+ assert.equal(run("profile.field.edit",profile.id,{key:field.key,patch:{type:"text"}}).code,"field_in_use");
+ assert.deepEqual(h.exportState(),before);
+ const bool=apply("profile.field.add",profile.id,{field:{label:"Actif",type:"boolean"}}).field;
+ apply("asset.field",asset.id,{key:bool.key,value:false});
+ apply("profile.field.move",profile.id,{key:bool.key,position:0});
+ apply("asset.update",asset.id,{info:{serialNumber:"SN-01",reservable:true}});
+ const copy=apply("profile.duplicate",profile.id,{name:"Copie"}).profile;
+ apply("profile.rename",copy.id,{name:"Copie modifiée"});
+ const empty=apply("profile.create","registry",{name:"Profil vide"}).profile;
+ assert.equal(empty.fields.length,0);
+ const saved=h.exportState(),restored=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(restored.exportState(),saved);
+ const a=restored.query({type:"asset.get",targetId:asset.id}).asset;
+ assert.equal(a.values[field.key],0);assert.equal(a.values[bool.key],false);
+ assert.equal(a.serialNumber,"SN-01");assert.equal(a.reservable,true);
+ assert.equal(createAssembly({scenario}).getSnapshot().registry.profiles.length,1);
+ apply("asset.field",asset.id,{key:field.key,value:null});
+ apply("profile.field.edit",profile.id,{key:field.key,patch:{type:"text"}});
+ apply("profile.field.remove",profile.id,{key:field.key});
+ assert.equal(Object.hasOwn(h.query({type:"asset.get",targetId:asset.id}).asset.values,field.key),false);
+});
