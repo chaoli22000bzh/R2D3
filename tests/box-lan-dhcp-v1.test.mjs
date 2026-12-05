@@ -343,3 +343,16 @@ test("Box DHCP : publication de l'épuisement APIPA efface l'ancienne configurat
  assert.equal(f.registry.getAsset(f.box.asset.id).boxConfig.dhcpState.clients.some(c=>c.assetId===f.wire1.id),false);
  assert.deepEqual(restoreAssetRegistry(f.registry.exportState()).getAsset(f.wire1.id).interfaceIpv4[f.wire1.ports[0].id],expected);
 });
+
+test("Box APIPA : sessions distinctes sur le même LAN sans DHCP",()=>{
+ const f=fixture(),boxId=f.box.asset.id;
+ const lan=f.registry.getAsset(boxId).boxConfig.lan;
+ good(f.registry.setBoxLanConfig(boxId,{...lan,dhcpEnabled:false}));
+ const one=createBoxLanDhcpSession({registry:f.registry,boxId,clients:[f.clients[0]]});good(one);
+ const a=one.request(f.wire1.id);good(a);assert.equal(a.code,"apipa");
+ const two=createBoxLanDhcpSession({registry:f.registry,boxId,clients:[f.clients[1]]});good(two);
+ const b=two.request(f.wire2.id);good(b);assert.equal(b.code,"apipa");assert.notEqual(a.address,b.address);
+ const restored=restoreAssetRegistry(f.registry.exportState());
+ const again=createBoxLanDhcpSession({registry:restored,boxId,clients:[f.clients[0]]});good(again);
+ assert.equal(again.request(f.wire1.id).address,a.address);
+});
