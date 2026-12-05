@@ -390,8 +390,18 @@ function makeEngine(scenario, existing, options={}) {
       if(ipv4ToInt(q.address)===null)return {status:"unavailable",success:false,reason:"Adresse IPv4 invalide"};
       const targets=Object.values(state.objectsById).filter(o=>o.config.ipv4?.address===q.address);
       if(!targets.length)return {status:"ok",success:false,reason:"Aucun équipement simulé ne possède cette adresse"};
-      if(targets.length>1)return {status:"ok",success:false,reason:"Plusieurs équipements possèdent cette IPv4",conflict:true};
-      return networkPing(q.sourceId,targets[0].id);
+      if(targets.length===1)return networkPing(q.sourceId,targets[0].id);
+      // Dans le Core autonome, le domaine local détermine la destination.
+      // Un doublon isolé n'est pas un conflit sur le réseau de la source.
+      if(typeof options.observeIpReachability!=="function"){
+        const local=targets.filter(o=>physicalPath(q.sourceId,o.id));
+        if(local.length===1)return networkPing(q.sourceId,local[0].id);
+        if(local.length>1)return {status:"ok",success:false,reason:"Conflit d'adresse IPv4 sur le réseau local",conflict:true};
+        return {status:"ok",success:false,reason:"Destination inaccessible sur le réseau local"};
+      }
+      // Le coordinateur doit fournir une sélection explicite : ne pas sonder
+      // plusieurs chemins routés ou VPN jusqu'à obtenir une réponse.
+      return {status:"unavailable",success:false,reason:"Destination IPv4 non déterminée dans ce contexte"};
     }
     if(q.type==="network.applicationService"){
       if(!applicationServiceNames.has(q.service)||!state.objectsById[q.targetId])
