@@ -38,7 +38,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
  const table=(heads,rows)=>'<div class="table-scroll"><table class="admin-table"><thead><tr>'+
   heads.map(h=>'<th scope="col">'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';
  const render=()=>{
-  const a=get(),ports=a.ports.filter(p=>p.type==="ethernet-rj45");
+  const a=get(),ports=a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
   const vlans=a.vlanConfig.vlans,mg=a.managementConfig,l3=a.networkCapabilities.includes("inter-vlan-routing");
   if(!ports.some(p=>p.id===selectedPort))selectedPort=ports[0]?.id??null;
   const menu=Object.entries(pages).filter(([key])=>key!=="routing"&&key!=="dhcp"||key==="routing"&&l3||key==="dhcp"&&a.networkCapabilities.includes("dhcp-server")).map(([key,label])=>'<button type="button" data-page="'+key+
