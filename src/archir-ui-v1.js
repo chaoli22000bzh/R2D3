@@ -1,4 +1,4 @@
-import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
+import {orderPhysicalGroup,projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
 export const ARCHIR_UI_VERSION="1.0.3";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -32,7 +32,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   for(const group of view.groups){
    const cols=Math.min(columns,Math.max(1,Math.ceil(Math.sqrt(group.length)))),rows=Math.ceil(group.length/cols);
    if(x+cols>columns){x=0;y+=rowHeight;rowHeight=0;}
-   group.forEach((id,i)=>positions.set(id,{x:padding+(x+i%cols)*(w+gapX),y:y+Math.floor(i/cols)*(h+gapY)}));
+   orderPhysicalGroup(group,view.edges,cols,w,h,gapX,gapY).forEach((id,i)=>positions.set(id,{x:padding+(x+i%cols)*(w+gapX),y:y+Math.floor(i/cols)*(h+gapY)}));
    x+=cols;rowHeight=Math.max(rowHeight,rows*(h+gapY));
   }
   const compact=level!=="detail";

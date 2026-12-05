@@ -125,3 +125,27 @@ export function projectSemanticZoom(model,level){
  const components=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const g=[n.id];visited.add(n.id);for(let i=0;i<g.length;i++)for(const id of neighbors.get(g[i]))if(!visited.has(id)){visited.add(id);g.push(id);}components.push(g);}
  return {...model,nodes,edges,groups:components};
 }
+
+/* Placement déterministe : optimisation locale bornée sur les liaisons observées.
+ * Aucun changement de topologie ni routage graphique. */
+export function orderPhysicalGroup(group,edges,cols,w=212,h=100,gapX=38,gapY=38){
+ if(group.length<3)return [...group];
+ const n=group.length,ids=new Set(group),pairs=edges.map(e=>e.ends.map(p=>p.node)).filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b));
+ if(!pairs.length)return [...group];
+ const index=new Map(group.map((id,i)=>[id,i])),links=pairs.map(([a,b])=>[index.get(a),index.get(b)]);
+ const adj=Array.from({length:n},()=>[]);for(const [a,b] of links){adj[a].push(b);adj[b].push(a);}
+ const slots=Array.from({length:n},(_,i)=>({x:i%cols*(w+gapX),y:Math.floor(i/cols)*(h+gapY)}));
+ const intersects=(a,b,c)=>{let lo=0,hi=1;for(const k of ["x","y"]){const d=b[k]-a[k],half=k==="x"?w/2:h/2;if(!d){if(Math.abs(a[k]-c[k])>half)return false;continue;}const l=(c[k]-half-a[k])/d,r=(c[k]+half-a[k])/d;lo=Math.max(lo,Math.min(l,r));hi=Math.min(hi,Math.max(l,r));if(lo>hi)return false;}return true;};
+ const cross=(a,b,c,d)=>{const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return orient(a,b,c)*orient(a,b,d)<0&&orient(c,d,a)*orient(c,d,b)<0;};
+ const score=order=>{const pos=[];order.forEach((v,i)=>pos[v]=slots[i]);let cost=0;
+  for(let i=0;i<links.length;i++){const [a,b]=links[i],p=pos[a],q=pos[b];cost+=Math.hypot(p.x-q.x,p.y-q.y);
+   for(let j=0;j<n;j++)if(j!==a&&j!==b&&intersects(p,q,pos[j]))cost+=10000;
+   for(let j=0;j<i;j++){const [c,d]=links[j];if(a!==c&&a!==d&&b!==c&&b!==d&&cross(p,q,pos[c],pos[d]))cost+=1000;}
+  }return cost;};
+ const degree=Array.from({length:n},(_,i)=>i).sort((a,b)=>adj[b].length-adj[a].length||a-b);
+ // Sur les grands parcs, parcours par voisinage linéaire plutôt qu'une recherche quadratique.
+ if(n>24){const visited=new Set(),out=[];for(const seed of degree){if(visited.has(seed))continue;visited.add(seed);const queue=[seed];for(let i=0;i<queue.length;i++){const a=queue[i];out.push(a);for(const b of adj[a])if(!visited.has(b)){visited.add(b);queue.push(b);}}}return out.map(i=>group[i]);}
+ let best=Array.from({length:n},(_,i)=>i),cost=score(best);
+ for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const candidate=[...best];[candidate[i],candidate[j]]=[candidate[j],candidate[i]];const next=score(candidate);if(next+0.001<cost){best=candidate;cost=next;improved=true;}}if(!improved)break;}
+ return best.map(i=>group[i]);
+}
