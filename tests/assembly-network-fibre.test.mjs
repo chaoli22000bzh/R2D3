@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
+import {scanNetwork} from "../src/ip-scanner-v1.js";
+import {configureRouterPort} from "../src/router-interfaces-v1.js";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
+import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
+import {observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
@@ -22,12 +27,18 @@ const F="ethernet-fibre",C="ethernet-rj45";
 test("Fibre directe : IPv4, rupture, restauration, MAC stable",()=>{
  const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[F]);
  f.ip(a,0,10);f.ip(b,0,20);
+ const mac=f.reg.getAssetInterfaceMac(a.id,a.ports[0].id),peerMac=f.reg.getAssetInterfaceMac(b.id,b.ports[0].id);
+ assert.ok(mac);assert.ok(peerMac);assert.notEqual(mac,peerMac);
  const cable=f.wire(a.ports[0],b.ports[0]),scenario=f.scenario(),h=createAssembly({scenario});
  assert.equal(f.ping(h,a,b).success,true);
  assert.equal(h.dispatch({commandVersion:1,id:"cut",type:"cable.detach",targetId:cable.id,params:{end:1}}).status,"applied");
  assert.equal(f.ping(h,a,b).success,false);
  assert.equal(h.dispatch({commandVersion:1,id:"restore",type:"cable.attach",targetId:cable.id,params:{end:1,portId:b.ports[0].id}}).status,"applied");
- assert.equal(f.ping(createAssembly({scenario,savedState:h.exportState()}),a,b).success,true);
+ const restored=createAssembly({scenario,savedState:h.exportState()});
+ assert.equal(f.ping(restored,a,b).success,true);
+ const projection=restored.query({type:"network.projection"}).scenario;
+ assert.equal(projection.objects.find(o=>o.id===a.id+"/interface/"+a.ports[0].id).config.macAddress,mac);
+ assert.equal(scanNetwork({assembly:restored,assetId:a.id,portId:a.ports[0].id,range:"192.168.10.20"}).rows[0].mac,peerMac);
 });
 test("Cuivre-fibre : trunk LC entre deux switchs, STP et VLAN",()=>{
  const f=fixture(),a=f.asset("A",[C]),b=f.asset("B",[C]),s=f.asset("S1",[C,F,F],["ethernet-switching","vlan"]),t=f.asset("S2",[C,F,F],["ethernet-switching","vlan"]);
@@ -44,4 +55,45 @@ test("Interfaces indépendantes et refus RJ45 sur LC",()=>{
  f.wire(a.ports[0],b.ports[0]);f.wire(b.ports[1],c.ports[0]);
  const h=createAssembly({scenario:f.scenario()});
  assert.equal(f.ping(h,a,b).success,true);assert.equal(f.ping(h,a,c).success,false);
+});
+
+test("Fibre : VLAN 1 par défaut et restauration d'un ancien inventaire",()=>{
+ const f=fixture(),s=f.asset("S",[C,C,F],["ethernet-switching","vlan"]);
+ const v=s.vlanConfig.vlans.find(v=>v.number===1);
+ for(const p of s.ports)assert.deepEqual(s.vlanConfig.ports[p.id],{mode:"access",vlanId:v.id});
+ ok(addSwitchVlan(f.reg,s.id,10,"V10"));ok(setSwitchAccessPort(f.reg,s.id,s.ports[0].id,10));
+ const legacy=f.reg.exportState(),old=legacy.assets.find(a=>a.id===s.id);
+ delete old.vlanConfig.ports[s.ports[2].id];
+ const restored=createAssetRegistry(legacy).getAsset(s.id);
+ assert.deepEqual(restored.vlanConfig.ports[s.ports[0].id],old.vlanConfig.ports[s.ports[0].id]);
+ assert.deepEqual(restored.vlanConfig.ports[s.ports[2].id],{mode:"access",vlanId:v.id});
+});
+test("Fibre : DHCP direct et persistance du bail",()=>{
+ const f=fixture(),a=f.asset("A",[F]),r=f.asset("R",[C,F],["ipv4-router","dhcp-server"]);
+ const p=r.ports[1];
+ ok(configureRouterPort(f.reg,r.id,p.id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+ ok(configureRouterDhcp(f.reg,r.id,{enabled:true,pools:[{id:"lan",portId:p.id,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:3600}]}));
+ ok(f.reg.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ f.wire(a.ports[0],p);
+ assert.equal(observeDirectDhcp(f.reg,a.id,a.ports[0].id).kind,"direct_router");
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ assert.equal(h.dispatch({commandVersion:1,id:"lease",type:"network.dhcp.request",targetId:a.id,params:{portId:a.ports[0].id}}).status,"applied");
+ const saved=h.exportState(),restored=createAssembly({scenario,savedState:saved});
+ assert.equal(restored.query({type:"network.interfaces",targetId:a.id}).interfaces[0].ipv4.address,"192.168.10.100");
+});
+test("Routage mixte, DNS, HTTP et absence de MAC distante",()=>{
+ const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[C],["dns-server"]),r=f.asset("R",[C,F,C],["ipv4-router"]);
+ for(const [i,address] of [[1,"192.168.10.1"],[2,"192.168.20.1"]])ok(configureRouterPort(f.reg,r.id,r.ports[i].id,{role:"lan",mode:"static",address,prefix:24}));
+ const config=(address,gateway,dns=[])=>({mode:"static",status:"connected",address,prefix:24,gateway,dns});
+ ok(f.reg.setAssetInterfaceIpv4(a.id,a.ports[0].id,config("192.168.10.10","192.168.10.1",["192.168.20.2"])));
+ ok(f.reg.setAssetInterfaceIpv4(b.id,b.ports[0].id,config("192.168.20.2","192.168.20.1")));
+ ok(f.reg.setAssetDnsServerConfig(b.id,{assetId:b.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"atelier.test",type:"A",value:"192.168.20.2"}]}]}));
+ f.wire(a.ports[0],r.ports[1]);f.wire(b.ports[0],r.ports[2]);
+ const h=createAssembly({scenario:f.scenario()});
+ assert.equal(f.ping(h,a,b).success,true);
+ assert.equal(h.query({type:"network.dns.resolve",targetId:a.id,portId:a.ports[0].id,name:"atelier.test"}).address,"192.168.20.2");
+ assert.equal(h.dispatch({commandVersion:1,id:"http",type:"network.setApplicationService",targetId:b.id,params:{portId:b.ports[0].id,service:"http",enabled:true}}).status,"applied");
+ const q=h.query({type:"network.applicationReachability",sourceId:a.id,sourcePortId:a.ports[0].id,targetId:b.id,targetPortId:b.ports[0].id,service:"http"});
+ assert.equal(q.status,"reachable");
+ assert.equal(scanNetwork({assembly:h,assetId:a.id,portId:a.ports[0].id,range:"192.168.20.2"}).rows[0].mac,"");
 });
