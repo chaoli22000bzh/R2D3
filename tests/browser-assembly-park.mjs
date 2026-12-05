@@ -7,7 +7,11 @@ try{
   const page=await browser.newPage({colorScheme});const errors=[];page.on("pageerror",e=>errors.push(e.message));const moduleRequests=[];page.on("request",r=>{if(r.resourceType()==="script")moduleRequests.push(r.url());});
   await page.goto("http://127.0.0.1:8766/assembly-park-demo/");
   const inventory=page.locator("#inventory"),places=page.locator("#places");
-  await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).waitFor();
+  await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
+  const archir=page.locator("#archir");
+  await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).click();
+  await archir.getByRole("button",{name:"Ouvrir la fiche",exact:true}).click();
+  assert.equal(await inventory.locator("[name=asset-name]").inputValue(),"PC01");
   await inventory.getByRole("button",{name:"Interfaces réseau",exact:true}).click();
   assert.equal(await page.locator('#network [name="network-asset"] option:checked').innerText(),"PC01");
   await inventory.getByRole("button",{name:"Câblage de l’équipement",exact:true}).click();
@@ -64,6 +68,10 @@ try{
   await p1.click();await p2.click();
   await visual.locator(".cv-wire-complete").waitFor();
   assert.equal(await visual.locator(".cv-wire-complete").count(),1);
+  await archir.getByLabel("Port de départ",{exact:true}).selectOption({label:"PC04 / "+ports[0]});
+  await archir.getByLabel("Port d’arrivée",{exact:true}).count().then(async n=>{if(n)await archir.getByLabel("Port d’arrivée",{exact:true}).selectOption({label:"PC05 / "+ports[0]});else await archir.getByLabel("Port d\u0027arrivée",{exact:true}).selectOption({label:"PC05 / "+ports[0]});});
+  await archir.getByRole("button",{name:"Vérifier la continuité"}).click();
+  await archir.getByText("Continuité physique établie.",{exact:true}).waitFor();
   await front.locator(".cf-port.cf-occupied").first().waitFor();
   await visual.getByRole("button",{name:"cable-1",exact:true}).click();
   await visual.getByRole("button",{name:"Débrancher B",exact:true}).click();

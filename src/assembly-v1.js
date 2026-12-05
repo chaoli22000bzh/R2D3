@@ -432,6 +432,11 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     return observeAssemblyInternet(registry,source,q,definition.internetServices);
    }
+   case "network.layer2":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId),target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45")return {status:"unavailable",success:false};
+    return observeAssemblyLayer2(registry,source.portId,target.portId);
+   }
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
