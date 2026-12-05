@@ -1257,7 +1257,10 @@ export function createAssetRegistry(saved){
    return result(false,"mac_allocation_failed",e.message);
   }
   a.ports.push(...ports);
-  if(a.vlanConfig)for(const p of ports.filter(isEthernetPort))a.vlanConfig.ports[p.id]={mode:"access",vlanId:"vlan-1"};
+  if(a.vlanConfig){
+   const defaultVlan=a.vlanConfig.vlans.find(v=>v.number===1);
+   for(const p of ports.filter(isEthernetPort))a.vlanConfig.ports[p.id]={mode:"access",vlanId:defaultVlan.id};
+  }
   s.revision++;
   return result(true,"extension_added","Carte ou interface d’extension ajoutée.",{extensionId,ports:clone(ports)});
  }

@@ -69,6 +69,36 @@ test("Fibre : VLAN 1 par défaut et restauration d'un ancien inventaire",()=>{
  assert.deepEqual(restored.vlanConfig.ports[s.ports[0].id],old.vlanConfig.ports[s.ports[0].id]);
  assert.deepEqual(restored.vlanConfig.ports[s.ports[2].id],{mode:"access",vlanId:v.id});
 });
+test("Fibre : un passage passif RJ45 ne convertit pas deux liaisons LC",()=>{
+ const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[F]);
+ f.ip(a,0,10);f.ip(b,0,20);
+ const outlet=f.reg.createWallOutlet({name:"Prise cuivre",location:"Atelier"});
+ ok(outlet);
+ const {front,back}=outlet.outlet.ports[0];
+ for(const [port,side] of [[a.ports[0],front],[b.ports[0],back]]){
+  const created=f.reg.createCable({connectors:["lc-plug","rj45-male"]});
+  ok(created);
+  ok(f.reg.connectCableEnd(created.cable.id,0,port.id));
+  ok(f.reg.connectCableEnd(created.cable.id,1,side.id));
+ }
+ assert.equal(f.reg.explorePhysicalPath(a.ports[0].id,b.ports[0].id).connected,true);
+ const h=createAssembly({scenario:f.scenario()});
+ assert.equal(h.query({type:"network.projection"}).scenario.links.length,0);
+ assert.equal(f.ping(h,a,b).success,false);
+});
+
+test("Fibre : une extension reprend le VLAN de numéro 1 restauré",()=>{
+ const f=fixture(),s=f.asset("S",[C,F],["ethernet-switching","vlan"]);
+ const state=f.reg.exportState(),saved=state.assets.find(a=>a.id===s.id);
+ saved.vlanConfig.vlans[0].id="vlan-default";
+ for(const cfg of Object.values(saved.vlanConfig.ports))cfg.vlanId="vlan-default";
+ const r=createAssetRegistry(state);
+ const extension=r.addExtension(s.id,{type:F,prefix:"LC",start:1,count:1});
+ ok(extension);
+ const restored=createAssetRegistry(r.exportState()).getAsset(s.id);
+ assert.deepEqual(restored.vlanConfig.ports[extension.ports[0].id],{mode:"access",vlanId:"vlan-default"});
+});
+
 test("Fibre : DHCP direct et persistance du bail",()=>{
  const f=fixture(),a=f.asset("A",[F]),r=f.asset("R",[C,F],["ipv4-router","dhcp-server"]);
  const p=r.ports[1];

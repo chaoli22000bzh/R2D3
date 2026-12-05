@@ -3,6 +3,7 @@
  * n'est créée par une lecture, aucun calcul de couverture sans coordonnées.
  */
 import {associateWifiClient} from "./wifi-ap-v1.js?v=1.3.0";
+import {hasCompatibleEthernetPath} from "./assembly-network-ethernet-v1.js";
 const failure=(code,message)=>({success:false,code,message});
 // Réutiliser la négociation radio historique via la projection de la borne interne.
 const apView=a=>a?.boxConfig?{...a,networkCapabilities:["wifi-ap"],wifiConfig:{assetId:a.id,...a.boxConfig.wifi,enabled:a.boxConfig.mode==="router"&&a.boxConfig.wifi.enabled}}:a;
@@ -52,7 +53,7 @@ export function observeWifiAttachment(registry,assetId,portId){
  if(uplinks.length!==1)return fail("unsupported_ap_ports","Un unique port Ethernet montant est requis.","unavailable");
  const peers=[];
  for(const a of registry.listAssets())if(a.id!==ap.id)for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))){
-  if(registry.explorePhysicalPath(uplinks[0].id,p.id).connected)peers.push({asset:a,port:p});
+  if(hasCompatibleEthernetPath(registry,uplinks[0],p))peers.push({asset:a,port:p});
  }
  if(!peers.length)return fail("link_down","Liaison montante interrompue.");
  if(peers.length!==1)return fail("ambiguous_path","Plusieurs ports montants candidats.","unavailable");

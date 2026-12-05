@@ -16,6 +16,12 @@ const apManagement=a=>domain(a,"management");
 const frontier=a=>!!a.boxConfig||(!sw(a)&&a.networkCapabilities?.some(c=>/router|routing|wifi-ap|box/i.test(c)));
 const endpoint=p=>"port:"+p;
 const domain=(a,v)=>"switch:"+a.id+":"+v;
+// Le chemin physique peut contenir un passage cuivre entre deux ports LC.
+export function hasCompatibleEthernetPath(registry,fromPort,toPort){
+ if(fromPort.type!==toPort.type)return false;
+ const path=registry.explorePhysicalPath(fromPort.id,toPort.id);
+ return path.connected&&path.path.every(point=>point.portType===fromPort.type);
+}
 export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  const assets=registry.listAssets(),terminals=new Map(),nodes=new Map(),edges=[],uncertain=new Set(),boundaries=new Set();
  function node(id,asset=null){if(!nodes.has(id))nodes.set(id,asset);return id;}
@@ -51,7 +57,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  const list=[...terminals.values()].filter(e=>live(e.a));
  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
   const x=list[i],y=list[j];
-  if(x.p.type!==y.p.type||!registry.explorePhysicalPath(x.p.id,y.p.id).connected)continue;
+  if(!hasCompatibleEthernetPath(registry,x.p,y.p))continue;
   const a=modes(x),b=modes(y);
   if(a.mode==="inactive"||b.mode==="inactive")continue;
   const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
