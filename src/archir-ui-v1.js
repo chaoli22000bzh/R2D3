@@ -73,5 +73,5 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  verify.onclick=()=>{viaSwitches=false;explore();};via.onclick=()=>{viaSwitches=true;explore();};
  from.onchange=to.onchange=()=>{requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";draw();};
- const unsub=assembly.subscribe(refresh);refresh();const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{if(model)draw();}):null;observer?.observe(root);return {destroy(){observer?.disconnect();unsub();root.replaceChildren();}};
+ const unsub=assembly.subscribe(refresh);refresh();let observedWidth=canvas.clientWidth;const observer=typeof ResizeObserver==="function"?new ResizeObserver(()=>{const width=canvas.clientWidth;if(model&&width>0&&width!==observedWidth){observedWidth=width;draw();}}):null;observer?.observe(canvas);return {destroy(){observer?.disconnect();unsub();root.replaceChildren();}};
 }
