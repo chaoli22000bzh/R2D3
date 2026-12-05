@@ -220,7 +220,7 @@ export function observeDirectDhcp(registry,assetId,portId){
 }
 
 // Même preuve à l'acquisition et aux renouvellements, jamais pour le ping.
-export function assemblyDhcpTransport(registry,projection){
+export function assemblyLinkLocalDomain(registry,projection){
  const endpoint=m=>{
   if(!m)return null;
   const a=registry.getAsset(m.assetId);
@@ -234,7 +234,7 @@ export function assemblyDhcpTransport(registry,projection){
   if(m.medium==="wifi")return observeWifiAttachment(registry,m.assetId,m.portId);
   return {endpoint:m.portId};
  };
- return {observeLinkLocalDomain:({sourceId,targetId})=>{
+ return ({sourceId,targetId})=>{
   const a=endpoint(projection.mapping.find(m=>m.objectId===sourceId));
   const b=endpoint(projection.mapping.find(m=>m.objectId===targetId));
   if(!a||!b)return undefined;
@@ -242,7 +242,10 @@ export function assemblyDhcpTransport(registry,projection){
   if(a.association&&b.association&&a.association.apId===b.association.apId&&a.association.ssidId===b.association.ssidId&&a.association.clientIsolation)return false;
   const proof=observeAssemblyLayer2(registry,a.endpoint,b.endpoint);
   return proof.status==="ok"&&!proof.storm?proof.success:undefined;
- },observeDhcpReachability:({clientId,serverId,poolId})=>{
+ };
+}
+export function assemblyDhcpTransport(registry,projection){
+ return {observeLinkLocalDomain:assemblyLinkLocalDomain(registry,projection),observeDhcpReachability:({clientId,serverId,poolId})=>{
   const m=projection.mapping.find(x=>x.objectId===clientId);
   if(!m)return false;
   const o=observeDirectDhcp(registry,m.assetId,m.portId);
