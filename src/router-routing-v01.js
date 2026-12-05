@@ -41,7 +41,7 @@ export function observeRouterPing(registry,routerId,sourceId,targetId,addresses)
  if([router,src,dst].some(a=>a.status!=="En service"))
   return fail("Un équipement est hors service ou en stock");
  const clients=[src,dst],ports=clients.map(a=>a.ports.filter(ether)),config=clients.map(a=>addresses?.[a.id]);
- if(ports.some(p=>p.length!==1))return unsupported("Ce lot exige un port Ethernet RJ45 par PC");
+ if(ports.some(p=>p.length!==1))return unsupported("Ce lot exige un port Ethernet cuivre ou fibre par PC");
  if(config.some(c=>!c||!network(c.address,c.prefix)))return unsupported("Adressage IPv4 des PC invalide");
  const attached=ports.map(p=>router.ports.filter(ether).filter(r=>registry.explorePhysicalPath(p[0].id,r.id).connected));
  if(attached.some(p=>p.length!==1))
