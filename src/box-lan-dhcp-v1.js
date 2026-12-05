@@ -61,12 +61,14 @@ function admitClient(registry,box,entry){
 }
 function coreClient(entry,macAddress){
  const a=entry.client;
+ const previous=a.interfaceIpv4?.[entry.port.id];
+ const apipa=previous?.mode==="dhcp"&&previous.prefix===16&&/^169\.254\./.test(previous.address??"");
  // Le lien radio/L2 est projeté comme un lien IP Core logique après validation
  // par les composants Wi-Fi et câblage. Aucun faux câble n'est enregistré.
  return {id:entry.clientId,kind:"pc-windows",name:a.name+(entry.clientId!==a.id?" · "+entry.port.name:""),
   ports:[{id:entry.port.id,type:"rj45"}],
   config:{macAddress,
-   ipv4:{interfaceId:entry.port.id,mode:"dhcp",address:null,prefix:null,lease:null},
+   ipv4:{interfaceId:entry.port.id,mode:"dhcp",address:apipa?previous.address:null,prefix:apipa?16:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}};
 }
 
