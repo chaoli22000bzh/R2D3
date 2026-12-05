@@ -18,7 +18,7 @@ const network=(address,prefix)=>{
  return {ip,mask,prefix,network:(ip&mask)>>>0};
 };
 const overlap=(a,b)=>((a.ip&b.mask)>>>0)===b.network||((b.ip&a.mask)>>>0)===a.network;
-const ether=p=>p.type==="ethernet-rj45"&&p.medium==="ethernet"&&p.connector==="RJ45";
+const ether=p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)&&p.medium==="ethernet";
 const corePing=(host,hostPort,hostIp,router,routerPort,routerIp,pathConnected)=>{
  const scenario={
   format:"r2d3-scenario",schemaVersion:1,scenarioId:"router-direct-interface",
