@@ -13,11 +13,11 @@ const ipNum=s=>typeof s==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(s)&&
 const network=(s,p)=>{const n=ipNum(s);return n===null||!Number.isInteger(p)||p<1||p>30?null:(n&((0xffffffff<<(32-p))>>>0))>>>0;};
 const isSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const router=(reg,id)=>{const a=reg?.getAsset?.(id);return a?.networkCapabilities?.includes("ipv4-router")?a:null;};
-const ethernet=a=>a.ports.filter(p=>p.type==="ethernet-rj45");
+const ethernet=a=>a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
 const connected=(reg,device,rt,portId)=>{
  const ports=ethernet(device).filter(p=>portId===undefined||p.id===portId);
- if(ports.length!==1)return fail("client_port","L'équipement nécessite un port RJ45 unique");
- const portsRouter=ethernet(rt).filter(p=>reg.explorePhysicalPath(ports[0].id,p.id).connected);
+ if(ports.length!==1)return fail("client_port","L'équipement nécessite un port Ethernet unique");
+ const portsRouter=ethernet(rt).filter(p=>p.type===ports[0].type&&reg.explorePhysicalPath(ports[0].id,p.id).connected);
  return portsRouter.length===1?{success:true,portId:portsRouter[0].id}:
   fail(portsRouter.length?"topology_ambiguous":"link_down",
    portsRouter.length?"Plusieurs interfaces candidates":"Câble Ethernet interrompu");
