@@ -15,7 +15,7 @@ const validPrinterConsumables=(c,color=false)=>!!c&&validPrinterLevel(c.toner)&&
 // Capacités métier connues. Les champs descriptifs ne déclenchent jamais une simulation.
 const supportedNetworkCapabilities=["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server","dns-server","ipv4-router","wifi-ap","box-internet"];
 const wifiDefault=a=>({assetId:a.id,enabled:true,radios:defaultWifiRadios(),ssids:[{id:"ssid-1",name:"WIFI-01",enabled:true,security:"open",password:"",bands:["2.4","5"],clientIsolation:false}]});
-const validWifiConfig=(a,c)=>!!a.networkCapabilities?.includes("wifi-ap")&&c?.assetId===a.id&&typeof c.enabled==="boolean"&&(c.radios===undefined||validWifiRadios(c.radios))&&a.ports.some(p=>p.type==="ethernet-rj45")&&a.ports.some(p=>p.type==="wifi")&&Array.isArray(c.ssids)&&c.ssids.length<=16&&new Set(c.ssids.map(x=>x.id)).size===c.ssids.length&&c.ssids.every(x=>typeof x.id==="string"&&x.id.length>0&&typeof x.name==="string"&&x.name.length>=1&&x.name.length<=32&&typeof x.enabled==="boolean"&&["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].includes(x.security)&&typeof x.password==="string"&&(x.security==="open"?x.password==="":x.password===""||x.password.length>=8&&x.password.length<=63)&&typeof x.clientIsolation==="boolean"&&(x.vlanNumber===undefined||x.vlanNumber===null||Number.isInteger(x.vlanNumber)&&x.vlanNumber>=1&&x.vlanNumber<=4094)&&Array.isArray(x.bands)&&x.bands.length>0&&new Set(x.bands).size===x.bands.length&&x.bands.every(b=>["2.4","5","6"].includes(b))&&(!x.bands.includes("6")||x.security==="wpa3-personal"));
+const validWifiConfig=(a,c)=>!!a.networkCapabilities?.includes("wifi-ap")&&c?.assetId===a.id&&typeof c.enabled==="boolean"&&(c.radios===undefined||validWifiRadios(c.radios))&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))&&a.ports.some(p=>p.type==="wifi")&&Array.isArray(c.ssids)&&c.ssids.length<=16&&new Set(c.ssids.map(x=>x.id)).size===c.ssids.length&&c.ssids.every(x=>typeof x.id==="string"&&x.id.length>0&&typeof x.name==="string"&&x.name.length>=1&&x.name.length<=32&&typeof x.enabled==="boolean"&&["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].includes(x.security)&&typeof x.password==="string"&&(x.security==="open"?x.password==="":x.password===""||x.password.length>=8&&x.password.length<=63)&&typeof x.clientIsolation==="boolean"&&(x.vlanNumber===undefined||x.vlanNumber===null||Number.isInteger(x.vlanNumber)&&x.vlanNumber>=1&&x.vlanNumber<=4094)&&Array.isArray(x.bands)&&x.bands.length>0&&new Set(x.bands).size===x.bands.length&&x.bands.every(b=>["2.4","5","6"].includes(b))&&(!x.bands.includes("6")||x.security==="wpa3-personal"));
 const empty=v=>v===undefined||v===null||v==="";
 const routerPorts=a=>a.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre");
 const routerIpv4=v=>typeof v==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(v)&&v.split(".").every(x=>Number(x)<=255);
@@ -95,7 +95,7 @@ const isCompatible=(cableEnd,portEnd)=>{
    Les valeurs DHCP sont issues du Core via les adaptateurs réseau partagés. */
 const ipv4Address=v=>typeof v==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(v)&&v.split(".").every(o=>Number(o)<=255);
 const ipv4InterfaceValid=(v,ports)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.entries(v).every(([portId,c])=>
- ports.some(p=>p.id===portId&&["ethernet-rj45","wifi"].includes(p.type))&&c&&
+ ports.some(p=>p.id===portId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type))&&c&&
  ["dhcp","static"].includes(c.mode)&&["connected","disconnected"].includes(c.status)&&
  ((c.mode==="dhcp"&&c.address===null&&c.prefix===null&&c.gateway===null)||
   (ipv4Address(c.address)&&Number.isInteger(c.prefix)&&c.prefix>=1&&c.prefix<=32&&
@@ -144,11 +144,11 @@ const portTypes={
 };
 const portGroupValid=g=>g&&Object.hasOwn(portTypes,g.type)&&/^[A-Za-z][A-Za-z0-9_-]{0,19}$/.test(g.prefix||"")&&Number.isInteger(g.count)&&g.count>=1&&g.count<=128&&Number.isInteger(g.start)&&g.start>=0&&g.start<=9999;
 const portNames=g=>Array.from({length:g.count},(_,i)=>g.prefix+String(g.start+i).padStart(g.digits,"0"));
-const isRj45=p=>p?.type==="ethernet-rj45"&&p?.medium==="ethernet";
+const isEthernetPort=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type)&&p?.medium==="ethernet";
 const macEligible=p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p?.type);
 const vlanDefault=asset=>({
  assetId:asset.id,vlans:[{id:"vlan-1",number:1,name:"Défaut"}],nextVlanId:2,
- ports:Object.fromEntries(asset.ports.filter(isRj45).map(p=>[p.id,{mode:"access",vlanId:"vlan-1"}]))
+ ports:Object.fromEntries(asset.ports.filter(isEthernetPort).map(p=>[p.id,{mode:"access",vlanId:"vlan-1"}]))
 });
 function validVlanConfiguration(asset,config){
  if(!asset.networkCapabilities?.includes("vlan")||!asset.networkCapabilities.includes("ethernet-switching")||
@@ -163,7 +163,7 @@ function validVlanConfiguration(asset,config){
   ids.add(v.id);numbers.add(v.number);
  }
  if(!numbers.has(1))return false;
- const ports=asset.ports.filter(isRj45).map(p=>p.id);
+ const ports=asset.ports.filter(isEthernetPort).map(p=>p.id);
  if(ports.length<2||Object.keys(config.ports).length!==ports.length||
     ports.some(p=>!Object.hasOwn(config.ports,p)))return false;
  return ports.every(id=>{
@@ -235,7 +235,7 @@ function validAssetDnsServer(asset,conf){
 function validAssetDhcpServer(asset,conf){
  if(!asset.networkCapabilities?.includes("dhcp-server")||
     !(asset.networkCapabilities.includes("inter-vlan-routing")||asset.networkCapabilities.includes("ipv4-router")||
-      (standaloneDhcp(asset.networkCapabilities)&&asset.ports.some(p=>p.type==="ethernet-rj45")))||
+      (standaloneDhcp(asset.networkCapabilities)&&asset.ports.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))))||
     !conf||conf.assetId!==asset.id||typeof conf.enabled!=="boolean"||
     !Array.isArray(conf.pools)||(conf.enabled&&conf.pools.length===0))return false;
  const seen=new Set(),ranges=[];
@@ -535,7 +535,7 @@ export function createAssetRegistry(saved){
   if(!Array.isArray(p.networkCapabilities)||new Set(p.networkCapabilities).size!==p.networkCapabilities.length||
       p.networkCapabilities.some(x=>!supportedNetworkCapabilities.includes(x)))throw Error("Capacités réseau de profil invalides");
    if(p.poe&&!p.networkCapabilities.includes("ethernet-switching"))throw Error("PoE réservé à un profil switch");
-    if(p.networkCapabilities.includes("wifi-ap")&&(!p.portGroups.some(g=>g.type==="wifi")||!p.portGroups.some(g=>g.type==="ethernet-rj45")))throw Error("Profil Wi-Fi sans port Ethernet ou radio");
+    if(p.networkCapabilities.includes("wifi-ap")&&(!p.portGroups.some(g=>g.type==="wifi")||!p.portGroups.some(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type))))throw Error("Profil Wi-Fi sans port Ethernet ou radio");
     if(p.networkCapabilities.includes("ipv4-router")&&(p.networkCapabilities.includes("ethernet-switching")||p.portGroups.filter(g=>g.type==="ethernet-rj45"||g.type==="ethernet-fibre").reduce((n,g)=>n+g.count,0)<2))throw Error("Profil routeur invalide");
     if(p.networkCapabilities.includes("box-internet")&&
        (p.networkCapabilities.length!==1||
@@ -1103,14 +1103,14 @@ export function createAssetRegistry(saved){
    return result(false,"invalid_network_capability","Capacité ou état réseau invalide.");
   if(!enabled&&capability==="vlan"&&p.networkCapabilities.includes("inter-vlan-routing"))
    return result(false,"capability_dependency","Désactiver d’abord la capacité de routage inter-VLAN.");
-  if(enabled&&capability==="wifi-ap"&&(!p.portGroups.some(g=>g.type==="wifi")||!p.portGroups.some(g=>g.type==="ethernet-rj45")))return result(false,"wifi_requires_ports","Un point d’accès exige un port Wi-Fi et un port Ethernet.");
+  if(enabled&&capability==="wifi-ap"&&(!p.portGroups.some(g=>g.type==="wifi")||!p.portGroups.some(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type))))return result(false,"wifi_requires_ports","Un point d’accès exige un port Wi-Fi et un port Ethernet.");
   if(capability==="box-internet"||p.networkCapabilities.includes("box-internet"))
    return result(false,"reserved_composite","La capacité box est réservée à la création de la composition dédiée.");
    if(enabled&&capability==="ipv4-router"&&(p.networkCapabilities.includes("ethernet-switching")||p.portGroups.filter(g=>g.type==="ethernet-rj45"||g.type==="ethernet-fibre").reduce((n,g)=>n+g.count,0)<2))return result(false,"router_dependency","Un routeur exige deux ports Ethernet et ne contient pas de switch LAN intégré.");
    if(enabled&&capability==="ethernet-switching"&&p.networkCapabilities.includes("ipv4-router"))return result(false,"router_dependency","Routeur et commutation incompatibles.");
    if(enabled&&capability==="dhcp-server"&&!p.networkCapabilities.includes("inter-vlan-routing")&&
      !p.networkCapabilities.includes("ipv4-router")&&
-     !(standaloneDhcp(p.networkCapabilities)&&p.portGroups.some(g=>g.type==="ethernet-rj45")))
+     !(standaloneDhcp(p.networkCapabilities)&&p.portGroups.some(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type))))
    return result(false,"capability_dependency","Serveur DHCP nécessite un serveur Ethernet, un switch L3 ou un routeur.");
   if(enabled&&["ethernet-switching","wifi-ap"].includes(capability)&&p.networkCapabilities.includes("dhcp-server")&&standaloneDhcp(p.networkCapabilities))
    return result(false,"capability_dependency","Retirer d’abord la capacité DHCP autonome.");
@@ -1141,8 +1141,8 @@ export function createAssetRegistry(saved){
      p.portGroups.filter(g=>g.type==="ethernet-rj45"||g.type==="ethernet-fibre").reduce((n,g)=>n+g.count,0)<1)
    return result(false,"insufficient_ethernet_ports","IP Helper nécessite une interface Ethernet.");
   if(enabled && (capability==="ethernet-switching"||capability==="vlan") &&
-     p.portGroups.filter(g=>g.type==="ethernet-rj45").reduce((n,g)=>n+g.count,0)<2)
-   return result(false,"insufficient_ethernet_ports","Deux ports Ethernet RJ45 au minimum sont nécessaires.");
+     p.portGroups.filter(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type)).reduce((n,g)=>n+g.count,0)<2)
+   return result(false,"insufficient_ethernet_ports","Deux ports Ethernet au minimum sont nécessaires.");
   const active=p.networkCapabilities.includes(capability);
   if(active===enabled)return result(true,"unchanged","Capacité déjà dans cet état.");
   p.networkCapabilities=enabled?[...p.networkCapabilities,capability]:p.networkCapabilities.filter(x=>x!==capability);
@@ -1220,10 +1220,10 @@ export function createAssetRegistry(saved){
   if(p?.networkCapabilities.includes("box-internet"))return result(false,"composite_fixed","Ports matériels de la box figés.");
   if(i<0)return result(false,"not_found","Groupe de ports introuvable.");
    if(p.networkCapabilities.includes("ipv4-router")&&p.portGroups.filter((g,j)=>j!==i&&(g.type==="ethernet-rj45"||g.type==="ethernet-fibre")).reduce((n,g)=>n+g.count,0)<2)return result(false,"router_requires_ports","Il faut conserver deux ports Ethernet au minimum.");
-  if(p.networkCapabilities.includes("dhcp-server")&&standaloneDhcp(p.networkCapabilities)&&!p.portGroups.some((g,j)=>j!==i&&g.type==="ethernet-rj45"))
+  if(p.networkCapabilities.includes("dhcp-server")&&standaloneDhcp(p.networkCapabilities)&&!p.portGroups.some((g,j)=>j!==i&&["ethernet-rj45","ethernet-fibre"].includes(g.type)))
    return result(false,"capability_requires_ports","Conserver une interface Ethernet pour le serveur DHCP.");
   if(p.networkCapabilities.includes("ethernet-switching") &&
-     p.portGroups.filter((g,j)=>j!==i&&g.type==="ethernet-rj45").reduce((n,g)=>n+g.count,0)<2)
+     p.portGroups.filter((g,j)=>j!==i&&["ethernet-rj45","ethernet-fibre"].includes(g.type)).reduce((n,g)=>n+g.count,0)<2)
    return result(false,"capability_requires_ports","Désactiver la commutation avant de retirer ces ports.");
   p.portGroups.splice(i,1);s.revision++;
   return result(true,"port_group_removed","Groupe retiré du profil. Les ports des actifs existants restent inchangés.");
@@ -1252,7 +1252,7 @@ export function createAssetRegistry(saved){
    return result(false,"mac_allocation_failed",e.message);
   }
   a.ports.push(...ports);
-  if(a.vlanConfig)for(const p of ports.filter(isRj45))a.vlanConfig.ports[p.id]={mode:"access",vlanId:"vlan-1"};
+  if(a.vlanConfig)for(const p of ports.filter(isEthernetPort))a.vlanConfig.ports[p.id]={mode:"access",vlanId:"vlan-1"};
   s.revision++;
   return result(true,"extension_added","Carte ou interface d’extension ajoutée.",{extensionId,ports:clone(ports)});
  }
@@ -1266,7 +1266,7 @@ export function createAssetRegistry(saved){
   a.ports=a.ports.filter(p=>p.groupId!==extensionId);
   if(a.interfaceIpv4){for(const p of ports)delete a.interfaceIpv4[p.id];if(!Object.keys(a.interfaceIpv4).length)delete a.interfaceIpv4;}
   if(a.clientWifi){for(const p of ports)delete a.clientWifi[p.id];if(!Object.keys(a.clientWifi).length)delete a.clientWifi;}
-  if(a.vlanConfig)for(const p of ports.filter(isRj45))delete a.vlanConfig.ports[p.id];
+  if(a.vlanConfig)for(const p of ports.filter(isEthernetPort))delete a.vlanConfig.ports[p.id];
   s.revision++;
   return result(true,"extension_removed","Extension retirée.");
  }
@@ -1839,7 +1839,7 @@ export function createAssetRegistry(saved){
  function listAssetNetworkInterfaces(assetId){
   const a=getA(assetId);
   if(!a)return [];
-  return clone(a.ports.filter(p=>["ethernet-rj45","wifi"].includes(p.type)).map(p=>({
+  return clone(a.ports.filter(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)).map(p=>({
    ...p,ipv4:a.interfaceIpv4?.[p.id]??null,clientWifi:p.type==="wifi"?(a.clientWifi?.[p.id]??null):null
   })));
  }
@@ -1866,7 +1866,7 @@ export function createAssetRegistry(saved){
   // La box composite utilise ses configurations dédiées LAN et WAN.
   if(a.networkCapabilities?.includes("box-internet"))
    return result(false,"unsupported_interface","Utiliser les paramètres LAN ou WAN de la box.");
-  if(!a.ports.some(p=>p.id===portId&&["ethernet-rj45","wifi"].includes(p.type)))
+  if(!a.ports.some(p=>p.id===portId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)))
    return result(false,"unsupported_interface","Interface IPv4 Ethernet ou Wi-Fi introuvable.");
   if(configuration===null){
    if(a.interfaceIpv4&&Object.hasOwn(a.interfaceIpv4,portId)){
