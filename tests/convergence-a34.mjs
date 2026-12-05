@@ -27,3 +27,5 @@ if(mode==="lab"){
 }
 assert.throws(()=>equalBytes(Buffer.from("a"),Buffer.from("b"),"témoin négatif"),/Divergence binaire/);
 console.log("PASS convergence A3.4 ("+mode+")");
+
+// MAC.7 : recette groupée sur la fusion de la PR avec main.
