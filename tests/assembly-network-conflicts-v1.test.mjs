@@ -110,3 +110,35 @@ test("A2.4.6b : notification locale Windows, aucun détail tiers ni alerte pour 
  const result=h.dispatch({commandVersion:1,id:"fix",type:"network.ipv4.set",targetId:c.id,params:{portId:c.ports[0].id,configuration:{mode:"static",status:"connected",address:"192.168.10.12",prefix:24,gateway:"192.168.10.1",dns:[]}}});
  assert.equal(result.status,"applied");assert.deepEqual(notice(a),{status:"ok",notifications:[]});
 });
+
+test("IPv4 numérique : destination locale malgré doublon dans un VLAN isolé",()=>{
+ const f=fixture();f.ip(f.c,f.c.ports[0],12);
+ const h=createAssembly({scenario:f.scenario()});
+ const q=()=>h.query({type:"network.pingAddress",sourceId:f.b.id,sourcePortId:f.b.ports[0].id,address:"192.168.10.10"});
+ assert.equal(q().success,true,JSON.stringify(q()));
+});
+test("APIPA : allocation par VLAN et conflit réel après rapprochement",()=>{
+ const f=fixture();
+ for(const a of [f.a,f.b,f.d])ok(f.r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ f.ip(f.c,f.c.ports[0],12);
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const request=a=>cmd("req-"+a.id,"network.dhcp.request",a.id,{portId:a.ports[0].id}).configuration;
+ const a=request(f.a),b=request(f.b),d=request(f.d);
+ assert.equal(a.prefix,16);assert.equal(a.gateway,null);assert.deepEqual(a.dns,[]);
+ assert.notEqual(a.address,b.address);assert.equal(a.address,d.address);assert.equal(conflicts(h).length,0);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+});
+test("ARP assemblé : apprentissage local, cache par interface, purge et restauration",()=>{
+ const f=fixture();f.ip(f.c,f.c.ports[0],12);
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const table=(port=f.b.ports[0])=>h.query({type:"network.arpTable",sourceId:f.b.id,sourcePortId:port.id}).entries;
+ const cmd=(id,type,params)=>h.dispatch({commandVersion:1,id,type,targetId:f.b.id,params});
+ assert.deepEqual(table(),[]);
+ assert.equal(cmd("arp-local","network.arpLearn",{portId:f.b.ports[0].id,peerId:f.a.id,peerPortId:f.a.ports[0].id}).status,"applied");
+ assert.deepEqual(table(),[{address:"192.168.10.10",mac:f.r.getAssetInterfaceMac(f.a.id,f.a.ports[0].id).toLowerCase(),type:"dynamique"}]);
+ assert.deepEqual(table(f.b.ports[1]),[]);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ assert.equal(cmd("arp-isolated","network.arpLearn",{portId:f.b.ports[0].id,peerId:f.d.id,peerPortId:f.d.ports[0].id}).status,"rejected");
+ assert.equal(cmd("arp-clear","network.arpClear",{portId:f.b.ports[0].id}).status,"applied");assert.deepEqual(table(),[]);
+});
