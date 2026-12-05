@@ -88,7 +88,7 @@ function persistCore(registry,apId,engine){
   :apipa?{address:ip.address,prefix:16,gateway:null,dns:[],lease:null}
   :{address:null,prefix:null,gateway:null,dns:[],lease:null};
  const saved=registry.setAssetManagementConfig(apId,{assetId:apId,mode:"dhcp",...state});
- return saved.success?{success:true,code:leased?"lease":apipa?"apipa":"unassigned",
+ return saved.success?{success:true,code:leased?"lease":apipa?"apipa":status==="apipa-exhausted"?"apipa-exhausted":"unassigned",
   dhcpStatus:status??"unassigned",address:state.address,prefix:state.prefix,
   gateway:state.gateway,dns:state.dns,lease:state.lease,
   simulationClock:snap.simulationClock}:saved;
