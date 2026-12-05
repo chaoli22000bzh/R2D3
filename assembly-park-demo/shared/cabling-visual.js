@@ -113,9 +113,7 @@ export function renderCablingVisual(root, model, actions = {}) {
   root.append(group);
   root.append(el("h3","","Câbles"));
   const connections=el("div","cv-connections");
-  const filtered=actions.cableFilter?actions.cableFilter.map(id=>model.connections.find(c=>c.id===id)).filter(Boolean):model.connections;
-  if(actions.cableFilter){connections.append(el("p","cv-muted",filtered.length+" câble(s) de la liaison"),makeButton("Afficher tous les câbles",()=>actions.onClearCableFilter?.(),"cv-cable-choice"));}
-  for(const cable of filtered){
+  for(const cable of model.connections){
     const active=cable.id===selectedCable||highlightedCables.has(cable.id);
     const line=el("div","cv-connection"+(active?" cv-connection-selected":""));
     const heading=el("div","cv-cable-heading");
@@ -139,7 +137,7 @@ export function renderCablingVisual(root, model, actions = {}) {
     }
     line.append(path);connections.append(line);
   }
-  if(!filtered.length)connections.append(el("p","cv-muted","Aucun câble à afficher."));
+  if(!model.connections.length)connections.append(el("p","cv-muted","Aucun câble à afficher."));
   root.append(connections);
   if(model.unlocatedOutlets)root.append(el("p","cv-muted",
     "Les prises murales sans lieu structuré sont visibles dans « Tous les lieux »."));

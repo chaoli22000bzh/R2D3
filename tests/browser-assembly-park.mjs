@@ -82,7 +82,6 @@ try{
   await archir.getByText("Continuité physique établie.",{exact:true}).waitFor();
   await archir.getByRole("button",{name:"Ouvrir cable-1",exact:true}).press("Enter");
   await visual.locator(".cv-connection-selected").filter({hasText:"cable-1"}).waitFor();
-  await visual.getByRole("button",{name:"Afficher tous les câbles",exact:true}).click();
   await front.locator(".cf-port.cf-occupied").first().waitFor();
   await visual.getByRole("button",{name:"cable-1",exact:true}).click();
   await visual.getByRole("button",{name:"Débrancher B",exact:true}).click();
