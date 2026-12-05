@@ -6,6 +6,7 @@ on:
       - 'src/mac-*.js'
       - 'src/asset-profiles.js'
       - 'tests/*mac*.test.mjs'
+      - 'tests/assembly-network-dhcp-v1.test.mjs'
       - '.github/workflows/mac-oui-node.yml'
   workflow_dispatch:
 permissions:
