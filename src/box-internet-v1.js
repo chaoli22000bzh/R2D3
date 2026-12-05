@@ -147,16 +147,13 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
  const firstLan1=box.boxConfig.ports.lanPortIds[0];
  const wanMode=box.boxConfig.wan.mode;
  const coreServerId=boxId+"/internet-dhcp",corePoolId="internet-wan",clientPortId="bridge-client";
- let dhcpCore=null;
- if(wanMode==="dhcp"){
-  if(!firstWan?.address||!firstWan?.gateway||!Array.isArray(firstWan.dns))
-   return fail("wan_invalid","Attribution WAN Internet indisponible.");
-  // Le serveur Internet reste un objet virtuel du scénario Core, jamais un actif R2D3.
-  // Une seule adresse WAN disponible dans ce scénario pédagogique.
-  const clientMac=String(clientId).match(/\d+$/)?.[0]??"0";
-  const n=Number(clientMac);
-  const mac=[2,0,0,(n>>>16)&255,(n>>>8)&255,n&255]
-    .map(x=>x.toString(16).padStart(2,"0").toUpperCase()).join("-");
+ let dhcpCore=null,dhcpMac=null;
+ if(wanMode==="dhcp"&&(!firstWan?.address||!firstWan?.gateway||!Array.isArray(firstWan.dns)))
+  return fail("wan_invalid","Attribution WAN Internet indisponible.");
+ function initializeDhcp(port){
+  const mac=registry.getAssetInterfaceMac(clientId,port.id);
+  if(!mac)return fail("missing_mac","Interface sans adresse MAC dans le registre.");
+  if(dhcpCore&&dhcpMac===mac)return {success:true};
   try{
    dhcpCore=createEngine({format:"r2d3-scenario",schemaVersion:1,
     scenarioId:"bridge-internet-"+boxId,scenarioVersion:"1.0.0",
@@ -177,6 +174,12 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
      endpoints:[{objectId:clientId,portId:clientPortId},
        {objectId:coreServerId,portId:"internet-port"}]}]});
   }catch(error){return fail("dhcp_core_invalid",error.message);}
+  dhcpMac=mac;
+  return {success:true};
+ }
+ if(wanMode==="dhcp"){
+  const initialPorts=(registry.getAsset(clientId)?.ports??[]).filter(p=>p.type==="ethernet-rj45"&&registry.explorePhysicalPath(p.id,firstLan1).connected);
+  if(initialPorts.length===1){const result=initializeDhcp(initialPorts[0]);if(!result.success)return result;}
  }
 
  function request({clientId:requestedId=clientId,targetAddress,service="http",
@@ -209,6 +212,8 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
   if(wanMode==="dhcp"){
    if(clientIpv4?.mode==="static" || clientIpv4?.address)
     return fail("client_mode","Le WAN est en DHCP : le PC doit utiliser DHCP.");
+   const initialized=initializeDhcp(matches[0].port);
+   if(!initialized.success)return initialized;
    const snap=dhcpCore.getSnapshot();
    const response=dhcpCore.dispatch({commandVersion:1,
     id:"bridge-wan-dhcp-"+(snap.revision+1),type:"dhcp.request",targetId:clientId,
@@ -250,5 +255,5 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
     nat:null,reason:"Service Internet atteint par passage LAN 1 vers WAN sans routage ni NAT/PAT de la box."};
  }
  return {success:true,code:"bridge_internet_session",boxId,request,
-  dhcpEngine:dhcpCore,listNat:()=>[]};
+  get dhcpEngine(){return dhcpCore;},listNat:()=>[]};
 }
