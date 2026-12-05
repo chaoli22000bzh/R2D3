@@ -9,7 +9,7 @@ try{
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
   const archir=page.locator("#archir");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.2 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore 1.0.3 • Vue physique",exact:true}).waitFor();
   const isolated=await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).boundingBox();
   const routerBox=await archir.getByRole("button",{name:/^RTR-DHCP /}).boundingBox();
   assert.ok(isolated&&routerBox&&Math.abs(isolated.y-routerBox.y)<10,"Les isolés doivent partager une rangée sur écran large");
@@ -79,6 +79,8 @@ try{
   await archir.getByLabel("Port d’arrivée",{exact:true}).count().then(async n=>{if(n)await archir.getByLabel("Port d’arrivée",{exact:true}).selectOption({label:"PC05 / "+ports[0]});else await archir.getByLabel("Port d\u0027arrivée",{exact:true}).selectOption({label:"PC05 / "+ports[0]});});
   await archir.getByRole("button",{name:"Vérifier la continuité"}).click();
   await archir.getByText("Continuité physique établie.",{exact:true}).waitFor();
+  await archir.getByRole("button",{name:"Ouvrir cable-1",exact:true}).press("Enter");
+  await visual.locator(".cv-connection-selected").filter({hasText:"cable-1"}).waitFor();
   await front.locator(".cf-port.cf-occupied").first().waitFor();
   await visual.getByRole("button",{name:"cable-1",exact:true}).click();
   await visual.getByRole("button",{name:"Débrancher B",exact:true}).click();

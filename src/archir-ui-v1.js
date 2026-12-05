@@ -1,6 +1,6 @@
-import {projectPhysicalPark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-export const ARCHIR_UI_VERSION="1.0.2";
-export function mountArchirCore({root,assembly,onOpenAsset}){
+import {projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
+export const ARCHIR_UI_VERSION="1.0.3";
+export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
  const search=el("input"),zoom=el("input"),summary=el("p"),canvas=el("div"),detail=el("section"),from=el("select"),to=el("select"),result=el("div");
@@ -12,8 +12,8 @@ export function mountArchirCore({root,assembly,onOpenAsset}){
  let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,viaSwitches=false,baseWidth=1,graph=null;
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
  function zoomGroups(){return Number(zoom.value)<75&&!search.value.trim()&&!highlight.size&&!requested;}
- function iconFor(n){const p=n.profile.toLocaleLowerCase("fr");return n.kind==="panel"?"panel":n.kind==="outlet"?"outlet":p.includes("switch")?"switch":p.includes("routeur")||p.includes("box")?"router":p.includes("wi-fi")||p.includes("wifi")?"wifi":p.includes("serveur")?"server":p.includes("ordinateur")||p.includes("écran")?"computer":p.includes("imprimante")||p.includes("multifonction")?"printer":"device";}
- const glyphs={computer:"M2 3H22V16H2ZM8 21H16M12 16V21",switch:"M2 6H22V18H2ZM5 10H8M10 10H13M15 10H18M5 14H8M10 14H13M15 14H18",router:"M3 10H21V19H3ZM7 10V3M17 10V3M7 15H9M12 15H14M17 15H19",wifi:"M2 8Q12 -1 22 8M5 12Q12 5 19 12M9 16Q12 13 15 16M12 20H12.1",server:"M3 2H21V10H3ZM3 14H21V22H3ZM6 6H8M6 18H8",panel:"M2 5H22V19H2ZM5 9H8V15H5ZM11 9H14V15H11ZM17 9H20V15H17Z",outlet:"M3 3H21V21H3ZM8 8H16V15H8Z",printer:"M6 8V2H18V8M6 17H2V8H22V17H18M6 14H18V22H6Z",device:"M3 3H21V21H3ZM7 7H17V13H7Z"};
+ function iconFor(n){const p=n.profile.toLocaleLowerCase("fr");return n.kind==="panel"?"panel":n.kind==="outlet"?"outlet":p.includes("switch")?"switch":p.includes("box")?"box":p.includes("routeur")?"router":p.includes("wi-fi")||p.includes("wifi")?"wifi":p.includes("serveur")?"server":p.includes("ordinateur")||p.includes("écran")?"computer":p.includes("imprimante")||p.includes("multifonction")?"printer":"device";}
+ const glyphs={computer:"M2 3H22V16H2ZM8 21H16M12 16V21",switch:"M2 6H22V18H2ZM5 10H8M10 10H13M15 10H18M5 14H8M10 14H13M15 14H18",box:"M3 10H21V19H3ZM7 10V3M17 10V3M7 15H9M12 15H14M17 15H19",router:"M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2M10 10L6 6M6 9V6H9M14 10L18 6M15 6H18V9M10 14L6 18M6 15V18H9M14 14L18 18M15 18H18V15",wifi:"M2 8Q12 -1 22 8M5 12Q12 5 19 12M9 16Q12 13 15 16M12 20H12.1",server:"M3 2H21V10H3ZM3 14H21V22H3ZM6 6H8M6 18H8",panel:"M2 5H22V19H2ZM5 9H8V15H5ZM11 9H14V15H11ZM17 9H20V15H17Z",outlet:"M3 3H21V21H3ZM8 8H16V15H8Z",printer:"M6 8V2H18V8M6 17H2V8H22V17H18M6 14H18V22H6Z",device:"M3 3H21V21H3ZM7 7H17V13H7Z"};
  function showPassive(n){
   detail.replaceChildren();detail.hidden=!n||n.kind==="asset";
   if(detail.hidden)return;
@@ -43,8 +43,8 @@ export function mountArchirCore({root,assembly,onOpenAsset}){
   for(const e of model.edges){
    const [a,b]=e.ends,pa=positions.get(a.node),pb=positions.get(b.node);if(!pa&&!pb)continue;
    const p=pa??pb,t=pb&&pa?pb:{x:p.x+w+38,y:p.y+18};const x1=p.x+w/2,y1=p.y+h/2,x2=pa&&pb?t.x+w/2:t.x,y2=pa&&pb?t.y+h/2:t.y;
-   const active=highlight.has(e.id),left=e.ends.every(x=>x.port&&leftPorts.has(x.port)),right=e.ends.every(x=>x.port&&rightPorts.has(x.port)),line=svg("path",{d:pa&&pb&&a.node===b.node?"M "+(p.x+w)+" "+(p.y+20)+" h 32 v 36 h -32":"M "+x1+" "+y1+" L "+x2+" "+y2,stroke:active?"#16a34a":left?"#2563eb":right?"#a855f7":pa&&pb?"#7088a0":"#d97706","stroke-width":active||left||right?4:2,fill:"none"});
-   if(!pa||!pb)line.setAttribute("stroke-dasharray","6 4");const title=svg("title");title.textContent=e.id+" : "+a.label+" / "+b.label;line.append(title);graph.append(line);
+   const active=e.cableIds.some(id=>highlight.has(id)),left=e.ends.every(x=>x.port&&leftPorts.has(x.port)),right=e.ends.every(x=>x.port&&rightPorts.has(x.port)),line=svg("path",{d:pa&&pb&&a.node===b.node?"M "+(p.x+w)+" "+(p.y+20)+" h 32 v 36 h -32":"M "+x1+" "+y1+" L "+x2+" "+y2,stroke:active?"#16a34a":left?"#2563eb":right?"#a855f7":pa&&pb?"#7088a0":"#d97706","stroke-width":active||left||right?4:2,fill:"none"});
+   if(!pa||!pb)line.setAttribute("stroke-dasharray","6 4");const title=svg("title");title.textContent=e.id+" : "+a.label+" / "+b.label;line.append(title);graph.append(line);if(e.cableIds.length===1&&onOpenCable){const hit=svg("path",{d:line.getAttribute("d"),stroke:"transparent","stroke-width":14,fill:"none",tabindex:0,role:"button","aria-label":"Ouvrir "+e.cableIds[0]});hit.style.cursor="pointer";hit.onclick=()=>onOpenCable(e.cableIds[0]);hit.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();onOpenCable(e.cableIds[0]);}};graph.append(hit);}
   }
   for(const n of model.nodes){const p=positions.get(n.id),match=!q||[n.name,n.profile,n.place].some(v=>String(v??"").toLocaleLowerCase("fr").includes(q));const g=svg("g",{transform:"translate("+p.x+" "+p.y+")",tabindex:0,role:"button","aria-label":n.name+" "+n.profile,opacity:match?1:.2});g.style.cursor="pointer";
    const linked=model.edges.some(e=>e.ends.some(x=>x.node===n.id));const category=iconFor(n);const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});g.append(rect);const symbol=svg("g",{transform:"translate(12 13)",stroke:"currentColor","stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round",fill:"none","aria-hidden":"true"});symbol.append(svg("path",{d:glyphs[category]}));g.append(symbol);
@@ -53,9 +53,9 @@ export function mountArchirCore({root,assembly,onOpenAsset}){
   }
   canvas.replaceChildren(graph);
  }
- function refresh(){model=projectPhysicalPark(assembly);highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";const old=[from.value,to.value];for(const [i,s] of [from,to].entries()){s.replaceChildren(new Option("Choisir un port",""),...model.nodes.flatMap(n=>n.ports.map(p=>new Option(n.name+" / "+p.label,p.id))));s.value=old[i];}summary.textContent=model.nodes.length+" éléments • "+model.edges.filter(e=>e.ends.every(x=>x.node)).length+" câbles raccordés • "+model.edges.filter(e=>!e.ends.every(x=>x.node)).length+" câbles incomplets ou libres";const n=model.nodes.find(n=>n.id===selected);showPassive(n);if(requested&&from.value&&to.value)explore();else{requested=false;draw();}}
+ function refresh(){model=projectActivePark(assembly);highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";const old=[from.value,to.value];for(const [i,s] of [from,to].entries()){s.replaceChildren(new Option("Choisir un port",""),...model.allNodes.flatMap(n=>n.ports.map(p=>new Option(n.name+" / "+p.label,p.id))));s.value=old[i];}summary.textContent=model.nodes.length+" éléments • "+model.edges.length+" liaisons physiques";const n=model.nodes.find(n=>n.id===selected);showPassive(n);if(requested&&from.value&&to.value)explore();else{requested=false;draw();}}
  search.oninput=draw;zoom.oninput=draw;fit.onclick=()=>{zoom.value=100;search.value="";draw();canvas.scrollTo(0,0);};
- function describePoint(p){const node=model.nodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
+ function describePoint(p){const node=model.allNodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
  function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
  function explore(){
   highlight.clear();leftPorts.clear();rightPorts.clear();

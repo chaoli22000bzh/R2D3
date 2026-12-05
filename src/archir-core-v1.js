@@ -57,3 +57,23 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
  fromReachable:left.queue.map(id=>byId.get(id)),toReachable:right.queue.map(id=>byId.get(id)),
  fromEnds:left.ends,toEnds:right.ends};
 }
+
+/* Cartographie synthétique : seuls les actifs et les parcours passifs réels sont affichés. */
+export function projectActivePark(assembly){
+ const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>n.kind==="asset"),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
+ const points=nodes.flatMap(n=>n.ports.map(p=>({...p,node:n.id}))),byPort=new Map(points.map(p=>[p.id,p]));
+ const direct=full.edges.filter(e=>e.ends.every(p=>ids.has(p.node)));
+ for(const e of direct){edges.push({...e,cableIds:[e.id]});seen.add(JSON.stringify(e.ends.map(p=>p.port).sort()));}
+ for(const a of points){
+  const scan=physicalPath(assembly,a.id,a.id);
+  for(const p of scan.fromReachable??[]){const b=byPort.get(p.portId);if(!b||a.id===b.id)continue;
+   const key=JSON.stringify([a.id,b.id].sort());if(seen.has(key))continue;seen.add(key);
+   const route=physicalPath(assembly,a.id,b.id);if(!route.connected)continue;
+   const cableIds=route.segments.filter(s=>s.kind==="cable").map(s=>s.id);if(!cableIds.length)continue;
+   edges.push({id:cableIds.length===1?cableIds[0]:"path:"+key,cableIds,ends:[a,b].map(p=>({port:p.id,node:p.node,label:p.label}))});
+  }
+ }
+ const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
+ const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
+ return {nodes,edges,groups,allNodes:full.nodes};
+}

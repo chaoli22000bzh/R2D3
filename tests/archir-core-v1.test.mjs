@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
+import test from "node:test";import assert from "node:assert/strict";import {projectActivePark,projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
 test("Projection : groupes, isolés, cordon libre et pont conservés",()=>{const assets=[{id:"a",name:"PC",profileId:"p"},{id:"b",name:"SW",profileId:"p"},{id:"c",name:"Stock",profileId:"p"}];const points=[{portId:"a1",assetId:"a"},{portId:"b1",assetId:"b"},{portId:"p1",infrastructureId:"p"},{portId:"p2",infrastructureId:"p"}];const cables=[{id:"1",ends:[{portId:"a1"},{portId:"p1"}]},{id:"2",ends:[{portId:"p2"},{portId:"b1"}]},{id:"3",ends:[null,null]}];const assembly={getSnapshot:()=>({registry:{profiles:[],places:[]}}),query:q=>({"asset.list":{assets},"infrastructure.list":{panels:[{id:"p",name:"Panneau"}],outlets:[]},"cable.points":{points},"cable.list":{cables}}[q.type])};const m=projectPhysicalPark(assembly);assert.equal(m.nodes.length,4);assert.deepEqual(m.groups.map(g=>g.length).sort(),[1,3]);assert.equal(m.edges[2].ends[0].node,null);});
 
 import {createAssetRegistry} from "../src/asset-profiles.js";
@@ -48,4 +48,8 @@ test("Archir : aucune traversée interne fictive des hôtes ou routeurs",()=>{
 test("Archir : exploration bornée en présence d'une boucle",()=>{
  const {a,b,s,t,p,wire,assembly}=fixture();wire(p(a),p(s));wire(p(s,1),p(t));wire(p(s,2),p(t,1));wire(p(t,2),p(b));
  const x=exploreViaSwitches(assembly(),p(a),p(b));assert.equal(x.connected,true);assert.equal(new Set(x.fromReachable.map(z=>z.portId)).size,x.fromReachable.length);
+});
+
+test("Cartographie synthétique : continuité réelle via prise et panneau, sans cordon libre",()=>{
+ const {r,a,s,panel,outlet,p,wire,assembly,must}=fixture();const o=outlet.ports[0],q=panel.ports[0];wire(p(a),o.front.id);wire(o.back.id,q.back.id);wire(q.front.id,p(s));must(r.createCable());const h=assembly();const m=projectActivePark(h);assert.ok(m.nodes.every(n=>n.kind==="asset"));assert.equal(m.edges.length,1);assert.equal(m.edges[0].cableIds.length,3);assert.ok(m.edges[0].ends.some(e=>e.node===a.id));assert.ok(m.edges[0].ends.some(e=>e.node===s.id));
 });
