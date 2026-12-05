@@ -8,9 +8,9 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,fit);
  const verify=el("button","Vérifier la continuité");verify.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
  root.replaceChildren(el("h2","ArchirCore • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,result);
- let model,selected="",highlight=new Set(),baseWidth=1,graph=null;
+ let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,baseWidth=1,graph=null;
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
- function zoomGroups(){return Number(zoom.value)<75&&!search.value.trim()&&!highlight.size;}
+ function zoomGroups(){return Number(zoom.value)<75&&!search.value.trim()&&!highlight.size&&!requested;}
  function choose(n){selected=n.id;detail.replaceChildren(el("h3",n.name),el("p",[n.profile,n.place,n.status].filter(Boolean).join(" · ")));if(n.kind==="asset"&&onOpenAsset){const b=el("button","Ouvrir la fiche");b.type="button";b.onclick=()=>onOpenAsset(n.id);detail.append(b);const snapshot=assembly.getSnapshot().registry;const asset=snapshot.assets.find(a=>a.id===n.id);if(asset)for(const action of assetActions.filter(a=>a.available(asset,snapshot))){const button=el("button",action.label);button.type="button";button.onclick=()=>action.open(n.id);detail.append(button);}}for(const p of n.ports){const row=el("p",p.label+" : "+(model.edges.some(e=>e.ends.some(x=>x.port===p.id))?"raccordé":"libre"));detail.append(row);}}
  function draw(){
   compactGroups.replaceChildren();compactGroups.hidden=!zoomGroups();canvas.hidden=zoomGroups();
@@ -32,7 +32,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
   for(const e of model.edges){
    const [a,b]=e.ends,pa=positions.get(a.node),pb=positions.get(b.node);if(!pa&&!pb)continue;
    const p=pa??pb,t=pb&&pa?pb:{x:p.x+w+38,y:p.y+18};const x1=p.x+w/2,y1=p.y+h/2,x2=pa&&pb?t.x+w/2:t.x,y2=pa&&pb?t.y+h/2:t.y;
-   const active=highlight.has(e.id),line=svg("path",{d:pa&&pb&&a.node===b.node?"M "+(p.x+w)+" "+(p.y+20)+" h 32 v 36 h -32":"M "+x1+" "+y1+" L "+x2+" "+y2,stroke:active?"#16a34a":pa&&pb?"#7088a0":"#d97706","stroke-width":active?4:2,fill:"none"});
+   const active=highlight.has(e.id),left=e.ends.every(x=>x.port&&leftPorts.has(x.port)),right=e.ends.every(x=>x.port&&rightPorts.has(x.port)),line=svg("path",{d:pa&&pb&&a.node===b.node?"M "+(p.x+w)+" "+(p.y+20)+" h 32 v 36 h -32":"M "+x1+" "+y1+" L "+x2+" "+y2,stroke:active?"#16a34a":left?"#2563eb":right?"#a855f7":pa&&pb?"#7088a0":"#d97706","stroke-width":active||left||right?4:2,fill:"none"});
    if(!pa||!pb)line.setAttribute("stroke-dasharray","6 4");const title=svg("title");title.textContent=e.id+" : "+a.label+" / "+b.label;line.append(title);graph.append(line);
   }
   for(const n of model.nodes){const p=positions.get(n.id),match=!q||[n.name,n.profile,n.place].some(v=>String(v??"").toLocaleLowerCase("fr").includes(q));const g=svg("g",{transform:"translate("+p.x+" "+p.y+")",tabindex:0,role:"button","aria-label":n.name+" "+n.profile,opacity:match?1:.2});g.style.cursor="pointer";
@@ -42,8 +42,25 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
   }
   canvas.replaceChildren(graph);
  }
- function refresh(){model=projectPhysicalPark(assembly);highlight.clear();result.textContent="";const old=[from.value,to.value];for(const [i,s] of [from,to].entries()){s.replaceChildren(new Option("Choisir un port",""),...model.nodes.flatMap(n=>n.ports.map(p=>new Option(n.name+" / "+p.label,p.id))));s.value=old[i];}summary.textContent=model.nodes.length+" éléments • "+model.edges.filter(e=>e.ends.every(x=>x.node)).length+" câbles raccordés • "+model.edges.filter(e=>!e.ends.every(x=>x.node)).length+" câbles incomplets ou libres";const n=model.nodes.find(n=>n.id===selected);if(n)choose(n);else detail.replaceChildren();draw();}
+ function refresh(){model=projectPhysicalPark(assembly);highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";const old=[from.value,to.value];for(const [i,s] of [from,to].entries()){s.replaceChildren(new Option("Choisir un port",""),...model.nodes.flatMap(n=>n.ports.map(p=>new Option(n.name+" / "+p.label,p.id))));s.value=old[i];}summary.textContent=model.nodes.length+" éléments • "+model.edges.filter(e=>e.ends.every(x=>x.node)).length+" câbles raccordés • "+model.edges.filter(e=>!e.ends.every(x=>x.node)).length+" câbles incomplets ou libres";const n=model.nodes.find(n=>n.id===selected);if(n)choose(n);else detail.replaceChildren();if(requested&&from.value&&to.value)explore();else{requested=false;draw();}}
  search.oninput=draw;zoom.oninput=draw;fit.onclick=()=>{zoom.value=100;search.value="";draw();canvas.scrollTo(0,0);};
- verify.onclick=()=>{highlight.clear();if(!from.value||!to.value){result.textContent="Choisissez deux ports.";draw();return;}const r=physicalPath(assembly,from.value,to.value);result.replaceChildren(el("p",r.connected?"Continuité physique établie.":"Aucun chemin physique continu."));if(r.connected){for(const s of r.segments??[])if(s.kind==="cable")highlight.add(s.id);const list=el("ol");for(const p of r.path??[])list.append(el("li",p.assetName+" / "+p.portName));result.append(list);}draw();};
+ function describePoint(p){const node=model.nodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
+ function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
+ function explore(){
+  highlight.clear();leftPorts.clear();rightPorts.clear();
+  if(!from.value||!to.value){requested=false;result.textContent="Choisissez deux ports.";draw();return;}
+  requested=true;const r=physicalPath(assembly,from.value,to.value);
+  if(!r.success){result.textContent=r.message??"Exploration impossible.";draw();return;}
+  result.replaceChildren(el("p",r.connected?"Continuité physique établie.":"Aucun chemin physique continu."));
+  if(r.connected){for(const s of r.segments??[])if(s.kind==="cable")highlight.add(s.id);appendPoints("Chemin physique",r.path);}
+  else{
+   leftPorts=new Set((r.fromReachable??[]).map(p=>p.portId));rightPorts=new Set((r.toReachable??[]).map(p=>p.portId));
+   appendPoints("Depuis le départ (bleu)",r.fromReachable);appendPoints("Derniers ports accessibles depuis le départ",r.fromEnds);
+   appendPoints("Depuis l'arrivée (violet)",r.toReachable);appendPoints("Derniers ports accessibles depuis l'arrivée",r.toEnds);
+  }
+  draw();
+ }
+ verify.onclick=explore;
+ from.onchange=to.onchange=()=>{requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";draw();};
  const unsub=assembly.subscribe(refresh);refresh();return {destroy(){unsub();root.replaceChildren();}};
 }
