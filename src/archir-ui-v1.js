@@ -1,4 +1,4 @@
-import {projectPhysicalPark,physicalPath} from "./archir-core-v1.js";
+import {projectPhysicalPark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
 export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -6,9 +6,9 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  search.placeholder="Nom, profil ou lieu";search.setAttribute("aria-label","Rechercher un équipement");zoom.type="range";zoom.min=50;zoom.max=150;zoom.value=100;zoom.setAttribute("aria-label","Zoom graphique");
  canvas.style.cssText="overflow:auto;max-height:70vh;border:1px solid #8795a5;border-radius:12px;background:Canvas;color:CanvasText";
  const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,fit);
- const verify=el("button","Vérifier la continuité");verify.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
- root.replaceChildren(el("h2","ArchirCore • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,result);
- let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,baseWidth=1,graph=null;
+ const verify=el("button","Vérifier la continuité"),via=el("button","Explorer via les switchs");verify.type=via.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
+ root.replaceChildren(el("h2","ArchirCore • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,via,result);
+ let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,viaSwitches=false,baseWidth=1,graph=null;
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
  function zoomGroups(){return Number(zoom.value)<75&&!search.value.trim()&&!highlight.size&&!requested;}
  function choose(n){selected=n.id;detail.replaceChildren(el("h3",n.name),el("p",[n.profile,n.place,n.status].filter(Boolean).join(" · ")));if(n.kind==="asset"&&onOpenAsset){const b=el("button","Ouvrir la fiche");b.type="button";b.onclick=()=>onOpenAsset(n.id);detail.append(b);const snapshot=assembly.getSnapshot().registry;const asset=snapshot.assets.find(a=>a.id===n.id);if(asset)for(const action of assetActions.filter(a=>a.available(asset,snapshot))){const button=el("button",action.label);button.type="button";button.onclick=()=>action.open(n.id);detail.append(button);}}for(const p of n.ports){const row=el("p",p.label+" : "+(model.edges.some(e=>e.ends.some(x=>x.port===p.id))?"raccordé":"libre"));detail.append(row);}}
@@ -49,10 +49,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
  function explore(){
   highlight.clear();leftPorts.clear();rightPorts.clear();
   if(!from.value||!to.value){requested=false;result.textContent="Choisissez deux ports.";draw();return;}
-  requested=true;const r=physicalPath(assembly,from.value,to.value);
+  requested=true;const r=(viaSwitches?exploreViaSwitches:physicalPath)(assembly,from.value,to.value);
   if(!r.success){result.textContent=r.message??"Exploration impossible.";draw();return;}
-  result.replaceChildren(el("p",r.connected?"Continuité physique établie.":"Aucun chemin physique continu."));
-  if(r.connected){for(const s of r.segments??[])if(s.kind==="cable")highlight.add(s.id);appendPoints("Chemin physique",r.path);}
+  result.replaceChildren(el("p",viaSwitches?(r.connected?"Chemin de raccordement trouvé via exploration des switchs.":"Aucun chemin de raccordement trouvé via les switchs."):(r.connected?"Continuité physique établie.":"Aucun chemin physique continu.")));if(viaSwitches)result.append(el("p","Passages conceptuels : ne prouvent ni continuité électrique, ni communication VLAN, STP ou IP."));
+  if(r.connected){for(const s of r.segments??[])if(s.kind==="cable")highlight.add(s.id);appendPoints(viaSwitches?"Chemin de raccordement":"Chemin physique",r.path);if(viaSwitches){for(const s of r.segments??[])if(s.kind==="switch"){const n=model.nodes.find(n=>n.id===s.id);result.append(el("p","Passage conceptuel : "+(n?.name??s.id)+" / "+(n?.ports.find(p=>p.id===s.fromPortId)?.label??s.fromPortId)+" → "+(n?.ports.find(p=>p.id===s.toPortId)?.label??s.toPortId)));}}}
   else{
    leftPorts=new Set((r.fromReachable??[]).map(p=>p.portId));rightPorts=new Set((r.toReachable??[]).map(p=>p.portId));
    appendPoints("Depuis le départ (bleu)",r.fromReachable);appendPoints("Derniers ports accessibles depuis le départ",r.fromEnds);
@@ -60,7 +60,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,assetActions=[]}){
   }
   draw();
  }
- verify.onclick=explore;
+ verify.onclick=()=>{viaSwitches=false;explore();};via.onclick=()=>{viaSwitches=true;explore();};
  from.onchange=to.onchange=()=>{requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";draw();};
  const unsub=assembly.subscribe(refresh);refresh();return {destroy(){unsub();root.replaceChildren();}};
 }
