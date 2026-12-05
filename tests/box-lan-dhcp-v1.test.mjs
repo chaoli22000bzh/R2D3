@@ -302,3 +302,14 @@ test("Box DHCP : le bail suit une interface d'équipement générique, sans prof
  assert.equal(registry.getAsset(printer.asset.id).interfaceIpv4[lan.id].address,wired.address);
  assert.deepEqual(restoreAssetRegistry(registry.exportState()).exportState(),registry.exportState());
 });
+
+test("MAC.3 : MAC du registre dans les baux box et après recréation de session",()=>{
+ const f=fixture(),args={registry:f.registry,boxId:f.box.asset.id,clients:f.clients};
+ const s=createBoxLanDhcpSession(args);good(s);
+ for(const a of [f.wire1,f.wire2,f.wifi])good(s.request(a.id));
+ const saved=f.registry.getAsset(f.box.asset.id).boxConfig.dhcpState;
+ for(const c of saved.clients)assert.equal(c.mac,f.registry.getAssetInterfaceMac(c.assetId,c.portId));
+ const restored=restoreAssetRegistry(f.registry.exportState());
+ const next=createBoxLanDhcpSession({...args,registry:restored});good(next);
+ for(const c of saved.clients)assert.equal(next.engine.getSnapshot().objectsById[c.assetId].config.macAddress,c.mac);
+});
