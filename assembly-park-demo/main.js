@@ -47,6 +47,13 @@ must(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"GE",start:1,coun
 for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server"])must(registry.setProfileNetworkCapability(swp.id,c,true));
 must(registry.createAsset(swp.id,{name:"SW-L3"}));must(createWifiAccessPoint(registry,{name:"AP01"}));
 if(new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
+if(new URLSearchParams(location.search).get("multicable")==="1"&&!globalMode&&!smbMode&&!smtpMode&&!usbMode){
+ const sw=registry.listAssets().find(a=>a.name==="SW-L3");
+ const panel=must(registry.createPanel({name:"Panneau",placeId:office.id,count:2,start:1})).panel;
+ const outlet=must(registry.createWallOutlet({name:"Prise PC01",location:"Bureau"})).outlet;
+ const o=outlet.ports[0],q=panel.ports[0],p=pc.ports.find(p=>p.type==="ethernet-rj45");
+ for(const [a,b] of [[p.id,o.front.id],[o.back.id,q.back.id],[q.front.id,sw.ports[0].id]])must(registry.connectNewCable(a,b,["rj45-male","rj45-male"]));
+}
 if(!globalMode&&new URLSearchParams(location.search).get("print")==="1"){
  const pc2=must(registry.createAsset(pc.profileId,{name:"PC02"})).asset;
  const imp=must(registry.createAsset(installMonochromePrinterProfile(registry).profile.id,{name:"IMP01"})).asset;
