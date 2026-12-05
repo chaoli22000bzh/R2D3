@@ -424,13 +424,20 @@ function makeEngine(scenario, existing, options={}) {
   function apipaAddress(clientId, current) {
     // Conserver les attributions existantes, sans renuméroter les autres clients.
     const first=ipv4ToInt("169.254.1.0"),last=ipv4ToInt("169.254.254.255");
-    const peers=Object.values(current.objectsById).filter(o=>o.id!==clientId);
+    const peers=Object.values(current.objectsById).filter(o=>{
+      if(o.id===clientId)return false;
+      const n=ipv4ToInt(o.config.ipv4?.address);
+      if(n===null||n<first||n>last)return false;
+      // Un domaine inconnu n'est pas une preuve d'isolation.
+      if(typeof options.observeLinkLocalDomain==="function")
+        return options.observeLinkLocalDomain({sourceId:clientId,targetId:o.id})!==false;
+      return physicalPath(clientId,o.id);
+    });
     const used=new Set(peers.map(o=>ipv4ToInt(o.config.ipv4?.address)));
     const prior=ipv4ToInt(current.objectsById[clientId]?.config.ipv4?.address);
     if(prior!==null&&prior>=first&&prior<=last&&!used.has(prior))return current.objectsById[clientId].config.ipv4.address;
-    const clients=Object.values(current.objectsById).filter(o=>o.config.ipv4?.mode==="dhcp").map(o=>o.id).sort();
     const count=last-first+1;
-    const start=(ipv4ToInt("169.254.10.20")-first+clients.indexOf(clientId)+count)%count;
+    const start=ipv4ToInt("169.254.10.20")-first;
     for(let i=0;i<count;i++){
       const n=first+(start+i)%count;
       if(!used.has(n))return [24,16,8,0].map(k=>(n>>>k)&255).join(".");
@@ -568,7 +575,7 @@ function makeEngine(scenario, existing, options={}) {
             // bascule en adressage automatique APIPA dans ce simulateur.
             ip.address=apipaAddress(client.id,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
             client.config.networkOptions={gateway:null,dns:[]};
-            next.runtime[client.id]={dhcpStatus:"apipa",dhcpLeasePhase:"expired-apipa",dhcpEventAt:previous};
+            next.runtime[client.id]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",dhcpLeasePhase:ip.address===null?"expired-apipa-exhausted":"expired-apipa",dhcpEventAt:previous};
             break;
           }
           const server=next.objectsById[currentLease.serverId];
@@ -645,14 +652,14 @@ function makeEngine(scenario, existing, options={}) {
         }else{
           ip.address=apipaAddress(c.targetId,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
           client.config.networkOptions={gateway:null,dns:[]};
-          next.runtime[c.targetId]={dhcpStatus:"apipa",error:"Plage DHCP épuisée"};
+          next.runtime[c.targetId]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",error:"Plage DHCP épuisée"};
         }
       }else if(prior){
         next.runtime[c.targetId]={dhcpStatus:"lease-retained",error:"Serveur DHCP inaccessible"};
       }else{
         ip.address=apipaAddress(c.targetId,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
         client.config.networkOptions={gateway:null,dns:[]};
-        next.runtime[c.targetId]={dhcpStatus:"apipa",error:"Serveur DHCP inaccessible"};
+        next.runtime[c.targetId]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",error:"Serveur DHCP inaccessible"};
       }
     }else if(c.type==="dns.setNegativeTtl"){
       const server=next.objectsById[c.targetId],ttl=c.params.negativeTtl;
