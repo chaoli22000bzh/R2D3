@@ -62,5 +62,5 @@ export function mountAssemblyCabling({root,assembly,commandId}){
  // Notifications synchrones : le composant ayant lancé l'action termine d'abord son traitement.
  const unsub=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refresh();panel.refresh();}}));
  refresh();
- return {destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();}};
+ return {selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;selectedPort=null;selectedCable=null;pending=null;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();}};
 }

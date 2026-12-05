@@ -399,6 +399,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "registry.snapshot":return {status:"ok",...getSnapshot()};
    case "place.list":return {status:"ok",places:registry.listPlaces()};
    case "asset.list":return {status:"ok",assets:registry.listAssets()};
+   case "warranty.list":return {status:"ok",types:registry.listWarrantyTypes()};
    case "profile.list":return {status:"ok",profiles:registry.listProfiles()};
    case "cable.list":return {status:"ok",cables:registry.listCables()};
    case "cable.points":return {status:"ok",points:registry.listCablePoints()};
@@ -430,6 +431,11 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     return observeAssemblyInternet(registry,source,q,definition.internetServices);
+   }
+   case "network.layer2":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId),target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45")return {status:"unavailable",success:false};
+    return observeAssemblyLayer2(registry,source.portId,target.portId);
    }
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
@@ -705,6 +711,36 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(!dhcpCandidate.success)return dhcpCandidate;
      return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
     };break;
+   case "warranty.create":
+    if(target!=="registry"||typeof p.name!=="string")break;
+    run=()=>registry.createWarrantyType(p.name);break;
+   case "warranty.rename":
+    if(typeof p.name!=="string")break;
+    run=()=>registry.renameWarrantyType(target,p.name);break;
+   case "warranty.remove":
+    run=()=>registry.removeWarrantyType(target);break;
+   case "asset.warranty":
+    if(!obj(p.info))break;
+    run=()=>registry.setAssetWarranty(target,p.info);break;
+   case "profile.create":
+    if(target!=="registry"||typeof p.name!=="string")break;
+    run=()=>registry.createProfile(p.name);break;
+   case "profile.duplicate":
+   case "profile.rename":
+    if(typeof p.name!=="string"||!p.name.trim())break;
+    run=()=>c.type==="profile.duplicate"?registry.duplicateProfile(target,p.name):registry.renameProfile(target,p.name);break;
+   case "profile.field.add":
+    if(!obj(p.field))break;
+    run=()=>registry.addField(target,p.field);break;
+   case "profile.field.edit":
+    if(!id(p.key)||!obj(p.patch))break;
+    run=()=>registry.editField(target,p.key,p.patch);break;
+   case "profile.field.remove":
+    if(!id(p.key))break;
+    run=()=>registry.removeField(target,p.key);break;
+   case "profile.field.move":
+    if(!id(p.key)||!Number.isInteger(p.position))break;
+    run=()=>registry.moveField(target,p.key,p.position);break;
    case "place.create":
     if(target!=="registry"||typeof p.name!=="string"||(p.parentId!=null&&!id(p.parentId)))break;
     run=()=>registry.createPlace(p);break;

@@ -51,5 +51,5 @@ export function mountAssemblyStorage({root,assembly,commandId}){
  }
  insert.onclick=()=>command(false);remove.onclick=()=>command(true);
  const unsub=assembly.subscribe(render);render();
- return {destroy(){unsub();root.replaceChildren();}};
+ return {selectAsset(id){if(!Array.from(asset.options).some(o=>o.value===id))return false;asset.value=id;change();return true;},destroy(){unsub();root.replaceChildren();}};
 }

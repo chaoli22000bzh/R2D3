@@ -51,5 +51,5 @@ export function mountAssemblyServices({root,assembly,commandId}){
   body.append(el("p","Cache DNS : "+cache.length+" entrée(s)"));
   const list=el("ul");for(const e of cache)list.append(el("li",e.name+" : "+(e.address??((e.records??[]).map(r=>r.value).join(", ")||"réponse négative"))+" ; TTL "+(e.remainingTtl??e.ttl??"?")+" s"));body.append(list);
  }
- const unsubscribe=assembly.subscribe(render);render();return {destroy(){unsubscribe();root.replaceChildren();}};
+ const unsubscribe=assembly.subscribe(render);render();return {selectAsset(id){const a=assembly.query({type:"asset.get",targetId:id}).asset;if(!a)return false;clientId=id;serverId=a.dhcpServerConfig?id:"";poolId="";portId="";render();return true;},destroy(){unsubscribe();root.replaceChildren();}};
 }

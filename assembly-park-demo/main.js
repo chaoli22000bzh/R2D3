@@ -1,21 +1,23 @@
-import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.13";
-import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.13";
-import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.13";
-import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.13";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.13";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.13";
-import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.13";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.13";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.13";
-import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.13";
-import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.13";
-import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.13";
-import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.13";
-import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js?v=1.4.13";
-import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.13";
-import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.13";
-import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.13";
-import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.13";
+import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
+import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
+import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.14";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14";
+import {mountArchirCore} from "../src/archir-ui-v1.js";
+import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14";
+import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
+import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js?v=1.4.14";
+import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js?v=1.4.14";
+import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js?v=1.4.14";
+import {mountAssemblyIpScanner} from "../src/assembly-ip-scanner-ui-v1.js";
+import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.14";
+import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.14";
+import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.14";
 const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
@@ -84,7 +86,7 @@ if(smbMode){
   must(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:null,dns:[]}));
   const wire=must(registry.createCable()).cable;must(registry.connectCableEnd(wire.id,0,ports[i].id));must(registry.connectCableEnd(wire.id,1,sw.ports[i].id));
  });
- const response=await fetch("../vendor/identity-access-v1/cybernet.json?v=1.4.13");if(!response.ok)throw Error("Scénario Identity indisponible");
+ const response=await fetch("../vendor/identity-access-v1/cybernet.json?v=1.4.14");if(!response.ok)throw Error("Scénario Identity indisponible");
  let raw=JSON.stringify(await response.json());
  ["asset-pc01","asset-pc02","asset-files","asset-dc01","asset-dc02"].forEach((id,i)=>{raw=raw.replaceAll('"'+id+'"','"'+assets[i].id+'"');});
  const native=JSON.parse(raw);
@@ -138,12 +140,18 @@ if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","i
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
- views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId}));
- views.push(mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
- views.push(mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
- views.push(mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
+ const targets=new Map();
+ const register=(key,view)=>{targets.set(key,view);views.push(view);};
+ const open=(key,id)=>{if(targets.get(key)?.selectAsset?.(id))document.getElementById(key).scrollIntoView({block:"start"});};
+ const actions=[{label:"Câblage de l’équipement",available:a=>a.ports.length>0,open:id=>open("cabling",id)},{label:"Interfaces réseau",available:a=>a.ports.some(p=>["ethernet-rj45","wifi"].includes(p.type)),open:id=>open("network",id)},{label:"Administrer",available:a=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables),open:id=>open("admin",id)}];
+ if(a4Mode)actions.push({label:"Ouvrir le bureau",available:a=>identity.machines.some(m=>m.assetId===a.id&&m.kind==="computer"),open:id=>Array.from(document.querySelectorAll("[data-desktop-asset]")).find(p=>p.dataset.desktopAsset===id)?.scrollIntoView({block:"start"})});
+ views=[["inventory","inventory"],["places","places"]].map(([id,mode])=>mountParkView({root:document.getElementById(id),assembly,mode,commandId,allowProfileEditing:mode==="inventory",assetActions:actions}));
+ views.push(mountArchirCore({root:document.getElementById("archir"),assembly,assetActions:actions,onOpenAsset:id=>{if(views[0].selectAsset(id))document.getElementById("inventory").scrollIntoView({block:"start"});}}));
+ register("admin",mountAssemblyAdmin({root:document.getElementById("admin"),assembly,commandId,mountIdentityLogin}));
+ register("network",mountAssemblyNetwork({root:document.getElementById("network"),assembly,commandId}));
+ register("services",mountAssemblyServices({root:document.getElementById("services"),assembly,commandId}));
  const storageRoot=document.getElementById("storage");storageRoot.hidden=!usbMode;
- if(usbMode)views.push(mountAssemblyStorage({root:storageRoot,assembly,commandId}));
+ if(usbMode)register("storage",mountAssemblyStorage({root:storageRoot,assembly,commandId}));
  const mailRoot=document.getElementById("mail-inbox");mailRoot.hidden=!smtpMode;
  if(smtpMode)views.push(mountAssemblyMailInbox({root:mailRoot,assembly,commandId}));
  const cloudRoot=document.getElementById("cloud-view");cloudRoot.hidden=!globalMode;
@@ -152,9 +160,9 @@ function mount(){
  if(a4Mode){
   desktopRoot.replaceChildren();const title=document.createElement("h2");title.textContent="Prise en main à distance";desktopRoot.append(title);const hint=document.createElement("p");hint.textContent="Deux postes distincts peuvent être consultés et utilisés simultanément. Chaque bureau conserve sa propre session Windows.";desktopRoot.append(hint);
   const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
-  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
+  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"ip-scanner",label:"Scanner IP",icon:"network",mount:mountAssemblyIpScanner},{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
  }
- views.push(mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
+ register("cabling",mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }
 mount();
 const status=document.getElementById("save-status"),file=document.getElementById("restore-file");

@@ -56,5 +56,5 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
    body.append(label("Borne",ap),button("Connecter",()=>{const [apId,ssidId]=ap.value.split("|");if(apId&&ssidId)act("network.wifi.connect",{portId,apId,ssidId});}),button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
   }
  }
- const unsubscribe=assembly.subscribe(render);render();return {destroy(){unsubscribe();root.replaceChildren();}};
+ const unsubscribe=assembly.subscribe(render);render();return {selectAsset(id){assetId=id;portId="";render();return assetId===id;},destroy(){unsubscribe();root.replaceChildren();}};
 }

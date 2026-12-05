@@ -432,6 +432,15 @@ function validScannerComponent(v){
   (v.resolution===""||scannerResolutions.includes(v.resolution))&&
   (v.format===""||scannerFormats.includes(v.format));
 }
+const defaultWarrantyTypes=["Retour atelier vendeur","Retour atelier constructeur","Sur site J+1","Sur site 4 h (5j/7)","Sur site 4 h (7j/7)","Sur site 24h/24, 7j/7","Extension de garantie","Sans garantie"];
+const validPurchaseDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&v.slice(0,4)!=="0000"&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+export function warrantyEndDate(date,months){
+ if(!validPurchaseDate(date)||!Number.isSafeInteger(months)||months<0)return null;
+ const [y,m,d]=date.split("-").map(Number),total=y*12+m-1+months,year=Math.floor(total/12),month=total%12;
+ if(year>9999)return null;
+ const last=new Date(0);last.setUTCFullYear(year,month+1,0);
+ return String(year).padStart(4,"0")+"-"+String(month+1).padStart(2,"0")+"-"+String(Math.min(d,last.getUTCDate())).padStart(2,"0");
+}
 export function createAssetRegistry(saved){
  // Ephemeral lifecycle counters: never exported or restored.
  const vpnEpochs=new Map();
@@ -442,6 +451,46 @@ export function createAssetRegistry(saved){
  const vpnAccounts=c=>c?.accounts??(c?.username?[{username:c.username,password:c.password,enabled:true}]:[]);
  const s=saved?clone(saved):{revision:0,nextProfile:1,nextAsset:1,nextPortGroup:1,nextPort:1,nextCable:1,cables:[],nextInfrastructure:1,nextInfrastructurePort:1,wallOutlets:[],panels:[],places:[],nextPlace:1,profiles:[],assets:[]};
  if(!Array.isArray(s.profiles)||!Array.isArray(s.assets)||!Number.isInteger(s.revision)||!Number.isInteger(s.nextProfile)||!Number.isInteger(s.nextAsset))throw Error("État R2 invalide");
+ s.warrantyTypes??=defaultWarrantyTypes.map((name,i)=>({id:"warranty-"+(i+1),name}));
+ if(!Array.isArray(s.warrantyTypes))throw Error("Types de garantie invalides");
+ s.nextWarrantyType??=Math.max(0,...s.warrantyTypes.map(t=>Number(t?.id?.split("-")[1])||0))+1;
+ if(!Array.isArray(s.warrantyTypes)||!Number.isSafeInteger(s.nextWarrantyType)||s.nextWarrantyType<1||
+ s.warrantyTypes.some(t=>!t||typeof t.id!=="string"||!/^warranty-[1-9]\d*$/.test(t.id)||!Number.isSafeInteger(Number(t.id.slice(9)))||Number(t.id.slice(9))>=s.nextWarrantyType||typeof t.name!=="string"||!t.name.trim())||
+ new Set(s.warrantyTypes.map(t=>t.id)).size!==s.warrantyTypes.length||new Set(s.warrantyTypes.map(t=>t.name.trim().toLowerCase())).size!==s.warrantyTypes.length)throw Error("Types de garantie invalides");
+ function warrantyData(raw,previous={}){
+  const purchaseDate=raw.purchaseDate===undefined?previous.purchaseDate??null:raw.purchaseDate,
+   warrantyMonths=raw.warrantyMonths===undefined?previous.warrantyMonths??null:raw.warrantyMonths,
+   warrantyTypeId=raw.warrantyTypeId===undefined?previous.warrantyTypeId??null:raw.warrantyTypeId;
+  if((purchaseDate!==null&&!validPurchaseDate(purchaseDate))||(warrantyMonths!==null&&(!Number.isSafeInteger(warrantyMonths)||warrantyMonths<0))||
+   (warrantyTypeId!==null&&!s.warrantyTypes.some(t=>t.id===warrantyTypeId)))return null;
+  if(purchaseDate!==null&&warrantyMonths!==null&&!warrantyEndDate(purchaseDate,warrantyMonths))return null;
+  return {purchaseDate,warrantyMonths,warrantyTypeId};
+ }
+ for(const a of s.assets){
+  const data=warrantyData(a);if(!data)throw Error("Garantie d'équipement invalide");
+  if(["purchaseDate","warrantyMonths","warrantyTypeId"].some(k=>Object.hasOwn(a,k)))Object.assign(a,data);
+  if(Object.hasOwn(a,"warrantyEndDate"))throw Error("Fin de garantie calculée, non stockée");
+ }
+ function changeWarrantyType(id,name,action){
+  const t=s.warrantyTypes.find(t=>t.id===id);
+  if(action!=="create"&&!t)return result(false,"not_found","Type de garantie introuvable.");
+  if(action==="remove"){
+   if(s.assets.some(a=>a.warrantyTypeId===id))return result(false,"warranty_type_in_use","Type de garantie utilisé dans ce parc.");
+   s.warrantyTypes.splice(s.warrantyTypes.indexOf(t),1);s.revision++;return result(true,"warranty_type_removed","Type supprimé.");
+  }
+  if(typeof name!=="string"||!name.trim()||s.warrantyTypes.some(x=>x.id!==id&&x.name.toLowerCase()===name.trim().toLowerCase()))return result(false,"invalid_warranty_type","Nom de garantie vide ou déjà utilisé.");
+  if(action==="create"){
+   if(!Number.isSafeInteger(s.nextWarrantyType+1))return result(false,"id_exhausted","Identifiants épuisés.");
+   const type={id:"warranty-"+s.nextWarrantyType++,name:name.trim()};s.warrantyTypes.push(type);s.revision++;return result(true,"warranty_type_created","Type ajouté.",{warrantyType:clone(type)});
+  }
+  t.name=name.trim();s.revision++;return result(true,"warranty_type_updated","Type renommé.",{warrantyType:clone(t)});
+ }
+ function setAssetWarranty(id,raw){
+  const a=s.assets.find(a=>a.id===id);if(!a)return result(false,"not_found","Matériel introuvable.");
+  if(!raw||typeof raw!=="object"||Object.keys(raw).some(k=>!["purchaseDate","warrantyMonths","warrantyTypeId"].includes(k)))return result(false,"invalid_warranty","Données de garantie invalides.");
+  const data=warrantyData(raw,a);if(!data)return result(false,"invalid_warranty","Données de garantie invalides.");
+  Object.assign(a,data);s.revision++;return result(true,"warranty_updated","Garantie enregistrée.");
+ }
  s.nextPortGroup??=1;s.nextPort??=1;s.nextCable??=1;s.cables??=[];
  s.nextInfrastructure??=1;s.nextInfrastructurePort??=1;s.wallOutlets??=[];s.panels??=[];
  if(!Array.isArray(s.panels))throw Error("Panneaux invalides");
@@ -1795,7 +1844,7 @@ export function createAssetRegistry(saved){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
- return {getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 
