@@ -3,6 +3,7 @@
  * Aucun serveur ni générateur APIPA supplémentaire.
  */
 import {hasCompatibleEthernetPath} from "./assembly-network-ethernet-v1.js";
+import {assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js";
 import {createEngine} from "./r2d3-core.js";
 import {createRouterDhcpCoreObject} from "./router-dhcp-service-v1.js";
 import {createSwitchDhcpCoreObject} from "./switch-dhcp-service-v1.js";
@@ -116,10 +117,26 @@ export function requestWifiManagementDhcp({registry,apId}={}){
    endpoints:[{objectId:apId,portId:uplink.id},
     {objectId:candidate.asset.id,portId:candidate.port.id}]});
  }
+ // La preuve L2 doit inclure les équipements ordinaires et les interfaces
+ // de gestion, pas uniquement les autres bornes.
+ const mapping=objects.filter(o=>o.id!==candidate?.asset.id).map(o=>({objectId:o.id,assetId:o.id,portId:o.config.ipv4.interfaceId,medium:"management"}));
+ for(const asset of registry.listAssets()){
+  if(asset.status!=="En service")continue;
+  for(const p of registry.listAssetNetworkInterfaces(asset.id)){
+   if(!p.ipv4?.address?.startsWith("169.254."))continue;
+   const id="apipa-holder/"+asset.id+"/"+p.id;
+   const mac=registry.getAssetInterfaceMac(asset.id,p.id);
+   if(!mac)continue;
+   objects.push({id,kind:"pc-windows",name:asset.name,ports:[{id:p.id,type:"rj45"}],
+    config:{macAddress:mac,ipv4:{interfaceId:p.id,mode:"static",address:p.ipv4.address,prefix:p.ipv4.prefix,lease:null},networkOptions:{gateway:null,dns:[]}}});
+   mapping.push({objectId:id,assetId:asset.id,portId:p.id,medium:p.type});
+  }
+ }
+ const observeLinkLocalDomain=assemblyLinkLocalDomain(registry,{mapping});
  let engine;
  try{engine=createEngine({format:"r2d3-scenario",schemaVersion:1,
    scenarioId:"wifi-management-dhcp",scenarioVersion:"1",capabilities:{network:true},
-   objects,links});}
+   objects,links},{observeLinkLocalDomain});}
  catch(e){return fail("core_scenario_invalid",e.message);}
  const params=candidate&&candidate.server.config.dhcpEnabled?
   {serverId:candidate.asset.id,poolId:candidate.pool.id}:{};
