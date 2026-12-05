@@ -774,11 +774,11 @@ export function createAssetRegistry(saved){
  }
  // Les fiches de scénario sans identité reçoivent une MAC avant toute projection.
  // Les identités déjà attribuées par le nouveau registre restent inchangées.
- const occupied=registeredMacs();
+ const occupiedMacs=registeredMacs();
  for(const a of s.assets){
   const allocate=interfaceId=>{
-   const value=allocateInterfaceMac({manufacturer:a.manufacturer,assetId:a.id,interfaceId,occupied});
-   occupied.add(value);return value;
+   const value=allocateInterfaceMac({manufacturer:a.manufacturer,assetId:a.id,interfaceId,occupied:occupiedMacs});
+   occupiedMacs.add(value);return value;
   };
   for(const p of a.ports)if(macEligible(p)&&!Object.hasOwn(p,"macAddress"))p.macAddress=allocate(p.id);
   if(a.managementConfig&&!a.boxConfig&&!Object.hasOwn(a,"managementMacAddress"))
