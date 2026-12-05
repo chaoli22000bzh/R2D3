@@ -5,7 +5,7 @@ import {createEngine} from "./r2d3-core.js?v=1.3.0";
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const blocked=reason=>({status:"ok",success:false,reason});
 const live=a=>a.status==="En service";
-const eth=p=>p.type==="ethernet-rj45";
+const eth=p=>["ethernet-rj45","ethernet-fibre"].includes(p.type);
 const sw=a=>a.networkCapabilities?.includes("ethernet-switching")&&!a.boxConfig;
 const managed=a=>!!a.vlanConfig;
 const apTrunk=a=>!a.boxConfig&&a.networkCapabilities?.includes("wifi-ap")&&a.wifiConfig&&a.ports.filter(eth).length===1;
@@ -106,7 +106,7 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceBoxes:[...source].filter(n=>nodes.get(n)?.boxConfig).map(n=>nodes.get(n).id),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
 }
 export function observeAssemblyEthernet(registry,source,target,proof){
- if(!source||!target||![ "ethernet-rj45","wifi"].includes(source.medium)||!["ethernet-rj45","wifi"].includes(target.medium)||
+ if(!source||!target||!["ethernet-rj45","ethernet-fibre","wifi"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(target.medium)||
     source.configurationDeferred||target.configurationDeferred||source.objectId===target.objectId)
   return unknown("Interfaces Ethernet clientes explicites requises");
  const a=registry.getAsset(source.assetId),b=registry.getAsset(target.assetId);
