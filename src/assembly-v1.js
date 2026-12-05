@@ -3,12 +3,13 @@ import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3.0";
 import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
-import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
+import {requestDirectDhcpCandidate,assemblyDhcpTransport,assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
 import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
+import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
 import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
@@ -201,7 +202,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   const expected=createEngine(proj.scenario).exportState();
   const fail=()=>{throw Error("État réseau incohérent avec le registre");};
   if(JSON.stringify(state.linksById)!==JSON.stringify(expected.linksById)||
-     Object.keys(state.domainState).some(k=>!["dnsCaches","dnsLastResults"].includes(k))||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
+     Object.keys(state.domainState).some(k=>!["dnsCaches","dnsLastResults","arpCaches"].includes(k))||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
   const used=new Set();
   for(const [key,base] of Object.entries(expected.objectsById)){
    const actual=state.objectsById[key],ip=actual?.config.ipv4;
@@ -400,6 +401,23 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45")return {status:"unavailable",success:false};
     return observeAssemblyLayer2(registry,source.portId,target.portId);
    }
+   case "network.arpTable":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    if(!source)return {status:"unavailable",entries:[]};
+    return restoreEngine(projection.scenario,network).query({type:q.type,sourceId:source.objectId});
+   }
+   case "network.pingAddress":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    if(!source)return {status:"unavailable",success:false,reason:"Interface source indisponible"};
+    const targets=projection.mapping.filter(m=>network.objectsById[m.objectId]?.config.ipv4?.address===q.address);
+    const local=assemblyLinkLocalDomain(registry,projection);
+    const candidates=targets.filter(m=>local({sourceId:source.objectId,targetId:m.objectId})===true);
+    if(candidates.length>1)return {status:"ok",success:false,conflict:true,reason:"Conflit d'adresse IPv4 sur le réseau local"};
+    const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:null;
+    if(!target)return {status:"unavailable",success:false,reason:"Destination IPv4 non déterminée"};
+    if(target.objectId===source.objectId)return {status:"ok",success:source.administrativeStatus==="En service",reason:"Adresse IPv4 locale"};
+    return query({type:"network.ping",sourceId:source.assetId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId});
+   }
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
@@ -580,6 +598,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.vpn.remote.disconnect":
     if(Object.keys(p).length)break;
     run=()=>vpnEngine().disconnect(target);break;
+   case "network.arpLearn":
+   case "network.arpClear":{
+    if(!id(p.portId))break;
+    const source=projection.mapping.find(m=>m.assetId===target&&m.portId===p.portId);
+    const peer=projection.mapping.find(m=>m.assetId===p.peerId&&m.portId===p.peerPortId);
+    if(!source||source.configurationDeferred||source.administrativeStatus!=="En service"||(c.type==="network.arpLearn"&&!peer))break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection)});
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:source.objectId,params:peer?{peerId:peer.objectId}:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true};
+    };break;
+   }
    case "network.setApplicationService":{
     if(!id(p.portId)||!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(p.service)||typeof p.enabled!=="boolean")break;
     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
