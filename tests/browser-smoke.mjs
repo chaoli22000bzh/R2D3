@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {chromium} from "playwright";
+import {allocateInterfaceMac} from "../src/mac-address-v1.js";
+const scenarioMac=(name,id)=>JSON.parse(readFileSync("scenarios/"+name+".json","utf8")).objects.find(o=>o.id===id).config.macAddress;
+const apipaMac=scenarioMac("atelier-dhcp-v1","pc-dhcp");
+const arpPrinterMac=scenarioMac("atelier-arp-windows-v1","printer-dhcp");
+const arpPcMac=scenarioMac("atelier-arp-windows-v1","pc-dhcp-01");
+const demoPrinterMac=allocateInterfaceMac({assetId:"printer-dhcp",interfaceId:"eth0",occupied:[allocateInterfaceMac({assetId:"pc-dhcp",interfaceId:"eth0"})]});
 
 const demoCore = readFileSync("c2-lab/r2d3-v1/r2d3-core.js", "utf8");
 const core = readFileSync("src/r2d3-core.js", "utf8");
@@ -375,7 +381,7 @@ try {
   await dhcpPage.locator("#ipconfig-all").click();
   assert.match(await dhcpPage.locator("#console").innerText(),/Adresse d'autoconfiguration IPv4.*169\.254\.10\.20/);
   const apipaOutput=await dhcpPage.locator("#console").innerText();
-  for(const value of ["Description","Intel(R) Ethernet Controller (3) I225-V","Adresse physique","48-21-0B-5F-8C-90","Configuration automatique activée","Adresse d'autoconfiguration IPv4","169.254.10.20 (préféré)","255.255.0.0","NetBIOS sur Tcpip"])assert.ok(apipaOutput.includes(value),value);
+  for(const value of ["Description","Intel(R) Ethernet Controller (3) I225-V","Adresse physique",apipaMac,"Configuration automatique activée","Adresse d'autoconfiguration IPv4","169.254.10.20 (préféré)","255.255.0.0","NetBIOS sur Tcpip"])assert.ok(apipaOutput.includes(value),value);
   assert.doesNotMatch(apipaOutput,/\(APIPA\)|IPv4 autoconfiguration|Bail obtenu|Bail expirant/);
 
   assert.match(await dhcpPage.locator("#feedback").innerText(),/adresse APIPA attribuée/);
@@ -593,17 +599,17 @@ try {
   assert.ok(arpScript.includes('../shared-ui/v1/arp.js'));
   assert.ok(arpScript.includes("formatArpTable("));
   assert.ok(arpScript.includes("formatArpClear("));
-  const sharedArp=await page.evaluate(async()=>{
+  const sharedArp=await page.evaluate(async(arpPrinterMac)=>{
     const {formatArpTable,formatArpClear}=await import("../shared-ui/v1/arp.js");
     return {
       empty:formatArpTable({interfaceAddress:"192.168.10.20",entries:[]}),
-      filled:formatArpTable({interfaceAddress:"192.168.10.20",entries:[{address:"192.168.10.50",mac:"02-52-32-41-00-50",type:"dynamique"}]}),
+      filled:formatArpTable({interfaceAddress:"192.168.10.20",entries:[{address:"192.168.10.50",mac:arpPrinterMac,type:"dynamique"}]}),
       clear:formatArpClear(),
     };
-  });
+  },arpPrinterMac);
   assert.ok(sharedArp.empty.includes("Interface : 192.168.10.20"));
-  assert.doesNotMatch(sharedArp.empty,/0x2|02-52-32-41-00-50/);
-  assert.match(sharedArp.filled,/192\.168\.10\.50\s+02-52-32-41-00-50\s+dynamique/);
+  assert.doesNotMatch(sharedArp.empty,new RegExp(`0x2|${arpPrinterMac}`));
+  assert.match(sharedArp.filled,new RegExp(`192\\.168\\.10\\.50\\s+${arpPrinterMac}\\s+dynamique`));
   assert.equal(sharedArp.clear,["C:\\Users\\technicien>arp -d *","","C:\\Users\\technicien>"].join("\n"));
   assert.doesNotMatch(sharedArp.clear,/succès|effacé|vidé|simulation/i);
   console.log("PASS ARP-PARTAGE : table vide/remplie et purge Windows sans message ajouté");passed++;
@@ -622,25 +628,25 @@ try {
   assert.doesNotMatch(ipconfigOutput,/Masque de sous-réseau\.+/);
   assert.match(ipconfigOutput,/Adresse IPv4\.+ : 192\.168\.10\.20/);
   await arpPage.locator("#arp-a").click();
-  assert.doesNotMatch(await arpPage.locator("#console").innerText(),/02-52-32-41-00-50/);
+  assert.doesNotMatch(await arpPage.locator("#console").innerText(),new RegExp(`${arpPrinterMac}`));
   await arpPage.locator("#ping-printer").click();
   assert.doesNotMatch(await arpPage.locator("#ping-console").innerText(),/Statistiques Ping/);
   await arpPage.locator("#ping-console").getByText("Statistiques Ping",{exact:false}).waitFor();
   await arpPage.locator("#arp-a").click();
-  assert.match(await arpPage.locator("#console").innerText(),/192\.168\.10\.50\s+02-52-32-41-00-50\s+dynamique/);
+  assert.match(await arpPage.locator("#console").innerText(),new RegExp(`192\\.168\\.10\\.50\\s+${arpPrinterMac}\\s+dynamique`));
   await arpPage.locator("#console-pc").selectOption("pc-dhcp-02");
   await arpPage.locator("#arp-a").click();
-  assert.doesNotMatch(await arpPage.locator("#console").innerText(),/02-52-32-41-00-50/);
+  assert.doesNotMatch(await arpPage.locator("#console").innerText(),new RegExp(`${arpPrinterMac}`));
   await arpPage.locator("#ping-peer").click();
   await arpPage.locator("#ping-console").getByText("Statistiques Ping",{exact:false}).waitFor();
   await arpPage.locator("#arp-a").click();
-  assert.match(await arpPage.locator("#console").innerText(),/192\.168\.10\.20\s+02-52-32-41-00-01\s+dynamique/);
+  assert.match(await arpPage.locator("#console").innerText(),new RegExp(`192\\.168\\.10\\.20\\s+${arpPcMac}\\s+dynamique`));
   await arpPage.locator("#arp-d").click();
   await arpPage.locator("#arp-a").click();
-  assert.doesNotMatch(await arpPage.locator("#console").innerText(),/02-52-32-41-00-01/);
+  assert.doesNotMatch(await arpPage.locator("#console").innerText(),new RegExp(`${arpPcMac}`));
   await arpPage.locator("#console-pc").selectOption("pc-dhcp-01");
   await arpPage.locator("#arp-a").click();
-  assert.match(await arpPage.locator("#console").innerText(),/02-52-32-41-00-50/);
+  assert.match(await arpPage.locator("#console").innerText(),new RegExp(`${arpPrinterMac}`));
   assert.deepEqual(arpErrors,[]);
   console.log("PASS ARP-01 : apprentissage, cache propre à chaque PC, purge et ping animé");passed++;
   await arpPage.close();
@@ -659,11 +665,11 @@ try {
   assert.match(allDemo,/Serveur DHCP.*192\.168\.10\.2/);
   assert.match(allDemo,/Bail obtenu/);
   await cataloguePage.locator("#arp-ping").click();
-  assert.match(await cataloguePage.locator("#arp-output").innerText(),/02-52-32-41-00-50/);
+  assert.match(await cataloguePage.locator("#arp-output").innerText(),new RegExp(`${demoPrinterMac}`));
   await cataloguePage.locator("#arp-d").click();
-  assert.doesNotMatch(await cataloguePage.locator("#arp-output").innerText(),/02-52-32-41-00-50|succès|vidé/);
+  assert.doesNotMatch(await cataloguePage.locator("#arp-output").innerText(),new RegExp(`${demoPrinterMac}|succès|vidé`));
   await cataloguePage.locator("#arp-a").click();
-  assert.doesNotMatch(await cataloguePage.locator("#arp-output").innerText(),/02-52-32-41-00-50/);
+  assert.doesNotMatch(await cataloguePage.locator("#arp-output").innerText(),new RegExp(`${demoPrinterMac}`));
   assert.ok((await cataloguePage.locator("#dhcp-output").innerText()).includes("ipconfig /release"));
   await cataloguePage.locator('#dhcp-modes button[data-mode="lease"]').click();
   assert.ok((await cataloguePage.locator("#dhcp-output").innerText()).includes("192.168.10.100"));
