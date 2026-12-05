@@ -70,7 +70,7 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
  let candidate=null;
  const validMapping=end=>{
   const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===end.assetId&&x.portId===end.portId);
-  return m&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium);
+  return m&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium);
  };
  function validate(){if([...sources.values(),...servers.values(),...receivers.values()].some(s=>!validMapping(s)))fail();}
  validate();
