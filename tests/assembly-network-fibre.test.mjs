@@ -97,3 +97,17 @@ test("Routage mixte, DNS, HTTP et absence de MAC distante",()=>{
  assert.equal(q.status,"reachable");
  assert.equal(scanNetwork({assembly:h,assetId:a.id,portId:a.ports[0].id,range:"192.168.20.2"}).rows[0].mac,"");
 });
+
+test("IP Helper : client fibre, serveur cuivre, relais sans pont",()=>{
+ const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[C],["dhcp-server"]),r=f.asset("R",[C,F,C],["ipv4-router","dhcp-server","ip-helper"]);
+ for(const [i,address] of [[1,"192.168.10.1"],[2,"192.168.20.1"]])ok(configureRouterPort(f.reg,r.id,r.ports[i].id,{role:"lan",mode:"static",address,prefix:24}));
+ ok(f.reg.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ ok(f.reg.setAssetInterfaceIpv4(b.id,b.ports[0].id,{mode:"static",status:"connected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ ok(f.reg.setAssetDhcpServerConfig(b.id,{assetId:b.id,enabled:true,pools:[{id:"remote",start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:3600}]}));
+ ok(setInterfaceIpHelper(f.reg,r.id,r.ports[1].id,"192.168.20.2"));
+ f.wire(a.ports[0],r.ports[1]);f.wire(b.ports[0],r.ports[2]);
+ assert.equal(observeDirectDhcp(f.reg,a.id,a.ports[0].id).kind,"relay_router");
+ const h=createAssembly({scenario:f.scenario()});
+ assert.equal(h.dispatch({commandVersion:1,id:"relay",type:"network.dhcp.request",targetId:a.id,params:{portId:a.ports[0].id}}).status,"applied");
+ assert.equal(h.query({type:"network.interfaces",targetId:a.id}).interfaces[0].ipv4.address,"192.168.10.100");
+});
