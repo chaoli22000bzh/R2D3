@@ -55,6 +55,14 @@ try{
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
   await network.getByRole("button",{name:"Demander / renouveler le bail"}).click();
   await network.getByText(/LAN1 : .*192.168.10.100\/24 \(DHCP\)/).waitFor();
+  if(process.env.ARCHIR_NETWORK_FINALIZATION==="1"){
+   await network.locator("[name=network-port]").selectOption({label:"LC01 (Ethernet fibre)"});
+   await network.locator("[name=network-mode]").selectOption("static");
+   await network.locator("[name=network-address]").fill("192.168.50.10");
+   await network.locator("[name=network-prefix]").fill("24");
+   await network.getByRole("button",{name:"Enregistrer IPv4",exact:true}).click();
+   await network.getByText(/LC01 : .*192\.168\.50\.10\/24 \(STATIC\)/).waitFor();
+  }
   await network.locator("[name=network-port]").selectOption({label:"WIFI1 (Wi-Fi)"});
   await network.locator("[name=network-ap]").selectOption({label:"AP01 / RECETTE"});
   await network.getByRole("button",{name:"Connecter",exact:true}).click();
@@ -70,6 +78,9 @@ try{
   const admin=page.locator("#admin");
   await admin.locator("[name=admin-asset]").selectOption({label:"AP01"});
   await admin.getByText("PC01 · RECETTE · 5 GHz",{exact:true}).waitFor();
+  if(process.env.ARCHIR_SCREENSHOTS&&colorScheme===(device==="tablette"?"light":"dark")){
+   await archir.screenshot({path:process.env.ARCHIR_SCREENSHOTS+"/"+device+".png",animations:"disabled"});
+  }
 
   if(device==="ordinateur"&&colorScheme==="light"){
    const [download]=await Promise.all([page.waitForEvent("download"),page.locator("#save").click()]);
