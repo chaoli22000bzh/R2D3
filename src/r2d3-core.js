@@ -8,6 +8,19 @@ export function ipv4ToInt(s) {
   if (a.some(n => n > 255)) return null;
   return a.reduce((v,n) => ((v << 8) | n) >>> 0, 0);
 }
+const apipaFirst=ipv4ToInt("169.254.1.0"),apipaLast=ipv4ToInt("169.254.254.255");
+// Allocation pure dans la plage RFC 3927, indépendante de la taille du parc.
+export function selectApipaAddress(occupied,prior,rank){
+  const n=ipv4ToInt(prior);
+  if(n!==null&&n>=apipaFirst&&n<=apipaLast&&!occupied.has(n))return prior;
+  const count=apipaLast-apipaFirst+1;
+  const start=(ipv4ToInt("169.254.10.20")-apipaFirst+rank)%count;
+  for(let i=0;i<count;i++){
+    const candidate=apipaFirst+(start+i)%count;
+    if(!occupied.has(candidate))return [24,16,8,0].map(k=>(candidate>>>k)&255).join(".");
+  }
+  return null;
+}
 function sameSubnet(a,b,p) {
   const x=ipv4ToInt(a), y=ipv4ToInt(b);
   if (x===null || y===null || !Number.isInteger(p) || p<0 || p>32) return false;
@@ -437,30 +450,19 @@ function makeEngine(scenario, existing, options={}) {
   }
   function apipaAddress(clientId, current) {
     // Conserver les attributions existantes, sans renuméroter les autres clients.
-    const first=ipv4ToInt("169.254.1.0"),last=ipv4ToInt("169.254.254.255");
     const domain=typeof options.observeLinkLocalDomain==="function"?null:physicalComponent(clientId,current);
     const peers=Object.values(current.objectsById).filter(o=>{
       if(o.id===clientId)return false;
       const n=ipv4ToInt(o.config.ipv4?.address);
-      if(n===null||n<first||n>last)return false;
+      if(n===null||n<apipaFirst||n>apipaLast)return false;
       // Un domaine inconnu n'est pas une preuve d'isolation.
       if(typeof options.observeLinkLocalDomain==="function")
         return options.observeLinkLocalDomain({sourceId:clientId,targetId:o.id})!==false;
       return domain.has(o.id);
     });
     const used=new Set(peers.map(o=>ipv4ToInt(o.config.ipv4?.address)));
-    const prior=ipv4ToInt(current.objectsById[clientId]?.config.ipv4?.address);
-    if(prior!==null&&prior>=first&&prior<=last&&!used.has(prior))return current.objectsById[clientId].config.ipv4.address;
-    const count=last-first+1;
-    // Préférence historique au premier adressage seulement, sans limite globale.
-    // Les adresses déjà attribuées ne dépendent plus de cet ordre.
     const ids=Object.values(current.objectsById).filter(o=>o.config.ipv4?.mode==="dhcp").map(o=>o.id).sort();
-    const start=(ipv4ToInt("169.254.10.20")-first+Math.max(0,ids.indexOf(clientId)))%count;
-    for(let i=0;i<count;i++){
-      const n=first+(start+i)%count;
-      if(!used.has(n))return [24,16,8,0].map(k=>(n>>>k)&255).join(".");
-    }
-    return null;
+    return selectApipaAddress(used,current.objectsById[clientId]?.config.ipv4?.address,Math.max(0,ids.indexOf(clientId)));
   }
   // Seules les attributions DHCP encore valides sont connues du serveur.
   // Une IPv4 statique d'un autre equipement n'est pas une exclusion implicite.

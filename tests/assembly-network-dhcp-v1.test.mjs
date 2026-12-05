@@ -887,24 +887,26 @@ test("APIPA assemblée : échéance du bail, stabilité après ajout et retrait,
  assert.ok(returned.lease.expires>original.lease.expires);
 });
 
-test("ARP inter-VLAN : le routage IP ne fournit pas de MAC pour une SVI sans identité canonique",()=>{
+for(const mixed of [false,true])test("ARP inter-VLAN : aucune MAC fictive pour une SVI — "+(mixed?"mixte":"cuivre"),()=>{
  const reg=createAssetRegistry(),swProfile=reg.createProfile("Switch L3").profile;
- ok(reg.addPortGroup(swProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ const media=[mixed?"ethernet-fibre":"ethernet-rj45","ethernet-rj45"];
+ for(const [i,type] of media.entries())ok(reg.addPortGroup(swProfile.id,{type,prefix:"P"+i,start:1,count:1}));
  for(const capability of ["ethernet-switching","vlan","inter-vlan-routing"]){
   ok(reg.setProfileNetworkCapability(swProfile.id,capability,true));
  }
  const {asset:sw}=reg.createAsset(swProfile.id,{name:"SW"});
- const profile=reg.createProfile("Poste").profile;
- ok(reg.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
  const hosts=[10,20].map((vlan,index)=>{
   ok(addSwitchVlan(reg,sw.id,vlan,"V"+vlan));
   ok(setSwitchAccessPort(reg,sw.id,sw.ports[index].id,vlan));
   const gateway="192.168."+vlan+".1";
   ok(setSwitchVlanInterface(reg,sw.id,vlan,gateway,24));
+  const profile=reg.createProfile("Poste"+vlan).profile;
+  ok(reg.addPortGroup(profile.id,{type:media[index],prefix:"LAN",start:1,count:1}));
   const {asset}=reg.createAsset(profile.id,{name:"PC"+vlan});
   const portId=asset.ports[0].id,address="192.168."+vlan+".25";
   ok(reg.setAssetInterfaceIpv4(asset.id,portId,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}));
-  const {cable}=reg.createCable();
+  const connector=media[index]==="ethernet-fibre"?"lc-plug":"rj45-male";
+  const {cable}=reg.createCable({connectors:[connector,connector]});
   ok(reg.connectCableEnd(cable.id,0,portId));ok(reg.connectCableEnd(cable.id,1,sw.ports[index].id));
   return {assetId:asset.id,portId,address};
  });
@@ -920,4 +922,40 @@ test("ARP inter-VLAN : le routage IP ne fournit pas de MAC pour une SVI sans ide
  assert.equal(result.status,"rejected");assert.equal(result.code,"arp_unreachable");
  assert.deepEqual(h.query({type:"network.arpTable",sourceId:source.assetId,sourcePortId:source.portId}).entries,[]);
  assert.deepEqual(h.exportState(),before);
+});
+
+test("APIPA : 237 clients du parc assemblé, unicité et restauration",()=>{
+ const reg=createAssetRegistry(),switchProfile=reg.createProfile("Commutateur de charge").profile;
+ for(const prefix of ["A","B"]){
+  ok(reg.addPortGroup(switchProfile.id,{type:"ethernet-rj45",prefix,start:1,count:119}));
+ }
+ ok(reg.setProfileNetworkCapability(switchProfile.id,"ethernet-switching",true));
+ const sw=reg.createAsset(switchProfile.id,{name:"SW charge"}).asset;
+ const profile=reg.createProfile("PC de charge").profile;
+ ok(reg.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const hosts=Array.from({length:237},(_,i)=>{
+  const {asset}=reg.createAsset(profile.id,{name:"PC "+i});
+  const portId=asset.ports[0].id;
+  ok(reg.setAssetInterfaceIpv4(asset.id,portId,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+  const {cable}=reg.createCable();
+  ok(reg.connectCableEnd(cable.id,0,portId));ok(reg.connectCableEnd(cable.id,1,sw.ports[i].id));
+  return {assetId:asset.id,portId};
+ });
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"apipa-charge",scenarioVersion:"1",registry:reg.exportState()};
+ const h=createAssembly({scenario});
+ const assigned=new Set();
+ for(const [i,{assetId,portId}] of hosts.entries()){
+  const response=h.dispatch({commandVersion:1,id:"request-"+i,type:"network.dhcp.request",targetId:assetId,params:{portId}});
+  assert.equal(response.status,"applied",JSON.stringify(response));
+  assert.equal(response.result.dhcpStatus,"apipa");assert.equal(response.result.lease,null);
+  const {address,prefix,gateway,dns}=response.result.configuration;
+  const octets=address.split(".").map(Number);
+  assert.equal(octets.length,4);assert.deepEqual(octets.slice(0,2),[169,254]);
+  assert.ok(octets[2]>=1&&octets[2]<=254&&octets[3]>=0&&octets[3]<=255);
+  assert.equal(prefix,16);assert.equal(gateway,null);assert.deepEqual(dns,[]);
+  assert.equal(assigned.has(address),false,address);assigned.add(address);
+ }
+ assert.equal(assigned.size,237);
+ const saved=h.exportState();
+ assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
 });

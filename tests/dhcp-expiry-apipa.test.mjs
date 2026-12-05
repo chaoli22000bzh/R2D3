@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createEngine,restoreEngine} from "../src/r2d3-core.js";
+import {createEngine,restoreEngine,ipv4ToInt,selectApipaAddress} from "../src/r2d3-core.js";
 const scenario=JSON.parse(readFileSync(new URL("../scenarios/atelier-dns-cache-v1.json",import.meta.url),"utf8"));
 let sequence=0;
 function send(e,type,targetId,params={}){
@@ -91,4 +91,16 @@ test("APIPA : 237 clients du même domaine, stabilité, sauvegarde et isolation"
  send(e,"network.setLinkConnected","apipa-wire-0",{connected:true});send(e,"network.setLinkConnected","apipa-wire-2",{connected:true});
  assert.equal(e.query({type:"network.ipv4Conflicts"}).conflicts.length,1);
  send(e,"dhcp.request",ids[2]);assert.equal(e.query({type:"network.ipv4Conflicts"}).conflicts.length,0);
+});
+
+test("APIPA : épuisement de la plage entière sans simuler 65 024 postes",()=>{
+ const first=ipv4ToInt("169.254.1.0"),last=ipv4ToInt("169.254.254.255");
+ const occupied=new Set();
+ for(let n=first;n<=last;n++)occupied.add(n);
+ assert.equal(occupied.size,65024);
+ assert.equal(selectApipaAddress(occupied,"169.254.10.20",0),null);
+ occupied.delete(first);
+ assert.equal(selectApipaAddress(occupied,null,237),"169.254.1.0");
+ occupied.add(first);occupied.delete(last);
+ assert.equal(selectApipaAddress(occupied,"169.254.0.255",0),"169.254.254.255");
 });

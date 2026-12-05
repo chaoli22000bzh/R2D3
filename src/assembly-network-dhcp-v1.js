@@ -2,7 +2,7 @@
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
-import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
+import {observeAssemblyLayer2,createAssemblyLayer2Observer,hasCompatibleEthernetPath} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
 import {validateRouterRelayInterfaces} from "./router-dhcp-service-v1.js?v=1.3.0";
 import {observeSiteVpnRelay} from "./router-vpn-site-v01.js";
@@ -215,16 +215,22 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(candidates.length)return candidates[0];
  // Preserve the distinction between an unplugged port and a connected
  // segment with no responding DHCP server.
- const physical=management||port.type==="wifi"||registry.listAssets().some(a=>a.ports.some(p=>p.id!==portId&&["ethernet-rj45","ethernet-fibre"].includes(p.type)&&registry.explorePhysicalPath(portId,p.id).connected));
+ const wire=management||port.type==="wifi"?null:registry.explorePhysicalPath(portId,portId);
+ const physical=!wire||wire.fromReachable.some(p=>p.assetId&&p.portId!==portId&&p.portType===port.type&&
+  hasCompatibleEthernetPath(registry,port,{id:p.portId,type:p.portType}));
  return physical?{status:"ok",kind:"relay_no_response",reason:"no_server"}:{status:"ok",kind:"no_direct_peer"};
 }
 
 // Même preuve à l'acquisition et aux renouvellements, jamais pour le ping.
 export function assemblyLinkLocalDomain(registry,projection){
+ const mapping=new Map(projection.mapping.map(m=>[m.objectId,m]));
+ let observe;
  const endpoint=m=>{
   if(!m)return null;
   const a=registry.getAsset(m.assetId);
   if(!a||a.status!=="En service")return null;
+  if(a.boxConfig?.mode==="router"&&m.portId===a.boxConfig.components.router.lanPortId)
+   return {endpoint:{asset:a,vlanId:"box-lan"}};
   if(m.medium==="management"){
    const vlan=a.vlanConfig?.vlans.find(v=>v.number===1);
    if(vlan)return {endpoint:{asset:a,vlanId:vlan.id}};
@@ -235,12 +241,13 @@ export function assemblyLinkLocalDomain(registry,projection){
   return {endpoint:m.portId};
  };
  return ({sourceId,targetId})=>{
-  const a=endpoint(projection.mapping.find(m=>m.objectId===sourceId));
-  const b=endpoint(projection.mapping.find(m=>m.objectId===targetId));
+  const a=endpoint(mapping.get(sourceId));
+  const b=endpoint(mapping.get(targetId));
   if(!a||!b)return undefined;
   if(a.success===false||b.success===false)return undefined;
   if(a.association&&b.association&&a.association.apId===b.association.apId&&a.association.ssidId===b.association.ssidId&&a.association.clientIsolation)return false;
-  const proof=observeAssemblyLayer2(registry,a.endpoint,b.endpoint);
+  observe??=createAssemblyLayer2Observer(registry);
+  const proof=observe(a.endpoint,b.endpoint);
   return proof.status==="ok"&&!proof.storm?proof.success:undefined;
  };
 }

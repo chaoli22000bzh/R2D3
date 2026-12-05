@@ -2,6 +2,7 @@
  * Conventions VLAN V0.1 et STP V1, sans état supplémentaire.
  */
 import {createEngine} from "./r2d3-core.js?v=1.3.0";
+import {addPassiveEthernetLinks} from "./ethernet-switching-v1.js";
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const blocked=reason=>({status:"ok",success:false,reason});
 const live=a=>a.status==="En service";
@@ -22,7 +23,7 @@ export function hasCompatibleEthernetPath(registry,fromPort,toPort){
  const path=registry.explorePhysicalPath(fromPort.id,toPort.id);
  return path.connected&&path.path.every(point=>point.portType===fromPort.type);
 }
-export function observeAssemblyLayer2(registry,fromPortId,toPortId){
+export function createAssemblyLayer2Observer(registry){
  const assets=registry.listAssets(),terminals=new Map(),nodes=new Map(),edges=[],uncertain=new Set(),boundaries=new Set();
  function node(id,asset=null){if(!nodes.has(id))nodes.set(id,asset);return id;}
  for(const a of assets)for(const p of a.ports.filter(eth)){
@@ -53,11 +54,34 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
   const ids=c.mode==="access"?[c.vlanId]:c.allowedVlanIds??[];
   return {mode:c.mode,members:ids.map(id=>({node:domain(a,id),number:a.vlanConfig.vlans.find(v=>v.id===id)?.number}))};
  }
- // Les segments passifs sont lus par le registre : aucun pont entre ports d'un hôte.
+ // Les composants passifs sont construits une fois pour cette observation.
+ const passive=new Map();
+ function connect(graph,a,b){
+  if(!graph.has(a))graph.set(a,[]);
+  if(!graph.has(b))graph.set(b,[]);
+  graph.get(a).push(b);graph.get(b).push(a);
+ }
+ addPassiveEthernetLinks(registry,(a,b)=>connect(passive,a,b));
+ function component(graph,seed){
+  const visited=new Set([seed]),queue=[seed];
+  for(let i=0;i<queue.length;i++)for(const other of graph.get(queue[i])??[]){
+   if(!visited.has(other)){visited.add(other);queue.push(other);}
+  }
+  return visited;
+ }
  const list=[...terminals.values()].filter(e=>live(e.a));
- for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
-  const x=list[i],y=list[j];
-  if(!hasCompatibleEthernetPath(registry,x.p,y.p))continue;
+ const order=new Map(list.map((e,i)=>[e.p.id,i])),groups=new Map();
+ for(const x of list){
+  if(!groups.has(x.p.id)){
+   const group=component(passive,x.p.id);
+   for(const portId of group)groups.set(portId,group);
+  }
+ }
+ for(const [i,x] of list.entries())for(const id of groups.get(x.p.id)){
+  const j=order.get(id);
+  if(j===undefined||j<=i)continue;
+  const y=list[j];
+  if(x.p.type!==y.p.type)continue;
   const a=modes(x),b=modes(y);
   if(a.mode==="inactive"||b.mode==="inactive")continue;
   const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
@@ -77,39 +101,46 @@ export function observeAssemblyLayer2(registry,fromPortId,toPortId){
    for(const u of a.members)for(const v of b.members)if(u.number===v.number)add(u,v);
   }else for(const m of [...a.members,...b.members])uncertain.add(m.node);
  }
- const start=typeof fromPortId==="string"?endpoint(fromPortId):domain(fromPortId.asset,fromPortId.vlanId),end=typeof toPortId==="string"?endpoint(toPortId):domain(toPortId.asset,toPortId.vlanId);
- if(!nodes.has(start)||!nodes.has(end))return unknown("Interfaces L2 non prises en charge");
- function component(seed){
-  const visited=new Set([seed]),queue=[seed];
-  for(let i=0;i<queue.length;i++)for(const e of edges){
-   const next=e.a===queue[i]?e.b:e.b===queue[i]?e.a:null;
-   if(next!==null&&!visited.has(next)){visited.add(next);queue.push(next);}
+ const graph=new Map();
+ for(const e of edges)connect(graph,e.a,e.b);
+ const byNode=new Map();
+ const getComponent=seed=>{
+  if(!byNode.has(seed)){
+   const group=component(graph,seed);
+   for(const id of group)byNode.set(id,group);
   }
-  return visited;
- }
- const source=component(start),target=component(end),same=source.has(end);
- const relevant=new Set([...source,...target]);
- if([...relevant].some(n=>uncertain.has(n)))return unknown("Liaison Access/Trunk hors périmètre");
- // Une frontière L3 n'interdit pas la communication locale déjà démontrée.
- const hasBoundary=[...relevant].some(n=>boundaries.has(n));
- let loop=false,storm=false;const blockedLinks=[];
- for(const group of same?[source]:[source,target]){
-  const parents=new Map([...group].map(n=>[n,n]));
-  const root=n=>{while(parents.get(n)!==n)n=parents.get(n);return n;};
-  const switches=[...group].map(n=>nodes.get(n)).filter(Boolean);
-  const protection=switches.every(managed),unmanaged=switches.every(a=>!managed(a));
-  for(const e of edges.filter(e=>group.has(e.a)&&group.has(e.b)).sort((a,b)=>a.key.localeCompare(b.key,"en"))){
-   const x=root(e.a),y=root(e.b);
-   if(x===y){
-    loop=true;
-    if(protection)blockedLinks.push(e.key);
-    else if(unmanaged)storm=true;
-    else return unknown("Boucle mixte hors périmètre");
-   }else parents.set(x,y);
+  return byNode.get(seed);
+ };
+ return (fromPortId,toPortId)=>{
+  const start=typeof fromPortId==="string"?endpoint(fromPortId):domain(fromPortId.asset,fromPortId.vlanId),end=typeof toPortId==="string"?endpoint(toPortId):domain(toPortId.asset,toPortId.vlanId);
+  if(!nodes.has(start)||!nodes.has(end))return unknown("Interfaces L2 non prises en charge");
+  const source=getComponent(start),target=getComponent(end),same=source===target;
+  const relevant=new Set([...source,...target]);
+  if([...relevant].some(n=>uncertain.has(n)))return unknown("Liaison Access/Trunk hors périmètre");
+  // Une frontière L3 n'interdit pas la communication locale déjà démontrée.
+  const hasBoundary=[...relevant].some(n=>boundaries.has(n));
+  let loop=false,storm=false;const blockedLinks=[];
+  for(const group of same?[source]:[source,target]){
+   const parents=new Map([...group].map(n=>[n,n]));
+   const root=n=>{while(parents.get(n)!==n)n=parents.get(n);return n;};
+   const switches=[...group].map(n=>nodes.get(n)).filter(Boolean);
+   const protection=switches.every(managed),unmanaged=switches.every(a=>!managed(a));
+   for(const e of edges.filter(e=>group.has(e.a)&&group.has(e.b)).sort((a,b)=>a.key.localeCompare(b.key,"en"))){
+    const x=root(e.a),y=root(e.b);
+    if(x===y){
+     loop=true;
+     if(protection)blockedLinks.push(e.key);
+     else if(unmanaged)storm=true;
+     else return unknown("Boucle mixte hors périmètre");
+    }else parents.set(x,y);
+   }
   }
- }
- if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
- return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceBoxes:[...source].filter(n=>nodes.get(n)?.boxConfig).map(n=>nodes.get(n).id),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
+  if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
+  return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceBoxes:[...source].filter(n=>nodes.get(n)?.boxConfig).map(n=>nodes.get(n).id),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
+ };
+}
+export function observeAssemblyLayer2(registry,fromPortId,toPortId){
+ return createAssemblyLayer2Observer(registry)(fromPortId,toPortId);
 }
 export function observeAssemblyEthernet(registry,source,target,proof){
  if(!source||!target||!["ethernet-rj45","ethernet-fibre","wifi"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(target.medium)||

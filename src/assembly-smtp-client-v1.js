@@ -4,7 +4,7 @@ export function createAssemblySmtpClient({assembly,mailEngine,source,target,host
  if(typeof assembly?.query!=="function"||!source?.assetId||!source.portId||!target?.assetId||!target.portId||!Array.isArray(hostNames)||!hostNames.length||hostNames.some(n=>typeof n!=="string"||!n.trim()))throw Error("Correspondance SMTP invalide.");
  const mapping=(end)=>assembly.query({type:"network.projection"}).mapping.find(m=>m.assetId===end.assetId&&m.portId===end.portId);
  const sourceMapping=mapping(source),targetMapping=mapping(target);
- const valid=m=>m&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium);
+ const valid=m=>m&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium);
  if(!valid(sourceMapping)||!valid(targetMapping))throw Error("Interface SMTP inconnue.");
  const sourceId=sourceMapping.objectId,targetId=targetMapping.objectId;
  const networkEngine={

@@ -2,22 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry,installColorMfcProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
-test("A3.6 : Cloud assemblé, sessions isolées, panne, journal et restauration V8",()=>{
+import {mediaCases,addTestSwitchPorts,usePrinterMedium,wireTestPorts} from "./assembly-test-media.mjs";
+for(const [medium,mfcMedium,serverMedium] of mediaCases)test("A3.6 : Cloud assemblé, sessions isolées, panne, journal et restauration V8 — "+medium,()=>{
  const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
  const server=registry.createProfile("Serveur").profile;
- ok(registry.addPortGroup(server.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(registry.addPortGroup(server.id,{type:serverMedium,prefix:"LAN",start:1,count:1}));
  ok(registry.setProfileNetworkCapability(server.id,"dns-server",true));
  const sp=registry.createProfile("Switch simple").profile;
- ok(registry.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ addTestSwitchPorts(registry,sp,[mfcMedium,mfcMedium,serverMedium,serverMedium,serverMedium]);
  ok(registry.setProfileNetworkCapability(sp.id,"ethernet-switching",true));
- const sw=registry.createAsset(sp.id,{name:"SW"}).asset,mp=installColorMfcProfile(registry).profile;
+ const sw=registry.createAsset(sp.id,{name:"SW"}).asset,mp=usePrinterMedium(registry,installColorMfcProfile(registry).profile,mfcMedium);
  const mfc1=registry.createAsset(mp.id,{name:"MFC01"}).asset,mfc2=registry.createAsset(mp.id,{name:"MFC02"}).asset;
  const mail1=registry.createAsset(server.id,{name:"MAIL01"}).asset,mail2=registry.createAsset(server.id,{name:"MAIL02"}).asset,dns=registry.createAsset(server.id,{name:"DNS"}).asset;
  const assets=[mfc1,mfc2,mail1,mail2,dns],addresses=["192.168.10.20","192.168.10.21","192.168.10.50","192.168.10.51","192.168.10.53"];
- const port=a=>a.ports.find(p=>p.type==="ethernet-rj45").id;
+ const port=a=>a.ports[0].id;
  const cables=assets.map((a,i)=>{
   ok(registry.setAssetInterfaceIpv4(a.id,port(a),{mode:"static",status:"connected",address:addresses[i],prefix:24,gateway:null,dns:i<2?[addresses[4]]:[]}));
-  const c=registry.createCable().cable;ok(registry.connectCableEnd(c.id,0,port(a)));ok(registry.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+  return wireTestPorts(registry,a.ports[0],sw.ports[i]);
  });
  const url="https://stockage.atelier.test";
  ok(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"stockage.atelier.test",type:"A",value:addresses[2]}]}]}));
@@ -40,6 +41,10 @@ test("A3.6 : Cloud assemblé, sessions isolées, panne, journal et restauration 
  service(false);assert.equal(scan(mfc1,"f-julie","reprise.pdf").success,false);
  service(true);ok(scan(mfc1,"f-julie","reprise.pdf"));
  assert.deepEqual(attempts(mfc1).map(a=>[a.status,a.author.accountId]),[["termine","julie"],["erreur","julie"],["erreur","julie"],["termine","julie"]]);
+ cmd("cable.detach",cables[0],{end:0});
+ assert.equal(scan(mfc1,"f-julie","hors-ligne.pdf").success,false);
+ cmd("cable.attach",cables[0],{end:0,portId:port(mfc1)});
+ assert.deepEqual(files(mfc1,"f-julie").files,["julie.pdf","reprise.pdf"]);
  const saved=h.exportState();assert.ok(!JSON.stringify(saved.modules.scan).includes("demo-"));
  h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
  assert.equal(files(mfc1,"f-julie").code,"session_invalid");

@@ -1,3 +1,4 @@
+import {mediaCases,addTestSwitchPorts,usePrinterMedium,wireTestPorts} from "../tests/assembly-test-media.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -445,19 +446,19 @@ test("A4.2 : sessions et administration via le coordinateur assemblé",()=>{
  assert.equal(q({type:"session.profile",sessionId:reopened.id}).data.profile.id,j2.profileId);
 });
 
-test("A4.3 : dossiers et fichiers SMB natifs, droits, panne et reprise",()=>{
+for(const [medium,pcMedium,mfcMedium] of mediaCases)test("A4.3 : dossiers et fichiers SMB natifs, droits, panne et reprise — "+medium,()=>{
  const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
  const p=registry.createProfile("Ordinateur").profile;
- ok(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(registry.addPortGroup(p.id,{type:pcMedium,prefix:"LAN",start:1,count:1}));
  const swp=registry.createProfile("Switch simple").profile;
- ok(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ addTestSwitchPorts(registry,swp,[...names.map(()=>pcMedium),mfcMedium,mfcMedium]);
  ok(registry.setProfileNetworkCapability(swp.id,"ethernet-switching",true));
- const sw=registry.createAsset(swp.id,{name:"SW"}).asset,mp=installColorMfcProfile(registry).profile;
+ const sw=registry.createAsset(swp.id,{name:"SW"}).asset,mp=usePrinterMedium(registry,installColorMfcProfile(registry).profile,mfcMedium);
  const assets=[...names.map(name=>registry.createAsset(p.id,{name}).asset),...["MFC01","MFC02"].map(name=>registry.createAsset(mp.id,{name}).asset)];
- const ports=assets.map(a=>a.ports.find(p=>p.type==="ethernet-rj45"));
+ const ports=assets.map(a=>a.ports[0]);
  const cables=assets.map((a,i)=>{
   ok(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:null,dns:[]}));
-  const c=registry.createCable().cable;ok(registry.connectCableEnd(c.id,0,ports[i].id));ok(registry.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+  return wireTestPorts(registry,ports[i],sw.ports[i]);
  });
  let raw=JSON.stringify(identityTemplate);for(let i=0;i<templateIds.length;i++)raw=raw.replaceAll('"'+templateIds[i]+'"','"'+assets[i].id+'"');
  const native=JSON.parse(raw);

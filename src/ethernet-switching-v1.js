@@ -10,6 +10,15 @@ const unavailable=reason=>({status:"unavailable",success:false,reason});
 const isEthernet=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type)&&p.medium==="ethernet";
 const live=a=>a?.status==="En service";
 
+export function addPassiveEthernetLinks(registry,link){
+ for(const cable of registry.listCables()){
+  const a=cable.ends?.[0]?.portId,b=cable.ends?.[1]?.portId;
+  if(a&&b&&(cable.connectors.every(c=>c==="rj45-male")||cable.connectors.every(c=>c==="lc-plug")))link(a,b);
+ }
+ for(const infrastructure of [...registry.listWallOutlets(),...registry.listPanels()])
+  for(const slot of infrastructure.ports)link(slot.front.id,slot.back.id);
+}
+
 /* Continuité Ethernet simple, utilisée par le ping et les clients DHCP.
  * Les câbles/prises/panneaux proviennent du registre, la commutation active
  * existe uniquement sur un équipement déclaré comme switch Ethernet.
@@ -26,12 +35,7 @@ export function ethernetPortReachable(registry,fromPortId,toPortId){
   if(!graph.has(a)||!graph.has(b))return;
   graph.get(a).add(b);graph.get(b).add(a);
  };
- for(const cable of registry.listCables()){
-  const a=cable.ends?.[0]?.portId,b=cable.ends?.[1]?.portId;
-  if(a&&b&&(cable.connectors.every(c=>c==="rj45-male")||cable.connectors.every(c=>c==="lc-plug")))link(a,b);
- }
- for(const infrastructure of [...registry.listWallOutlets(),...registry.listPanels()])
-  for(const slot of infrastructure.ports)link(slot.front.id,slot.back.id);
+ addPassiveEthernetLinks(registry,link);
  for(const asset of registry.listAssets()){
   if(!live(asset)||!asset.networkCapabilities?.includes("ethernet-switching"))continue;
   // VLAN configurés : la continuité L2 dépend d'un autre mécanisme VLAN.

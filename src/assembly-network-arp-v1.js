@@ -7,7 +7,19 @@ import {assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 export function assemblyArpNextHop(registry,projection){
  const local=assemblyLinkLocalDomain(registry,projection);
  const mapping=id=>projection.mapping.find(m=>m.objectId===id);
- const ip=m=>registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId)?.ipv4;
+ const ip=m=>{
+  const asset=registry.getAsset(m.assetId);
+  if(m.medium==="management")return asset?.managementConfig;
+  if(asset?.boxConfig){
+   const box=asset.boxConfig;
+   return box.mode==="router"&&m.portId===box.components.router.lanPortId?box.lan:null;
+  }
+  if(m.configurationDeferred){
+   const iface=asset?.routerConfig?.interfaces?.[m.portId];
+   return iface?.mode==="static"?iface:null;
+  }
+  return registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId)?.ipv4;
+ };
  const number=s=>typeof s==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(s)&&s.split(".").every(x=>Number(x)<=255)?s.split(".").reduce((n,x)=>(n*256+Number(x))>>>0,0):null;
  const same=(a,b,p)=>{const x=number(a),y=number(b);if(x===null||y===null||!Number.isInteger(p)||p<0||p>32)return false;const mask=p===0?0:(0xffffffff<<(32-p))>>>0;return (x&mask)===(y&mask);};
  return ({sourceId,targetId})=>{

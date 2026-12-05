@@ -4,23 +4,24 @@ import {createAssetRegistry,installColorMfcProfile} from "../src/asset-profiles.
 import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblySmtpClient} from "../src/assembly-smtp-client-v1.js";
 import {createMailEngine} from "../src/mail-core.js";
-test("A3.5a : SMTP natif sur parc assemblé, DNS, interface explicite et incidents",()=>{
+import {mediaCases,addTestSwitchPorts,usePrinterMedium,wireTestPorts} from "./assembly-test-media.mjs";
+for(const [medium,mfcMedium,serverMedium] of mediaCases)test("A3.5a : SMTP natif sur parc assemblé, DNS, interface explicite et incidents — "+medium,()=>{
  const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
  const server=registry.createProfile("Serveur").profile;
- ok(registry.addPortGroup(server.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ ok(registry.addPortGroup(server.id,{type:serverMedium,prefix:"LAN",start:1,count:2}));
  ok(registry.setProfileNetworkCapability(server.id,"dns-server",true));
  const sp=registry.createProfile("Switch simple").profile;
- ok(registry.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"P",start:1,count:8}));
+ addTestSwitchPorts(registry,sp,[mfcMedium,serverMedium,serverMedium]);
  ok(registry.setProfileNetworkCapability(sp.id,"ethernet-switching",true));
- const sw=registry.createAsset(sp.id,{name:"SW"}).asset,mp=installColorMfcProfile(registry).profile;
+ const sw=registry.createAsset(sp.id,{name:"SW"}).asset,mp=usePrinterMedium(registry,installColorMfcProfile(registry).profile,mfcMedium);
  const mfc=registry.createAsset(mp.id,{name:"MFC01"}).asset,mail=registry.createAsset(server.id,{name:"MAIL"}).asset,dns=registry.createAsset(server.id,{name:"DNS"}).asset;
- const ports=[mfc,mail,dns].map(a=>a.ports.find(p=>p.type==="ethernet-rj45"));
+ const ports=[mfc,mail,dns].map(a=>a.ports[0]);
  const assets=[mfc,mail,dns],addresses=["192.168.10.20","192.168.10.50","192.168.10.53"];
  const cables=assets.map((a,i)=>{
   ok(registry.setAssetInterfaceIpv4(a.id,ports[i].id,{mode:"static",status:"connected",address:addresses[i],prefix:24,gateway:null,dns:i===0?[addresses[2]]:[]}));
-  const c=registry.createCable().cable;ok(registry.connectCableEnd(c.id,0,ports[i].id));ok(registry.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+  return wireTestPorts(registry,ports[i],sw.ports[i]);
  });
- const other=mail.ports.filter(p=>p.type==="ethernet-rj45")[1];
+ const other=mail.ports[1];
  ok(registry.setAssetInterfaceIpv4(mail.id,other.id,{mode:"static",status:"disconnected",address:"192.168.20.50",prefix:24,gateway:null,dns:[]}));
  const host="smtp.atelier.test",email="copieur@atelier.test",to="accueil@atelier.test";
  const zone=value=>({assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:value?[{name:host,type:"A",value}]:[{name:"autre.atelier.test",type:"A",value:addresses[1]}]}]});

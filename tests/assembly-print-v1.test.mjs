@@ -2,24 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {mediaCases,addTestSwitchPorts,usePrinterMedium,wireTestPorts} from "./assembly-test-media.mjs";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
-function fixture(){
+function fixture(pcMedium="ethernet-rj45",printerMedium="ethernet-rj45"){
  const r=createAssetRegistry(),pcProfile=r.createProfile("PC").profile,swProfile=r.createProfile("Switch simple").profile;
- ok(r.addPortGroup(pcProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
- ok(r.addPortGroup(swProfile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ ok(r.addPortGroup(pcProfile.id,{type:pcMedium,prefix:"LAN",start:1,count:2}));
+ addTestSwitchPorts(r,swProfile,[pcMedium,pcMedium,printerMedium,printerMedium]);
  ok(r.setProfileNetworkCapability(swProfile.id,"ethernet-switching",true));
  const pc=r.createAsset(pcProfile.id,{name:"PC01"}).asset,pc2=r.createAsset(pcProfile.id,{name:"PC02"}).asset;
- const imp=r.createAsset(installMonochromePrinterProfile(r).profile.id,{name:"IMP01"}).asset;
- const mfc=r.createAsset(installColorMfcProfile(r).profile.id,{name:"MFC01"}).asset,sw=r.createAsset(swProfile.id,{name:"SW"}).asset;
+ const imp=r.createAsset(usePrinterMedium(r,installMonochromePrinterProfile(r).profile,printerMedium).id,{name:"IMP01"}).asset;
+ const mfc=r.createAsset(usePrinterMedium(r,installColorMfcProfile(r).profile,printerMedium).id,{name:"MFC01"}).asset,sw=r.createAsset(swProfile.id,{name:"SW"}).asset;
  const assets=[pc,pc2,imp,mfc],cables=assets.map((a,i)=>{
   ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:null,dns:[]}));
-  const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,a.ports[0].id));ok(r.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+  return wireTestPorts(r,a.ports[0],sw.ports[i]);
  });
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a31a",scenarioVersion:"1",registry:r.exportState()};
  return {scenario,pc,pc2,imp,mfc,cables};
 }
-test("A3.1a : files indépendantes, réseau commun, PIN, consommables et restauration",()=>{
- const f=fixture(),{scenario,pc,pc2,imp,mfc,cables}=f;let h=createAssembly({scenario}),n=0;
+for(const [medium,pcMedium,printerMedium] of mediaCases)test("A3.1a : files indépendantes, réseau commun, PIN, consommables et restauration — "+medium,()=>{
+ const f=fixture(pcMedium,printerMedium),{scenario,pc,pc2,imp,mfc,cables}=f;let h=createAssembly({scenario}),n=0;
  const raw=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"p"+(++n),type,targetId,params});
  const apply=(type,targetId,params)=>{const a=raw(type,targetId,params);assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
  const jobs=a=>h.query({type:"print.jobs",targetId:a.id}).jobs;

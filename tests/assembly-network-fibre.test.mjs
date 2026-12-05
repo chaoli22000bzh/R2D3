@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,installMonochromePrinterProfile} from "../src/asset-profiles.js";
 import {scanNetwork} from "../src/ip-scanner-v1.js";
+import {configureWifiAp} from "../src/wifi-ap-v1.js";
 import {requestAssetInterfaceDhcp} from "../src/network-client-dhcp-v1.js";
 import {requestWifiManagementDhcp} from "../src/wifi-management-dhcp-v1.js";
 import {interfaceObjectId} from "../src/assembly-network-projection-v1.js";
@@ -267,4 +268,62 @@ test("Convergence : DHCP de gestion sur un port montant LC",()=>{
  f.wire(ap.ports[0],r.ports[1]);
  const result=requestWifiManagementDhcp({registry:f.reg,apId:ap.id});
  ok(result);assert.equal(result.code,"lease");assert.equal(result.address,pool.start);
+});
+
+test("ARP : routeur LC, LAN de box et gestion utilisent les MAC canoniques",()=>{
+ const f=fixture(),client=f.asset("Client",[F,C]),r=f.asset("R",[C,F],["ipv4-router"]);
+ const sw=f.asset("SW",[C,C],["ethernet-switching","vlan"]);
+ const boxResult=f.reg.createBoxComposite("Box");ok(boxResult);
+ const box=f.reg.getAsset(boxResult.asset.id),boxLan=boxResult.config.components.router.lanPortId;
+ ok(configureRouterPort(f.reg,r.id,r.ports[1].id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+ f.ip(client,0,10);
+ ok(f.reg.setAssetInterfaceIpv4(client.id,client.ports[1].id,{mode:"static",status:"connected",address:"192.168.1.10",prefix:24,gateway:null,dns:[]}));
+ ok(f.reg.setAssetManagementConfig(sw.id,{assetId:sw.id,mode:"static",address:"192.168.1.2",prefix:24,gateway:null,dns:[],lease:null}));
+ f.wire(client.ports[0],r.ports[1]);f.wire(client.ports[1],sw.ports[0]);
+ f.wire(sw.ports[1],box.ports.find(p=>p.id===boxResult.config.ports.lanPortIds[0]));
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ const learn=(id,source,sourcePort,peer,peerPort)=>{
+  const response=h.dispatch({commandVersion:1,id,type:"network.arpLearn",targetId:source.id,
+   params:{portId:sourcePort,peerId:peer.id,peerPortId:peerPort}});
+  assert.equal(response.status,"applied",JSON.stringify(response));
+ };
+ const entry=(peer,portId,address)=>({address,mac:f.reg.getAssetInterfaceMac(peer.id,portId).toLowerCase(),type:"dynamique"});
+ const table=(asset,portId)=>h.query({type:"network.arpTable",sourceId:asset.id,sourcePortId:portId}).entries;
+ learn("router",client,client.ports[0].id,r,r.ports[1].id);
+ learn("box",client,client.ports[1].id,box,boxLan);
+ learn("mgmt-to-client",sw,"management",client,client.ports[1].id);
+ learn("client-to-mgmt",client,client.ports[1].id,sw,"management");
+ assert.deepEqual(table(client,client.ports[0].id),[entry(r,r.ports[1].id,"192.168.10.1")]);
+ assert.deepEqual(table(client,client.ports[1].id),[entry(box,boxLan,boxResult.config.lan.address),entry(sw,"management","192.168.1.2")]);
+ assert.deepEqual(table(sw,"management"),[entry(client,client.ports[1].id,"192.168.1.10")]);
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
+});
+
+test("Impression Wi-Fi : borne avec uplink LC, VLAN, coupure et reprise",()=>{
+ const f=fixture(),client=f.asset("Client",["wifi"]),ap=f.asset("AP",[F,"wifi"],["wifi-ap"]);
+ const sw=f.asset("SW",[F,C],["ethernet-switching","vlan"]);
+ const printer=f.reg.createAsset(installMonochromePrinterProfile(f.reg).profile.id,{name:"IMP"}).asset;
+ const radio=client.ports[0],slot=sw.ports[0];
+ f.ip(client,0,10);f.ip(printer,0,20);
+ ok(configureWifiAp(f.reg,ap.id,{enabled:true,ssids:[{id:"pro",name:"PRO",enabled:true,security:"open",password:"",clientIsolation:false,vlanNumber:10,bands:["5"]}]}));
+ ok(f.reg.setAssetClientWifi(client.id,radio.id,{ssid:"PRO",security:"open",password:""}));
+ ok(addSwitchVlan(f.reg,sw.id,10,"V10"));ok(setSwitchTrunkPort(f.reg,sw.id,slot.id,[10]));
+ ok(setSwitchAccessPort(f.reg,sw.id,sw.ports[1].id,10));
+ const uplink=f.wire(ap.ports[0],slot);
+ f.wire(printer.ports[0],sw.ports[1]);
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{
+  const response=h.dispatch({commandVersion:1,id,type,targetId,params});
+  assert.equal(response.status,"applied",JSON.stringify(response));return response.result;
+ };
+ cmd("associate","network.wifi.connect",client.id,{portId:radio.id,apId:ap.id,ssidId:"pro"});
+ const print=id=>cmd(id,"print.submit",printer.id,{sourceAssetId:client.id,sourcePortId:radio.id,targetPortId:printer.ports[0].id,document:"rapport.pdf",pages:1});
+ ok(print("first"));
+ const jobs=()=>h.query({type:"print.jobs",targetId:printer.id}).jobs;
+ const initial=jobs();
+ cmd("cut","cable.detach",uplink.id,{end:1});
+ assert.equal(h.query({type:"network.wifi.association",targetId:client.id,portId:radio.id}).success,true);
+ assert.equal(print("offline").success,false);assert.deepEqual(jobs(),initial);
+ cmd("restore","cable.attach",uplink.id,{end:1,portId:slot.id});
+ ok(print("again"));assert.equal(jobs().length,2);
 });
