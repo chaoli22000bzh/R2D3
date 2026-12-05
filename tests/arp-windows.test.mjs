@@ -10,7 +10,7 @@ test("ARP-01 les caches demarrent vides et sont distincts",()=>{
  assert.deepEqual(arp(e,"pc-dhcp-01"),[]);assert.deepEqual(arp(e,"pc-dhcp-02"),[]);
  assert.equal(e.query({type:"network.ping",sourceId:"pc-dhcp-01",targetId:"printer-dhcp"}).success,true);
  assert.equal(cmd(e,"learn","network.arpLearn","pc-dhcp-01",{peerId:"printer-dhcp"}).status,"applied");
- assert.deepEqual(arp(e,"pc-dhcp-01"),[{address:"192.168.10.50",mac:"02-52-32-41-00-50",type:"dynamique"}]);
+ assert.deepEqual(arp(e,"pc-dhcp-01"),[{address:"192.168.10.50",mac:scenario.objects.find(o=>o.id==="printer-dhcp").config.macAddress.toLowerCase(),type:"dynamique"}]);
  assert.deepEqual(arp(e,"pc-dhcp-02"),[]);
 });
 test("ARP-02 apprend imprimante et PC sans doublons",()=>{
