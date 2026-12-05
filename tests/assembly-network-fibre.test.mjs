@@ -6,6 +6,7 @@ import {configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
 import {observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
+import {createEngine,restoreEngine} from "../src/r2d3-core.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
@@ -93,8 +94,14 @@ test("Routage mixte, DNS, HTTP et absence de MAC distante",()=>{
  assert.equal(f.ping(h,a,b).success,true);
  assert.equal(h.query({type:"network.dns.resolve",targetId:a.id,portId:a.ports[0].id,name:"atelier.test"}).address,"192.168.20.2");
  assert.equal(h.dispatch({commandVersion:1,id:"http",type:"network.setApplicationService",targetId:b.id,params:{portId:b.ports[0].id,service:"http",enabled:true}}).status,"applied");
- const q=h.query({type:"network.applicationReachability",sourceId:a.id,sourcePortId:a.ports[0].id,targetId:b.id,targetPortId:b.ports[0].id,service:"http"});
- assert.equal(q.status,"reachable");
+ const reach=service=>h.query({type:"network.applicationReachability",sourceId:a.id,sourcePortId:a.ports[0].id,targetId:b.id,targetPortId:b.ports[0].id,service});
+ assert.equal(reach("http").status,"reachable");
+ for(const service of ["https","smb","ad-ds","smtp","pop3","imap","m365"]){
+  assert.equal(h.dispatch({commandVersion:1,id:"enable-"+service,type:"network.setApplicationService",targetId:b.id,params:{portId:b.ports[0].id,service,enabled:true}}).status,"applied");
+  assert.equal(reach(service).status,"reachable");
+  assert.equal(h.dispatch({commandVersion:1,id:"disable-"+service,type:"network.setApplicationService",targetId:b.id,params:{portId:b.ports[0].id,service,enabled:false}}).status,"applied");
+  assert.equal(reach(service).status,"unreachable");
+ }
  assert.equal(scanNetwork({assembly:h,assetId:a.id,portId:a.ports[0].id,range:"192.168.20.2"}).rows[0].mac,"");
 });
 
@@ -110,4 +117,33 @@ test("IP Helper : client fibre, serveur cuivre, relais sans pont",()=>{
  const h=createAssembly({scenario:f.scenario()});
  assert.equal(h.dispatch({commandVersion:1,id:"relay",type:"network.dhcp.request",targetId:a.id,params:{portId:a.ports[0].id}}).status,"applied");
  assert.equal(h.query({type:"network.interfaces",targetId:a.id}).interfaces[0].ipv4.address,"192.168.10.100");
+});
+
+test("Fibre directe : ARP du Core sur projection, MAC du registre et restauration",()=>{
+ const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[F]);
+ f.ip(a,0,10);f.ip(b,0,20);f.wire(a.ports[0],b.ports[0]);
+ const h=createAssembly({scenario:f.scenario()}),p=h.query({type:"network.projection"}).scenario;
+ const ai=a.id+"/interface/"+a.ports[0].id,bi=b.id+"/interface/"+b.ports[0].id;
+ const e=createEngine(p);
+ assert.equal(e.dispatch({commandVersion:1,id:"learn",type:"network.arpLearn",targetId:ai,params:{peerId:bi}}).status,"applied");
+ const entries=e.query({type:"network.arpTable",sourceId:ai}).entries;
+ assert.deepEqual(entries,[{address:"192.168.10.20",mac:f.reg.getAssetInterfaceMac(b.id,b.ports[0].id).toLowerCase(),type:"dynamique"}]);
+ assert.deepEqual(restoreEngine(p,e.exportState()).query({type:"network.arpTable",sourceId:ai}).entries,entries);
+ // Ce test vérifie le Core sur une liaison directe, pas le raccordement ARP assemblé.
+});
+test("Ancienne projection sans fibre : migration ciblée, refus d'un objet cuivre manquant",()=>{
+ const f=fixture(),a=f.asset("A",[C,F]),b=f.asset("B",[F]);
+ f.ip(a,0,10);f.wire(a.ports[1],b.ports[0]);
+ const scenario=f.scenario(),h=createAssembly({scenario}),old=h.exportState();
+ const fibre=new Set([a.id+"/interface/"+a.ports[1].id,b.id+"/interface/"+b.ports[0].id]);
+ const n=old.modules.network;
+ for(const id of fibre)delete n.objectsById[id];
+ for(const [id,l] of Object.entries(n.linksById))if(l.endpoints.some(e=>fibre.has(e.objectId)))delete n.linksById[id];
+ const restored=createAssembly({scenario,savedState:old}),now=restored.exportState();
+ for(const id of fibre)assert.ok(now.modules.network.objectsById[id]);
+ const copper=a.id+"/interface/"+a.ports[0].id;
+ assert.deepEqual(now.modules.network.objectsById[copper],n.objectsById[copper]);
+ assert.deepEqual(createAssembly({scenario,savedState:now}).exportState(),now);
+ const invalid=structuredClone(old);delete invalid.modules.network.objectsById[copper];
+ assert.throws(()=>createAssembly({scenario,savedState:invalid}));
 });
