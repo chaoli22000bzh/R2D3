@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {scanNetwork} from "../src/ip-scanner-v1.js";
+import {requestAssetInterfaceDhcp} from "../src/network-client-dhcp-v1.js";
+import {requestWifiManagementDhcp} from "../src/wifi-management-dhcp-v1.js";
+import {interfaceObjectId} from "../src/assembly-network-projection-v1.js";
 import {configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
@@ -176,4 +179,92 @@ test("Ancienne projection sans fibre : migration ciblée, refus d'un objet cuivr
  assert.deepEqual(createAssembly({scenario,savedState:now}).exportState(),now);
  const invalid=structuredClone(old);delete invalid.modules.network.objectsById[copper];
  assert.throws(()=>createAssembly({scenario,savedState:invalid}));
+});
+
+test("Convergence : APIPA par domaine cuivre/fibre et ARP après rapprochement",()=>{
+ const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[C]),sw=f.asset("SW",[F,C],["ethernet-switching"]);
+ const [pa,pb]=[a.ports[0],b.ports[0]];
+ for(const host of [a,b])ok(f.reg.setAssetInterfaceIpv4(host.id,host.ports[0].id,{
+  mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[],
+ }));
+ f.wire(pa,sw.ports[0]);const cable=f.wire(pb,sw.ports[1]);
+ ok(f.reg.disconnectCableEnd(cable.id,1));
+ const scenario=f.scenario(),h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{
+  const response=h.dispatch({commandVersion:1,id,type,targetId,params});
+  assert.equal(response.status,"applied",JSON.stringify(response));return response.result;
+ };
+ const request=(id,host,port)=>cmd(id,"network.dhcp.request",host.id,{portId:port.id}).configuration;
+ const aIp=request("apipa-a",a,pa),bIp=request("apipa-b",b,pb);
+ assert.equal(aIp.prefix,16);assert.equal(bIp.prefix,16);
+ cmd("conflict-b","network.ipv4.set",b.id,{portId:pb.id,configuration:{...bIp,mode:"static",address:aIp.address}});
+ assert.equal(h.query({type:"network.ipv4Conflicts"}).conflicts.length,0);
+ cmd("join","cable.attach",cable.id,{end:1,portId:sw.ports[1].id});
+ assert.equal(h.query({type:"network.ipv4Conflicts"}).conflicts.length,1);
+ const ping=address=>h.query({type:"network.pingAddress",sourceId:a.id,sourcePortId:pa.id,address});
+ assert.equal(ping(aIp.address).conflict,true);
+ cmd("dhcp-b","network.ipv4.set",b.id,{portId:pb.id,configuration:{mode:"dhcp",status:"connected",address:null,prefix:null,gateway:null,dns:[]}});
+ const next=request("resolve-b",b,pb);
+ assert.notEqual(next.address,aIp.address);assert.equal(h.query({type:"network.ipv4Conflicts"}).conflicts.length,0);
+ assert.equal(ping(next.address).success,true);
+ cmd("arp","network.arpLearn",a.id,{portId:pa.id,peerId:b.id,peerPortId:pb.id});
+ const saved=h.exportState(),restored=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(restored.exportState(),saved);
+ assert.deepEqual(restored.query({type:"network.arpTable",sourceId:a.id,sourcePortId:pa.id}).entries,[
+  {address:next.address,mac:f.reg.getAssetInterfaceMac(b.id,pb.id).toLowerCase(),type:"dynamique"},
+ ]);
+});
+
+test("Convergence : bail fibre et prochain saut LC vers une destination cuivre",()=>{
+ const f=fixture(),a=f.asset("A",[F]),b=f.asset("B",[C]),r=f.asset("R",[C,F,C],["ipv4-router","dhcp-server"]);
+ const [pa,pb]=[a.ports[0],b.ports[0]];
+ for(const [i,address] of [[1,"192.168.10.1"],[2,"192.168.20.1"]])ok(configureRouterPort(f.reg,r.id,r.ports[i].id,{role:"lan",mode:"static",address,prefix:24}));
+ const pool={id:"lan",portId:r.ports[1].id,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:["192.0.2.53"],leaseSeconds:3600};
+ ok(configureRouterDhcp(f.reg,r.id,{enabled:true,pools:[pool]}));
+ ok(f.reg.setAssetInterfaceIpv4(a.id,pa.id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ ok(f.reg.setAssetInterfaceIpv4(b.id,pb.id,{mode:"static",status:"connected",address:"192.168.20.25",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ const cable=f.wire(pa,r.ports[1]);f.wire(pb,r.ports[2]);
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{
+  const response=h.dispatch({commandVersion:1,id,type,targetId,params});
+  assert.equal(response.status,"applied",JSON.stringify(response));return response.result;
+ };
+ const first=cmd("lease","network.dhcp.request",a.id,{portId:pa.id});
+ assert.equal(first.configuration.address,pool.start);assert.equal(first.dhcpStatus,"lease");
+ const ping=()=>h.query({type:"network.pingAddress",sourceId:a.id,sourcePortId:pa.id,address:"192.168.20.25"});
+ assert.equal(ping().success,true);
+ cmd("arp","network.arpLearn",a.id,{portId:pa.id,peerId:b.id,peerPortId:pb.id});
+ const arp=()=>h.query({type:"network.arpTable",sourceId:a.id,sourcePortId:pa.id}).entries;
+ const gatewayMac=f.reg.getAssetInterfaceMac(r.id,r.ports[1].id).toLowerCase();
+ assert.deepEqual(arp(),[{address:pool.gateway,mac:gatewayMac,type:"dynamique"}]);
+ assert.notEqual(gatewayMac,f.reg.getAssetInterfaceMac(b.id,pb.id).toLowerCase());
+ cmd("cut","cable.detach",cable.id,{end:1});assert.equal(ping().success,false);
+ const retained=cmd("retain","network.dhcp.request",a.id,{portId:pa.id});
+ assert.equal(retained.dhcpStatus,"lease-retained");assert.deepEqual(retained.lease,first.lease);
+ const saved=h.exportState();
+ h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ assert.equal(saved.modules.network.objectsById[interfaceObjectId(a.id,pa.id)].config.macAddress,f.reg.getAssetInterfaceMac(a.id,pa.id));
+ cmd("attach","cable.attach",cable.id,{end:1,portId:r.ports[1].id});assert.equal(ping().success,true);
+ assert.deepEqual(arp(),[{address:pool.gateway,mac:gatewayMac,type:"dynamique"}]);
+});
+
+test("Convergence : un client LC obtient un bail LAN via un switch mixte",()=>{
+ const f=fixture(),client=f.asset("Client",[F]),sw=f.asset("SW",[F,C],["ethernet-switching"]);
+ const created=f.reg.createBoxComposite("Box");ok(created);
+ const box=f.reg.getAsset(created.asset.id);
+ const lan=box.ports.find(p=>p.id===created.config.ports.lanPortIds[0]);
+ f.wire(client.ports[0],sw.ports[0]);f.wire(sw.ports[1],lan);
+ const result=requestAssetInterfaceDhcp({registry:f.reg,assetId:client.id,portId:client.ports[0].id});
+ ok(result);assert.equal(result.code,"lease");assert.equal(result.address,created.config.lan.pools[0].start);
+});
+
+test("Convergence : DHCP de gestion sur un port montant LC",()=>{
+ const f=fixture(),ap=f.asset("AP",[F,"wifi"],["wifi-ap"]),r=f.asset("R",[C,F],["ipv4-router","dhcp-server"]);
+ ok(configureRouterPort(f.reg,r.id,r.ports[1].id,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}));
+ const pool={id:"lan",portId:r.ports[1].id,start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:[],leaseSeconds:3600};
+ ok(configureRouterDhcp(f.reg,r.id,{enabled:true,pools:[pool]}));
+ ok(f.reg.setAssetManagementConfig(ap.id,{assetId:ap.id,mode:"dhcp",address:null,prefix:null,gateway:null,dns:[],lease:null}));
+ f.wire(ap.ports[0],r.ports[1]);
+ const result=requestWifiManagementDhcp({registry:f.reg,apId:ap.id});
+ ok(result);assert.equal(result.code,"lease");assert.equal(result.address,pool.start);
 });

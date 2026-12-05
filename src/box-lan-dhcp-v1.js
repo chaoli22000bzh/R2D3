@@ -10,7 +10,7 @@ import {ethernetPortReachable} from "./ethernet-switching-v1.js?dhcp-wired-v1=1"
 
 const fail=(code,message)=>({success:false,code,message});
 const copy=x=>JSON.parse(JSON.stringify(x));
-const ethernet=a=>a?.ports.filter(p=>p.type==="ethernet-rj45")??[];
+const ethernet=a=>a?.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))??[];
 const live=a=>a?.status==="En service";
 const routerId=id=>id+"/router";
 const wifiId=id=>id+"/wifi";
@@ -40,7 +40,7 @@ function admitClient(registry,box,entry){
  const medium=entry.medium;
  if(medium==="ethernet"){
   const cp=ethernet(client).filter(p=>!entry.portId||p.id===entry.portId);
-  if(!cp.length)return fail("client_port","Le client ne possède aucun port Ethernet RJ45.");
+  if(!cp.length)return fail("client_port","Le client ne possède aucun port Ethernet.");
   const matched=cp.flatMap(port=>c.ports.lanPortIds.filter(id=>
    ethernetPortReachable(registry,port.id,id)).map(lanPortId=>({port,lanPortId})));
   if(matched.length!==1)return fail(matched.length?"ambiguous_lan":"link_down",

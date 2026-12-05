@@ -10,6 +10,7 @@ import {assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js";
 
 const fail=(code,message)=>({success:false,code,message});
 const isLive=a=>a?.status==="En service";
+const isEthernet=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type);
 const isWifi=p=>p?.type==="wifi";
 const clientId=(assetId,portId)=>assetId+"/interface/"+portId;
 function noServer(registry,asset,port){
@@ -69,7 +70,7 @@ export function requestAssetInterfaceDhcp({registry,assetId,portId}={}){
  if(!port)return fail("unsupported_interface","Interface Ethernet ou Wi-Fi introuvable.");
  if(port.ipv4?.mode==="static")return fail("static_mode","Cette interface est configurée en IPv4 fixe.");
  let candidates=[];
- if(port.type==="ethernet-rj45"){
+ if(isEthernet(port)){
   candidates=ethernetBox(registry,port).map(box=>({
    box,entry:{assetId,portId,medium:"ethernet"}
   }));
@@ -96,7 +97,7 @@ export function requestAssetInterfaceDhcp({registry,assetId,portId}={}){
    return !lease||lease.address!==p.ipv4.address;
   });
   const repair=siblings.flatMap(p=>{
-   if(p.type==="ethernet-rj45"&&box.boxConfig.ports.lanPortIds.some(
+   if(isEthernet(p)&&box.boxConfig.ports.lanPortIds.some(
      id=>ethernetPortReachable(registry,p.id,id)))
     return [{assetId,portId:p.id,medium:"ethernet"}];
    if(p.type==="wifi"&&p.clientWifi){
@@ -123,7 +124,7 @@ export function requestAssetInterfaceDhcp({registry,assetId,portId}={}){
  // Le Core (ou la session box qui s'appuie sur lui) est l'autorité.
  // Réutiliser l'API IPv4 commune pour tous les équipements.
  const saved=registry.setAssetInterfaceIpv4(assetId,portId,{
-  mode:"dhcp",status:port.type==="ethernet-rj45"?
+  mode:"dhcp",status:isEthernet(port)?
    (port.connectedCableIds?.length?"connected":"disconnected"):
    (result.code==="apipa"?"disconnected":"connected"),
   address:result.address,prefix:result.prefix,

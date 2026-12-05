@@ -2,6 +2,7 @@
  * Le chemin Ethernet est vérifié dans le registre avant toute liaison Core.
  * Aucun serveur ni générateur APIPA supplémentaire.
  */
+import {hasCompatibleEthernetPath} from "./assembly-network-ethernet-v1.js";
 import {createEngine} from "./r2d3-core.js";
 import {createRouterDhcpCoreObject} from "./router-dhcp-service-v1.js";
 import {createSwitchDhcpCoreObject} from "./switch-dhcp-service-v1.js";
@@ -11,8 +12,7 @@ const ipInt=x=>typeof x==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(x)&&x.split("
  x.split(".").reduce((v,n)=>(v*256+Number(n))>>>0,0):null;
 const sameNet=(a,b,p)=>{const x=ipInt(a),y=ipInt(b);return x!==null&&y!==null&&Number.isInteger(p)&&p>=1&&p<=30&&
  (x&((0xffffffff<<(32-p))>>>0))===(y&((0xffffffff<<(32-p))>>>0));};
-const ethernet=a=>a.ports.filter(p=>p.type==="ethernet-rj45");
-const linked=(r,p,q)=>r.explorePhysicalPath(p.id,q.id).connected;
+const ethernet=a=>a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
 function detectServer(registry,ap){
  const uplinks=ethernet(ap);
  if(uplinks.length!==1)return {invalid:"Un seul port Ethernet de borne est requis."};
@@ -21,7 +21,7 @@ function detectServer(registry,ap){
  for(const other of registry.listAssets()){
   if(other.id===ap.id||other.status!=="En service")continue;
   for(const port of ethernet(other)){
-   if(!linked(registry,uplinks[0],port))continue;
+   if(!hasCompatibleEthernetPath(registry,uplinks[0],port))continue;
    if(other.networkCapabilities?.includes("ipv4-router")&&other.networkCapabilities.includes("dhcp-server")){
     const iface=other.routerConfig?.interfaces?.[port.id];
     const conf=other.dhcpServerConfig;
