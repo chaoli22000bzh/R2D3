@@ -25,7 +25,7 @@ export function projectAssemblyNetwork(registry,definition){
   // Aucun câble fictif ni port physique supplémentaire dans le registre.
   if(!asset.boxConfig&&(capabilities.includes("vlan")||capabilities.includes("wifi-ap"))&&asset.managementConfig){
    const v=asset.managementConfig,id=interfaceObjectId(asset.id,"management"),portId=asset.id+"/management-port";
-   const mac=interfaceMacAddress(asset.id).replace(/^02-00-01-/,"02-00-02-");
+   const mac=registry.getAssetInterfaceMac?.(asset.id,"management")??asset.managementMacAddress??interfaceMacAddress(asset.id).replace(/^02-00-01-/,"02-00-02-");
    objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / Gestion",
     ports:[{id:portId,type:"rj45"}],config:{macAddress:mac,
     ipv4:v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:portId}:{mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:portId},
@@ -49,7 +49,7 @@ export function projectAssemblyNetwork(registry,definition){
   }
   for(const port of registry.listAssetNetworkInterfaces(asset.id)){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
-   const config={macAddress:interfaceMacAddress(port.id)};
+   const config={macAddress:registry.getAssetInterfaceMac?.(asset.id,port.id)??port.macAddress??interfaceMacAddress(port.id)};
    if(v&&!infrastructure){
     config.ipv4=v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:port.id}:
      {mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:port.id};
