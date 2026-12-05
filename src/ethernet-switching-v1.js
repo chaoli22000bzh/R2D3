@@ -7,7 +7,7 @@
 import {createEngine} from "./r2d3-core.js";
 
 const unavailable=reason=>({status:"unavailable",success:false,reason});
-const isEthernet=p=>p?.type==="ethernet-rj45"&&p.medium==="ethernet"&&p.connector==="RJ45";
+const isEthernet=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type)&&p.medium==="ethernet";
 const live=a=>a?.status==="En service";
 
 /* Continuité Ethernet simple, utilisée par le ping et les clients DHCP.
@@ -19,7 +19,7 @@ export function ethernetPortReachable(registry,fromPortId,toPortId){
  if(!registry||["listAssets","listCables","listWallOutlets","listPanels","listCablePoints"]
     .some(fn=>typeof registry[fn]!=="function"))return false;
  const ids=new Set(registry.listCablePoints()
-  .filter(p=>p.portType==="ethernet-rj45").map(p=>p.portId));
+  .filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.portType)).map(p=>p.portId));
  if(!ids.has(fromPortId)||!ids.has(toPortId))return false;
  const graph=new Map([...ids].map(id=>[id,new Set()]));
  const link=(a,b)=>{
