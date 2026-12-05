@@ -452,9 +452,10 @@ export function createAssetRegistry(saved){
  const s=saved?clone(saved):{revision:0,nextProfile:1,nextAsset:1,nextPortGroup:1,nextPort:1,nextCable:1,cables:[],nextInfrastructure:1,nextInfrastructurePort:1,wallOutlets:[],panels:[],places:[],nextPlace:1,profiles:[],assets:[]};
  if(!Array.isArray(s.profiles)||!Array.isArray(s.assets)||!Number.isInteger(s.revision)||!Number.isInteger(s.nextProfile)||!Number.isInteger(s.nextAsset))throw Error("État R2 invalide");
  s.warrantyTypes??=defaultWarrantyTypes.map((name,i)=>({id:"warranty-"+(i+1),name}));
+ if(!Array.isArray(s.warrantyTypes))throw Error("Types de garantie invalides");
  s.nextWarrantyType??=Math.max(0,...s.warrantyTypes.map(t=>Number(t?.id?.split("-")[1])||0))+1;
  if(!Array.isArray(s.warrantyTypes)||!Number.isSafeInteger(s.nextWarrantyType)||s.nextWarrantyType<1||
- s.warrantyTypes.some(t=>!t||typeof t.id!=="string"||!/^warranty-[1-9]\\d*$/.test(t.id)||!Number.isSafeInteger(Number(t.id.slice(9)))||Number(t.id.slice(9))>=s.nextWarrantyType||typeof t.name!=="string"||!t.name.trim())||
+ s.warrantyTypes.some(t=>!t||typeof t.id!=="string"||!/^warranty-[1-9]\d*$/.test(t.id)||!Number.isSafeInteger(Number(t.id.slice(9)))||Number(t.id.slice(9))>=s.nextWarrantyType||typeof t.name!=="string"||!t.name.trim())||
  new Set(s.warrantyTypes.map(t=>t.id)).size!==s.warrantyTypes.length||new Set(s.warrantyTypes.map(t=>t.name.trim().toLowerCase())).size!==s.warrantyTypes.length)throw Error("Types de garantie invalides");
  function warrantyData(raw,previous={}){
   const purchaseDate=raw.purchaseDate===undefined?previous.purchaseDate??null:raw.purchaseDate,

@@ -133,3 +133,17 @@ test("R2-P1 - garanties communes, catalogue indépendant, ancien JSON et restaur
  const custom=structuredClone(scenario);custom.registry.warrantyTypes=[{id:"warranty-1",name:"Site"}];custom.registry.nextWarrantyType=2;
  assert.equal(createAssembly({scenario:custom}).query({type:"warranty.list"}).types.length,1);
 });
+
+test("R2-P1 - lieux hiérarchiques indépendants et déplacement via registre",()=>{
+ const {scenario,place,asset}=fixture(),h=createAssembly({scenario});let n=0;
+ const run=(type,targetId,params)=>h.dispatch(cmd("place-"+(++n),type,targetId,params,h.getSnapshot().revision));
+ const r=run("place.create","registry",{name:"Baie 1",parentId:place.id});
+ assert.equal(r.status,"applied");const child=r.result.place;
+ assert.equal(child.parentId,place.id);
+ assert.equal(run("asset.move",asset.id,{placeId:child.id}).status,"applied");
+ assert.equal(h.query({type:"asset.get",targetId:asset.id}).asset.placeId,child.id);
+ assert.equal(run("place.create","registry",{name:"Baie 1",parentId:place.id}).code,"duplicate_name");
+ const saved=h.exportState(),restored=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(restored.exportState(),saved);
+ assert.equal(createAssembly({scenario}).query({type:"place.list"}).places.length,1);
+});

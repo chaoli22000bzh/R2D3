@@ -9,7 +9,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
  const btn=(title,action)=>{const b=el("button",title);b.type="button";b.addEventListener("click",action);return b;};
  const title=el("h2",mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(title,body,notice);
- let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection="",searchText="",sortKey="name",sortDirection=1;
+ let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection="",searchText="",sortKey="name",sortDirection=1,warrantyOpen=false;
  function act(type,targetId,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
   notice.textContent=r.result?.message??r.message??r.code??"";
@@ -74,9 +74,41 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   }
   body.append(section);
  }
+ function placePath(places,id){
+  const names=[],seen=new Set();let p=places.find(p=>p.id===id);
+  while(p&&!seen.has(p.id)){seen.add(p.id);names.unshift(p.name);p=places.find(q=>q.id===p.parentId);}
+  return names.join(" / ");
+ }
+ function descendants(places,id){
+  const ids=new Set([id]);let changed=true;
+  while(changed){changed=false;for(const p of places)if(ids.has(p.parentId)&&!ids.has(p.id)){ids.add(p.id);changed=true;}}
+  return ids;
+ }
+ function renderPlaceTree(places,assets,panels){
+  const nav=el("nav");nav.setAttribute("aria-label","Arborescence des lieux");
+  const heading=el("h3","Arborescence");nav.append(heading);
+  const addChoice=(container,id,name,count)=>{
+   const b=btn(name+" ("+count+")",()=>{placeFilter=id;render();});b.setAttribute("aria-pressed",String(placeFilter===id));container.append(b);
+  };
+  addChoice(nav,"","Tous les lieux",assets.length);
+  addChoice(nav,"unassigned","Sans lieu",assets.filter(a=>!a.placeId).length);
+  function branch(parent,container){
+   const children=places.filter(p=>(p.parentId??null)===parent);
+   if(!children.length)return;
+   const ul=el("ul");ul.style.paddingInlineStart="1.25rem";
+   for(const p of children){
+    const li=el("li"),ids=descendants(places,p.id);
+    addChoice(li,p.id,p.name,assets.filter(a=>ids.has(a.placeId)).length);
+    const count=panels.filter(x=>x.placeId===p.id).length;
+    if(count)li.append(el("small"," "+count+" panneau(x)"));
+    branch(p.id,li);ul.append(li);
+   }container.append(ul);
+  }
+  branch(null,nav);body.append(nav);
+ }
  function renderInventoryList(container,assets,profiles,places){
   const profileName=a=>profiles.find(p=>p.id===a.profileId)?.name??"";
-  const location=a=>places.find(p=>p.id===a.placeId)?.name??(a.location||"Sans lieu");
+  const location=a=>placePath(places,a.placeId)||"Sans lieu";
   const columns=[["name","Nom",a=>a.name],["profile","Profil",profileName],["manufacturer","Fabricant",a=>a.manufacturer??""],["model","Modèle",a=>a.model??""],["serialNumber","N° de série",a=>a.serialNumber??""],["status","Statut",a=>a.status],["place","Lieu",location]];
   const normalize=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr");
   const search=input("inventory-search",searchText);search.type="search";
@@ -126,7 +158,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   }));detail.append(section);
  }
  function renderWarrantyTypes(types){
-  const section=el("details");section.append(el("summary","Types de garantie"));
+  const section=el("details");section.append(el("summary","Types de garantie"));section.open=warrantyOpen;section.addEventListener("toggle",()=>{if(section.isConnected)warrantyOpen=section.open;});
   const name=input("warranty-new-name");
   section.append(label("Nouveau type",name),btn("Ajouter un type",()=>act("warranty.create","registry",{name:name.value})));
   for(const t of types){
@@ -139,22 +171,22 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
  function render(){
   const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
   body.replaceChildren();
-  const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,p.name])];
+  const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,placePath(places,p.id)])];
   if(mode==="inventory"){
    const name=input("new-name"),profile=select("new-profile",profiles.map(p=>[p.id,p.name]));
    const add=el("div");add.className="park-fields";add.append(label("Nom",name),label("Profil",profile),btn("Ajouter un équipement",()=>{const result=act("asset.create","registry",{profileId:profile.value,info:{name:name.value}});if(result.status==="applied"){selection=result.result.asset.id;render();}}));body.append(add);
   }else{
-   const name=input("new-place"),parent=select("parent",[["","Aucun"],...places.map(p=>[p.id,p.name])]);
+   const name=input("new-place"),parent=select("parent",[["","Aucun"],...places.map(p=>[p.id,placePath(places,p.id)])]);
    const add=el("div");add.className="park-fields";add.append(label("Nom du lieu",name),label("Parent",parent),btn("Créer le lieu",()=>act("place.create","registry",{name:name.value,parentId:parent.value||null})));body.append(add);
-   const filter=select("place-filter",[["","Tous les lieux"],["unassigned","Sans lieu"],...places.map(p=>[p.id,p.name])],placeFilter);filter.onchange=()=>{placeFilter=filter.value;render();};body.append(label("Lieu",filter));
+   const filter=select("place-filter",[["","Tous les lieux"],["unassigned","Sans lieu"],...places.map(p=>[p.id,placePath(places,p.id)])],placeFilter);filter.onchange=()=>{placeFilter=filter.value;render();};body.append(label("Lieu",filter));renderPlaceTree(places,assets,r.panels??[]);
   }
   if(mode==="inventory"&&allowProfileEditing){renderProfiles(profiles);renderWarrantyTypes(r.warrantyTypes??[]);}
-  const visible=mode==="places"&&placeFilter?assets.filter(a=>placeFilter==="unassigned"?!a.placeId:a.placeId===placeFilter):assets;
+  const visible=mode==="places"&&placeFilter?assets.filter(a=>placeFilter==="unassigned"?!a.placeId:descendants(places,placeFilter).has(a.placeId)):assets;
   if(!visible.some(a=>a.id===selection))selection=visible[0]?.id??"";
   if(mode==="inventory")renderInventoryList(body,visible,profiles,places);
   else {
   const list=el("ul");list.className="park-list";
-  for(const a of visible){const li=el("li");const b=btn(a.name+" · "+a.status,()=>{selection=a.id;componentId="";render();});b.setAttribute("aria-pressed",String(a.id===selection));li.append(b,el("small",places.find(p=>p.id===a.placeId)?.name??"Sans lieu"));list.append(li);}
+  for(const a of visible){const li=el("li");const b=btn(a.name+" · "+a.status,()=>{selection=a.id;componentId="";render();});b.setAttribute("aria-pressed",String(a.id===selection));li.append(b,el("small",placePath(places,a.placeId)||"Sans lieu"));list.append(li);}
   body.append(list);
   }
   const a=assets.find(a=>a.id===selection);if(!a)return;
