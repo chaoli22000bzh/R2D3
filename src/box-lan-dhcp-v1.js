@@ -130,7 +130,30 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
   if(!registered)return fail("missing_mac","Interface sans adresse MAC dans le registre.");
   clientObjects.push(coreClient(a,registered));
  }
- const objects=[server,...clientObjects,...priorObjects];
+ // Les clients APIPA déjà présents sur le LAN ne figurent pas dans la
+ // table des baux. Les projeter comme occupants, y compris les IP fixes.
+ const occupied=[];
+ for(const a of registry.listAssets().filter(live)){
+  for(const p of registry.listAssetNetworkInterfaces(a.id)){
+   if(activeKeys.has(a.id+"|"+p.id)||!p.ipv4?.address?.startsWith("169.254."))continue;
+   const candidate=p.type==="wifi"?{assetId:a.id,portId:p.id,medium:"wifi",
+    ssidId:box.boxConfig.wifi.ssids.find(s=>s.enabled&&s.name===p.clientWifi?.ssid&&s.security===p.clientWifi?.security)?.id,
+    password:p.clientWifi?.password}:{assetId:a.id,portId:p.id,medium:"ethernet"};
+   const admission=admitClient(registry,box,candidate);
+   if(!admission.success)continue;
+   const id="apipa-holder/"+a.id+"/"+p.id;
+   const mac=registry.getAssetInterfaceMac(a.id,p.id);
+   if(!mac)continue;
+   occupied.push({id,kind:"pc-windows",name:a.name,ports:[{id:p.id,type:"rj45"}],
+    config:{macAddress:mac,ipv4:{interfaceId:p.id,mode:"static",address:p.ipv4.address,prefix:p.ipv4.prefix,lease:null},
+     networkOptions:{gateway:null,dns:[]}}});
+   const linkPort="box-core-apipa-"+occupied.length;
+   server.ports.push({id:linkPort,type:"rj45"});
+   links.push({id:linkPort,kind:"ethernet-cable",connected:true,
+    endpoints:[{objectId:id,portId:p.id},{objectId:router.id,portId:linkPort}]});
+  }
+ }
+ const objects=[server,...clientObjects,...priorObjects,...occupied];
  const scenario={format:"r2d3-scenario",schemaVersion:1,
   scenarioId:"box-lan-"+box.id,scenarioVersion:"1.0.0",
   capabilities:{network:true},objects,links};
