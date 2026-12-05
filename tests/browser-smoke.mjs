@@ -239,7 +239,8 @@ try {
   assert.match(iptext,/ipconfig \/all/);
   assert.match(iptext,/192\.168\.10\.30/);
   assert.match(iptext,/255\.255\.255\.0/);
-  assert.doesNotMatch(iptext,/Type de nœud|Routage IP|Proxy WINS|Carte Ethernet Ethernet|Adresse physique/);
+  assert.doesNotMatch(iptext,/Type de nœud|Routage IP|Proxy WINS|Carte Ethernet Ethernet/);
+  assert.match(iptext,new RegExp("Adresse physique.*"+scenarioMac("atelier-2pc-imprimante-exp","pc-02"),"i"));
   assert.match(iptext,/DHCP activé.*Non/);
   console.log("PASS EXP-6 : ipconfig et ipconfig /all du PC 2 cohérents");passed++;
 
@@ -301,7 +302,8 @@ try {
   assert.match(mobileText,/Adresse IPv4\.+ : 192\.168\.10\.20/);
    assert.match(mobileText,/Masque de sous-réseau\.+ : 255\.255\.255\.0/);
    assert.match(mobileText,/Configuration automatique activée : Oui/,"Le libellé le plus long ne comporte aucun point");
-  for(const unwanted of ["Type de nœud","Routage IP","Proxy WINS","Carte Ethernet Ethernet","Adresse physique"]) assert.ok(!mobileText.includes(unwanted),"Champ non validé : "+unwanted);
+  for(const unwanted of ["Type de nœud","Routage IP","Proxy WINS","Carte Ethernet Ethernet"]) assert.ok(!mobileText.includes(unwanted),"Champ non validé : "+unwanted);
+  assert.match(mobileText,new RegExp("Adresse physique.*"+scenarioMac("atelier-2pc-imprimante-exp","pc-01"),"i"));
   const measures=await mobile.evaluate(()=>{
     const consoleElement=document.querySelector("#windows-console");
     return {pageWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth,
