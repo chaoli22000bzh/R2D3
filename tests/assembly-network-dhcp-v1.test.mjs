@@ -833,3 +833,21 @@ test("A2.6.5 : sauvegarde JSON en incident, refus de rejeu et reprise du temps r
  assert.equal(read().simulationClock,1800);assert.equal(lease().start,1800);
  const final=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:JSON.parse(JSON.stringify(final))}).exportState(),final);
 });
+
+test("ARP routé : la MAC apprise est celle de la passerelle locale",()=>{
+ const f=fixture(),{reg,rt,pc,lan}=f;
+ const p=reg.createProfile("Serveur distant").profile;ok(reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const remote=reg.createAsset(p.id,{name:"DISTANT"}).asset;
+ ok(configureRouterPort(reg,rt.id,rt.ports[2].id,{role:"lan",mode:"static",address:"192.168.20.1",prefix:24}));
+ const cable=reg.createCable().cable;ok(reg.connectCableEnd(cable.id,0,remote.ports[0].id));ok(reg.connectCableEnd(cable.id,1,rt.ports[2].id));
+ ok(reg.setAssetInterfaceIpv4(pc.id,lan.id,{mode:"static",status:"connected",address:"192.168.10.25",prefix:24,gateway:"192.168.10.1",dns:["192.0.2.53"]}));
+ ok(reg.setAssetInterfaceIpv4(remote.id,remote.ports[0].id,{mode:"static",status:"connected",address:"192.168.20.25",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"arp-routed",scenarioVersion:"1",registry:reg.exportState()};
+ const h=createAssembly({scenario});
+ const ping=h.query({type:"network.pingAddress",sourceId:pc.id,sourcePortId:lan.id,address:"192.168.20.25"});assert.equal(ping.success,true,JSON.stringify(ping));
+ const result=h.dispatch({commandVersion:1,id:"learn-hop",type:"network.arpLearn",targetId:pc.id,params:{portId:lan.id,peerId:remote.id,peerPortId:remote.ports[0].id}});
+ assert.equal(result.status,"applied",JSON.stringify(result));
+ const entries=h.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:lan.id}).entries;
+ assert.deepEqual(entries,[{address:"192.168.10.1",mac:reg.getAssetInterfaceMac(rt.id,rt.ports[1].id).toLowerCase(),type:"dynamique"}]);
+ assert.notEqual(entries[0].mac,reg.getAssetInterfaceMac(remote.id,remote.ports[0].id).toLowerCase());
+});
