@@ -23,7 +23,7 @@ import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
-const printerIds=reg=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>p.type==="ethernet-rj45")).map(a=>a.id);
+const printerIds=reg=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))).map(a=>a.id);
 function printStateFor(reg,previous={}){
  return Object.fromEntries(printerIds(reg).map(id=>[id,createPrintServiceV1({registry:reg,printerAssetId:id,saved:previous[id]}).exportState()]));
 }
@@ -274,7 +274,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function dnsEngine(){
   return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
      const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
-     if(!x||!y||!["ethernet-rj45","wifi"].includes(x.medium)||!["ethernet-rj45","wifi"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
+     if(!x||!y||!["ethernet-rj45","ethernet-fibre","wifi"].includes(x.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
@@ -383,7 +383,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.applicationReachability":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","wifi"].includes(source.medium)||!["ethernet-rj45","wifi"].includes(target.medium))return {status:"unknown"};
+    if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","ethernet-fibre","wifi"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(target.medium))return {status:"unknown"};
     if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"unreachable"};
     return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
    }
@@ -395,7 +395,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "network.layer2":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId),target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45")return {status:"unavailable",success:false};
+    if(!source||!target||!["ethernet-rj45","ethernet-fibre"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre"].includes(target.medium))return {status:"unavailable",success:false};
     return observeAssemblyLayer2(registry,source.portId,target.portId);
    }
    case "network.ping":{
@@ -559,8 +559,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!own(printState,target))break;
     if(c.type==="print.submit"){
      if(!id(p.sourceAssetId)||p.sourceAssetId===target||!id(p.sourcePortId)||!id(p.targetPortId)||
-      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","wifi"].includes(m.medium)&&!m.configurationDeferred)||
-      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&m.medium==="ethernet-rj45"&&!m.configurationDeferred))break;
+      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred)||
+      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&["ethernet-rj45","ethernet-fibre"].includes(m.medium)&&!m.configurationDeferred))break;
     }else if(c.type==="print.setEnabled"&&typeof p.enabled!=="boolean")break;
     else if(c.type==="print.release"&&(!id(p.jobId)||typeof p.pin!=="string"))break;
     else if(c.type==="print.retry"&&!id(p.jobId))break;
