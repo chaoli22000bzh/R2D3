@@ -735,8 +735,7 @@ export function createAssetRegistry(saved){
  }
  if(new Set(s.panels.map(p=>p.id)).size!==s.panels.length)throw Error("Identifiants de panneaux en doublon");
  for(const a of s.assets)a.ports??=[];
- // Les valeurs explicites appartiennent au registre et restent intactes.
- // Les anciennes identités absentes seront rapprochées par MAC.4 avec les états réseau.
+ // Les identités attribuées appartiennent au registre et restent persistantes.
  function registeredMacs(){
   const identities=new Set();
   const reserve=(value,label)=>{
@@ -772,6 +771,18 @@ export function createAssetRegistry(saved){
   for(const p of ports)if(macEligible(p))p.macAddress=allocate(p.id);
   if(management&&asset.managementConfig&&!asset.boxConfig)
    asset.managementMacAddress=allocate("management");
+ }
+ // Les fiches de scénario sans identité reçoivent une MAC avant toute projection.
+ // Les identités déjà attribuées par le nouveau registre restent inchangées.
+ const occupied=registeredMacs();
+ for(const a of s.assets){
+  const allocate=interfaceId=>{
+   const value=allocateInterfaceMac({manufacturer:a.manufacturer,assetId:a.id,interfaceId,occupied});
+   occupied.add(value);return value;
+  };
+  for(const p of a.ports)if(macEligible(p)&&!Object.hasOwn(p,"macAddress"))p.macAddress=allocate(p.id);
+  if(a.managementConfig&&!a.boxConfig&&!Object.hasOwn(a,"managementMacAddress"))
+   a.managementMacAddress=allocate("management");
  }
  // Les occupations sont déduites de la liste canonique des câbles, jamais d’une seconde source de vérité.
  for(const a of s.assets)for(const p of a.ports)p.connectedCableIds=s.cables.flatMap(c=>c.ends.some(e=>e?.portId===p.id)?[c.id]:[]);
