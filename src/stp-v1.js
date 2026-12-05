@@ -7,7 +7,7 @@
  */
 import {createEngine} from "./r2d3-core.js";
 const error=(reason,status="unavailable")=>({status,success:false,reason});
-const ethernet=p=>p?.type==="ethernet-rj45"&&p.medium==="ethernet"&&p.connector==="RJ45";
+const ethernet=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type)&&p.medium==="ethernet";
 const live=a=>a?.status==="En service";
 const switcher=a=>a?.networkCapabilities?.includes("ethernet-switching");
 const managed=a=>a?.networkCapabilities?.includes("vlan");
