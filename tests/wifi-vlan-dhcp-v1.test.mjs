@@ -5,7 +5,7 @@ import {createWifiAccessPoint,configureWifiAp,getWifiConfig} from "../src/wifi-a
 import {addSwitchVlan,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
-import {requestWifiVlanDhcp} from "../src/wifi-vlan-dhcp-v1.js";
+import {requestWifiVlanDhcp,formatWifiVlanDhcpResult} from "../src/wifi-vlan-dhcp-v1.js";
 const good=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
  const registry=createAssetRegistry(),p=registry.createProfile("Switch L3").profile;
@@ -72,4 +72,37 @@ test("MAC.3 : DHCP Wi-Fi VLAN utilise la MAC du registre et conserve la MAC expl
  assert.ok(mac);
  assert.equal(requestWifiVlanDhcp(f.args).macAddress,mac);
  assert.equal(requestWifiVlanDhcp({...f.args,macAddress:"02-00-00-00-10-99"}).macAddress,"02-00-00-00-10-99");
+});
+
+test("Wi-Fi VLAN : résultat Core APIPA épuisée distinct d'une attribution APIPA",()=>{
+ const identity={clientId:"pc",vlanNumber:20,ssid:"INVITES",portId:"lan"};
+ const snapshot={runtime:{pc:{dhcpStatus:"apipa-exhausted"}},objectsById:{pc:{config:{
+  ipv4:{mode:"dhcp",interfaceId:"wifi-logical",address:null,prefix:null,lease:null},
+  networkOptions:{gateway:null,dns:[]},macAddress:"02-00-00-00-00-01"
+ }}}};
+ const gatewayPing={status:"ok",success:false};
+ const exhausted=formatWifiVlanDhcpResult(snapshot,identity,gatewayPing);
+ assert.equal(exhausted.success,false);
+ assert.equal(exhausted.code,"apipa-exhausted");
+ assert.match(exhausted.message,/épuisée/);
+ assert.equal(exhausted.address,null);
+ assert.equal(exhausted.prefix,null);
+ assert.equal(exhausted.lease,null);
+ assert.equal(exhausted.gateway,null);
+ assert.deepEqual(exhausted.dns,[]);
+ assert.equal(exhausted.gatewayReachable,false);
+ assert.equal(exhausted.vlanNumber,20);
+ assert.equal(exhausted.ssid,"INVITES");
+ assert.equal(exhausted.portId,"lan");
+ snapshot.runtime.pc.dhcpStatus="apipa";
+ Object.assign(snapshot.objectsById.pc.config.ipv4,{address:"169.254.10.20",prefix:16});
+ const assigned=formatWifiVlanDhcpResult(snapshot,identity,gatewayPing);
+ assert.equal(assigned.success,false,"Le succès historique signifie bail DHCP attribué");
+ assert.equal(assigned.code,"apipa");
+ assert.equal(assigned.address,"169.254.10.20");
+ assert.equal(assigned.prefix,16);
+ assert.equal(assigned.lease,null);
+ assert.equal(assigned.gateway,null);
+ assert.deepEqual(assigned.dns,[]);
+ assert.equal(assigned.gatewayReachable,false);
 });

@@ -313,3 +313,46 @@ test("MAC.3 : MAC du registre dans les baux box et après recréation de session
  const next=createBoxLanDhcpSession({...args,registry:restored});good(next);
  for(const c of saved.clients)assert.equal(next.engine.getSnapshot().objectsById[c.assetId].config.macAddress,c.mac);
 });
+
+test("Box DHCP : publication de l'épuisement APIPA efface l'ancienne configuration",()=>{
+ const f=fixture(),s=createBoxLanDhcpSession({registry:f.registry,boxId:f.box.asset.id,clients:f.clients});good(s);
+ const initial=s.request(f.wire1.id);good(initial);
+ const core=s.engine,dispatch=core.dispatch,getSnapshot=core.getSnapshot;
+ const id=s.clients.find(c=>c.assetId===f.wire1.id).clientId;
+ // Test du raccordement de l'adaptateur au résultat Core, pas de l'allocateur.
+ let exhausted=false;
+ core.dispatch=command=>{
+  if(command.type==="dhcp.request"&&command.targetId===id){exhausted=true;return {status:"applied"};}
+  return dispatch(command);
+ };
+ core.getSnapshot=()=>{
+  const snap=getSnapshot();
+  if(exhausted){
+   Object.assign(snap.objectsById[id].config.ipv4,{address:null,prefix:null,lease:null});
+   snap.objectsById[id].config.networkOptions={gateway:null,dns:[]};
+   snap.runtime[id]={dhcpStatus:"apipa-exhausted"};
+  }
+  return snap;
+ };
+ const exportState=core.exportState;
+ core.exportState=()=>exhausted?core.getSnapshot():exportState();
+ const result=s.request(f.wire1.id);good(result);
+ assert.equal(result.code,"apipa-exhausted");
+ const expected={mode:"dhcp",status:"connected",address:null,prefix:null,gateway:null,dns:[]};
+ assert.deepEqual(f.registry.getAsset(f.wire1.id).interfaceIpv4[f.wire1.ports[0].id],expected);
+ assert.equal(f.registry.getAsset(f.box.asset.id).boxConfig.dhcpState.clients.some(c=>c.assetId===f.wire1.id),false);
+ assert.deepEqual(restoreAssetRegistry(f.registry.exportState()).getAsset(f.wire1.id).interfaceIpv4[f.wire1.ports[0].id],expected);
+});
+
+test("Box APIPA : sessions distinctes sur le même LAN sans DHCP",()=>{
+ const f=fixture(),boxId=f.box.asset.id;
+ const lan=f.registry.getAsset(boxId).boxConfig.lan;
+ good(f.registry.setBoxLanConfig(boxId,{...lan,dhcpEnabled:false}));
+ const one=createBoxLanDhcpSession({registry:f.registry,boxId,clients:[f.clients[0]]});good(one);
+ const a=one.request(f.wire1.id);good(a);assert.equal(a.code,"apipa");
+ const two=createBoxLanDhcpSession({registry:f.registry,boxId,clients:[f.clients[1]]});good(two);
+ const b=two.request(f.wire2.id);good(b);assert.equal(b.code,"apipa");assert.notEqual(a.address,b.address);
+ const restored=restoreAssetRegistry(f.registry.exportState());
+ const again=createBoxLanDhcpSession({registry:restored,boxId,clients:[f.clients[0]]});good(again);
+ assert.equal(again.request(f.wire1.id).address,a.address);
+});
