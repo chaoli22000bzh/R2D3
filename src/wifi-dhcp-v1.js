@@ -32,7 +32,8 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  if(!coreRouter)return fail("missing_core_asset","Routeur absent du moteur DHCP.");
  const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
  if(clientPortId&&radios.length!==1||macAddress===undefined&&radios.length>1)return fail("ambiguous_interface","Préciser une interface Wi-Fi du client.");
- macAddress??=radios[0]?.macAddress??"02-00-00-00-10-01";
+ macAddress??=radios[0]?.macAddress;
+ if(!macAddress)return fail("missing_mac","Interface Wi-Fi sans adresse MAC.");
  const coreClient={id:clientId,kind:"pc-windows",name:client.name,ports:[{id:"wifi-logical",type:"rj45"}],
   config:{macAddress,ipv4:{interfaceId:"wifi-logical",mode:"dhcp",address:null,prefix:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}};
