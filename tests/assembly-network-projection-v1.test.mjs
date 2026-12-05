@@ -41,3 +41,11 @@ test("A2.2.2 - configuration statique par port, DHCP sans bail, radio non évalu
  assert.equal(p.mapping.find(o=>o.portId===wifi.id).radioAssociation,"not_evaluated");
  assert.equal(p.scenario.links.length,0);
 });
+
+test("MAC.3 : projection des MAC persistées et stabilité des identités",()=>{
+ const {h,a,b}=fixture(),p=read(h);
+ for(const asset of [a,b])for(const port of asset.ports){
+  assert.ok(port.macAddress);
+  assert.equal(p.scenario.objects.find(o=>o.id===asset.id+"/interface/"+port.id).config.macAddress,port.macAddress);
+ }
+});

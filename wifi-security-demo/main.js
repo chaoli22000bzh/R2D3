@@ -53,7 +53,7 @@ $("scan").addEventListener("click",()=>{
 });
 $("connect").addEventListener("click",()=>{
  const opts={registry,apId:ap.id,switchId:sw.id,clientId:client.id,ssidId:"ssid-10",
-   password:$("client-password").value,bands:bands(),security:capabilities(),macAddress:"02-00-00-00-10-01"};
+   password:$("client-password").value,bands:bands(),security:capabilities()};
  const auth=associateWifiClient(registry,opts);
  if(!auth.success){show("result","Association refusée : "+auth.message+" ("+auth.code+").",false);return;}
  const lease=requestWifiVlanDhcp(opts);

@@ -19,7 +19,7 @@ for(const [name,path,sha] of vendors){
  if(mode==="lab"||name==="identity-access-core.js"||name==="cybernet.json")equalBytes(local,readFileSync(resolve(root,"identity-access-v1",path)),name);
 }
 if(mode==="lab"){
- for(const name of ["identity-access-host.js","smb-scan-client-v1.js","scan-service-v1.js","scan-progress-ui-v1.js","mfc-admin-ui-v1.js","mfc-admin-ui-v1.css","storage-core-v1.js","storage-explorer-adapter-v2.js","device-journal-v1.js","asset-profiles.js","r2d3-core.js"]){
+ for(const name of ["identity-access-host.js","smb-scan-client-v1.js","scan-service-v1.js","scan-progress-ui-v1.js","mfc-admin-ui-v1.js","mfc-admin-ui-v1.css","storage-core-v1.js","storage-explorer-adapter-v2.js","device-journal-v1.js","asset-profiles.js","r2d3-core.js","mac-address-v1.js","mac-oui-registry-v1.js"]){
   equalBytes(readFileSync("src/"+name),readFileSync(resolve(root,"r2d3-v1",name)),name);
  }
  equalBytes(readFileSync("src/cloud-scan-client-v1.js"),readFileSync(resolve(root,"r2d3-v1/cloud-scan-client-v1.js")),"cloud-scan-client-v1.js");
@@ -27,3 +27,5 @@ if(mode==="lab"){
 }
 assert.throws(()=>equalBytes(Buffer.from("a"),Buffer.from("b"),"témoin négatif"),/Divergence binaire/);
 console.log("PASS convergence A3.4 ("+mode+")");
+
+// MAC.7 : recette groupée sur la fusion de la PR avec main.

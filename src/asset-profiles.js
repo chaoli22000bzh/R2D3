@@ -2,6 +2,7 @@ import {validDnsConfig} from "./r2d3-core.js";
 import {defaultWifiRadios,validWifiRadios} from "./wifi-radio-config-v1.js";
 import {capacityMB,analyzeLayout,changeLayout,diskSupports,validateDiskLayout} from "./storage-layout-v2.js";
 import {inspectAssetRaid} from "./raid-r2d3-adapter.js";
+import {allocateInterfaceMac,normalizeInterfaceMac} from "./mac-address-v1.js";
 /* R2D3 : profils descriptifs R2, sans simulation de protocoles. */
 const clone=x=>JSON.parse(JSON.stringify(x));
 const trim=x=>String(x??"").trim();
@@ -144,6 +145,7 @@ const portTypes={
 const portGroupValid=g=>g&&Object.hasOwn(portTypes,g.type)&&/^[A-Za-z][A-Za-z0-9_-]{0,19}$/.test(g.prefix||"")&&Number.isInteger(g.count)&&g.count>=1&&g.count<=128&&Number.isInteger(g.start)&&g.start>=0&&g.start<=9999;
 const portNames=g=>Array.from({length:g.count},(_,i)=>g.prefix+String(g.start+i).padStart(g.digits,"0"));
 const isRj45=p=>p?.type==="ethernet-rj45"&&p?.medium==="ethernet";
+const macEligible=p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p?.type);
 const vlanDefault=asset=>({
  assetId:asset.id,vlans:[{id:"vlan-1",number:1,name:"Défaut"}],nextVlanId:2,
  ports:Object.fromEntries(asset.ports.filter(isRj45).map(p=>[p.id,{mode:"access",vlanId:"vlan-1"}]))
@@ -733,6 +735,55 @@ export function createAssetRegistry(saved){
  }
  if(new Set(s.panels.map(p=>p.id)).size!==s.panels.length)throw Error("Identifiants de panneaux en doublon");
  for(const a of s.assets)a.ports??=[];
+ // Les identités attribuées appartiennent au registre et restent persistantes.
+ function registeredMacs(){
+  const identities=new Set();
+  const reserve=(value,label)=>{
+   const key=normalizeInterfaceMac(value);
+   if(!key)throw Error("Adresse MAC invalide : "+label);
+   if(identities.has(key))throw Error("Collision MAC : "+label+" ("+value+")");
+   identities.add(key);
+  };
+  for(const a of s.assets){
+   for(const p of a.ports)if(Object.hasOwn(p,"macAddress")){
+    if(!macEligible(p))throw Error("MAC sur port non réseau : "+p.id);
+    reserve(p.macAddress,a.id+"/"+p.id);
+   }
+   if(Object.hasOwn(a,"managementMacAddress")){
+    if(!a.managementConfig||a.boxConfig)throw Error("MAC de gestion sans interface de gestion : "+a.id);
+    reserve(a.managementMacAddress,a.id+"/management");
+   }
+  }
+  return identities;
+ }
+ registeredMacs();
+ function assignNewMacs(asset,ports,{management=false}={}){
+  const occupied=registeredMacs();
+  // Réserver aussi les identités de clients dont le bail subsiste dans une box.
+  for(const a of s.assets)for(const client of a.boxConfig?.dhcpState?.clients??[]){
+   const key=normalizeInterfaceMac(client.mac);
+   if(key)occupied.add(key);
+  }
+  const allocate=interfaceId=>{
+   const mac=allocateInterfaceMac({manufacturer:asset.manufacturer,assetId:asset.id,interfaceId,occupied});
+   occupied.add(mac);return mac;
+  };
+  for(const p of ports)if(macEligible(p))p.macAddress=allocate(p.id);
+  if(management&&asset.managementConfig&&!asset.boxConfig)
+   asset.managementMacAddress=allocate("management");
+ }
+ // Les fiches de scénario sans identité reçoivent une MAC avant toute projection.
+ // Les identités déjà attribuées par le nouveau registre restent inchangées.
+ const occupiedMacs=registeredMacs();
+ for(const a of s.assets){
+  const allocate=interfaceId=>{
+   const value=allocateInterfaceMac({manufacturer:a.manufacturer,assetId:a.id,interfaceId,occupied:occupiedMacs});
+   occupiedMacs.add(value);return value;
+  };
+  for(const p of a.ports)if(macEligible(p)&&!Object.hasOwn(p,"macAddress"))p.macAddress=allocate(p.id);
+  if(a.managementConfig&&!a.boxConfig&&!Object.hasOwn(a,"managementMacAddress"))
+   a.managementMacAddress=allocate("management");
+ }
  // Les occupations sont déduites de la liste canonique des câbles, jamais d’une seconde source de vérité.
  for(const a of s.assets)for(const p of a.ports)p.connectedCableIds=s.cables.flatMap(c=>c.ends.some(e=>e?.portId===p.id)?[c.id]:[]);
  for(const infra of [...s.wallOutlets,...s.panels])for(const slot of infra.ports)for(const p of [slot.front,slot.back])p.connectedCableIds=s.cables.flatMap(c=>c.ends.some(e=>e?.portId===p.id)?[c.id]:[]);
@@ -1193,8 +1244,13 @@ export function createAssetRegistry(saved){
   const names=portNames(g),used=new Set(a.ports.map(p=>p.name));
   if(names.some(n=>used.has(n)))return result(false,"port_name_exists","Un port de cet équipement porte déjà ce nom.");
   if(a.networkCapabilities.includes("ipv4-router")&&(g.type==="ethernet-rj45"||g.type==="ethernet-fibre"))return result(false,"router_ports_fixed","Nombre de ports Ethernet du routeur figé.");
-   const extensionId="extension-"+s.nextPortGroup++;
+  const beforeGroup=s.nextPortGroup,beforePort=s.nextPort;
+  const extensionId="extension-"+s.nextPortGroup++;
   const ports=buildPorts([{...g,id:extensionId}],"extension");
+  try{assignNewMacs(a,ports);}catch(e){
+   s.nextPortGroup=beforeGroup;s.nextPort=beforePort;
+   return result(false,"mac_allocation_failed",e.message);
+  }
   a.ports.push(...ports);
   if(a.vlanConfig)for(const p of ports.filter(isRj45))a.vlanConfig.ports[p.id]={mode:"access",vlanId:"vlan-1"};
   s.revision++;
@@ -1446,10 +1502,11 @@ export function createAssetRegistry(saved){
  function createAsset(profileId,info){
   const p=getP(profileId);if(!p)return result(false,"not_found","Profil introuvable.");
   if(p.networkCapabilities.includes("box-internet"))
-   return createBoxComposite(info?.name,profileId);
+   return createBoxComposite(info?.name,profileId,info?.manufacturer);
   const name=trim(info?.name);if(!name)return result(false,"invalid_name","Nom de matériel obligatoire.");
   const status=info.status||"En service";
   if(!["En service","Hors service","En stock"].includes(status))return result(false,"invalid_status","Statut incorrect.");
+  const beforeAsset=s.nextAsset,beforePort=s.nextPort;
   const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(p.portGroups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe:p.poe};
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
@@ -1470,6 +1527,10 @@ export function createAssetRegistry(saved){
    a.dnsServerConfig={assetId:a.id,enabled:false,zones:[]};
   if(a.networkCapabilities.includes("ipv4-router"))a.routerConfig=routerDefaults(a);
    if(a.networkCapabilities.includes("wifi-ap")){a.wifiConfig=wifiDefault(a);a.managementConfig??=managementDefault(a);}
+   try{assignNewMacs(a,a.ports,{management:true});}catch(e){
+    s.nextAsset=beforeAsset;s.nextPort=beforePort;
+    return result(false,"mac_allocation_failed",e.message);
+   }
    s.assets.push(a);s.revision++;return result(true,"asset_created","Matériel créé.",{asset:clone(a)});
  }
  function setBoxMode(id,mode){
@@ -1699,13 +1760,14 @@ export function createAssetRegistry(saved){
 
  // Création atomique de la structure d'une box : un actif, deux câbles internes
  // canoniques, visibles par le moteur mais protégés du brassage utilisateur.
- function createBoxComposite(name="BOX-01",existingProfileId=null){
+ function createBoxComposite(name="BOX-01",existingProfileId=null,manufacturer=""){
   name=trim(name);
   if(!name)return result(false,"invalid_name","Nom de box obligatoire.");
   const old=existingProfileId?s.profiles.find(p=>p.id===existingProfileId):
    s.profiles.find(p=>p.networkCapabilities.includes("box-internet"));
   if(existingProfileId&&!old?.networkCapabilities.includes("box-internet"))
    return result(false,"invalid_profile","Profil de box invalide.");
+  const beforeCounters={nextProfile:s.nextProfile,nextPortGroup:s.nextPortGroup,nextAsset:s.nextAsset,nextPort:s.nextPort};
   const profileId=old?.id??"profile-"+s.nextProfile++;
   const groups=old?.portGroups??[
    {id:"group-"+s.nextPortGroup++,type:"ethernet-rj45",prefix:"WAN",start:1,count:1,digits:1},
@@ -1718,6 +1780,9 @@ export function createAssetRegistry(saved){
    networkCapabilities:["box-internet"],poe:false};
   const id="asset-"+s.nextAsset++;
   const ports=buildPorts(groups,"integrated");
+  try{assignNewMacs({id,manufacturer:trim(manufacturer)},ports);}catch(e){
+   Object.assign(s,beforeCounters);return result(false,"mac_allocation_failed",e.message);
+  }
   const byName=key=>ports.find(p=>p.name===key).id;
   const internalPortIds=[byName("LAN5"),byName("LAN6"),byName("RTLAN1"),byName("APETH1")];
   const links=[
@@ -1756,7 +1821,7 @@ export function createAssetRegistry(saved){
   const index=Array.from({length:210},(_,i)=>i+20).find(n=>!occupied.has("90.14.10."+n));
   if(index===undefined)return result(false,"box_wan_pool_full","Plage WAN simulée épuisée.");
   config.wanDhcpLease=boxWanLease("90.14.10."+index);
-  const asset={id,profileId,name,manufacturer:"",model:"",serialNumber:"",
+  const asset={id,profileId,name,manufacturer:trim(manufacturer),model:"",serialNumber:"",
    status:"En service",location:"",placeId:null,reservable:false,values:{},
    ports,networkCapabilities:["box-internet"],poe:false,boxConfig:config};
   if(!old)s.profiles.push(profile);
@@ -1765,6 +1830,12 @@ export function createAssetRegistry(saved){
    asset:clone(asset),config:clone(config)});
  }
 
+ function getAssetInterfaceMac(assetId,interfaceId){
+  const a=getA(assetId);
+  if(!a)return null;
+  if(interfaceId==="management")return a.managementMacAddress??null;
+  return a.ports.find(p=>p.id===interfaceId&&macEligible(p))?.macAddress??null;
+ }
  function listAssetNetworkInterfaces(assetId){
   const a=getA(assetId);
   if(!a)return [];
@@ -1844,7 +1915,7 @@ export function createAssetRegistry(saved){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
- return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 

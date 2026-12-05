@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createEngine} from "../src/r2d3-core.js";
+import {allocateInterfaceMac} from "../src/mac-address-v1.js";
 
 const base=JSON.parse(readFileSync(new URL("../scenarios/atelier-dhcp-admin-v1.json",import.meta.url),"utf8"));
 function scenarioSixClients(){
@@ -14,7 +15,7 @@ function scenarioSixClients(){
  for(let number=3;number<=6;number++){
    const id="pc-dhcp-0"+number;
    const pc=structuredClone(template);
-   pc.id=id;pc.name="PC"+number;pc.config.macAddress="02-52-32-44-33-0"+number;
+   pc.id=id;pc.name="PC"+number;pc.config.macAddress=allocateInterfaceMac({assetId:id,interfaceId:"eth0",occupied:s.objects.flatMap(o=>o.config.macAddress?[o.config.macAddress]:[])});
    pc.config.ipv4.address=null;pc.config.ipv4.prefix=null;pc.config.ipv4.lease=null;
    s.objects.push(pc);
    sw.ports.push({id:String(number+1),type:"rj45"});
@@ -60,7 +61,7 @@ test("STATIC-04 : conflit statique ajoute apres bail et renouvellement T1",()=>{
 });
 test("STATIC-05 : reservation MAC et exclusion restent prioritaires",()=>{
  const e=createEngine(scenarioSixClients());
- assert.equal(command(e,"reserve","dhcp.configurePool","srv-dhcp",{reservations:[{mac:"02-52-32-44-33-02",address:"192.168.10.110"}],exclusions:["192.168.10.105"]}).status,"applied");
+ assert.equal(command(e,"reserve","dhcp.configurePool","srv-dhcp",{reservations:[{mac:base.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.10.110"}],exclusions:["192.168.10.105"]}).status,"applied");
  assert.equal(command(e,"first","dhcp.request","pc-dhcp-01").status,"applied");
  assert.equal(command(e,"second","dhcp.request","pc-dhcp-02").status,"applied");
  assert.equal(e.getSnapshot().objectsById["pc-dhcp-02"].config.ipv4.address,"192.168.10.110");

@@ -44,8 +44,8 @@ function initialize(){
    {id:"ssid-20",name:"LYCEE-INVITES",enabled:true,security:"wpa2-personal",password:"Invites2026!",bands:["2.4"],clientIsolation:true,vlanNumber:20}
   ]}));
   session=ok(createWifiInterVlanSession({registry,apId:ap.id,switchId:sw.id,clients:[
-   {clientId:clients[0].id,ssidId:"ssid-10",password:"Ciel2026!",bands:["5"],macAddress:"02-00-00-00-10-01"},
-   {clientId:clients[1].id,ssidId:"ssid-20",password:"Invites2026!",bands:["2.4"],macAddress:"02-00-00-00-20-01"}
+   {clientId:clients[0].id,ssidId:"ssid-10",password:"Ciel2026!",bands:["5"]},
+   {clientId:clients[1].id,ssidId:"ssid-20",password:"Invites2026!",bands:["2.4"]}
   ]}));
   $("ip-10").textContent=session.clients[0].address;
   $("ip-20").textContent=session.clients[1].address;

@@ -56,7 +56,7 @@ test("MULTIPOOL-05 : ajout et validation atomique, pas de recouvrement",()=>{
 });
 test("MULTIPOOL-06 : reservations par pool et export restauration",()=>{
  const e=createEngine(scenario);
- assert.equal(issue(e,"reserve","dhcp.updatePool","srv-dhcp",{poolId:"reseau-b",changes:{reservations:[{mac:"02-52-32-44-33-02",address:"192.168.20.105"}]}}).status,"applied");
+ assert.equal(issue(e,"reserve","dhcp.updatePool","srv-dhcp",{poolId:"reseau-b",changes:{reservations:[{mac:scenario.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.20.105"}]}}).status,"applied");
  request(e,"pc2","pc-dhcp-02","reseau-b");
  assert.equal(pc(e,"pc-dhcp-02").address,"192.168.20.105");
  const saved=e.exportState();

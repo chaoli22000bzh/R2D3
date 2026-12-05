@@ -23,7 +23,8 @@
           "mode": "static",
           "address": "192.168.10.20",
           "prefix": 24
-        }
+        },
+        "macAddress": "02-00-03-84-48-01"
       },
       "runtime": {}
     },
@@ -64,7 +65,8 @@
           "mode": "static",
           "address": "192.168.10.50",
           "prefix": 24
-        }
+        },
+        "macAddress": "02-00-03-F1-65-D8"
       },
       "runtime": {}
     },
@@ -84,7 +86,8 @@
           "mode": "static",
           "address": "192.168.10.30",
           "prefix": 24
-        }
+        },
+        "macAddress": "02-00-03-AA-EC-22"
       },
       "runtime": {}
     }

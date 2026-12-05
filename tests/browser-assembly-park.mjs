@@ -15,9 +15,17 @@ try{
   await setZoom(50);await archir.locator("svg[data-zoom-level=overview]").waitFor();
   await setZoom(80);await archir.locator("svg[data-zoom-level=intermediate]").waitFor();
   await setZoom(100);await archir.locator("svg[data-zoom-level=detail]").waitFor();
-  const isolated=await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).boundingBox();
-  const routerBox=await archir.getByRole("button",{name:/^RTR-DHCP /}).boundingBox();
-  assert.ok(isolated&&routerBox&&Math.abs(isolated.y-routerBox.y)<10,"Les isolés doivent partager une rangée sur écran large");
+  // Mesurer le même rendu SVG : un redimensionnement peut remplacer le graphe entre deux appels Playwright.
+  await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).waitFor({state:"visible"});
+  await archir.getByRole("button",{name:/^RTR-DHCP /}).waitFor({state:"visible"});
+  const positions=await archir.evaluate(root=>{
+   const graph=root.querySelector('svg[data-zoom-level="detail"]');
+   const nodes=Array.from(graph?.querySelectorAll('g[data-asset-id]')??[]);
+   const measure=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {y:r.y,width:r.width,height:r.height};};
+   return {pc:measure(nodes.find(n=>n.getAttribute("aria-label")==="PC01 Ordinateur")),router:measure(nodes.find(n=>n.getAttribute("aria-label")?.startsWith("RTR-DHCP ")))};
+  });
+  assert.ok(positions.pc?.width>0&&positions.pc?.height>0&&positions.router?.width>0&&positions.router?.height>0,"Les deux isolés doivent être visibles : "+JSON.stringify(positions));
+  assert.ok(Math.abs(positions.pc.y-positions.router.y)<10,"Les isolés doivent partager une rangée sur écran large : "+JSON.stringify(positions));
   assert.equal(await archir.getByRole("button",{name:"SW-L3 Switch L3",exact:true}).locator("[data-switch-level]").textContent(),"L3");
   await archir.getByRole("button",{name:"SW-L3 Switch L3",exact:true}).click();
   assert.equal(await inventory.locator("[name=asset-name]").inputValue(),"SW-L3");

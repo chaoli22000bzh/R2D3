@@ -7,10 +7,6 @@ import {createBoxLanDhcpSession} from "./box-lan-dhcp-v1.js?dhcp-sync-v1=1";
 import {ethernetPortReachable} from "./ethernet-switching-v1.js?dhcp-wired-v1=1";
 
 const fail=(code,message)=>({success:false,code,message});
-const mac=id=>{
- const n=Number(String(id).match(/\d+$/)?.[0]??0);
- return [2,0,1,(n>>>16)&255,(n>>>8)&255,n&255].map(x=>x.toString(16).padStart(2,"0").toUpperCase()).join("-");
-};
 const isLive=a=>a?.status==="En service";
 const isWifi=p=>p?.type==="wifi";
 const clientId=(assetId,portId)=>assetId+"/interface/"+portId;
@@ -21,7 +17,7 @@ function noServer(registry,asset,port){
  const objects=ports.map(p=>({
   id:clientId(asset.id,p.id),kind:"pc-windows",name:asset.name+" / "+p.name,
   ports:[{id:p.id,type:"rj45"}],
-  config:{macAddress:mac(p.id),ipv4:{interfaceId:p.id,mode:"dhcp",address:null,prefix:null,lease:null},
+  config:{macAddress:registry.getAssetInterfaceMac(asset.id,p.id),ipv4:{interfaceId:p.id,mode:"dhcp",address:null,prefix:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}
  }));
  const scenario={format:"r2d3-scenario",schemaVersion:1,

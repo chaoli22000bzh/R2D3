@@ -12,11 +12,6 @@ const fail=(code,message)=>({success:false,code,message});
 const copy=x=>JSON.parse(JSON.stringify(x));
 const ethernet=a=>a?.ports.filter(p=>p.type==="ethernet-rj45")??[];
 const live=a=>a?.status==="En service";
-const mac=(id)=>{
- const n=Number(String(id).match(/\d+$/)?.[0]??0);
- return [2,0,1,(n>>>16)&255,(n>>>8)&255,n&255]
-  .map(x=>x.toString(16).padStart(2,"0").toUpperCase()).join("-");
-};
 const routerId=id=>id+"/router";
 const wifiId=id=>id+"/wifi";
 
@@ -64,13 +59,13 @@ function admitClient(registry,box,entry){
  }
  return fail("invalid_medium","Type de raccordement inconnu.");
 }
-function coreClient(entry){
+function coreClient(entry,macAddress){
  const a=entry.client;
  // Le lien radio/L2 est projeté comme un lien IP Core logique après validation
  // par les composants Wi-Fi et câblage. Aucun faux câble n'est enregistré.
  return {id:entry.clientId,kind:"pc-windows",name:a.name+(entry.clientId!==a.id?" · "+entry.port.name:""),
   ports:[{id:entry.port.id,type:"rj45"}],
-  config:{macAddress:mac(entry.port.id),
+  config:{macAddress,
    ipv4:{interfaceId:entry.port.id,mode:"dhcp",address:null,prefix:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}};
 }
@@ -119,11 +114,21 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
  const priorObjects=holders.map(c=>({
   id:holderId(c),kind:"pc-windows",name:"Bail DHCP réservé",
   ports:[{id:c.portId,type:"rj45"}],
-  config:{macAddress:mac(c.portId),
+  config:{macAddress:c.mac,
    ipv4:{interfaceId:c.portId,mode:"dhcp",address:null,prefix:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}
  }));
- const objects=[server,...accepted.map(coreClient),...priorObjects];
+ const clientObjects=[];
+ for(const a of accepted){
+  const previous=known.get(a.client.id+"|"+a.port.id);
+  const registered=registry.getAssetInterfaceMac(a.client.id,a.port.id);
+  const retained=previous?.lease.expires>persisted.clock?previous.mac:null;
+  if(registered&&retained&&registered.toUpperCase()!==retained.toUpperCase())
+   return fail("mac_identity_conflict","Adresse MAC du registre différente du bail DHCP conservé.");
+  if(!registered)return fail("missing_mac","Interface sans adresse MAC dans le registre.");
+  clientObjects.push(coreClient(a,registered));
+ }
+ const objects=[server,...clientObjects,...priorObjects];
  const scenario={format:"r2d3-scenario",schemaVersion:1,
   scenarioId:"box-lan-"+box.id,scenarioVersion:"1.0.0",
   capabilities:{network:true},objects,links};
@@ -139,7 +144,7 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
    const previous=known.get(key);
    if(!previous||previous.lease.expires<=persisted.clock)continue;
    const target=snapshot.objectsById[id];
-   target.config.macAddress=mac(key.slice(key.indexOf("|")+1));
+   // La MAC est définie par le registre ou le bail conservé ; ne pas la recalculer.
    target.config.ipv4={interfaceId:target.config.ipv4.interfaceId,mode:"dhcp",
     address:previous.address,prefix:previous.prefix,lease:copy(previous.lease)};
    target.config.networkOptions={gateway:previous.gateway,dns:copy(previous.dns)};

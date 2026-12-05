@@ -7,7 +7,7 @@ import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createEngine} from "../src/r2d3-core.js";
 import {requestDirectDhcpCandidate,observeDirectDhcp} from "../src/assembly-network-dhcp-v1.js";
-import {projectAssemblyNetwork,interfaceObjectId,interfaceMacAddress} from "../src/assembly-network-projection-v1.js";
+import {projectAssemblyNetwork,interfaceObjectId} from "../src/assembly-network-projection-v1.js";
 import {addSwitchVlan,setSwitchAccessPort} from "../src/vlan-v1.js";
 import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
@@ -328,7 +328,7 @@ test("A2.3.5a : modification puis suppression de plage, bail client inchangé",(
  assert.equal(bad.status,"rejected");assert.deepEqual(h.exportState(),before);
 });
 
-test("A2.3.5b : migration V1 et projection historique A2.2 V2 avec routeur DHCP",()=>{
+test("A2.3.5b : restauration V1 et refus de projection V2 incomplète avec routeur DHCP",()=>{
  const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a235migration",scenarioVersion:"1",registry:f.reg.exportState()};
  const a=createAssembly({scenario});
  const cmd={commandVersion:1,id:"rename",type:"asset.update",targetId:f.pc.id,params:{info:{name:"PC-migre"}}};
@@ -338,7 +338,8 @@ test("A2.3.5b : migration V1 et projection historique A2.2 V2 avec routeur DHCP"
  delete old.modules.network.objectsById[routerKey].config.dhcpPools;
  delete old.modules.network.objectsById[routerKey].config.dhcpEnabled;
  for(const o of Object.values(old.modules.network.objectsById))delete o.config.macAddress;
- assert.deepEqual(createAssembly({scenario,savedState:old}).exportState(),expected);
+ assert.throws(()=>createAssembly({scenario,savedState:old}));
+ assert.deepEqual(createAssembly({scenario,savedState:expected}).exportState(),expected);
  const v1=structuredClone(old);v1.schemaVersion=1;delete v1.modules.network;
  const migrated=createAssembly({scenario,savedState:v1});
  assert.deepEqual(migrated.getSnapshot(),a.getSnapshot());
@@ -436,9 +437,9 @@ test("A2.3.7 : DHCP autonome direct, autorité commune, renouvellement, arrêt e
  assert.equal(req(9,f.lan).configuration.address,"192.168.10.100");
 });
 
-test("A2.3.7b : MAC stable par interface, réservation, exclusion et migration V2",()=>{
- const f=fixture(),mac=interfaceMacAddress(f.lan.id),other=interfaceMacAddress(f.lan2.id);
- assert.notEqual(mac,other);assert.match(mac,/^02-00-01-(?:[0-9A-F]{2}-){2}[0-9A-F]{2}$/);
+test("A2.3.7b : MAC stable par interface, réservation, exclusion et restauration V2",()=>{
+ const f=fixture(),mac=f.reg.getAssetInterfaceMac(f.pc.id,f.lan.id),other=f.reg.getAssetInterfaceMac(f.pc.id,f.lan2.id);
+ assert.notEqual(mac,other);assert.match(mac,/^02-00-03-(?:[0-9A-F]{2}-){2}[0-9A-F]{2}$/);
  const pool={...f.pool,exclusions:["192.168.10.100"],reservations:[{mac,address:"192.168.10.105"}]};
  ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:true,pools:[pool]}));
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a237mac",scenarioVersion:"1",registry:f.reg.exportState()};
@@ -451,7 +452,8 @@ test("A2.3.7b : MAC stable par interface, réservation, exclusion et migration V
  assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t1");
  const saved=h.exportState(),old=structuredClone(saved);
  for(const o of Object.values(old.modules.network.objectsById))delete o.config.macAddress;
- h=createAssembly({scenario,savedState:old});assert.deepEqual(h.exportState(),saved);
+ assert.throws(()=>createAssembly({scenario,savedState:old}));
+ h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
  const bad=structuredClone(saved);bad.modules.network.objectsById[key].config.macAddress=other;
  assert.throws(()=>createAssembly({scenario,savedState:bad}));
  cmd(3,"cable.detach",f.cable.id,{end:0});

@@ -34,8 +34,8 @@ function fixture(){
   {id:"ssid-20",name:"LYCEE-INVITES",enabled:true,security:"wpa2-personal",password:"Invites2026!",bands:["2.4"],clientIsolation:true,vlanNumber:20}
  ]}));
  const clients=[
-  {clientId:ids[0],ssidId:"ssid-10",password:"Ciel2026!",bands:["5"],macAddress:"02-00-00-00-10-01"},
-  {clientId:ids[1],ssidId:"ssid-20",password:"Invites2026!",bands:["2.4"],macAddress:"02-00-00-00-20-01"}
+  {clientId:ids[0],ssidId:"ssid-10",password:"Ciel2026!",bands:["5"]},
+  {clientId:ids[1],ssidId:"ssid-20",password:"Invites2026!",bands:["2.4"]}
  ];
  const start=()=>createWifiInterVlanSession({registry,apId:ap.id,switchId:sw.id,clients});
  return {registry,sw,ap,cable,clients,start};

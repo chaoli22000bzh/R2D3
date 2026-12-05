@@ -39,8 +39,8 @@ function initialize(){
   id:"lycee",name:"LYCEE-CIEL",enabled:true,security:"wpa2-personal",
   password:"Ciel2026!",bands:["5"],clientIsolation:false,vlanNumber:10
  }]}));
- const associations=clients.map((pc,i)=>({clientId:pc.id,password:"Ciel2026!",
-  bands:["5"],macAddress:"02-00-00-00-10-0"+(i+1)}));
+ const associations=clients.map(pc=>({clientId:pc.id,password:"Ciel2026!",
+  bands:["5"]}));
  session=createWifiIsolationSession({registry,apId:ap.id,switchId:sw.id,ssidId:"lycee",clients:associations});
  good(session);
  $("ip-1").textContent=session.addresses[0];$("ip-2").textContent=session.addresses[1];

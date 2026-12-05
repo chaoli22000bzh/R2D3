@@ -42,7 +42,7 @@ function initialize(){
 }
 function pcObject(){
  return {id:pc.id,kind:"pc-windows",name:pc.name,ports:[{id:pc.ports[0].id,type:"rj45"}],
-  config:{macAddress:"02-00-00-00-10-01",ipv4:{interfaceId:pc.ports[0].id,
+  config:{macAddress:reg.getAssetInterfaceMac(pc.id,pc.ports[0].id),ipv4:{interfaceId:pc.ports[0].id,
    mode:"dhcp",address:null,prefix:null,lease:null},networkOptions:{gateway:null,dns:[]}}};
 }
 function localEngine(){
@@ -55,7 +55,7 @@ function localEngine(){
 function relayEngine(){
  const srv={id:server.id,kind:"dhcp-server",name:server.name,
   ports:[{id:server.ports[0].id,type:"rj45"}],
-  config:{ipv4:{interfaceId:server.ports[0].id,mode:"static",address:"192.168.20.2",prefix:24},
+  config:{macAddress:reg.getAssetInterfaceMac(server.id,server.ports[0].id),ipv4:{interfaceId:server.ports[0].id,mode:"static",address:"192.168.20.2",prefix:24},
    dhcpEnabled:true,dhcpPools:[{id:"client10",start:"192.168.10.120",end:"192.168.10.130",
      prefix:24,gateway:"192.168.10.1",dns:["192.168.20.2"],leaseSeconds:3600}]}};
  return createEngine({format:"r2d3-scenario",schemaVersion:1,scenarioId:"router-helper",

@@ -29,8 +29,7 @@ function fixture(){
  const ssid={id:"lycee",name:"LYCEE-CIEL",enabled:true,security:"wpa2-personal",
   password:"Ciel2026!",bands:["5"],clientIsolation:false,vlanNumber:10};
  good(configureWifiAp(registry,ap.id,{ssids:[ssid]}));
- const clients=[pc1,pc2].map((pc,i)=>({clientId:pc.id,password:"Ciel2026!",bands:["5"],
-  macAddress:"02-00-00-00-10-0"+(i+1)}));
+ const clients=[pc1,pc2].map(pc=>({clientId:pc.id,password:"Ciel2026!",bands:["5"]}));
  const start=()=>createWifiIsolationSession({registry,apId:ap.id,switchId:sw.id,ssidId:"lycee",clients});
  const isolation=enabled=>{const config=getWifiConfig(registry,ap.id);config.ssids[0].clientIsolation=enabled;good(registry.setAssetWifiConfig(ap.id,config));};
  return {registry,sw,ap,pc1,pc2,cable,clients,start,isolation};

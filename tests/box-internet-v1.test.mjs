@@ -119,6 +119,7 @@ test("Bridge DHCP : PC LAN 1 reçoit son bail Internet via le Core, aucun PAT",(
  const session=createBoxBridgeInternetSession({registry:f.registry,boxId:id,
   clients:[{assetId:f.a.id}],services:f.services});yes(session);
  assert.ok(session.dhcpEngine?.dispatch,"Core DHCP commun attendu");
+ assert.equal(session.dhcpEngine.getSnapshot().objectsById[f.a.id].config.macAddress,f.registry.getAssetInterfaceMac(f.a.id,f.a.ports[0].id));
  const result=session.request({clientId:f.a.id,targetAddress:"80.10.246.50"});yes(result);
  assert.equal(result.client.mode,"dhcp");
  assert.equal(result.client.address,wan.address);

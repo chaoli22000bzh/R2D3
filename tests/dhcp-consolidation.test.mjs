@@ -44,7 +44,7 @@ test("CONSOL-DHCP-04 : reservation differente empeche le renouvellement T1 de l'
  const e=createEngine(scenario);
  request(e,"initial","pc-dhcp-02");
  assert.equal(address(e,"pc-dhcp-02"),"192.168.10.100");
- configure(e,"reserve-new",{reservations:[{mac:"02-52-32-44-33-02",address:"192.168.10.105"}]});
+ configure(e,"reserve-new",{reservations:[{mac:scenario.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.10.105"}]});
  advance(e,"t1",12);
  assert.equal(e.getSnapshot().runtime["pc-dhcp-02"].dhcpLeasePhase,"t1-failed");
  assert.equal(address(e,"pc-dhcp-02"),"192.168.10.100");

@@ -9,7 +9,7 @@ import {createEngine} from "./r2d3-core.js";
 import {createRouterDhcpCoreObject,getRouterDhcpConfig} from "./router-dhcp-service-v1.js";
 import {associateWifiClient} from "./wifi-ap-v1.js";
 const fail=(code,message)=>({success:false,code,message});
-export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="ssid-1",password="",bands=["2.4","5"],security=["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],macAddress="02-00-00-00-10-01"}={}){
+export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="ssid-1",password="",bands=["2.4","5"],security=["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"],macAddress,clientPortId}={}){
  const association=associateWifiClient(registry,{apId,ssidId,password,bands,security});
  if(!association.success)return association;
  const ap=registry.getAsset(apId),router=registry.getAsset(routerId),client=registry.getAsset(clientId);
@@ -30,6 +30,10 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
  const coreRouter=createRouterDhcpCoreObject(registry,routerId);
  if(!coreRouter)return fail("missing_core_asset","Routeur absent du moteur DHCP.");
+ const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
+ if(clientPortId&&radios.length!==1||macAddress===undefined&&radios.length>1)return fail("ambiguous_interface","Préciser une interface Wi-Fi du client.");
+ macAddress??=radios[0]?.macAddress;
+ if(!macAddress)return fail("missing_mac","Interface Wi-Fi sans adresse MAC.");
  const coreClient={id:clientId,kind:"pc-windows",name:client.name,ports:[{id:"wifi-logical",type:"rj45"}],
   config:{macAddress,ipv4:{interfaceId:"wifi-logical",mode:"dhcp",address:null,prefix:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}};
@@ -49,5 +53,5 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
   address:ip.address,prefix:ip.prefix,lease:ip.lease,
   gateway:snapshot.objectsById[clientId].config.networkOptions.gateway,
   dns:snapshot.objectsById[clientId].config.networkOptions.dns,
-  apId,routerPortId:port.id};
+  apId,routerPortId:port.id,macAddress:snapshot.objectsById[clientId].config.macAddress};
 }

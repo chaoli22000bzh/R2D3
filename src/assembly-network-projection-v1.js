@@ -1,10 +1,5 @@
 /* A2.2 : projection dérivée du registre, sans seconde topologie éditable. */
 import {createEngine} from "./r2d3-core.js?v=1.3.0";
-// Convention MAC historique des clients DHCP, stable par identifiant de port.
-export const interfaceMacAddress=id=>{
- const n=Number(String(id).match(/\d+$/)?.[0]??0);
- return [2,0,1,(n>>>16)&255,(n>>>8)&255,n&255].map(x=>x.toString(16).padStart(2,"0").toUpperCase()).join("-");
-};
 export const interfaceObjectId=(assetId,portId)=>assetId+"/interface/"+portId;
 export function projectAssemblyNetwork(registry,definition){
  const objects=[],links=[],mapping=[],deferred=[];
@@ -25,7 +20,7 @@ export function projectAssemblyNetwork(registry,definition){
   // Aucun câble fictif ni port physique supplémentaire dans le registre.
   if(!asset.boxConfig&&(capabilities.includes("vlan")||capabilities.includes("wifi-ap"))&&asset.managementConfig){
    const v=asset.managementConfig,id=interfaceObjectId(asset.id,"management"),portId=asset.id+"/management-port";
-   const mac=interfaceMacAddress(asset.id).replace(/^02-00-01-/,"02-00-02-");
+   const mac=registry.getAssetInterfaceMac(asset.id,"management");
    objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / Gestion",
     ports:[{id:portId,type:"rj45"}],config:{macAddress:mac,
     ipv4:v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:portId}:{mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:portId},
@@ -49,7 +44,7 @@ export function projectAssemblyNetwork(registry,definition){
   }
   for(const port of registry.listAssetNetworkInterfaces(asset.id)){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
-   const config={macAddress:interfaceMacAddress(port.id)};
+   const config={macAddress:registry.getAssetInterfaceMac(asset.id,port.id)};
    if(v&&!infrastructure){
     config.ipv4=v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:port.id}:
      {mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:port.id};

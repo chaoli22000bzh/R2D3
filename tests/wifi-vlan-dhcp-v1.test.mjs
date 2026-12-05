@@ -66,3 +66,10 @@ test("Wi-Fi : VLAN de SSID persistant et validation atomique du numéro",()=>{
  assert.equal(f.registry.setAssetWifiConfig(f.ap.id,c).success,false);
  assert.deepEqual(f.registry.exportState(),state);
 });
+
+test("MAC.3 : DHCP Wi-Fi VLAN utilise la MAC du registre et conserve la MAC explicite",()=>{
+ const f=fixture(),mac=f.client.ports[0].macAddress;
+ assert.ok(mac);
+ assert.equal(requestWifiVlanDhcp(f.args).macAddress,mac);
+ assert.equal(requestWifiVlanDhcp({...f.args,macAddress:"02-00-00-00-10-99"}).macAddress,"02-00-00-00-10-99");
+});

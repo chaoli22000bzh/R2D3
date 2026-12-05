@@ -24,7 +24,7 @@ test("ADMIN-02 exclusions sautées pour tout client",()=>{
 });
 test("ADMIN-03 réservation MAC PC 2 prioritaire même si PC 1 demande avant",()=>{
  const e=createEngine(scenario);
- assert.equal(configure(e,"cfg",{reservations:[{mac:"02-52-32-44-33-02",address:"192.168.10.105"}]}).status,"applied");
+ assert.equal(configure(e,"cfg",{reservations:[{mac:scenario.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.10.105"}]}).status,"applied");
  renew(e,"r1","pc-dhcp-01");renew(e,"r2","pc-dhcp-02");
  assert.equal(addr(e,"pc-dhcp-01"),"192.168.10.100");
  assert.equal(addr(e,"pc-dhcp-02"),"192.168.10.105");
@@ -34,7 +34,7 @@ test("ADMIN-03 réservation MAC PC 2 prioritaire même si PC 1 demande avant",()
 });
 test("ADMIN-04 IP réservée exclue de l'attribution ordinaire",()=>{
  const e=createEngine(scenario);
- configure(e,"cfg",{start:"192.168.10.105",end:"192.168.10.106",reservations:[{mac:"02-52-32-44-33-02",address:"192.168.10.105"}]});
+ configure(e,"cfg",{start:"192.168.10.105",end:"192.168.10.106",reservations:[{mac:scenario.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.10.105"}]});
  renew(e,"r1","pc-dhcp-01");renew(e,"r2","pc-dhcp-02");
  assert.equal(addr(e,"pc-dhcp-01"),"192.168.10.106");
  assert.equal(addr(e,"pc-dhcp-02"),"192.168.10.105");
@@ -45,8 +45,8 @@ test("ADMIN-05 configurations invalides refusées sans altérer état",()=>{
   {start:"192.168.10.110",end:"192.168.10.100"},
   {exclusions:["192.168.10.111"]},
   {exclusions:["192.168.10.101","192.168.10.101"]},
-  {reservations:[{mac:"02-52-32-44-33-02",address:"192.168.10.200"}]},
-  {exclusions:["192.168.10.105"],reservations:[{mac:"02-52-32-44-33-02",address:"192.168.10.105"}]},
+  {reservations:[{mac:scenario.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.10.200"}]},
+  {exclusions:["192.168.10.105"],reservations:[{mac:scenario.objects.find(o=>o.id==="pc-dhcp-02").config.macAddress,address:"192.168.10.105"}]},
   {reservations:[{mac:"BAD",address:"192.168.10.105"}]}
  ].entries()){
   assert.equal(configure(e,"bad-"+i,settings).status,"rejected");
