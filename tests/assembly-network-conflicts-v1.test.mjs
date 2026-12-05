@@ -119,18 +119,26 @@ test("IPv4 numérique : destination locale malgré doublon dans un VLAN isolé",
 });
 test("APIPA : allocation par VLAN et conflit réel après rapprochement",()=>{
  const f=fixture();
- for(const a of [f.a,f.b,f.d])ok(f.r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ for(const a of [f.a,f.b])ok(f.r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
  f.ip(f.c,f.c.ports[0],12);
  const scenario=f.scenario();let h=createAssembly({scenario});
  const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
- const request=a=>cmd("req-"+a.id,"network.dhcp.request",a.id,{portId:a.ports[0].id}).configuration;
- const a=request(f.a),b=request(f.b),d=request(f.d);
+ const request=(a,suffix="")=>cmd("req-"+a.id+suffix,"network.dhcp.request",a.id,{portId:a.ports[0].id}).configuration;
+ const a=request(f.a),b=request(f.b);
  assert.equal(a.prefix,16);assert.equal(a.gateway,null);assert.deepEqual(a.dns,[]);
- assert.notEqual(a.address,b.address);assert.equal(a.address,d.address);assert.equal(conflicts(h).length,0);
+ assert.notEqual(a.address,b.address);
+ cmd("isolated-duplicate","network.ipv4.set",f.d.id,{portId:f.d.ports[0].id,configuration:{mode:"static",status:"connected",address:a.address,prefix:16,gateway:null,dns:[]}});
+ assert.equal(conflicts(h).length,0);
+ cmd("release-a","network.dhcp.release",f.a.id,{portId:f.a.ports[0].id});
+ assert.equal(request(f.a,"-again").address,a.address);
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ const config=structuredClone(f.r.getAsset(f.sw.id).vlanConfig);
+ config.ports[f.sw.ports[3].id]={...config.ports[f.sw.ports[3].id],vlanId:config.vlans.find(v=>v.number===10).id};
+ cmd("join-vlans","network.admin.configure",f.sw.id,{operation:"setAssetVlanConfig",args:[config]});
+ assert.equal(conflicts(h).length,1);
 });
 test("ARP assemblé : apprentissage local, cache par interface, purge et restauration",()=>{
- const f=fixture();f.ip(f.c,f.c.ports[0],12);
+ const f=fixture();f.ip(f.c,f.c.ports[0],12);f.ip(f.b,f.b.ports[1],40);
  const scenario=f.scenario();let h=createAssembly({scenario});
  const table=(port=f.b.ports[0])=>h.query({type:"network.arpTable",sourceId:f.b.id,sourcePortId:port.id}).entries;
  const cmd=(id,type,params)=>h.dispatch({commandVersion:1,id,type,targetId:f.b.id,params});
