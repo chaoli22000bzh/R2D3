@@ -70,7 +70,7 @@ const coreClient=(ap,port,serverId=null)=>{
  const idNumber=Number(ap.id.match(/\d+$/)?.[0]||1);
  return {id:ap.id,kind:"pc-windows",name:ap.name,
   ports:[{id:port.id,type:"rj45"}],
-  config:{macAddress:"02-00-00-00-"+Math.floor(idNumber/256%256).toString(16).padStart(2,"0")+"-"+(idNumber%256).toString(16).padStart(2,"0"),
+  config:{macAddress:ap.managementMacAddress??("02-00-00-00-"+Math.floor(idNumber/256%256).toString(16).padStart(2,"0")+"-"+(idNumber%256).toString(16).padStart(2,"0")),
    ipv4:{interfaceId:port.id,mode:"dhcp",address:previous?mg.address:null,
     prefix:previous?mg.prefix:null,lease:previous?copy(mg.lease):null},
    networkOptions:{gateway:previous?mg.gateway:null,dns:previous?copy(mg.dns):[]}}
