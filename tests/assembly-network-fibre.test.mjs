@@ -327,3 +327,19 @@ test("Impression Wi-Fi : borne avec uplink LC, VLAN, coupure et reprise",()=>{
  cmd("restore","cable.attach",uplink.id,{end:1,portId:slot.id});
  ok(print("again"));assert.equal(jobs().length,2);
 });
+
+test("Brassage passif cuivre de bout en bout vers un terminal LC via commutation active",()=>{
+ const f=fixture(),a=f.asset("A",[C]),b=f.asset("B",[F]),sw=f.asset("SW",[C,F],["ethernet-switching"]);
+ const outlet=f.reg.createWallOutlet({name:"Prise cuivre",location:"Atelier"});ok(outlet);
+ const {front,back}=outlet.outlet.ports[0];
+ f.ip(a,0,10);f.ip(b,0,20);
+ f.wire(a.ports[0],{...front,type:C});
+ const patch=f.wire({...back,type:C},sw.ports[0]);
+ f.wire(sw.ports[1],b.ports[0]);
+ const h=createAssembly({scenario:f.scenario()});
+ assert.equal(f.ping(h,a,b).success,true);
+ assert.equal(h.dispatch({commandVersion:1,id:"cut-patch",type:"cable.detach",targetId:patch.id,params:{end:1}}).status,"applied");
+ assert.equal(f.ping(h,a,b).success,false);
+ assert.equal(h.dispatch({commandVersion:1,id:"restore-patch",type:"cable.attach",targetId:patch.id,params:{end:1,portId:sw.ports[0].id}}).status,"applied");
+ assert.equal(f.ping(h,a,b).success,true);
+});
