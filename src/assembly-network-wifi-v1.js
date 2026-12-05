@@ -48,10 +48,10 @@ export function observeWifiAttachment(registry,assetId,portId){
  const ap=registry.getAsset(association.apId);
  if(ap.boxConfig)return {status:"ok",success:true,code:"path_ok",association,endpoint:{asset:ap,vlanId:"box-lan"}};
  const ssid=ap.wifiConfig.ssids.find(s=>s.id===association.ssidId);
- const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45");
+ const uplinks=ap.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
  if(uplinks.length!==1)return fail("unsupported_ap_ports","Un unique port Ethernet montant est requis.","unavailable");
  const peers=[];
- for(const a of registry.listAssets())if(a.id!==ap.id)for(const p of a.ports.filter(p=>p.type==="ethernet-rj45")){
+ for(const a of registry.listAssets())if(a.id!==ap.id)for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))){
   if(registry.explorePhysicalPath(uplinks[0].id,p.id).connected)peers.push({asset:a,port:p});
  }
  if(!peers.length)return fail("link_down","Liaison montante interrompue.");
