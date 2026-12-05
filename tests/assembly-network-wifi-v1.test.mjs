@@ -1,3 +1,4 @@
+import {projectActivePark} from "../src/archir-core-v1.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
@@ -207,4 +208,16 @@ test("A2.6.2 : salle d'attente Wi-Fi DMZ, DHCP LAN relayé et isolation",()=>{
  assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
  assert.equal(read().objectsById[key].config.ipv4.address,"192.168.10.100");
  assert.equal(ping(srv,srv.ports[0]).success,false);assert.equal(ping(other,wifi(other)).success,false);
+});
+
+test("Archir : association Wi-Fi effective, sans câble montant ni IPv4, et déconnexion",()=>{
+ const f=fixture(),h=createAssembly({scenario:f.scenario()});
+ const cmd=(id,type,params)=>h.dispatch({commandVersion:1,id,type,targetId:f.pc.id,params:{portId:f.port.id,...params}});
+ const links=()=>projectActivePark(h).edges.filter(e=>e.kind==="wifi");
+ assert.equal(links().length,0);
+ assert.equal(cmd("configure","network.wifi.set",{configuration:{ssid:"PRO",security:"wpa2-personal",password:"secret123"}}).status,"applied");assert.equal(links().length,0);
+ assert.equal(cmd("connect","network.wifi.connect",{apId:f.ap.id,ssidId:f.ssid.id}).status,"applied");
+ const before=h.exportState(),edges=links();assert.equal(edges.length,1);assert.deepEqual(edges[0].ends.map(e=>e.node),[f.pc.id,f.ap.id]);assert.deepEqual(edges[0].cableIds,[]);assert.equal(edges[0].ssid,"PRO");assert.deepEqual(h.exportState(),before);
+ assert.ok(projectActivePark(h).groups.some(g=>g.includes(f.pc.id)&&g.includes(f.ap.id)));
+ assert.equal(cmd("disconnect","network.wifi.disconnect",{}).status,"applied");assert.equal(links().length,0);
 });

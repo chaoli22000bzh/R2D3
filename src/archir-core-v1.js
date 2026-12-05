@@ -73,6 +73,13 @@ export function projectActivePark(assembly){
    edges.push({id:cableIds.length===1?cableIds[0]:"path:"+key,cableIds,ends:[a,b].map(p=>({port:p.id,node:p.node,label:p.label}))});
   }
  }
+ // Association radio effective : aucune exigence de VLAN, DHCP ou câble montant.
+ for(const a of assembly.query({type:"asset.list"}).assets)for(const p of a.ports??[]){
+  if(p.type!=="wifi")continue;
+  const r=assembly.query({type:"network.wifi.association",targetId:a.id,portId:p.id});
+  if(!r?.success||!ids.has(r.apId)||r.apId===a.id)continue;
+  edges.push({id:"wifi:"+a.id+":"+p.id,kind:"wifi",cableIds:[],ssid:r.ssid,band:r.band,ends:[{node:a.id,port:p.id,label:p.name},{node:r.apId,port:null,label:r.ssid}]});
+ }
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
  return {nodes,edges,groups,allNodes:full.nodes};
