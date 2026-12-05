@@ -65,9 +65,9 @@ export function projectAssemblyNetwork(registry,definition){
    objects.push({id,assetId:asset.id,kind:"network-interface",name:asset.name+" / "+port.name,
     ports:[{id:port.id,type:port.type==="wifi"?"wifi":"rj45"}],config});
    mapping.push({objectId:id,assetId:asset.id,portId:port.id,medium:port.type,
-    administrativeStatus:asset.status,physicalOccupied:port.type==="ethernet-rj45"&&!!port.connectedCableIds?.length,
+    administrativeStatus:asset.status,physicalOccupied:["ethernet-rj45","ethernet-fibre"].includes(port.type)&&!!port.connectedCableIds?.length,
     radioAssociation:port.type==="wifi"?"not_evaluated":null,configurationDeferred:infrastructure});
-   if(port.type==="ethernet-rj45")endpoints.set(port.id,{objectId:id,portId:port.id});
+   if(["ethernet-rj45","ethernet-fibre"].includes(port.type))endpoints.set(port.id,{objectId:id,portId:port.id});
   }
  }
  // Un objet passif par emplacement : pas de continuité entre deux slots.
@@ -82,7 +82,7 @@ export function projectAssemblyNetwork(registry,definition){
  for(const cable of registry.listCables()){
   if(cable.internalBoxId)continue;
   const a=endpoints.get(cable.ends[0]?.portId),b=endpoints.get(cable.ends[1]?.portId);
-  if(a&&b&&cable.connectors.every(c=>c==="rj45-male"))links.push({id:cable.id,connected:true,endpoints:[a,b]});
+  if(a&&b&&(cable.connectors.every(c=>c==="rj45-male")||cable.connectors.every(c=>c==="lc-plug")))links.push({id:cable.id,connected:true,endpoints:[a,b]});
  }
  const scenario={format:"r2d3-scenario",schemaVersion:1,scenarioId:definition.scenarioId+"/network",
   scenarioVersion:definition.scenarioVersion,capabilities:{network:true},objects,links};
