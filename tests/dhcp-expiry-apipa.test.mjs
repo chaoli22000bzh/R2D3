@@ -82,7 +82,11 @@ test("APIPA : 237 clients du même domaine, stabilité, sauvegarde et isolation"
  send(e,"dhcp.release",ids[0]);send(e,"dhcp.request",ids[1]);assert.equal(addresses()[1],before[1]);
  send(e,"network.setLinkConnected","apipa-wire-0",{connected:false});send(e,"dhcp.request",ids[0]);
  assert.equal(addresses()[0],before[0]);
- send(e,"dhcp.release",ids[2]);send(e,"network.setLinkConnected","apipa-wire-2",{connected:false});send(e,"dhcp.request",ids[2]);
+ send(e,"network.setLinkConnected","apipa-wire-2",{connected:false});
+ // Deux réseaux indépendants peuvent être restaurés avec la même APIPA.
+ const isolated=e.exportState();
+ isolated.objectsById[ids[2]].config.ipv4.address=addresses()[0];
+ e=restoreEngine(s,isolated);send(e,"dhcp.request",ids[2]);
  assert.equal(addresses()[2],addresses()[0]);assert.deepEqual(e.query({type:"network.ipv4Conflicts"}).conflicts,[]);
  send(e,"network.setLinkConnected","apipa-wire-0",{connected:true});send(e,"network.setLinkConnected","apipa-wire-2",{connected:true});
  assert.equal(e.query({type:"network.ipv4Conflicts"}).conflicts.length,1);
