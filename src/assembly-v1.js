@@ -226,6 +226,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(used.has(k))fail();used.add(k);
     }else if(state.runtime[key]?.dhcpStatus==="apipa"){
      if(!ip.address?.startsWith("169.254.")||ip.prefix!==16||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
+    }else if(state.runtime[key]?.dhcpStatus==="apipa-exhausted"){
+     if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
     }else if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length||
        (state.runtime[key]!==undefined&&JSON.stringify(state.runtime[key])!==JSON.stringify({dhcpStatus:"released"})))fail();
     normalized.config.ipv4=base.config.ipv4;
