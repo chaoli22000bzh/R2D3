@@ -833,3 +833,91 @@ test("A2.6.5 : sauvegarde JSON en incident, refus de rejeu et reprise du temps r
  assert.equal(read().simulationClock,1800);assert.equal(lease().start,1800);
  const final=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:JSON.parse(JSON.stringify(final))}).exportState(),final);
 });
+
+test("ARP routé : la MAC apprise est celle de la passerelle locale",()=>{
+ const f=fixture(),{reg,rt,pc,lan}=f;
+ const p=reg.createProfile("Serveur distant").profile;ok(reg.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const remote=reg.createAsset(p.id,{name:"DISTANT"}).asset;
+ ok(configureRouterPort(reg,rt.id,rt.ports[2].id,{role:"lan",mode:"static",address:"192.168.20.1",prefix:24}));
+ const cable=reg.createCable().cable;ok(reg.connectCableEnd(cable.id,0,remote.ports[0].id));ok(reg.connectCableEnd(cable.id,1,rt.ports[2].id));
+ ok(reg.setAssetInterfaceIpv4(pc.id,lan.id,{mode:"static",status:"connected",address:"192.168.10.25",prefix:24,gateway:"192.168.10.1",dns:["192.0.2.53"]}));
+ ok(reg.setAssetInterfaceIpv4(remote.id,remote.ports[0].id,{mode:"static",status:"connected",address:"192.168.20.25",prefix:24,gateway:"192.168.20.1",dns:[]}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"arp-routed",scenarioVersion:"1",registry:reg.exportState()};
+ const h=createAssembly({scenario});
+ const ping=h.query({type:"network.pingAddress",sourceId:pc.id,sourcePortId:lan.id,address:"192.168.20.25"});assert.equal(ping.success,true,JSON.stringify(ping));
+ const result=h.dispatch({commandVersion:1,id:"learn-hop",type:"network.arpLearn",targetId:pc.id,params:{portId:lan.id,peerId:remote.id,peerPortId:remote.ports[0].id}});
+ assert.equal(result.status,"applied",JSON.stringify(result));
+ const entries=h.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:lan.id}).entries;
+ assert.deepEqual(entries,[{address:"192.168.10.1",mac:reg.getAssetInterfaceMac(rt.id,rt.ports[1].id).toLowerCase(),type:"dynamique"}]);
+ assert.notEqual(entries[0].mac,reg.getAssetInterfaceMac(remote.id,remote.ports[0].id).toLowerCase());
+});
+
+test("APIPA assemblée : échéance du bail, stabilité après ajout et retrait, puis retour DHCP",()=>{
+ const f=fixture(),scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"apipa-dhcp-return",scenarioVersion:"1",registry:f.reg.exportState()};
+ let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{
+  const response=h.dispatch({commandVersion:1,id,type,targetId,params});
+  assert.equal(response.status,"applied",JSON.stringify(response));
+  return response.result;
+ };
+ const request=id=>cmd(id,"network.dhcp.request",f.pc.id,{portId:f.lan.id});
+ const read=()=>h.query({type:"network.interfaces",targetId:f.pc.id}).interfaces.find(p=>p.id===f.lan.id).ipv4;
+ const original=request("first");
+ assert.equal(original.dhcpStatus,"lease");
+ cmd("stop","asset.update",f.rt.id,{info:{status:"Hors service"}});
+ const retained=request("retain");
+ assert.equal(retained.dhcpStatus,"lease-retained");assert.deepEqual(retained.lease,original.lease);
+ cmd("expiry","simulation.advanceTime","simulation-clock",{seconds:f.pool.leaseSeconds});
+ const apipa=read();
+ const [first,second,third,fourth]=apipa.address.split(".").map(Number);
+ assert.deepEqual([first,second],[169,254]);assert.ok(third>=1&&third<=254&&fourth>=0&&fourth<=255);
+ assert.equal(apipa.prefix,16);assert.equal(apipa.gateway,null);assert.deepEqual(apipa.dns,[]);
+ const added=cmd("add","asset.create","registry",{profileId:f.pc.profileId,info:{name:"PC temporaire"}}).asset;
+ assert.deepEqual(read(),apipa);
+ cmd("remove","asset.remove",added.id,{});
+ assert.deepEqual(read(),apipa);
+ assert.equal(request("renew-apipa").configuration.address,apipa.address);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);
+ cmd("start","asset.update",f.rt.id,{info:{status:"En service"}});
+ const returned=request("server-back");
+ assert.equal(returned.dhcpStatus,"lease");
+ assert.equal(returned.configuration.address,original.configuration.address);
+ assert.equal(returned.lease.serverId,original.lease.serverId);
+ assert.ok(returned.lease.expires>original.lease.expires);
+});
+
+test("ARP inter-VLAN : le routage IP ne fournit pas de MAC pour une SVI sans identité canonique",()=>{
+ const reg=createAssetRegistry(),swProfile=reg.createProfile("Switch L3").profile;
+ ok(reg.addPortGroup(swProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ for(const capability of ["ethernet-switching","vlan","inter-vlan-routing"]){
+  ok(reg.setProfileNetworkCapability(swProfile.id,capability,true));
+ }
+ const {asset:sw}=reg.createAsset(swProfile.id,{name:"SW"});
+ const profile=reg.createProfile("Poste").profile;
+ ok(reg.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const hosts=[10,20].map((vlan,index)=>{
+  ok(addSwitchVlan(reg,sw.id,vlan,"V"+vlan));
+  ok(setSwitchAccessPort(reg,sw.id,sw.ports[index].id,vlan));
+  const gateway="192.168."+vlan+".1";
+  ok(setSwitchVlanInterface(reg,sw.id,vlan,gateway,24));
+  const {asset}=reg.createAsset(profile.id,{name:"PC"+vlan});
+  const portId=asset.ports[0].id,address="192.168."+vlan+".25";
+  ok(reg.setAssetInterfaceIpv4(asset.id,portId,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}));
+  const {cable}=reg.createCable();
+  ok(reg.connectCableEnd(cable.id,0,portId));ok(reg.connectCableEnd(cable.id,1,sw.ports[index].id));
+  return {assetId:asset.id,portId,address};
+ });
+ ok(setSwitchInterVlanRouting(reg,sw.id,true));
+ const [source,target]=hosts;
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"arp-svi",scenarioVersion:"1",registry:reg.exportState()};
+ const h=createAssembly({scenario});
+ const ping=h.query({type:"network.pingAddress",sourceId:source.assetId,sourcePortId:source.portId,address:target.address});
+ assert.equal(ping.success,true,JSON.stringify(ping));
+ const before=h.exportState();
+ const result=h.dispatch({commandVersion:1,id:"learn-svi",type:"network.arpLearn",targetId:source.assetId,
+  params:{portId:source.portId,peerId:target.assetId,peerPortId:target.portId}});
+ assert.equal(result.status,"rejected");assert.equal(result.code,"arp_unreachable");
+ assert.deepEqual(h.query({type:"network.arpTable",sourceId:source.assetId,sourcePortId:source.portId}).entries,[]);
+ assert.deepEqual(h.exportState(),before);
+});

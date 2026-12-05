@@ -3,7 +3,7 @@
  */
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
-const valid=address=>typeof address==="string"&&address!==""&&!address.startsWith("169.254.");
+const valid=address=>typeof address==="string"&&address!=="";
 const key=(assetId,portId)=>assetId+"/"+portId;
 function entries(registry){
  const out=[];

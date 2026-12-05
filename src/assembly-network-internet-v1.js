@@ -32,7 +32,7 @@ export function observeAssemblyInternet(registry,source,request,services){
   if(checkAssemblyConflicts(registry,[source,{assetId:box.id,portId:config.components.router.lanPortId}]))return conflictFailure();
  }else{
   if(ip.address!==wan.address||ip.prefix!==wan.prefix||ip.gateway!==wan.gateway||
-    ip.mode!==config.wan.mode||JSON.stringify(ip.dns)!==JSON.stringify(wan.dns))return fail("Configuration IPv4 du client incompatible avec le WAN Bridge");
+    ip.mode!==config.wan.mode)return fail("Configuration IPv4 du client incompatible avec le WAN Bridge");
   if(checkAssemblyConflicts(registry,[source]))return conflictFailure();
  }
  if(!service.available)return fail("Service Internet simulé arrêté");

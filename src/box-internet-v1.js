@@ -242,9 +242,7 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
      assigned.address!==wan.address||assigned.address===wan.gateway||
      assigned.gateway!==wan.gateway)
    return fail("client_network","Le PC doit utiliser l'adresse WAN, son préfixe et sa passerelle.");
-  if(!Array.isArray(assigned.dns)||assigned.dns.length!==wan.dns.length||
-      assigned.dns.some((x,i)=>ipNumber(x)===null||x!==wan.dns[i]))
-   return fail("client_dns","Les DNS du client doivent correspondre aux DNS WAN.");
+  // Une destination numérique ne dépend pas des DNS configurés sur le client.
   const endpoint=services.find(s=>s.address===targetAddress&&s.kind===service);
   if(!endpoint)return fail("service_unknown","Service Internet simulé inconnu.");
   if(!endpoint.available)return fail("service_offline","Service Internet simulé arrêté.");

@@ -2,7 +2,7 @@
 const clone = value => JSON.parse(JSON.stringify(value));
 const fail = (code, message) => ({status:"rejected", code, message});
 const isObj = x => x !== null && typeof x === "object" && !Array.isArray(x);
-function ipv4ToInt(s) {
+export function ipv4ToInt(s) {
   if (typeof s !== "string" || !/^(\d{1,3}\.){3}\d{1,3}$/.test(s)) return null;
   const a = s.split(".").map(Number);
   if (a.some(n => n > 255)) return null;
@@ -221,6 +221,11 @@ function validateState(s, state) {
       Object.keys(state.linksById).sort().join("|")!==s.links.map(x=>x.id).sort().join("|"))
     throw new Error("Inventaire incohérent");
   if(!validRestoredDnsState(state))throw new Error("Cache DNS restauré invalide");
+  const arp=state.domainState.arpCaches;
+  if(arp!==undefined&&(!isObj(arp)||Object.entries(arp).some(([id,entries])=>
+    !state.objectsById[id]?.config.ipv4||!Array.isArray(entries)||
+    entries.some(e=>!isObj(e)||ipv4ToInt(e.address)===null||!/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(e.mac??"")||e.type!=="dynamique")||
+    new Set(entries.map(e=>e.address)).size!==entries.length)))throw new Error("Cache ARP restauré invalide");
   const test={...s,objects:Object.values(state.objectsById),links:Object.values(state.linksById)};
   checkScenario(test);
   for(const o of Object.values(state.objectsById)){
@@ -262,22 +267,22 @@ function makeEngine(scenario, existing, options={}) {
     if(av.address===bv.address) return {status:"ok",success:false,reason:"Conflit d'adresse IPv4"};
     return {status:"ok",success:true,reason:"Réponse reçue",source:av.address,target:bv.address};
   }
-  function physicalPath(from,to) {
-    const visited=new Set([from]), queue=[from];
-    while(queue.length) {
-      const id=queue.shift();
-      if(id===to)return true;
-      for(const l of Object.values(state.linksById)){
-        if(!l.connected)continue;
-        const [x,y]=l.endpoints.map(e=>e.objectId);
-        const neighbor=x===id?y:y===id?x:null;
-        if(neighbor && !visited.has(neighbor)){
-          visited.add(neighbor);queue.push(neighbor);
-        }
-      }
+  function physicalComponent(from,current=state) {
+    const adjacent=new Map();
+    for(const l of Object.values(current.linksById)){
+      if(!l.connected)continue;
+      const [x,y]=l.endpoints.map(e=>e.objectId);
+      if(!adjacent.has(x))adjacent.set(x,[]);
+      if(!adjacent.has(y))adjacent.set(y,[]);
+      adjacent.get(x).push(y);adjacent.get(y).push(x);
     }
-    return false;
+    const visited=new Set([from]),queue=[from];
+    for(let i=0;i<queue.length;i++)for(const peer of adjacent.get(queue[i])??[]){
+      if(!visited.has(peer)){visited.add(peer);queue.push(peer);}
+    }
+    return visited;
   }
+  function physicalPath(from,to){return physicalComponent(from).has(to);}
   // Transport DHCP spécifique : ne modifie ni le graphe Ethernet ni le ping.
   function dhcpPath(clientId,serverId,poolId){
     if(typeof options.observeDhcpReachability==="function")
@@ -288,15 +293,22 @@ function makeEngine(scenario, existing, options={}) {
     const groups=new Map();
     for(const o of Object.values(state.objectsById)){
       const address=o.config.ipv4?.address;
-      if(!address || address.startsWith("169.254."))continue;
+      if(!address)continue;
       if(!groups.has(address))groups.set(address,[]);
       groups.get(address).push(o.id);
     }
     return [...groups.entries()].flatMap(([address,ids])=>{
       if(ids.length<2)return [];
       // Un doublon sur un segment isolé ne constitue pas un conflit visible.
-      const connected=ids.filter(id=>ids.some(other=>other!==id&&physicalPath(id,other)));
-      return connected.length>=2?[{address,ids:connected}]:[];
+      const remaining=new Set(ids),conflicts=[];
+      while(remaining.size){
+        const id=remaining.values().next().value;
+        const domain=physicalComponent(id);
+        const connected=[...remaining].filter(other=>domain.has(other));
+        for(const member of connected)remaining.delete(member);
+        if(connected.length>=2)conflicts.push({address,ids:connected});
+      }
+      return conflicts;
     });
   }
   function query(q){
@@ -345,8 +357,9 @@ function makeEngine(scenario, existing, options={}) {
       // Pour les objets DNS logiques, vérifier la carte qui porte l'adresse,
       // non le service dépourvu de port. Ne pas confondre deux domaines isolés.
       const logical=candidates.some(c=>c.server.config.dnsZones!==undefined);
-      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id).success):candidates;
-      if((logical||options.observeIpReachability)&&reachable.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
+      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id).success):
+        candidates.length>1&&typeof options.observeIpReachability!=="function"?candidates.filter(c=>physicalPath(client.id,c.endpoint.id)):candidates;
+      if(reachable.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
       const selected=reachable[0],server=selected?.server;
       if(!server||!server.config.dnsEnabled)return {status:"unavailable",reason:"Serveur DNS indisponible"};
       if(!networkPing(client.id,selected.endpoint.id).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
@@ -390,8 +403,19 @@ function makeEngine(scenario, existing, options={}) {
       if(ipv4ToInt(q.address)===null)return {status:"unavailable",success:false,reason:"Adresse IPv4 invalide"};
       const targets=Object.values(state.objectsById).filter(o=>o.config.ipv4?.address===q.address);
       if(!targets.length)return {status:"ok",success:false,reason:"Aucun équipement simulé ne possède cette adresse"};
-      if(targets.length>1)return {status:"ok",success:false,reason:"Plusieurs équipements possèdent cette IPv4",conflict:true};
-      return networkPing(q.sourceId,targets[0].id);
+      if(targets.length===1)return networkPing(q.sourceId,targets[0].id);
+      // Dans le Core autonome, le domaine local détermine la destination.
+      // Un doublon isolé n'est pas un conflit sur le réseau de la source.
+      if(typeof options.observeIpReachability!=="function"){
+        const domain=physicalComponent(q.sourceId);
+        const local=targets.filter(o=>domain.has(o.id));
+        if(local.length===1)return networkPing(q.sourceId,local[0].id);
+        if(local.length>1)return {status:"ok",success:false,reason:"Conflit d'adresse IPv4 sur le réseau local",conflict:true};
+        return {status:"ok",success:false,reason:"Destination inaccessible sur le réseau local"};
+      }
+      // Le coordinateur doit fournir une sélection explicite : ne pas sonder
+      // plusieurs chemins routés ou VPN jusqu'à obtenir une réponse.
+      return {status:"unavailable",success:false,reason:"Destination IPv4 non déterminée dans ce contexte"};
     }
     if(q.type==="network.applicationService"){
       if(!applicationServiceNames.has(q.service)||!state.objectsById[q.targetId])
@@ -412,9 +436,31 @@ function makeEngine(scenario, existing, options={}) {
     return {status:"unavailable",reason:"Requête non prise en charge"};
   }
   function apipaAddress(clientId, current) {
-    const clients=Object.values(current.objectsById).filter(o=>o.config.ipv4?.mode==="dhcp").map(o=>o.id).sort();
-    // Adresse stable par client pour cette première simulation, sans conflit entre clients.
-    return "169.254.10."+(20+clients.indexOf(clientId));
+    // Conserver les attributions existantes, sans renuméroter les autres clients.
+    const first=ipv4ToInt("169.254.1.0"),last=ipv4ToInt("169.254.254.255");
+    const domain=typeof options.observeLinkLocalDomain==="function"?null:physicalComponent(clientId,current);
+    const peers=Object.values(current.objectsById).filter(o=>{
+      if(o.id===clientId)return false;
+      const n=ipv4ToInt(o.config.ipv4?.address);
+      if(n===null||n<first||n>last)return false;
+      // Un domaine inconnu n'est pas une preuve d'isolation.
+      if(typeof options.observeLinkLocalDomain==="function")
+        return options.observeLinkLocalDomain({sourceId:clientId,targetId:o.id})!==false;
+      return domain.has(o.id);
+    });
+    const used=new Set(peers.map(o=>ipv4ToInt(o.config.ipv4?.address)));
+    const prior=ipv4ToInt(current.objectsById[clientId]?.config.ipv4?.address);
+    if(prior!==null&&prior>=first&&prior<=last&&!used.has(prior))return current.objectsById[clientId].config.ipv4.address;
+    const count=last-first+1;
+    // Préférence historique au premier adressage seulement, sans limite globale.
+    // Les adresses déjà attribuées ne dépendent plus de cet ordre.
+    const ids=Object.values(current.objectsById).filter(o=>o.config.ipv4?.mode==="dhcp").map(o=>o.id).sort();
+    const start=(ipv4ToInt("169.254.10.20")-first+Math.max(0,ids.indexOf(clientId)))%count;
+    for(let i=0;i<count;i++){
+      const n=first+(start+i)%count;
+      if(!used.has(n))return [24,16,8,0].map(k=>(n>>>k)&255).join(".");
+    }
+    return null;
   }
   // Seules les attributions DHCP encore valides sont connues du serveur.
   // Une IPv4 statique d'un autre equipement n'est pas une exclusion implicite.
@@ -545,9 +591,9 @@ function makeEngine(scenario, existing, options={}) {
           if(event.phase==="expiry"){
             // Le bail n'est plus utilisable. Sans reponse DHCP, le poste
             // bascule en adressage automatique APIPA dans ce simulateur.
-            ip.address=apipaAddress(client.id,next);ip.prefix=16;ip.lease=null;
+            ip.address=apipaAddress(client.id,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
             client.config.networkOptions={gateway:null,dns:[]};
-            next.runtime[client.id]={dhcpStatus:"apipa",dhcpLeasePhase:"expired-apipa",dhcpEventAt:previous};
+            next.runtime[client.id]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",dhcpLeasePhase:ip.address===null?"expired-apipa-exhausted":"expired-apipa",dhcpEventAt:previous};
             break;
           }
           const server=next.objectsById[currentLease.serverId];
@@ -622,16 +668,16 @@ function makeEngine(scenario, existing, options={}) {
         }else if(prior){
           next.runtime[c.targetId]={dhcpStatus:"lease-retained",error:"Plage DHCP épuisée"};
         }else{
-          ip.address=apipaAddress(c.targetId,next);ip.prefix=16;ip.lease=null;
+          ip.address=apipaAddress(c.targetId,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
           client.config.networkOptions={gateway:null,dns:[]};
-          next.runtime[c.targetId]={dhcpStatus:"apipa",error:"Plage DHCP épuisée"};
+          next.runtime[c.targetId]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",error:"Plage DHCP épuisée"};
         }
       }else if(prior){
         next.runtime[c.targetId]={dhcpStatus:"lease-retained",error:"Serveur DHCP inaccessible"};
       }else{
-        ip.address=apipaAddress(c.targetId,next);ip.prefix=16;ip.lease=null;
+        ip.address=apipaAddress(c.targetId,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
         client.config.networkOptions={gateway:null,dns:[]};
-        next.runtime[c.targetId]={dhcpStatus:"apipa",error:"Serveur DHCP inaccessible"};
+        next.runtime[c.targetId]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",error:"Serveur DHCP inaccessible"};
       }
     }else if(c.type==="dns.setNegativeTtl"){
       const server=next.objectsById[c.targetId],ttl=c.params.negativeTtl;
@@ -670,15 +716,18 @@ function makeEngine(scenario, existing, options={}) {
       next.domainState.arpCaches[c.targetId]=[];
     }else if(c.type==="network.arpLearn"){
       const client=next.objectsById[c.targetId], peer=next.objectsById[c.params.peerId];
-      if(!client?.config.ipv4 || !peer?.config.ipv4 || !peer.config.ipv4.address ||
-         !/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(peer.config.macAddress??""))
+      if(!client?.config.ipv4?.address||!peer||client.id===peer.id)
         return fail("invalid_arp_peer","Équipement ou adresse MAC incompatible");
-      if(!elementaryPing(c.targetId,peer.id).success)
+      const hop=typeof options.observeArpNextHop==="function"
+        ?options.observeArpNextHop({sourceId:client.id,targetId:peer.id})
+        :peer.config.ipv4?.address&&elementaryPing(client.id,peer.id).success
+          ?{address:peer.config.ipv4.address,mac:peer.config.macAddress}:null;
+      if(!hop||ipv4ToInt(hop.address)===null||!/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(hop.mac??""))
         return fail("arp_unreachable","Résolution ARP non confirmée sur ce réseau");
       if(!isObj(next.domainState.arpCaches))next.domainState.arpCaches={};
       const entries=next.domainState.arpCaches[c.targetId]??[];
-      next.domainState.arpCaches[c.targetId]=[...entries.filter(e=>e.address!==peer.config.ipv4.address),
-        {address:peer.config.ipv4.address,mac:peer.config.macAddress.toLowerCase(),type:"dynamique"}];
+      next.domainState.arpCaches[c.targetId]=[...entries.filter(e=>e.address!==hop.address),
+        {address:hop.address,mac:hop.mac.toLowerCase(),type:"dynamique"}];
     }else if(c.type==="network.setNetworkOptions"){
       const o=next.objectsById[c.targetId], p=c.params;
       if(!o || !o.config.ipv4)return fail("unsupported_target","Équipement IPv4 inexistant");

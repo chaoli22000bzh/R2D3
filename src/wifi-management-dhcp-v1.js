@@ -67,11 +67,12 @@ function detectServer(registry,ap){
 const coreClient=(ap,port,serverId=null)=>{
  const mg=ap.managementConfig,previous=mg?.mode==="dhcp"&&mg.lease?.serverId===serverId&&
   Number.isInteger(mg.lease.start)&&Number.isInteger(mg.lease.expires)&&mg.lease.expires>mg.lease.start;
+ const apipa=mg?.mode==="dhcp"&&mg.prefix===16&&/^169\.254\./.test(mg.address??"")&&!mg.lease;
  return {id:ap.id,kind:"pc-windows",name:ap.name,
   ports:[{id:port.id,type:"rj45"}],
   config:{macAddress:ap.managementMacAddress,
-   ipv4:{interfaceId:port.id,mode:"dhcp",address:previous?mg.address:null,
-    prefix:previous?mg.prefix:null,lease:previous?copy(mg.lease):null},
+   ipv4:{interfaceId:port.id,mode:"dhcp",address:previous||apipa?mg.address:null,
+    prefix:previous||apipa?mg.prefix:null,lease:previous?copy(mg.lease):null},
    networkOptions:{gateway:previous?mg.gateway:null,dns:previous?copy(mg.dns):[]}}
  };
 };

@@ -154,3 +154,15 @@ test("A2.5.1 migration : deux baux simultanés conservés après 20 minutes",()=
  assert.notEqual(f.leases[0].address,f.leases[1].address);
  assert.deepEqual(createAssembly({scenario,savedState:s}).exportState(),s);
 });
+
+test("Bridge statique : DNS absent ou erroné ne bloque pas HTTP numérique",()=>{
+ for(const dns of [[],["192.0.2.53"]]){
+  const f=fixture();
+  const wan={mode:"static",address:"90.14.10.250",prefix:24,gateway:"90.14.10.1",dns:["8.8.8.8"]};
+  ok(f.r.setBoxWanConfig(f.box.id,wan));ok(f.r.setBoxMode(f.box.id,"bridge"));
+  ok(f.r.setAssetInterfaceIpv4(f.a.id,f.a.ports[0].id,{...wan,status:"connected",dns}));
+  const h=createAssembly({scenario:{...f.scenario(),internetServices:[{id:"web",address:"80.10.246.50",kind:"http",available:true}]}});
+  const q=h.query({type:"network.internet",sourceId:f.a.id,sourcePortId:f.a.ports[0].id,service:"http",targetAddress:"80.10.246.50"});
+  assert.equal(q.success,true,JSON.stringify(q));
+ }
+});

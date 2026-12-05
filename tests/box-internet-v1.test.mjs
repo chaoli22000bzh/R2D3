@@ -155,7 +155,8 @@ test("Bridge statique : PC reprend paramètres WAN saisis manuellement",()=>{
  const reached=session.request(req);yes(reached);
  assert.equal(reached.client.mode,"static");assert.equal(reached.client.address,wan.address);
  assert.equal(reached.nat,null);
- no(session.request({...req,clientIpv4:{...req.clientIpv4,dns:["8.8.8.8"]}}),"client_dns");
+ yes(session.request({...req,clientIpv4:{...req.clientIpv4,dns:["8.8.8.8"]}}));
+ yes(session.request({...req,clientIpv4:{...req.clientIpv4,dns:[]}}));
 });
 
 test("Bridge DHCP : refuse PC sur LAN 2, câble débranché et saisie statique",()=>{
