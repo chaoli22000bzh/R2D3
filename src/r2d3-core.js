@@ -288,7 +288,7 @@ function makeEngine(scenario, existing, options={}) {
     const groups=new Map();
     for(const o of Object.values(state.objectsById)){
       const address=o.config.ipv4?.address;
-      if(!address || address.startsWith("169.254."))continue;
+      if(!address)continue;
       if(!groups.has(address))groups.set(address,[]);
       groups.get(address).push(o.id);
     }
@@ -412,9 +412,20 @@ function makeEngine(scenario, existing, options={}) {
     return {status:"unavailable",reason:"Requête non prise en charge"};
   }
   function apipaAddress(clientId, current) {
+    // Conserver les attributions existantes, sans renuméroter les autres clients.
+    const first=ipv4ToInt("169.254.1.0"),last=ipv4ToInt("169.254.254.255");
+    const peers=Object.values(current.objectsById).filter(o=>o.id!==clientId);
+    const used=new Set(peers.map(o=>ipv4ToInt(o.config.ipv4?.address)));
+    const prior=ipv4ToInt(current.objectsById[clientId]?.config.ipv4?.address);
+    if(prior!==null&&prior>=first&&prior<=last&&!used.has(prior))return current.objectsById[clientId].config.ipv4.address;
     const clients=Object.values(current.objectsById).filter(o=>o.config.ipv4?.mode==="dhcp").map(o=>o.id).sort();
-    // Adresse stable par client pour cette première simulation, sans conflit entre clients.
-    return "169.254.10."+(20+clients.indexOf(clientId));
+    const count=last-first+1;
+    const start=(ipv4ToInt("169.254.10.20")-first+clients.indexOf(clientId)+count)%count;
+    for(let i=0;i<count;i++){
+      const n=first+(start+i)%count;
+      if(!used.has(n))return [24,16,8,0].map(k=>(n>>>k)&255).join(".");
+    }
+    return null;
   }
   // Seules les attributions DHCP encore valides sont connues du serveur.
   // Une IPv4 statique d'un autre equipement n'est pas une exclusion implicite.
@@ -545,7 +556,7 @@ function makeEngine(scenario, existing, options={}) {
           if(event.phase==="expiry"){
             // Le bail n'est plus utilisable. Sans reponse DHCP, le poste
             // bascule en adressage automatique APIPA dans ce simulateur.
-            ip.address=apipaAddress(client.id,next);ip.prefix=16;ip.lease=null;
+            ip.address=apipaAddress(client.id,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
             client.config.networkOptions={gateway:null,dns:[]};
             next.runtime[client.id]={dhcpStatus:"apipa",dhcpLeasePhase:"expired-apipa",dhcpEventAt:previous};
             break;
@@ -622,14 +633,14 @@ function makeEngine(scenario, existing, options={}) {
         }else if(prior){
           next.runtime[c.targetId]={dhcpStatus:"lease-retained",error:"Plage DHCP épuisée"};
         }else{
-          ip.address=apipaAddress(c.targetId,next);ip.prefix=16;ip.lease=null;
+          ip.address=apipaAddress(c.targetId,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
           client.config.networkOptions={gateway:null,dns:[]};
           next.runtime[c.targetId]={dhcpStatus:"apipa",error:"Plage DHCP épuisée"};
         }
       }else if(prior){
         next.runtime[c.targetId]={dhcpStatus:"lease-retained",error:"Serveur DHCP inaccessible"};
       }else{
-        ip.address=apipaAddress(c.targetId,next);ip.prefix=16;ip.lease=null;
+        ip.address=apipaAddress(c.targetId,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
         client.config.networkOptions={gateway:null,dns:[]};
         next.runtime[c.targetId]={dhcpStatus:"apipa",error:"Serveur DHCP inaccessible"};
       }
