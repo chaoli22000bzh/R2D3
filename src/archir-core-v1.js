@@ -7,7 +7,7 @@ export function projectPhysicalPark(assembly){
  const {cables}=assembly.query({type:"cable.list"});
  const owner=new Map(points.map(p=>[p.portId,p.assetId??p.infrastructureId]));
  const labels=new Map(points.map(p=>[p.portId,p.portName]));
- const nodes=[...assets.map(a=>({id:a.id,name:a.name,kind:"asset",switchLevel:switchProfileLevel(a),boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profiles.find(p=>p.id===a.profileId)?.name??""),profile:profiles.find(p=>p.id===a.profileId)?.name??"Équipement",status:a.status,place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.assetId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))}))];
+ const nodes=[...assets.map(a=>({id:a.id,name:a.name,kind:"asset",switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profiles.find(p=>p.id===a.profileId)?.name??""),profile:profiles.find(p=>p.id===a.profileId)?.name??"Équipement",status:a.status,place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.assetId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:places.find(p=>p.id===a.placeId)?.name??"",ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))})),...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:points.filter(p=>p.infrastructureId===a.id).map(p=>({id:p.portId,label:p.portName}))}))];
  const edges=cables.filter(c=>!c.internalBoxId).map(c=>({id:c.id,ends:c.ends.map(e=>({port:e?.portId??null,node:owner.get(e?.portId)??null,label:labels.get(e?.portId)??"Libre"}))}));
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));
  for(const e of edges){const [a,b]=e.ends.map(x=>x.node);if(a&&b&&neighbors.has(a)&&neighbors.has(b)){neighbors.get(a).add(b);neighbors.get(b).add(a);}}
@@ -64,7 +64,9 @@ export function projectActivePark(assembly){
  const points=nodes.flatMap(n=>n.ports.map(p=>({...p,node:n.id}))),byPort=new Map(points.map(p=>[p.id,p]));
  const direct=full.edges.filter(e=>e.ends.every(p=>ids.has(p.node)));
  for(const e of direct){edges.push({...e,cableIds:[e.id]});seen.add(JSON.stringify(e.ends.map(p=>p.port).sort()));}
+ const passiveStarts=new Set(full.edges.filter(e=>e.ends.every(p=>p.node)&&e.ends.some(p=>!ids.has(p.node))).flatMap(e=>e.ends.filter(p=>ids.has(p.node)).map(p=>p.port)));
  for(const a of points){
+  if(!passiveStarts.has(a.id))continue;
   const scan=physicalPath(assembly,a.id,a.id);
   for(const p of scan.fromReachable??[]){const b=byPort.get(p.portId);if(!b||a.id===b.id)continue;
    const key=JSON.stringify([a.id,b.id].sort());if(seen.has(key))continue;seen.add(key);
@@ -100,7 +102,7 @@ export function projectSemanticZoom(model,level){
  const byId=new Map(model.nodes.map(n=>[n.id,n])),adj=new Map(model.nodes.map(n=>[n.id,new Set()]));
  for(const e of model.edges){const [a,b]=e.ends.map(p=>p.node);if(a!==b){adj.get(a).add(b);adj.get(b).add(a);}}
  const preserve=n=>n.kind==="internet"||n.boundary;
- const infrastructure=n=>preserve(n)||n.switchLevel!=null||/wi-fi|wifi|point d.access|borne/i.test(n.profile);
+ const infrastructure=n=>preserve(n)||n.switchLevel!=null||n.accessPoint;
  const buckets=[],seen=new Set();
  if(level==="intermediate"){
   const candidates=new Map();

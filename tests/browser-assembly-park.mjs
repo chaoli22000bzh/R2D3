@@ -10,6 +10,11 @@ try{
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
   const archir=page.locator("#archir");
   await archir.getByRole("heading",{name:"ArchirCore 1.0.3 • Vue physique",exact:true}).waitFor();
+  const zoom=archir.getByLabel("Zoom graphique",{exact:true});
+  const setZoom=async value=>{await zoom.evaluate((e,v)=>{e.value=String(v);e.dispatchEvent(new Event("input",{bubbles:true}));},value);};
+  await setZoom(50);await archir.locator("svg[data-zoom-level=overview]").waitFor();
+  await setZoom(80);await archir.locator("svg[data-zoom-level=intermediate]").waitFor();
+  await setZoom(100);await archir.locator("svg[data-zoom-level=detail]").waitFor();
   const isolated=await archir.getByRole("button",{name:"PC01 Ordinateur",exact:true}).boundingBox();
   const routerBox=await archir.getByRole("button",{name:/^RTR-DHCP /}).boundingBox();
   assert.ok(isolated&&routerBox&&Math.abs(isolated.y-routerBox.y)<10,"Les isolés doivent partager une rangée sur écran large");
@@ -76,6 +81,9 @@ try{
   await p1.click();await p2.click();
   await visual.locator(".cv-wire-complete").waitFor();
   assert.equal(await visual.locator(".cv-wire-complete").count(),1);
+  await setZoom(50);await archir.locator("svg[data-zoom-level=overview]").waitFor();
+  await archir.getByRole("button",{name:"2 équipements Groupe physique",exact:true}).click();
+  await archir.locator("svg[data-zoom-level=detail]").waitFor();
   await archir.getByLabel("Port de départ",{exact:true}).selectOption({label:"PC04 / "+ports[0]});
   await archir.getByLabel("Port d’arrivée",{exact:true}).count().then(async n=>{if(n)await archir.getByLabel("Port d’arrivée",{exact:true}).selectOption({label:"PC05 / "+ports[0]});else await archir.getByLabel("Port d\u0027arrivée",{exact:true}).selectOption({label:"PC05 / "+ports[0]});});
   await archir.getByRole("button",{name:"Vérifier la continuité"}).click();
