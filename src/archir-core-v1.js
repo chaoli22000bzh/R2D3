@@ -80,6 +80,13 @@ export function projectActivePark(assembly){
   if(!r?.success||!ids.has(r.apId)||r.apId===a.id)continue;
   edges.push({id:"wifi:"+a.id+":"+p.id,kind:"wifi",cableIds:[],ssid:r.ssid,band:r.band,ends:[{node:a.id,port:p.id,label:p.name},{node:r.apId,port:null,label:r.ssid}]});
  }
+ // Le nuage est un objet de projection, jamais un actif ni un équipement de transit.
+ const boxes=assembly.query({type:"asset.list"}).assets.filter(a=>a.boxConfig);
+ if(boxes.length){
+  const internetId="archir:internet";
+  nodes.push({id:internetId,name:"Internet",kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:[],place:""});
+  for(const a of boxes)edges.push({id:"internet:"+a.id,kind:"internet",cableIds:[],ends:[{node:a.id,port:a.boxConfig.ports.wanPortId,label:"WAN"},{node:internetId,port:null,label:"Internet"}]});
+ }
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
  return {nodes,edges,groups,allNodes:full.nodes};

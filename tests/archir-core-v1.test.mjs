@@ -55,3 +55,10 @@ test("Cartographie synthétique : continuité réelle via prise et panneau, sans
 });
 
 test("Marquage switch selon capacités réelles",()=>{for(const [caps,mark] of [[["ethernet-switching"],"0"],[["ethernet-switching","vlan"],"L2"],[["ethernet-switching","vlan","inter-vlan-routing"],"L3"],[["inter-vlan-routing"],null]])assert.equal(switchProfileLevel({networkCapabilities:caps}),mark);assert.equal(switchProfileLevel({boxConfig:{},networkCapabilities:["ethernet-switching"]}),null);});
+
+test("Archir : nuage Internet unique, accès implicites sans transit ni câble fictif",()=>{
+ const {r,assembly,must}=fixture();const a=must(r.createBoxComposite("BOX1")).asset,b=must(r.createBoxComposite("BOX2")).asset;
+ const h=assembly(),before=h.exportState(),m=projectActivePark(h),cloud=m.nodes.filter(n=>n.kind==="internet");assert.equal(cloud.length,1);
+ const links=m.edges.filter(e=>e.kind==="internet");assert.equal(links.length,2);assert.ok(links.every(e=>e.cableIds.length===0&&e.ends[1].node===cloud[0].id));assert.deepEqual(new Set(links.map(e=>e.ends[0].node)),new Set([a.id,b.id]));
+ assert.equal(physicalPath(h,a.boxConfig.ports.wanPortId,b.boxConfig.ports.wanPortId).connected,false);assert.equal(exploreViaSwitches(h,a.boxConfig.ports.wanPortId,b.boxConfig.ports.wanPortId).connected,false);assert.deepEqual(h.exportState(),before);
+});
