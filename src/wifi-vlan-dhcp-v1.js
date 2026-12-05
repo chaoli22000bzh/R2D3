@@ -38,7 +38,8 @@ export function validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,pas
   return fail("invalid_interface","Interface VLAN et plage DHCP incompatibles.");
  const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
  if(clientPortId&&radios.length!==1||macAddress===undefined&&radios.length>1)return fail("ambiguous_interface","Préciser une interface Wi-Fi du client.");
- macAddress??=radios[0]?.macAddress??"02-00-00-00-10-01";
+ macAddress??=radios[0]?.macAddress;
+ if(!macAddress)return fail("missing_mac","Interface Wi-Fi sans adresse MAC.");
  if(typeof macAddress!=="string"||!/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(macAddress))
   return fail("invalid_mac","Adresse MAC du client invalide.");
  return {success:true,code:"path_ok",association,ssid:selected.name,ap,sw,client,vlanNumber,portId:port.id,pool,svi,macAddress};
