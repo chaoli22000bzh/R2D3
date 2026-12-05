@@ -437,8 +437,9 @@ test("A2.3.7 : DHCP autonome direct, autorité commune, renouvellement, arrêt e
 });
 
 test("A2.3.7b : MAC stable par interface, réservation, exclusion et migration V2",()=>{
- const f=fixture(),mac=interfaceMacAddress(f.lan.id),other=interfaceMacAddress(f.lan2.id);
- assert.notEqual(mac,other);assert.match(mac,/^02-00-01-(?:[0-9A-F]{2}-){2}[0-9A-F]{2}$/);
+ const f=fixture(),mac=f.reg.getAssetInterfaceMac(f.pc.id,f.lan.id),other=f.reg.getAssetInterfaceMac(f.pc.id,f.lan2.id);
+ assert.notEqual(mac,other);assert.match(mac,/^02-00-03-(?:[0-9A-F]{2}-){2}[0-9A-F]{2}$/);
+ assert.notEqual(mac,interfaceMacAddress(f.lan.id));
  const pool={...f.pool,exclusions:["192.168.10.100"],reservations:[{mac,address:"192.168.10.105"}]};
  ok(configureRouterDhcp(f.reg,f.rt.id,{enabled:true,pools:[pool]}));
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a237mac",scenarioVersion:"1",registry:f.reg.exportState()};
