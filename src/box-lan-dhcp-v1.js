@@ -227,7 +227,7 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
    // sur l'interface AVANT de persister le bail : si elle est refusée,
    // ne surtout pas conserver de bail fantôme dans la box DHCP.
    const previous=registry.getAsset(initial.client.id)?.interfaceIpv4?.[initial.port.id]??null;
-   if(["lease","lease-retained","apipa"].includes(status)&&ip.address){
+   if((["lease","lease-retained","apipa"].includes(status)&&ip.address)||status==="apipa-exhausted"){
     const saved=registry.setAssetInterfaceIpv4(initial.client.id,initial.port.id,{
      mode:"dhcp",status:linked?"connected":"disconnected",
      address:ip.address,prefix:ip.prefix,
