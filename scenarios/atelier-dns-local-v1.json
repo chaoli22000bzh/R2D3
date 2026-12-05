@@ -29,7 +29,7 @@
           "gateway": null,
           "dns": []
         },
-        "macAddress": "02-52-32-44-33-01"
+        "macAddress": "02-00-03-39-DD-2F"
       },
       "runtime": {}
     },
@@ -92,7 +92,8 @@
           "leaseSeconds": 86400,
           "exclusions": [],
           "reservations": []
-        }
+        },
+        "macAddress": "02-00-03-F8-22-D1"
       },
       "runtime": {}
     },
@@ -112,7 +113,8 @@
           "mode": "static",
           "address": "192.168.10.50",
           "prefix": 24
-        }
+        },
+        "macAddress": "02-00-03-39-74-0C"
       },
       "runtime": {}
     },
@@ -138,7 +140,7 @@
           "gateway": null,
           "dns": []
         },
-        "macAddress": "02-52-32-44-33-02"
+        "macAddress": "02-00-03-83-5A-84"
       },
       "runtime": {}
     },
@@ -179,7 +181,8 @@
               "value": "192.168.10.60"
             }
           ]
-        }
+        },
+        "macAddress": "02-00-03-99-17-A9"
       },
       "runtime": {}
     }
