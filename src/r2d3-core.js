@@ -300,8 +300,14 @@ function makeEngine(scenario, existing, options={}) {
     return [...groups.entries()].flatMap(([address,ids])=>{
       if(ids.length<2)return [];
       // Un doublon sur un segment isolé ne constitue pas un conflit visible.
-      const connected=ids.filter(id=>ids.some(other=>other!==id&&physicalPath(id,other)));
-      return connected.length>=2?[{address,ids:connected}]:[];
+      const remaining=new Set(ids),conflicts=[];
+      while(remaining.size){
+        const id=remaining.values().next().value;
+        const connected=[...remaining].filter(other=>other===id||physicalPath(id,other));
+        for(const member of connected)remaining.delete(member);
+        if(connected.length>=2)conflicts.push({address,ids:connected});
+      }
+      return conflicts;
     });
   }
   function query(q){
