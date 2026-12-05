@@ -1,4 +1,5 @@
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
+import {warrantyEndDate} from "./asset-profiles.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false}){
  if(!root||!assembly||typeof commandId!=="function"||!["inventory","places"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -111,6 +112,30 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   search.addEventListener("input",()=>{searchText=search.value;draw();});
   container.append(label("Rechercher",search),count,wrap);draw();
  }
+ function renderWarranty(detail,a,types){
+  const section=el("section");section.append(el("h3","Garantie"));
+  const date=input("purchaseDate",a.purchaseDate??"");date.type="date";
+  const months=input("warrantyMonths",a.warrantyMonths??"");months.type="number";months.min="0";months.step="1";
+  const type=select("warrantyTypeId",[["","Non renseigné"],...types.map(t=>[t.id,t.name])],a.warrantyTypeId??"");
+  const end=el("output");end.setAttribute("aria-label","Fin de garantie");
+  const refresh=()=>{const v=warrantyEndDate(date.value,months.value===""?null:Number(months.value));end.textContent=v?v.split("-").reverse().join("/"):"Non renseignée";};
+  date.oninput=refresh;months.oninput=refresh;refresh();
+  section.append(label("Date d'achat",date),label("Durée (mois)",months),label("Fin de garantie",end),label("Type de garantie",type),btn("Enregistrer la garantie",()=>{
+   if(!date.reportValidity()||!months.reportValidity())return;
+   act("asset.warranty",a.id,{info:{purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}});
+  }));detail.append(section);
+ }
+ function renderWarrantyTypes(types){
+  const section=el("details");section.append(el("summary","Types de garantie"));
+  const name=input("warranty-new-name");
+  section.append(label("Nouveau type",name),btn("Ajouter un type",()=>act("warranty.create","registry",{name:name.value})));
+  for(const t of types){
+   const row=el("div"),name=input("warranty-name",t.name);row.className="park-fields";
+   row.append(label("Type de garantie",name),btn("Renommer",()=>act("warranty.rename",t.id,{name:name.value})),btn("Supprimer le type",()=>{if(window.confirm("Supprimer ce type de garantie ?"))act("warranty.remove",t.id,{});}));
+   section.append(row);
+  }
+  body.append(section);
+ }
  function render(){
   const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
   body.replaceChildren();
@@ -123,7 +148,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
    const add=el("div");add.className="park-fields";add.append(label("Nom du lieu",name),label("Parent",parent),btn("Créer le lieu",()=>act("place.create","registry",{name:name.value,parentId:parent.value||null})));body.append(add);
    const filter=select("place-filter",[["","Tous les lieux"],["unassigned","Sans lieu"],...places.map(p=>[p.id,p.name])],placeFilter);filter.onchange=()=>{placeFilter=filter.value;render();};body.append(label("Lieu",filter));
   }
-  if(mode==="inventory"&&allowProfileEditing)renderProfiles(profiles);
+  if(mode==="inventory"&&allowProfileEditing){renderProfiles(profiles);renderWarrantyTypes(r.warrantyTypes??[]);}
   const visible=mode==="places"&&placeFilter?assets.filter(a=>placeFilter==="unassigned"?!a.placeId:a.placeId===placeFilter):assets;
   if(!visible.some(a=>a.id===selection))selection=visible[0]?.id??"";
   if(mode==="inventory")renderInventoryList(body,visible,profiles,places);
@@ -139,6 +164,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   if(mode==="inventory"){
    const name=input("asset-name",a.name),status=select("asset-status",["En service","Hors service","En stock"].map(x=>[x,x]),a.status),manufacturer=input("manufacturer",a.manufacturer??""),model=input("model",a.model??""),serial=input("serialNumber",a.serialNumber??""),reservable=el("input");reservable.type="checkbox";reservable.name="reservable";reservable.checked=!!a.reservable;
    const fields=el("div");fields.className="park-fields";fields.append(label("Nom",name),label("État",status),label("Marque",manufacturer),label("Modèle",model),label("Numéro de série",serial),label("Réservable",reservable),btn("Enregistrer",()=>act("asset.update",a.id,{info:{name:name.value,status:status.value,manufacturer:manufacturer.value,model:model.value,serialNumber:serial.value,reservable:reservable.checked}})),btn("Supprimer",()=>{if(window.confirm("Supprimer cet équipement ?"))act("asset.remove",a.id,{});}));detail.append(fields);
+   renderWarranty(detail,a,r.warrantyTypes??[]);
    const p=profiles.find(p=>p.id===a.profileId);
    if(p?.fields.length)renderValues(detail,a,p);
    if(p?.processorInventory||a.scanner||p?.netcamProfile){

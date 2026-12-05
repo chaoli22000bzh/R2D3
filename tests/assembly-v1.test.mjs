@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,warrantyEndDate} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 function fixture(){
  const r=createAssetRegistry(),profile=r.createProfile("Ordinateur").profile;
@@ -104,4 +104,32 @@ test("R2-P1 - profils et valeurs via le coordinateur, protections et reprise",()
  apply("profile.field.edit",profile.id,{key:field.key,patch:{type:"text"}});
  apply("profile.field.remove",profile.id,{key:field.key});
  assert.equal(Object.hasOwn(h.query({type:"asset.get",targetId:asset.id}).asset.values,field.key),false);
+});
+
+test("R2-P1 - garanties communes, catalogue indépendant, ancien JSON et restauration",()=>{
+ const {scenario,asset}=fixture();
+ delete scenario.registry.warrantyTypes;delete scenario.registry.nextWarrantyType;
+ const h=createAssembly({scenario}),other=createAssembly({scenario});let n=0;
+ const run=(type,targetId,params)=>h.dispatch(cmd("w-"+(++n),type,targetId,params,h.getSnapshot().revision));
+ const apply=(type,targetId,params)=>{const r=run(type,targetId,params);assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+ assert.equal(h.query({type:"warranty.list"}).types.length,8);
+ const t=apply("warranty.create","registry",{name:"Support spécial"}).warrantyType;
+ apply("asset.warranty",asset.id,{info:{purchaseDate:"2024-01-31",warrantyMonths:1,warrantyTypeId:t.id}});
+ assert.equal(warrantyEndDate("2024-01-31",1),"2024-02-29");
+ assert.equal(warrantyEndDate("2025-01-31",1),"2025-02-28");
+ assert.equal(warrantyEndDate("2024-02-29",12),"2025-02-28");
+ const before=h.exportState();
+ assert.equal(run("warranty.remove",t.id,{}).code,"warranty_type_in_use");
+ assert.equal(run("asset.warranty",asset.id,{info:{purchaseDate:"2025-02-30"}}).status,"rejected");
+ assert.equal(run("asset.warranty",asset.id,{info:{warrantyMonths:-1}}).status,"rejected");
+ assert.deepEqual(h.exportState(),before);
+ apply("warranty.rename",t.id,{name:"Support local"});
+ const saved=h.exportState(),restored=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(restored.exportState(),saved);
+ assert.equal(restored.query({type:"asset.get",targetId:asset.id}).asset.warrantyTypeId,t.id);
+ assert.equal(other.query({type:"warranty.list"}).types.length,8);
+ apply("asset.warranty",asset.id,{info:{warrantyTypeId:null}});
+ apply("warranty.remove",t.id,{});
+ const custom=structuredClone(scenario);custom.registry.warrantyTypes=[{id:"warranty-1",name:"Site"}];custom.registry.nextWarrantyType=2;
+ assert.equal(createAssembly({scenario:custom}).query({type:"warranty.list"}).types.length,1);
 });

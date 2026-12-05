@@ -399,6 +399,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "registry.snapshot":return {status:"ok",...getSnapshot()};
    case "place.list":return {status:"ok",places:registry.listPlaces()};
    case "asset.list":return {status:"ok",assets:registry.listAssets()};
+   case "warranty.list":return {status:"ok",types:registry.listWarrantyTypes()};
    case "profile.list":return {status:"ok",profiles:registry.listProfiles()};
    case "cable.list":return {status:"ok",cables:registry.listCables()};
    case "cable.points":return {status:"ok",points:registry.listCablePoints()};
