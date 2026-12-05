@@ -221,6 +221,11 @@ function validateState(s, state) {
       Object.keys(state.linksById).sort().join("|")!==s.links.map(x=>x.id).sort().join("|"))
     throw new Error("Inventaire incohérent");
   if(!validRestoredDnsState(state))throw new Error("Cache DNS restauré invalide");
+  const arp=state.domainState.arpCaches;
+  if(arp!==undefined&&(!isObj(arp)||Object.entries(arp).some(([id,entries])=>
+    !state.objectsById[id]?.config.ipv4||!Array.isArray(entries)||
+    entries.some(e=>!isObj(e)||ipv4ToInt(e.address)===null||!/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(e.mac??"")||e.type!=="dynamique")||
+    new Set(entries.map(e=>e.address)).size!==entries.length)))throw new Error("Cache ARP restauré invalide");
   const test={...s,objects:Object.values(state.objectsById),links:Object.values(state.linksById)};
   checkScenario(test);
   for(const o of Object.values(state.objectsById)){
@@ -698,15 +703,18 @@ function makeEngine(scenario, existing, options={}) {
       next.domainState.arpCaches[c.targetId]=[];
     }else if(c.type==="network.arpLearn"){
       const client=next.objectsById[c.targetId], peer=next.objectsById[c.params.peerId];
-      if(!client?.config.ipv4 || !peer?.config.ipv4 || !peer.config.ipv4.address ||
-         !/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(peer.config.macAddress??""))
+      if(!client?.config.ipv4?.address||!peer||client.id===peer.id)
         return fail("invalid_arp_peer","Équipement ou adresse MAC incompatible");
-      if(!elementaryPing(c.targetId,peer.id).success)
+      const hop=typeof options.observeArpNextHop==="function"
+        ?options.observeArpNextHop({sourceId:client.id,targetId:peer.id})
+        :peer.config.ipv4?.address&&elementaryPing(client.id,peer.id).success
+          ?{address:peer.config.ipv4.address,mac:peer.config.macAddress}:null;
+      if(!hop||ipv4ToInt(hop.address)===null||!/^([0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(hop.mac??""))
         return fail("arp_unreachable","Résolution ARP non confirmée sur ce réseau");
       if(!isObj(next.domainState.arpCaches))next.domainState.arpCaches={};
       const entries=next.domainState.arpCaches[c.targetId]??[];
-      next.domainState.arpCaches[c.targetId]=[...entries.filter(e=>e.address!==peer.config.ipv4.address),
-        {address:peer.config.ipv4.address,mac:peer.config.macAddress.toLowerCase(),type:"dynamique"}];
+      next.domainState.arpCaches[c.targetId]=[...entries.filter(e=>e.address!==hop.address),
+        {address:hop.address,mac:hop.mac.toLowerCase(),type:"dynamique"}];
     }else if(c.type==="network.setNetworkOptions"){
       const o=next.objectsById[c.targetId], p=c.params;
       if(!o || !o.config.ipv4)return fail("unsupported_target","Équipement IPv4 inexistant");
