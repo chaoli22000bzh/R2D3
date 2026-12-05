@@ -76,49 +76,10 @@ function validateRegistry(raw){
  if(s.assets.some(a=>!profiles.has(a.profileId)))throw Error("Profil d'actif inconnu");
  return registry;
 }
-// A2.2 (V2) ne projetait aucun service et ne contenait aucun état dynamique.
-// La migration ne s'applique qu'à cette projection historique exacte.
+// La restauration réseau conserve les identités MAC du registre et refuse
+// toute divergence. Les projections préproduction sans MAC ne sont plus migrées.
 function restoreAssemblyNetwork(projection,saved){
- const current=projection.scenario;
- // Migrer uniquement les anciennes sauvegardes sans aucun objet de gestion.
- const mg=current.objects.filter(o=>o.id.endsWith("/interface/management"));
- if(mg.length&&mg.every(o=>!saved.objectsById?.[o.id])){
-  const before={...projection,scenario:{...current,objects:current.objects.filter(o=>!mg.includes(o))}};
-  const checked=restoreAssemblyNetwork(before,saved);
-  return reconcileAssemblyNetwork({previousScenario:before.scenario,previousState:checked,nextScenario:current});
- }
- const legacy={...current,objects:current.objects.filter(o=>!["dhcp-server","dns-server"].includes(o.kind)).map(o=>{
-  const result=copy(o);
-  delete result.config.dhcpPools;delete result.config.dhcpEnabled;delete result.config.macAddress;
-  return result;
- })};
- const expectedLegacy=createEngine(legacy).exportState();
- const expectedCurrent=createEngine(current).exportState();
- if(JSON.stringify(expectedLegacy.objectsById)!==JSON.stringify(expectedCurrent.objectsById)&&
-    JSON.stringify(saved.objectsById)===JSON.stringify(expectedLegacy.objectsById)&&
-    JSON.stringify(saved.linksById)===JSON.stringify(expectedLegacy.linksById)&&
-    obj(saved.runtime)&&Object.keys(saved.runtime).length===0&&
-    obj(saved.domainState)&&Object.keys(saved.domainState).length===0&&
-    saved.simulationClock===0&&Array.isArray(saved.technicalEvidence)&&saved.technicalEvidence.length===0){
-  const checked=restoreEngine(legacy,saved).exportState();
-  return {...expectedCurrent,revision:checked.revision};
- }
- // V2 antérieur aux MAC : enrichir uniquement les sauvegardes intégralement
- // dépourvues de MAC projetées. La validation métier demeure obligatoire.
- const interfaces=current.objects.filter(o=>o.kind==="network-interface");
- if(interfaces.length&&interfaces.every(o=>saved.objectsById?.[o.id]?.config&&
-     !own(saved.objectsById[o.id].config,"macAddress"))){
-  const before={...current,objects:current.objects.map(o=>{const v=copy(o);delete v.config.macAddress;return v;})};
-  const checked=restoreEngine(before,saved).exportState();
-  for(const o of interfaces)checked.objectsById[o.id].config.macAddress=o.config.macAddress;
-  // Rétablir l'ordre canonique des propriétés de configuration pour la validation stricte.
-  for(const o of interfaces){
-   const target=checked.objectsById[o.id],config=target.config;
-   target.config={macAddress:o.config.macAddress,...config};
-  }
-  return restoreEngine(current,checked).exportState();
- }
- return restoreEngine(current,saved).exportState();
+ return restoreEngine(projection.scenario,saved).exportState();
 }
 export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
