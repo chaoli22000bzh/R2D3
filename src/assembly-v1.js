@@ -9,7 +9,7 @@ import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconn
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
-import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.1";
+import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 import {observeCellularInternet,assemblyInterfaceIp} from "./assembly-internet-transport-v1.js";
 import {publicIpv4} from "./internet-addressing-v1.js";
