@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
+import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {parseScanRange,scanNetwork,ipv4Number,scanInterfaces} from "../src/ip-scanner-v1.js";
 test("Scanner : plages IPv4 libres et bornes",()=>{
  for(const [range,count] of [["10.0.0.1",1],["10.0.1.1-254",254],["172.16.0.250-172.16.1.5",12],["10.1.0.0/16",65536],["0.0.0.0/0",4294967296]])assert.equal(parseScanRange(range).count,count);
@@ -117,4 +119,53 @@ test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du 
  assert.equal(reconnected.success,true);
  assert.deepEqual(reconnected.rows,result.rows);
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
+});
+test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC canonique",()=>{
+ const registry=createAssetRegistry();
+ const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const create=(name,type,count=1,caps=[])=>{
+  const profile=registry.createProfile(name);
+  ok(profile);
+  ok(registry.addPortGroup(profile.profile.id,{type,prefix:"P",start:1,count}));
+  for(const cap of caps)ok(registry.setProfileNetworkCapability(profile.profile.id,cap,true));
+  const result=registry.createAsset(profile.profile.id,{name,manufacturer:"Dell"});
+  ok(result);
+  return result.asset;
+ };
+ const client=create("Client Wi-Fi","wifi"),peer=create("Serveur Ethernet","ethernet-rj45");
+ const sw=create("Switch VLAN","ethernet-rj45",2,["ethernet-switching","vlan"]);
+ const apResult=createWifiAccessPoint(registry,{name:"AP"});
+ ok(apResult);
+ const ap=apResult.asset;
+ const ssid={id:"pro",name:"PRO",enabled:true,security:"wpa2-personal",password:"secret123",clientIsolation:false,vlanNumber:10,bands:["5"]};
+ ok(configureWifiAp(registry,ap.id,{enabled:true,ssids:[ssid]}));
+ ok(addSwitchVlan(registry,sw.id,10,"VLAN10"));
+ ok(setSwitchTrunkPort(registry,sw.id,sw.ports[0].id,[10]));
+ ok(setSwitchAccessPort(registry,sw.id,sw.ports[1].id,10));
+ const [clientPort,peerPort]=[client.ports[0],peer.ports[0]];
+ for(const [asset,port,address] of [[client,clientPort,"192.168.10.10"],[peer,peerPort,"192.168.10.20"]]){
+  ok(registry.setAssetInterfaceIpv4(asset.id,port.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ }
+ ok(registry.setAssetClientWifi(client.id,clientPort.id,{ssid:ssid.name,security:ssid.security,password:ssid.password}));
+ for(const [a,b] of [[ap.ports.find(p=>p.type==="ethernet-rj45"),sw.ports[0]],[peerPort,sw.ports[1]]]){
+  const created=registry.createCable();
+  ok(created);
+  ok(registry.connectCableEnd(created.cable.id,0,a.id));
+  ok(registry.connectCableEnd(created.cable.id,1,b.id));
+ }
+ const peerMac=registry.getAssetInterfaceMac(peer.id,peerPort.id);
+ assert.match(peerMac,/^(?:[0-9A-F]{2}-){5}[0-9A-F]{2}$/);
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"ip-scanner-wifi",scenarioVersion:"1",registry:registry.exportState()};
+ const assembly=createAssembly({scenario});
+ const association=assembly.dispatch({commandVersion:1,id:"scanner-wifi-connect",type:"network.wifi.connect",targetId:client.id,params:{portId:clientPort.id,apId:ap.id,ssidId:ssid.id}});
+ assert.equal(association.status,"applied",JSON.stringify(association));
+ assert.equal(assembly.query({type:"network.wifi.association",targetId:client.id,portId:clientPort.id}).success,true);
+ const domain=assembly.query({type:"network.wifi.domain",targetId:client.id,portId:clientPort.id});
+ assert.equal(domain.success,true,JSON.stringify(domain));
+ assert.ok(domain.sourcePorts.includes(peerPort.id));
+ const result=scanNetwork({assembly,assetId:client.id,portId:clientPort.id,range:"192.168.10.20"});
+ assert.equal(result.success,true);
+ assert.deepEqual(result.rows.map(row=>({assetId:row.assetId,portId:row.portId,ip:row.ip,mac:row.mac})),[
+  {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
+ ]);
 });
