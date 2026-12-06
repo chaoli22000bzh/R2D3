@@ -19,7 +19,7 @@ import {mountAssemblyIpScanner} from "../src/assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.14";
 import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.14";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.14";
-const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
+const registry=createAssetRegistry(undefined,{explicitInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);

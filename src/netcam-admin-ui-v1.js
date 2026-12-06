@@ -1,3 +1,4 @@
+import {byAssetName} from "./asset-name-order.js";
 /* R2D3 : administration NetCam V1.
  * Une caméra physique, interfaces réseau clientes communes.
  * Ne crée ni point d'accès, ni serveur DHCP, ni session réseau fictive.
@@ -27,7 +28,7 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
  const message=(text,error=false)=>{feedback=text;isError=error;render();};
  function wifiDiagnosis(port){
   if(port.type!=="wifi"||!port.clientWifi?.ssid||typeof registry.listAssets!=="function")return "";
-  const boxes=registry.listAssets().filter(a=>a.boxConfig?.mode!=="bridge"&&a.boxConfig?.wifi?.enabled);
+  const boxes=registry.listAssets().filter(a=>a.boxConfig?.mode!=="bridge"&&a.boxConfig?.wifi?.enabled).sort(byAssetName);
   const names=[...new Set(boxes.flatMap(b=>b.boxConfig.wifi.ssids.filter(s=>s.enabled).map(s=>s.name)))];
   if(!names.length)return " Aucune box Wi-Fi active disponible dans le parc.";
   if(!names.includes(port.clientWifi.ssid))

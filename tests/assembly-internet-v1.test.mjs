@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
+import {mountRouterAdmin} from "../src/router-admin-ui-v1.js";
 import {projectActivePark} from "../src/archir-core-v1.js";
 import {configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
@@ -15,8 +17,8 @@ const yes=r=>{assert.equal(r.success,true,JSON.stringify(r));return r;};
 const port=a=>a.ports[0].id;
 const endpoint=(a,portId=port(a))=>({assetId:a.id,portId});
 const wireTypes={"ethernet-rj45":"rj45-male","ethernet-fibre":"lc-plug"};
-function fixture(){
- const r=createAssetRegistry();
+function fixture(options){
+ const r=createAssetRegistry(undefined,options);
  const profiles=new Map();
  function host(name,type="ethernet-rj45",capability){
   const key=[type,capability].filter(Boolean).join(" ");
@@ -343,4 +345,53 @@ test("R-INT-06 · nomades en Ethernet direct, Wi-Fi derrière NAT et bridge",()=
   h.act("network.vpn.remote.disconnect",a.id,{});
   yes(internet(h,a));assert.equal(h.probe(endpoint(a),endpoint(server)).success,false);
  }
+});
+
+test("INT-C03 · WAN physique, NAT, bridge LAN 1 et persistance",()=>{
+ const f=fixture({explicitInternet:true}),box=yes(f.r.createBoxComposite("Box")).asset;
+ const client=f.host("Client"),fiber=f.host("Fibre","ethernet-fibre");
+ const wan=box.boxConfig.ports.wanPortId,lan=box.boxConfig.ports.lanPortIds[0];
+ f.wire(port(client),lan);f.ip(client,"192.168.1.101",24,"192.168.1.1");
+ const second=f.attach(fiber,"ethernet-fibre");
+ const h=f.assemble(catalog);
+ assert.equal(h.query("network.box.wan",{targetId:box.id}).configuration,null);
+ assert.equal(internet(h,client).success,false);
+ const point=h.act("cable.internet.add","registry",{type:"ethernet-rj45"}).port;
+ const cable=h.act("cable.connect","registry",{fromPortId:wan,toPortId:point.id,connectors:["rj45-male","rj45-male"]}).cable;
+ const lease=h.query("network.box.wan",{targetId:box.id}).configuration;
+ assert.ok(isAutomaticInternetAddress(lease.address));
+ assert.equal(internet(h,client).success,true);
+ const path=(fromPortId,toPortId)=>h.query("cable.path",{fromPortId,toPortId}).connected;
+ assert.equal(path(port(client),point.id),false);
+ h.act("cable.detach",cable.id,{end:1});
+ assert.equal(internet(h,client).success,false);
+ h.restore();
+ h.act("cable.attach",cable.id,{end:1,portId:point.id});
+ assert.deepEqual(h.query("network.box.wan",{targetId:box.id}).configuration,lease);
+ assert.equal(internet(h,client).success,true);
+ h.act("network.admin.configure",box.id,{operation:"setBoxMode",args:["bridge"]});
+ h.act("network.ipv4.set",client.id,{portId:port(client),configuration:{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}});
+ assert.equal(path(port(client),point.id),true);
+ assert.equal(path(port(client),second.point.id),false);
+ assert.equal(internet(h,client).success,true);
+ h.restore();
+ assert.equal(internet(h,client).success,true);
+ assert.equal(h.probe(endpoint(client),endpoint(fiber),"network.layer2").success,false);
+});
+
+test("INT-C01 · synthèse WAN avec un bail effectif et un port sans bail",()=>{
+ const f=fixture({explicitInternet:true}),router=f.router("Deux WAN","ethernet-rj45",true);
+ const link=f.attach(router);
+ const h=f.assemble(),root={innerHTML:"",addEventListener(){},removeEventListener(){}};
+ const registry=createAssemblyAdminRegistry({assembly:h.current(),commandId:()=>"admin"});
+ const ui=mountRouterAdmin({root,registry,assetId:router.id});
+ const lease=readIp(h,router);
+ for(const value of [lease.address+"/"+lease.prefix,lease.gateway,...lease.dns])assert.ok(root.innerHTML.includes(value));
+ assert.match(root.innerHTML,/Non attribuée/);
+ h.act("cable.detach",link.cable.id,{end:1});
+ ui.refresh();
+ assert.ok(root.innerHTML.includes(lease.address));
+ h.act("cable.attach",link.cable.id,{end:1,portId:link.point.id});
+ ui.refresh();
+ assert.ok(root.innerHTML.includes(lease.address));
 });

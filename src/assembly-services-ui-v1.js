@@ -1,3 +1,4 @@
+import {byAssetName} from "./asset-name-order.js";
 /* Banc de recette A2.3 : commandes de composition, sans moteur supplémentaire. */
 export function mountAssemblyServices({root,assembly,commandId}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -15,7 +16,7 @@ export function mountAssemblyServices({root,assembly,commandId}){
  }
  function format(r){return r.status==="ok"?(r.found===false?"Nom introuvable":(r.records??[]).map(x=>x.type+" "+x.value).join(", ")||r.address||"Réponse reçue")+(r.fromCache?" (cache)":""):r.reason??r.message??"Résolution indisponible";}
  function render(){
-  const assets=assembly.query({type:"asset.list"}).assets,state=assembly.query({type:"network.snapshot"}).state;
+  const assets=[...assembly.query({type:"asset.list"}).assets].sort(byAssetName),state=assembly.query({type:"network.snapshot"}).state;
   body.replaceChildren(el("h3","Horloge de simulation"));
   const tick=input("service-seconds",seconds,"9ch");tick.inputMode="numeric";tick.oninput=()=>seconds=tick.value;
   body.append(el("p","Temps simulé : "+state.simulationClock+" s"),label("Secondes",tick),button("Avancer",()=>act("simulation.advanceTime","simulation-clock",{seconds:Number(tick.value)})));

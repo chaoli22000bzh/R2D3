@@ -167,8 +167,11 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(domain.storm)return {status:"ok",kind:"relay_no_response",reason:"broadcast_storm"};
  if(domain.status!=="ok")return unknown("ethernet_domain_not_evaluated");
  const candidates=[],pending=[];
+ const explicit=registry.usesExplicitInternet();
+ const staticBridge=explicit&&registry.listAssets().some(a=>a.boxConfig?.mode==="bridge"&&
+  a.boxConfig.wan.mode==="static"&&domain.sourcePorts.includes(a.boxConfig.ports.lanPortIds[0]));
  for(const point of registry.getInternet().ports){
-  if(domain.sourcePorts.includes(point.id))candidates.push({status:"ok",kind:"internet_wan",
+  if(!staticBridge&&domain.sourcePorts.includes(point.id))candidates.push({status:"ok",kind:"internet_wan",
    serverId:point.id+"/internet-dhcp",poolId:"internet-wan",enabled:true});
  }
  for(const a of registry.listAssets()){
@@ -181,7 +184,7 @@ export function observeDirectDhcp(registry,assetId,portId){
     if(c.dhcpState?.clients?.length){pending.push("legacy_box_leases_not_migrated");continue;}
     if(c.lan.dhcpEnabled&&c.lan.pools.length===1)candidates.push({status:"ok",kind:"box_lan",serverId:a.id+"/box-lan-dhcp",poolId:c.lan.pools[0].id,enabled:true});
     else if(c.lan.dhcpEnabled&&c.lan.pools.length>1)pending.push("box_pool_not_determined");
-   }else if(c.mode==="bridge"&&domain.sourcePorts.includes(c.ports.lanPortIds[0])){
+   }else if(!explicit&&c.mode==="bridge"&&domain.sourcePorts.includes(c.ports.lanPortIds[0])){
     // Périmètre historique : un client filaire directement raccordé à LAN1.
     if(!["ethernet-rj45","ethernet-fibre"].includes(port.type)){pending.push("bridge_client_not_determined");continue;}
     if(c.wan.mode==="dhcp"&&(c.wanDomain||registry.getBoxWanEffective(a.id)?.address))candidates.push({status:"ok",kind:"box_bridge_wan",serverId:a.id+"/internet-dhcp",poolId:"internet-wan",enabled:true});

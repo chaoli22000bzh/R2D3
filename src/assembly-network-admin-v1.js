@@ -11,8 +11,15 @@ export function createAssemblyAdminRegistry({assembly,commandId}){
   return response.status==="applied"?response.result:{success:false,code:response.code,message:response.message};
  };
  const registry={
+  usesExplicitInternet:()=>assembly.getSnapshot().registry.explicitInternet===true,
   getProfile:id=>query("profile.list").profiles.find(p=>p.id===id)??null,
   getAsset:assetId=>query("asset.get",{targetId:assetId}).asset??null,
+  listAssetNetworkInterfaces:id=>{
+   const state=query("network.snapshot").state;
+   return (query("network.interfaces",{targetId:id}).interfaces??[]).map(port=>({
+    ...port,lease:state.objectsById[id+"/interface/"+port.id]?.config.ipv4?.lease
+   }));
+  },
   listAssets:()=>query("asset.list").assets,
   listCables:()=>query("cable.list").cables,
   explorePhysicalPath:(fromPortId,toPortId)=>query("cable.path",{fromPortId,toPortId}),

@@ -22,15 +22,25 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   const current=selectedPort===p.id,linked=connected(p);
   return '<button type="button" class="mini-port'+(current?' chosen':'')+(linked?' linked':'')+'" data-port="'+esc(p.id)+'" title="'+esc(p.name)+'" aria-label="'+esc(p.name)+(linked?', raccordé':', libre')+'" aria-pressed="'+current+'"><span class="mini-label">'+esc(p.name)+'</span><span class="mini-socket"><span></span></span></button>';
  }).join("")+'</div><div class="port-legend"><span>Gris : libre</span><span>Vert : raccordé</span></div></section>';
- const table=a=>'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Port</th><th>Rôle</th><th>IPv4</th><th>Adresse</th><th>Ping du routeur</th></tr></thead><tbody>'+
- a.ports.map(p=>{const i=a.routerConfig.interfaces[p.id];return '<tr><td><button type="button" class="table-port" data-port="'+esc(p.id)+'">'+esc(p.name)+'</button></td><td>'+esc(i.role.toUpperCase())+'</td><td>'+esc(i.mode==="dhcp"?"DHCP":"Statique")+'</td><td>'+esc(i.mode==="dhcp"?"Non attribuée":i.address+"/"+i.prefix)+'</td><td>'+esc(i.respondToPing?"Autorisé":"Bloqué")+'</td></tr>';}).join("")+'</tbody></table></div>';
+ const effective=(a,portId)=>{
+  const configured=a.routerConfig.interfaces[portId];
+  if(configured.role!=="wan"||configured.mode!=="dhcp")return configured;
+  const port=registry.listAssetNetworkInterfaces?.(a.id).find(p=>p.id===portId);
+  return port?.lease?port.ipv4:null;
+ };
+ const table=a=>'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Port</th><th>Rôle</th><th>IPv4</th><th>Adresse</th><th>Passerelle</th><th>DNS</th><th>Ping du routeur</th></tr></thead><tbody>'+
+ a.ports.map(p=>{const i=a.routerConfig.interfaces[p.id],ip=effective(a,p.id);return '<tr><td><button type="button" class="table-port" data-port="'+esc(p.id)+'">'+esc(p.name)+'</button></td><td>'+esc(i.role.toUpperCase())+'</td><td>'+esc(i.mode==="dhcp"?"DHCP":"Statique")+'</td><td>'+esc(ip?.address?ip.address+"/"+ip.prefix:"Non attribuée")+'</td><td>'+esc(ip?.gateway??"—")+'</td><td>'+esc(ip?.dns?.join(", ")||"—")+'</td><td>'+esc(i.respondToPing?"Autorisé":"Bloqué")+'</td></tr>';}).join("")+'</tbody></table></div>';
  function render(){
   const a=get(),cfg=getRouterConfig(registry,id);
   if(!selectedPort||!cfg.interfaces[selectedPort])selectedPort=a.ports[0]?.id;
   const p=a.ports.find(p=>p.id===selectedPort),v=cfg.interfaces[selectedPort];
   const tabs='<nav class="device-tabs">'+[['overview',"Vue d’ensemble"],['ports',"Ports et IPv4"],['dhcp',"Serveur DHCP"],['helper',"IP Helper"],['pat',"PAT entrant"],['vpn',"VPN nomade"],['site-vpn',"VPN site à site"]].filter(([key])=>includeWanServices||!["pat","vpn","site-vpn"].includes(key)).filter(([key])=>key!=="dhcp"||a.networkCapabilities.includes("dhcp-server")).filter(([key])=>key!=="helper"||a.networkCapabilities.includes("ip-helper")).map(([key,label])=>'<button type="button" class="menu-item'+(page===key?' active':'')+'" data-page="'+key+'">'+label+'</button>').join("")+'</nav>';
   const overview='<section class="admin-panel"><h3>Équipement</h3><dl class="device-details">'+row("Nom",a.name)+row("Type","Routeur générique")+row("Interfaces Ethernet",a.ports.length)+row("WAN",Object.values(cfg.interfaces).filter(i=>i.role==="wan").length)+row("LAN",Object.values(cfg.interfaces).filter(i=>i.role==="lan").length)+row("DMZ",Object.values(cfg.interfaces).filter(i=>i.role==="dmz").length)+'</dl></section>'+table(a);
-  const editor='<section class="admin-panel"><h3>Configurer '+esc(p.name)+'</h3><form data-form="router-port" class="form-grid" style="max-width:530px;grid-template-columns:repeat(2,minmax(0,1fr))">'+
+  const ip=effective(a,selectedPort);
+  const dhcpSummary=v.mode==="dhcp"?'<dl class="device-details" aria-label="Bail DHCP WAN">'+
+   row("IPv4 / préfixe",ip?.address?ip.address+"/"+ip.prefix:"Non attribuée")+
+   row("Passerelle",ip?.gateway??"—")+row("DNS",ip?.dns?.join(", ")||"—")+'</dl>':"";
+  const editor='<section class="admin-panel"><h3>Configurer '+esc(p.name)+'</h3>'+dhcpSummary+'<form data-form="router-port" class="form-grid" style="max-width:530px;grid-template-columns:repeat(2,minmax(0,1fr))">'+
    '<label>Rôle<select name="role">'+[["wan","WAN"],["lan","LAN"],["dmz","DMZ"]].map(x=>opt(...x,v.role)).join("")+'</select></label>'+
    '<label>Mode IPv4<select name="mode">'+opt("dhcp","Client DHCP",v.mode)+opt("static","Statique",v.mode)+'</select></label>'+
    '<label>Adresse IPv4<input name="address" value="'+esc(v.address)+'" placeholder="192.168.10.1" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
@@ -54,7 +64,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label class="remote-vpn-ip">DNS 1<input name="dns1" inputmode="decimal" placeholder="192.168.10.10" value="'+esc((vpn.dnsServers??[vpn.dnsServer||""])[0]||"")+'"></label>'+
    '<label class="remote-vpn-ip">DNS 2<input name="dns2" inputmode="decimal" placeholder="Facultatif" value="'+esc((vpn.dnsServers??[])[1]||"")+'"></label>'+
    '<label>Protocole VPN<select name="transportProtocol">'+opt("tcp","TCP",vpn.transport?.protocol)+opt("udp","UDP",vpn.transport?.protocol)+'</select></label>'+
-   '<label>Port VPN<input name="transportPort" type="number" min="1" max="65535" value="'+esc(vpn.transport?.port??"")+'"></label>'+
+   '<label>Port VPN<input name="transportPort" type="number" min="1" max="65535" style="min-width:9ch" value="'+esc(vpn.transport?.port??"")+'"></label>'+
    '<label class="remote-vpn-enabled"><input name="enabled" type="checkbox"'+(vpn.enabled?' checked':'')+'> Activer le VPN</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer les paramètres</button></div></form>'+
    '<h3 style="margin-top:18px">Comptes nomades ('+accounts.length+'/100)</h3>'+
@@ -237,5 +247,5 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
  };
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
+ return {refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }

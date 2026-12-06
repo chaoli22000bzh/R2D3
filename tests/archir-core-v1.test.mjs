@@ -1,5 +1,6 @@
 import test from "node:test";import assert from "node:assert/strict";import {orderPhysicalGroup,projectSemanticZoom,switchProfileLevel,projectActivePark,projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
 test("Projection : groupes, isolés, cordon libre et pont conservés",()=>{const assets=[{id:"a",name:"PC",profileId:"p"},{id:"b",name:"SW",profileId:"p"},{id:"c",name:"Stock",profileId:"p"}];const points=[{portId:"a1",assetId:"a"},{portId:"b1",assetId:"b"},{portId:"p1",infrastructureId:"p"},{portId:"p2",infrastructureId:"p"}];const cables=[{id:"1",ends:[{portId:"a1"},{portId:"p1"}]},{id:"2",ends:[{portId:"p2"},{portId:"b1"}]},{id:"3",ends:[null,null]}];const assembly={getSnapshot:()=>({registry:{profiles:[],places:[]}}),query:q=>({"asset.list":{assets},"infrastructure.list":{panels:[{id:"p",name:"Panneau"}],outlets:[]},"cable.points":{points},"cable.list":{cables}}[q.type])};const m=projectPhysicalPark(assembly);assert.equal(m.nodes.length,4);assert.deepEqual(m.groups.map(g=>g.length).sort(),[1,3]);assert.equal(m.edges[2].ends[0].node,null);});
+import {physicalEdgePoints} from "../src/archir-core-v1.js";
 
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
@@ -114,4 +115,14 @@ test("Placement dense : préserve une permutation déterministe et rapproche les
  assert.deepEqual(new Set(arranged),new Set(group));
  const pos=new Map(arranged.map((id,i)=>[id,i]));
  for(const [i,id] of group.slice(1,-1).entries())assert.ok(Math.abs(pos.get(id)-pos.get(group[i+2]))<=2);
+});
+
+test("INT-C04 · détour par les couloirs et concentrateur placé au milieu",()=>{
+ const start={x:20,y:20},obstacle={x:270,y:20},end={x:520,y:20};
+ const positions=new Map([["a",start],["b",obstacle],["c",end]]);
+ assert.deepEqual(physicalEdgePoints(start,end,positions,212,100,38,38),
+  [[126,70],[126,139],[501,139],[501,70],[626,70]]);
+ const ids=["centre",...Array.from({length:8},(_,i)=>"terminal-"+i)];
+ const edges=ids.slice(1).map(node=>({ends:[{node:"centre"},{node}]}));
+ assert.equal(orderPhysicalGroup(ids,edges,3)[4],"centre");
 });
