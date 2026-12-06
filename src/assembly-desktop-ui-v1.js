@@ -1,6 +1,6 @@
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
 import "./windows-c2.js";
-import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.0.0";
+import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.4.14";
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
