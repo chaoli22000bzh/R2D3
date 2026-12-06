@@ -408,8 +408,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "network.layer2":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId),target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    if(!source||!target||!["ethernet-rj45","ethernet-fibre"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre"].includes(target.medium))return {status:"unavailable",success:false};
-    return observeAssemblyLayer2(registry,source.portId,target.portId);
+    if(!source||!target||!["ethernet-rj45","ethernet-fibre","wifi"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(target.medium))return {status:"unavailable",success:false};
+    // Un client Wi-Fi entre dans le domaine L2 par le VLAN de son SSID associé.
+    const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
+    const broken=paths.find(p=>!p.success);
+    if(broken)return broken;
+    if(paths.every(p=>p.association)&&paths[0].association.apId===paths[1].association.apId&&paths[0].association.ssidId===paths[1].association.ssidId&&paths[0].association.clientIsolation)
+     return {status:"ok",success:false,reason:"Isolation des clients Wi-Fi"};
+    return observeAssemblyLayer2(registry,paths[0].endpoint,paths[1].endpoint);
    }
    case "network.arpTable":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
