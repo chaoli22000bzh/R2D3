@@ -26,7 +26,7 @@ import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
-const printerIds=reg=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))).map(a=>a.id);
+const printerIds=(reg,{legacy=false}={})=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre",...(legacy?[]:["wifi"])].includes(p.type))).map(a=>a.id);
 function printStateFor(reg,previous={}){
  return Object.fromEntries(printerIds(reg).map(id=>[id,createPrintServiceV1({registry:reg,printerAssetId:id,saved:previous[id]}).exportState()]));
 }
@@ -150,7 +150,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(!obj(s.modules.print))throw Error("État impression manquant");
    restoredPrint=s.modules.print;printVersion=true;
    const expected=printerIds(registry).sort();
-   if(JSON.stringify(Object.keys(restoredPrint).sort())!==JSON.stringify(expected))throw Error("Instances impression incohérentes");
+   const actual=JSON.stringify(Object.keys(restoredPrint).sort());
+   // Les anciennes sauvegardes ne créaient aucune file pour les imprimantes Wi-Fi seules.
+   const legacy=JSON.stringify(printerIds(registry,{legacy:true}).sort());
+   if(actual!==JSON.stringify(expected)&&actual!==legacy)throw Error("Instances impression incohérentes");
   }else if(own(s.modules,"print"))throw Error("État impression inattendu");
   if(s.schemaVersion>=4){
    if(!storageEnabled||!obj(s.modules.storage))throw Error("État USB incompatible");
@@ -654,7 +657,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(c.type==="print.submit"){
      if(!id(p.sourceAssetId)||p.sourceAssetId===target||!id(p.sourcePortId)||!id(p.targetPortId)||
       !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred)||
-      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&["ethernet-rj45","ethernet-fibre"].includes(m.medium)&&!m.configurationDeferred))break;
+      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred))break;
     }else if(c.type==="print.setEnabled"&&typeof p.enabled!=="boolean")break;
     else if(c.type==="print.release"&&(!id(p.jobId)||typeof p.pin!=="string"))break;
     else if(c.type==="print.retry"&&!id(p.jobId))break;
