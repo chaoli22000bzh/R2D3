@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {observeAssemblyIp} from "../src/assembly-network-routing-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRemoteVpn,setRemoteVpnEnabled} from "../src/router-vpn-remote-v1.js";
@@ -180,4 +181,51 @@ test("A2.6.3 nomade : coupure physique temporaire et reprise de la même session
  assert.ok(setRemoteVpnEnabled(facade,a.id,true).success);
  applied("cable.attach",wan.id,{end:1,portId:a.ports[0].id});
  assert.equal(status().connected,false);assert.equal(ping().success,false);assert.equal(common().success,false);assert.notEqual(app().status,"reachable");
+});
+
+test("AUD-003/014 : VPN requis sans repli LAN, réseau homonyme isolé non concerné",()=>{
+ const f=fixture(),a=f.router("RTR-A","203.0.113.1","192.168.10.1"),b=f.router("RTR-B","203.0.113.2","192.168.20.1"),
+  c=f.router("RTR-ISOLE","203.0.113.3","192.168.10.1");
+ const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ for(const router of [a,c])ok(configureRouterPort(f.r,router.id,router.ports[2].id,{role:"lan",mode:"static",address:"192.168.20.1",prefix:24}));
+ const x=f.host("PC-A","192.168.10.2","192.168.10.1",["192.168.20.2"]),y=f.dnsHost("DNS-B","192.168.20.2","192.168.20.1");
+ const src=f.wire(x,0,a,1),dst=f.wire(y,0,a,2),wan=f.wire(a,0,b,0);
+ const h=createAssembly({scenario:f.scenario()}),{cmd,facade}=commands(h);
+ const applied=(type,targetId,params)=>{const r=cmd(type,targetId,params);assert.equal(r.status,"applied",JSON.stringify(r));};
+ applied("network.setApplicationService",y.id,{portId:y.ports[0].id,service:"http",enabled:true});
+ const endpoints={sourceId:x.id,sourcePortId:x.ports[0].id,targetId:y.id,targetPortId:y.ports[0].id};
+ const ping=()=>h.query({type:"network.ping",...endpoints});
+ const app=()=>h.query({type:"network.applicationReachability",...endpoints,service:"http"});
+ const dns=()=>h.query({type:"network.dns.resolve",targetId:x.id,portId:x.ports[0].id,name:"srv.atelier.test"});
+ const reachable=()=>{const p=ping(),d=dns(),s=app();assert.equal(p.success,true,JSON.stringify(p));assert.equal(d.address,"192.168.20.2",JSON.stringify(d));assert.equal(s.status,"reachable",JSON.stringify(s));};
+ const blocked=()=>{const p=ping(),d=dns(),s=app();assert.equal(p.success,false,JSON.stringify(p));assert.equal(d.status,"unavailable",JSON.stringify(d));assert.notEqual(s.status,"reachable",JSON.stringify(s));};
+ const direct=()=>{
+  const mapping=h.query({type:"network.projection"}).mapping;
+  const registry=createAssetRegistry(h.exportState().modules.registry);
+  const source=mapping.find(m=>m.assetId===x.id&&m.portId===x.ports[0].id);
+  const target=mapping.find(m=>m.assetId===y.id&&m.portId===y.ports[0].id);
+  const result=observeAssemblyIp(registry,source,target);
+  assert.equal(result.success,true,JSON.stringify(result));
+ };
+ const vpn=(router,peer,remote,enabled,key="audit-key")=>ok(configureSiteVpn(facade,router.id,{wanPortId:router.ports[0].id,lanPortId:router.ports[1].id,peerAddress:peer,remoteNetwork:remote,remotePrefix:24,enabled,sharedKey:key}));
+ const configureA=(enabled,peer="203.0.113.2",key="audit-key")=>vpn(a,peer,"192.168.20.0",enabled,key);
+ const configureB=(enabled,key="audit-key")=>vpn(b,"203.0.113.1","192.168.10.0",enabled,key);
+ const move=(cable,portId)=>{applied("cable.detach",cable.id,{end:1});applied("cable.attach",cable.id,{end:1,portId});};
+ // Route LAN réelle, démontrée avant de déclarer le préfixe distant protégé.
+ direct();reachable();
+ configureA(false);configureB(false);
+ // Le routage élémentaire est toujours possible, mais le chemin commun ne doit pas y revenir.
+ direct();blocked();
+ configureA(true);configureB(true);direct();blocked();
+ // Même serveur, même IPv4, cette fois raccordé au LAN distant effectif.
+ move(dst,b.ports[1].id);reachable();
+ configureA(false);blocked();configureA(true);reachable();
+ configureB(true,"wrong-key");blocked();configureB(true);reachable();
+ configureA(true,"203.0.113.99");blocked();configureA(true);reachable();
+ applied("cable.detach",wan.id,{end:1});blocked();
+ applied("cable.attach",wan.id,{end:1,portId:b.ports[0].id});reachable();
+ // La route LAN concurrente redevient possible au niveau élémentaire.
+ move(dst,a.ports[2].id);configureA(false);direct();blocked();
+ // Un réseau isolé réutilisant ces préfixes et passerelles ne dépend pas du VPN de A.
+ move(src,c.ports[1].id);move(dst,c.ports[2].id);direct();reachable();
 });
