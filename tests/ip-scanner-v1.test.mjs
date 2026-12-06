@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseScanRange,scanNetwork,ipv4Number} from "../src/ip-scanner-v1.js";
+import {parseScanRange,scanNetwork,ipv4Number,scanInterfaces} from "../src/ip-scanner-v1.js";
 test("Scanner : plages IPv4 libres et bornes",()=>{
  for(const [range,count] of [["10.0.0.1",1],["10.0.1.1-254",254],["172.16.0.250-172.16.1.5",12],["10.1.0.0/16",65536],["0.0.0.0/0",4294967296]])assert.equal(parseScanRange(range).count,count);
  for(const range of ["10.0.0.256","10.0.0.2-1","10.0.0.1/33","10.0.0.1/",""])assert.equal(parseScanRange(range),null);
@@ -12,4 +12,30 @@ test("Scanner : seules les réponses observées sont affichées, MAC distante ma
  const assembly={getSnapshot:()=>({revision:0}),query:q=>q.type==="network.projection"?{mapping}:q.type==="network.snapshot"?{state}:q.type==="asset.list"?{assets}:q.type==="network.ping"?{success:q.targetId==="b"}:{success:false}};
  const r=scanNetwork({assembly,assetId:"a",portId:"ap",range:"10.0.0.0/24"});
  assert.equal(r.success,true);assert.deepEqual(r.rows.map(x=>x.assetId),["a","b"]);assert.equal(r.rows[1].mac,"");
+});
+test("Scanner : sélection des interfaces IPv4 RJ45, fibre et Wi-Fi configurées",()=>{
+ const mapping=[
+  {assetId:"pc",portId:"rj45",objectId:"rj45",medium:"ethernet-rj45"},
+  {assetId:"pc",portId:"fibre",objectId:"fibre",medium:"ethernet-fibre"},
+  {assetId:"pc",portId:"wifi",objectId:"wifi",medium:"wifi"},
+  {assetId:"pc",portId:"absent",objectId:"absent",medium:"ethernet-rj45"},
+  {assetId:"pc",portId:"deferred",objectId:"deferred",medium:"ethernet-fibre",configurationDeferred:true},
+  {assetId:"pc",portId:"incomplete",objectId:"incomplete",medium:"wifi"},
+  {assetId:"other",portId:"other",objectId:"other",medium:"ethernet-rj45"}
+ ];
+ const state={objectsById:{
+  rj45:{config:{ipv4:{address:"10.0.0.10",prefix:24}}},
+  fibre:{config:{ipv4:{address:"10.0.1.10",prefix:25}}},
+  wifi:{config:{ipv4:{address:"10.0.2.10",prefix:26}}},
+  absent:{config:{}},
+  deferred:{config:{ipv4:{address:"10.0.3.10",prefix:24}}},
+  incomplete:{config:{ipv4:{address:"10.0.4.10"}}},
+  other:{config:{ipv4:{address:"10.0.5.10",prefix:24}}}
+ }};
+ const assembly={query:q=>q.type==="network.projection"?{mapping}:q.type==="network.snapshot"?{state}:null};
+ assert.deepEqual(scanInterfaces(assembly,"pc"),[
+  {portId:"rj45",address:"10.0.0.10",prefix:24},
+  {portId:"fibre",address:"10.0.1.10",prefix:25},
+  {portId:"wifi",address:"10.0.2.10",prefix:26}
+ ]);
 });
