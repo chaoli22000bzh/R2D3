@@ -55,7 +55,7 @@ test("Box UI 02 : LAN et DHCP enregistrés dans le même actif",()=>{
  assert.match(f.root.innerHTML,/data-form="box-lan"/);
  f.submit("box-lan",{
   address:"192.168.50.1",prefix:"24",start:"192.168.50.100",
-  end:"192.168.50.150",leaseSeconds:"7200",dns1:"1.1.1.1",dns2:"8.8.8.8",enabled:true
+  end:"192.168.50.150",gateway:"192.168.1.1",leaseSeconds:"7200",dns1:"1.1.1.1",dns2:"8.8.8.8",enabled:true
  });
  const box=f.registry.getAsset(f.assetId);
  assert.equal(box.boxConfig.lan.address,"192.168.50.1");
@@ -63,6 +63,17 @@ test("Box UI 02 : LAN et DHCP enregistrés dans le même actif",()=>{
  assert.equal(box.boxConfig.lan.pools[0].leaseSeconds,7200);
  assert.deepEqual(box.boxConfig.lan.pools[0].dns,["1.1.1.1","8.8.8.8"]);
  assert.match(f.root.innerHTML,/enregistrés/);
+ // Le champ réellement présent peut être vidé, sans perdre les autres paramètres.
+ f.submit("box-lan",{address:"192.168.50.1",prefix:"24",start:"192.168.50.100",end:"192.168.50.150",gateway:"",leaseSeconds:"7200",dns1:"",dns2:"",enabled:true});
+ const lan=f.registry.getAsset(f.assetId).boxConfig.lan;
+ assert.equal(lan.pools[0].gateway,null);
+ assert.deepEqual(lan.pools[0].dns,[]);
+ assert.equal(lan.dhcpEnabled,true);
+ f.submit("box-lan",{address:"192.168.50.1",prefix:"24",start:"",end:"",gateway:"",leaseSeconds:"7200",dns1:"",dns2:"",enabled:true});
+ assert.deepEqual(f.registry.getAsset(f.assetId).boxConfig.lan,{address:"192.168.50.1",prefix:24,dhcpEnabled:true,pools:[]});
+ assert.match(f.root.innerHTML,/name="start"[^>]*value=""/);
+ f.submit("box-lan",{address:"192.168.50.1",prefix:"24",start:"192.168.50.100",end:"192.168.50.150",gateway:"192.168.50.1",leaseSeconds:"7200",dns1:"",dns2:"",enabled:true});
+ assert.equal(f.registry.getAsset(f.assetId).boxConfig.lan.pools[0].gateway,"192.168.50.1");
 });
 test("Box UI 03 : configuration LAN invalide rejetée",()=>{
  const f=setup();f.click({page:"lan"});
