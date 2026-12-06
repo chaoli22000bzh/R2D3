@@ -27,7 +27,7 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  const pools=dhcp.pools.filter(p=>p.portId===port.id);
  if(pools.length!==1)return fail("missing_pool",pools.length?"Plusieurs plages DHCP sur l'interface.":"Aucune plage DHCP pour le réseau Wi-Fi.");
  const pool=pools[0];
- if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
+ if((pool.gateway!=null&&pool.gateway!==iface.address)||pool.prefix!==iface.prefix)return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
  const coreRouter=createRouterDhcpCoreObject(registry,routerId);
  if(!coreRouter)return fail("missing_core_asset","Routeur absent du moteur DHCP.");
  const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
