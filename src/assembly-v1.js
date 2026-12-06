@@ -9,7 +9,7 @@ import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconn
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
-import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.0";
+import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.1";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
 import {observeCellularInternet,assemblyInterfaceIp} from "./assembly-internet-transport-v1.js";
 import {publicIpv4} from "./internet-addressing-v1.js";
@@ -345,6 +345,18 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function printEngine(target,saved,observeIpReachability){
   return createPrintServiceV1({registry,printerAssetId:target,saved,observeIpReachability});
  }
+ function resolveAddressTarget(source,address){
+  const failed=(status,reason,conflict=false)=>({failure:{status,success:false,...(conflict?{conflict:true}:{}),reason}});
+  if(ipv4ToInt(address)===null)return failed("unavailable","Adresse IPv4 invalide");
+  if(!source)return failed("unavailable","Interface source indisponible");
+  const targets=projection.mapping.filter(m=>(assemblyInterfaceIp(registry,m)?.address??network.objectsById[m.objectId]?.config.ipv4?.address)===address);
+  if(publicIpv4(address)&&targets.length>1)return failed("ok","Destination publique ambiguë",true);
+  const local=assemblyLinkLocalDomain(registry,projection);
+  const candidates=targets.filter(m=>local({sourceId:source.objectId,targetId:m.objectId})===true);
+  if(candidates.length>1)return failed("ok","Conflit d'adresse IPv4 sur le réseau local",true);
+  const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:null;
+  return target?{target}:failed("unavailable","Destination IPv4 non déterminée");
+ }
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   switch(q.type){
@@ -476,16 +488,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return restoreEngine(projection.scenario,network).query({type:q.type,sourceId:source.objectId});
    }
    case "network.pingAddress":{
-    if(ipv4ToInt(q.address)===null)return {status:"unavailable",success:false,reason:"Adresse IPv4 invalide"};
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
-    if(!source)return {status:"unavailable",success:false,reason:"Interface source indisponible"};
-    const targets=projection.mapping.filter(m=>(assemblyInterfaceIp(registry,m)?.address??network.objectsById[m.objectId]?.config.ipv4?.address)===q.address);
-    if(publicIpv4(q.address)&&targets.length>1)return {status:"ok",success:false,conflict:true,reason:"Destination publique ambiguë"};
-    const local=assemblyLinkLocalDomain(registry,projection);
-    const candidates=targets.filter(m=>local({sourceId:source.objectId,targetId:m.objectId})===true);
-    if(candidates.length>1)return {status:"ok",success:false,conflict:true,reason:"Conflit d'adresse IPv4 sur le réseau local"};
-    const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:null;
-    if(!target)return {status:"unavailable",success:false,reason:"Destination IPv4 non déterminée"};
+    const resolved=resolveAddressTarget(source,q.address);
+    if(!resolved.target)return resolved.failure;
+    const target=resolved.target;
     if(target.objectId===source.objectId)return {status:"ok",success:source.administrativeStatus==="En service",reason:"Adresse IPv4 locale"};
     return query({type:"network.ping",sourceId:source.assetId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId});
    }
@@ -670,7 +676,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.arpClear":{
     if(!id(p.portId))break;
     const source=projection.mapping.find(m=>m.assetId===target&&m.portId===p.portId);
-    const peer=projection.mapping.find(m=>m.assetId===p.peerId&&m.portId===p.peerPortId);
+    if(c.type==="network.arpLearn"&&own(p,"peerAddress")&&(own(p,"peerId")||own(p,"peerPortId")))break;
+    const peer=c.type==="network.arpLearn"&&own(p,"peerAddress")?resolveAddressTarget(source,p.peerAddress).target:
+     projection.mapping.find(m=>m.assetId===p.peerId&&m.portId===p.peerPortId);
     if(!source||source.configurationDeferred||source.administrativeStatus!=="En service"||(c.type==="network.arpLearn"&&!peer))break;
     run=()=>{
      const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection)});
