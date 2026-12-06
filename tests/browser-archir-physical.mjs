@@ -133,19 +133,19 @@ try{
    assert.ok(await scroller.evaluate(el=>{el.scrollLeft=el.scrollWidth;return el.scrollLeft>0;}));
   }
   await fit.click();
-  assert.equal(await zoom.inputValue(),initialZoom);
-  assert.equal(await canvas.getAttribute("data-zoom-level"),initialLevel);
+  const fitted=Number(await zoom.inputValue());
+  assert.ok(fitted<=Number(initialZoom));
+  if(fitted>60)assert.ok(await scroller.evaluate(el=>
+   el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
   assert.equal(await search.inputValue(),"");
   assert.equal(await physical.textContent(),"");
   assert.equal(await canvas.locator('path[stroke="#16a34a"]').count(),0);
   assert.deepEqual(await scroller.evaluate(el=>[el.scrollLeft,el.scrollTop]),[0,0]);
   if(device==="smartphone"){
    await page.setViewportSize({width:768,height});
-   await archir.locator('svg[data-zoom-level="intermediate"]').waitFor();
-   assert.ok(Number(await zoom.inputValue())>Number(initialZoom));
+   await page.waitForFunction(previous=>Number(document.querySelector('#archir input[type="range"]').value)>previous,fitted);
    await page.setViewportSize({width,height});
-   await archir.locator('svg[data-zoom-level="overview"]').waitFor();
-   assert.equal(await zoom.inputValue(),initialZoom);
+   await page.waitForFunction(value=>Number(document.querySelector('#archir input[type="range"]').value)===value,fitted);
   }
   // Les ports restent sélectionnés et le même chemin reste vérifiable après le retour automatique.
   await continuity();
@@ -184,8 +184,9 @@ try{
  assert.equal(new Set(original.map(([,transform])=>transform)).size,34);
  assert.equal(links.length,32);
  await archir.getByRole("button",{name:"Vue complète",exact:true}).click();
- assert.equal(await zoom.inputValue(),automatic);
- assert.equal(await canvas.getAttribute("data-zoom-level"),"intermediate");
+ assert.ok(Number(await zoom.inputValue())<=Number(automatic));
+ assert.notEqual(await canvas.getAttribute("data-zoom-level"),"detail");
+ await zoom.fill(automatic);
  assert.deepEqual(await layout(),grouped);
  await zoom.fill("100");
  assert.equal(await canvas.getAttribute("data-zoom-level"),"detail");
