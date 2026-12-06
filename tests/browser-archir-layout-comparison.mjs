@@ -8,6 +8,7 @@ import {professionalParks} from "../assembly-park-demo/archir-professional-fixtu
 
 const base=process.env.ARCHIR_BASE_URL??"http://127.0.0.1:8766/";
 const output=process.env.ARCHIR_SCREENSHOTS;
+const autoOnly=process.env.ARCHIR_AUTO_ONLY==="1";
 const mode=process.env.ARCHIR_BENCHMARK??"candidate";
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE});
 const scenarios=[["parc-c","?internet=1&parc=C&enrichi=1"],...Object.keys(professionalParks).map(key=>[key,"?archir="+key])];
@@ -25,21 +26,39 @@ try{
     window.archirView=level=>projectSemanticZoom(projectActivePark(assembly),level);
     const ruler=document.createElement("canvas").getContext("2d");
     ruler.font="600 16px Arial";
-    window.archirBench=(level,mode)=>{
+    window.archirBench=(level,mode,autoOnly)=>{
      const view=projectSemanticZoom(projectActivePark(assembly),level);
-     const strategies=mode==="reference"?["reference"]:["hierarchical","cloud-top","cloud-center","radial","auto"];
+     const strategies=mode==="reference"?["reference"]:autoOnly?["auto"]:["hierarchical","cloud-top","cloud-center","radial","auto"];
      return strategies.map(strategy=>{
       const start=performance.now(),g=layout.layoutPhysicalPark(view,{strategy,measure:name=>ruler.measureText(name).width}),ms=performance.now()-start;
       let bends=0,direct=0,length=0,chord=0,crossings=0;
+      const orientation={vertical:0,horizontal:0,diagonal:0},lengths=[];
+      const neighbors=[];
+      for(const {ends:[a,b]} of view.edges){
+       const left=g.cards.get(a.node),right=g.cards.get(b.node);
+       neighbors.push(Math.hypot(
+        Math.max(0,left.x-right.x-right.width,right.x-left.x-left.width),
+        Math.max(0,left.y-right.y-right.height,right.y-left.y-left.height)));
+      }
+      const spread=values=>{
+       values.sort((a,b)=>a-b);
+       return values.length?[values[0],values[Math.floor(values.length/2)],values.at(-1)].map(n=>Math.round(n)):null;
+      };
       for(const link of g.links){
        const points=link.points, distances=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
        const first=points[0],last=points.at(-1);
-       length+=distances.reduce((a,b)=>a+b,0);chord+=Math.hypot(last[0]-first[0],last[1]-first[1]);
+       const span=distances.reduce((a,b)=>a+b,0);
+       lengths.push(span);length+=span;chord+=Math.hypot(last[0]-first[0],last[1]-first[1]);
+       if(points.length===2){
+        const direction=Math.abs(last[0]-first[0])<1e-5?"vertical":Math.abs(last[1]-first[1])<1e-5?"horizontal":"diagonal";
+        orientation[direction]++;
+       }
        bends+=points.length-2;direct+=Number(points.length===2);
        crossings+=link.segments.reduce((count,segment)=>count+(segment.bridges??segment.gaps??[]).length,0);
       }
       return {strategy,selected:g.strategy??strategy,nodes:view.nodes.length,edges:view.edges.length,shown:g.links.length,
-       width:g.width,height:g.height,bends,direct,crossings,length:Math.round(length),ratio:chord?Number((length/chord).toFixed(3)):null,ms:Number(ms.toFixed(2)),
+       width:g.width,height:g.height,area:g.width*g.height,bends,direct,crossings,orientation,
+       linkLengths:spread(lengths),neighborGaps:spread(neighbors),length:Math.round(length),ratio:chord?Number((length/chord).toFixed(3)):null,ms:Number(ms.toFixed(2)),
        avoidable:layout.countAvoidableBends?.(g)??null,
        geometry:mode==="reference"?g.links.map(link=>({id:link.edge.id,points:link.points,ends:link.edge.ends})):null,
        cards:mode==="reference"?[...g.cards]:null};
@@ -55,8 +74,8 @@ try{
   const graph=page.locator("#archir svg[data-zoom-level]");
   for(const [level,zoom] of [["overview",60],["intermediate",85],["detail",100]]){
    await page.getByLabel("Zoom graphique").fill(String(zoom));
-   const metrics=await page.evaluate(([level,mode])=>window.archirBench(level,mode),[level,mode]);
-   if(mode==="candidate"){
+   const metrics=await page.evaluate(([level,mode,auto])=>window.archirBench(level,mode,auto),[level,mode,autoOnly]);
+   if(mode!=="reference"){
     const actual=await graph.evaluate(readGeometry);
     const view=await page.evaluate(level=>window.archirView(level),level);
     const checked=verifyGeometry(actual,view.edges);
@@ -95,6 +114,50 @@ try{
     await snapshot.locator("svg").screenshot({path:join(output,mode+"-"+key+".png"),animations:"disabled",timeout:60000});
     await snapshot.close();
    }
+  }
+  if(["parc-c","pme"].includes(key)&&mode!=="reference"){
+   const archir=page.locator("#archir"),zoom=archir.getByLabel("Zoom graphique");
+   const fit=archir.getByRole("button",{name:"Vue complète",exact:true});
+   const search=archir.getByLabel("Rechercher un équipement");
+   const state=()=>graph.evaluate(svg=>({
+    level:svg.dataset.zoomLevel,cards:svg.querySelectorAll("g[data-node-id]").length,
+    painted:svg.querySelectorAll("path[data-edge-id]").length,
+    viewport:[svg.parentElement.clientWidth,svg.parentElement.clientHeight],
+    extent:[svg.parentElement.scrollWidth,svg.parentElement.scrollHeight],
+    scroll:[svg.parentElement.scrollLeft,svg.parentElement.scrollTop],
+   }));
+   await fit.click();
+   const initial=await state();
+   if(key==="parc-c"&&mode==="candidate")assert.deepEqual(initial.extent,initial.viewport);
+   await zoom.fill("150");
+   await fit.click();
+   assert.deepEqual(await state(),initial);
+   const group=graph.getByRole("button",{name:/équipements (Groupe physique|Terminaux regroupés)/}).first();
+   const hasGroup=await group.count()>0;
+   if(hasGroup){
+    await group.click();
+    assert.equal(await zoom.inputValue(),"100");
+    await fit.click();
+    assert.deepEqual(await state(),initial);
+   }
+   await search.fill(key==="pme"?"Distribution":"BOX01");
+   await fit.click();
+   assert.equal(await search.inputValue(),"");
+   assert.deepEqual(await state(),initial);
+   const from=archir.getByLabel("Port de départ"),to=archir.getByLabel("Port d'arrivée");
+   await from.selectOption({index:1});await to.selectOption({index:2});
+   await archir.getByRole("button",{name:"Vérifier la continuité",exact:true}).click();
+   await fit.click();
+   assert.equal(await archir.getByRole("status").textContent(),"");
+   assert.deepEqual(await state(),initial);
+   await page.setViewportSize({width:768,height:900});
+   await fit.click();
+   const resized=await state();
+   assert.deepEqual(resized.scroll,[0,0]);
+   assert.ok(resized.viewport[0]<initial.viewport[0]);
+   const view=await page.evaluate(level=>window.archirView(level),resized.level);
+   assert.deepEqual(verifyGeometry(await graph.evaluate(readGeometry),view.edges).errors,[]);
+   console.log(JSON.stringify({key,fit:{initial,resized,group:hasGroup}}));
   }
   await page.close();
  }

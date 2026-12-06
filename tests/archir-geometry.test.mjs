@@ -104,3 +104,24 @@ test("Diagonales · arc rendu, interruption associée et refus d’un croisement
  paths[1].d="M 90 10 L 10 90";
  assert.ok(verifyGeometry({cards,paths},edges).errors.some(e=>e.startsWith("croisement sans arc")));
 });
+
+test("Géométrie indépendante des identifiants de création et du sens d'un cordon",()=>{
+ const source=projectActivePark(createAssembly({scenario:{format:"r2d3-assembly-scenario",schemaVersion:1,
+  scenarioId:"archir-identites",scenarioVersion:"1.0.0",registry:mesh(34)}}));
+ const renamed=new Map(source.nodes.map(({id},index)=>[id,"nouvel-id-"+(source.nodes.length-index)]));
+ const reversed={
+  nodes:source.nodes.map(n=>({...n,id:renamed.get(n.id)})).reverse(),
+  groups:source.groups.map(group=>group.map(id=>renamed.get(id)).reverse()).reverse(),
+  edges:source.edges.map((edge,index)=>({...edge,id:"autre-cordon-"+index,
+   ends:edge.ends.map(end=>({...end,port:null,node:renamed.get(end.node)})).reverse()})).reverse()
+ };
+ const before=layoutPhysicalPark(source),after=layoutPhysicalPark(reversed);
+ assert.deepEqual(verifyGeometry(geometry(after),reversed.edges).errors,[]);
+ assert.equal(after.crossings,before.crossings);
+ for(const [id,card] of before.cards)assert.deepEqual(after.cards.get(renamed.get(id)),card);
+ for(const link of before.links){
+  const index=source.edges.findIndex(edge=>edge.id===link.edge.id);
+  const corresponding=after.links.find(item=>item.edge.id==="autre-cordon-"+index);
+  assert.deepEqual([...corresponding.points].reverse(),link.points,link.edge.id);
+ }
+});

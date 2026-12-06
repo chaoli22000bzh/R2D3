@@ -1,8 +1,8 @@
 import {byAssetName} from "./asset-name-order.js";
 import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-import {glyphs} from "./archir-icons-v1.js?v=1.0.6";
-import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.6";
-export const ARCHIR_UI_VERSION="1.0.6";
+import {glyphs} from "./archir-icons-v1.js?v=1.0.7";
+import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.7";
+export const ARCHIR_UI_VERSION="1.0.7";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -25,7 +25,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  logicalButton.onclick=()=>{logical.hidden=!logical.hidden;logicalButton.setAttribute("aria-expanded",String(!logical.hidden));drawLogical();};
  let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,viaSwitches=false,graph=null;
- let automaticZoom=true;
+ let automaticZoom=true,fitRequested=false;
  const layouts=new Map();
  function fitZoom(){
   const width=canvas.clientWidth||root.clientWidth||580;
@@ -34,7 +34,18 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const cols=Math.ceil(Math.sqrt(largest));
   const rows=Math.max(Math.ceil(largest/cols),Math.ceil(model.nodes.length/Math.max(cols,2)));
   const target=Math.min(width/(cols*250+2),height/(rows*138+2))*100;
-  zoom.value=String(Math.max(60,Math.min(150,Math.floor(target/5)*5)));
+  const preferred=Math.max(60,Math.min(150,Math.floor(target/5)*5));
+  if(!fitRequested){zoom.value=String(preferred);return;}
+  const levels=[["detail",100,150],["intermediate",75,95],["overview",60,70]];
+  for(const [level,min,max] of levels){
+   if(preferred<min)continue;
+   const view=projectSemanticZoom(model,level);
+   const {width:graphWidth,height:graphHeight}=geometryFor(view,level);
+   const fits=Math.floor(20*Math.min((width-1)/graphWidth,(height-1)/graphHeight))*5;
+   if(fits<min&&level!=="overview")continue;
+   zoom.value=String(Math.max(min,Math.min(max,preferred,fits)));
+   return;
+  }
  }
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
  function zoomLevel(){return search.value.trim()||requested?"detail":Number(zoom.value)>=100?"detail":Number(zoom.value)>=75?"intermediate":"overview";}
@@ -57,11 +68,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  function choose(n){selected=n.id;showPassive(n);if(n.kind==="asset")onOpenAsset?.(n.id);}
 
- function draw(){
-  compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;zoomLabel.textContent=zoom.value+" %";
-  const level=zoomLevel();
-  zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
-  const view=projectSemanticZoom(model,level);
+ function geometryFor(view,level){
   const topology=JSON.stringify([
    view.nodes.map(n=>n.id).sort(),
    view.edges.map(e=>[e.id,e.ends.map(p=>[p.node,p.port])]).sort(),
@@ -75,7 +82,15 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    cached={topology,geometry:layoutPhysicalPark(view,{measure})};
    layouts.set(level,cached);
   }
-  const {cards,links,width,height,unrouted}=cached.geometry;
+  return cached.geometry;
+ }
+
+ function draw(){
+  compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;zoomLabel.textContent=zoom.value+" %";
+  const level=zoomLevel();
+  zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
+  const view=projectSemanticZoom(model,level);
+  const {cards,links,width,height,unrouted}=geometryFor(view,level);
   const scale=Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
@@ -206,7 +221,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  function clearExploration(){requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";}
  search.oninput=draw;
  zoom.oninput=()=>{automaticZoom=false;draw();};
- fit.onclick=()=>{automaticZoom=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
+ fit.onclick=()=>{automaticZoom=true;fitRequested=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
  function describePoint(p){const node=model.allNodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
  function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
  function explore(){

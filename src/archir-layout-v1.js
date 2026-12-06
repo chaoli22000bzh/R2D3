@@ -1,25 +1,42 @@
-import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.6";
-import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.6";
+import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.7";
+import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.7";
 import {EPS,CLEARANCE,box,bounds,bridgePieces,center,contact,distance,exitsCard,mix,overlaps,segment,
- segmentDistance,throughRectangle} from "./archir-geometry-v1.js?v=1.0.6";
+ segmentDistance,throughRectangle} from "./archir-geometry-v1.js?v=1.0.7";
 
 const PADDING=24,ANCHOR_SPACE=11,PORT_MARGIN=12,BRIDGE_RADIUS=7,BRIDGE_RISE=7;
 const STRATEGIES=["hierarchical","cloud-top","cloud-center","radial"];
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 const shelfGap=38;
+const CARD_GAP=36;
+const REFINEMENT_LIMIT=80;
+const axisAligned=([x,y],[u,v])=>Math.abs(x-u)<EPS||Math.abs(y-v)<EPS;
+
 
 function topology(view){
  const nodes=new Map(view.nodes.map(node=>[node.id,node]));
+ const keys=new Map(view.nodes.map(n=>[n.id,JSON.stringify([n.name??n.id,n.place??"",n.profile??""])]));
+ const byNode=(a,b)=>compare(keys.get(a),keys.get(b))||compare(a,b);
+ const endOrder=(a,b)=>byNode(a.node,b.node)||compare(a.label??"",b.label??"")||compare(a.port??"",b.port??"");
+ const sockets=new Map(view.nodes.map(n=>[n.id,new Map()]));
+ for(const {ends:[a,b]} of view.edges)for(const [local,peer] of [[a,b],[b,a]]){
+  const name=local.label;
+  const previous=sockets.get(local.node).get(peer.node);
+  if(name&&(!previous||compare(name,previous)<0))sockets.get(local.node).set(peer.node,name);
+ }
+ const collator=new Intl.Collator("fr",{numeric:true});
+ const bySocket=(parent,a,b)=>collator.compare(sockets.get(parent).get(a)??"",sockets.get(parent).get(b)??"")||byNode(a,b);
+ const byEdge=(a,b)=>endOrder(a.ends[0],b.ends[0])||endOrder(a.ends[1],b.ends[1])||compare(a.id,b.id);
  const adjacent=new Map([...nodes.keys()].map(id=>[id,new Set()]));
  const degrees=new Map([...nodes.keys()].map(id=>[id,0]));
- const edges=[...view.edges].sort((a,b)=>compare(a.id,b.id));
+ const edges=view.edges.map(edge=>endOrder(...edge.ends)>0?{...edge,ends:[...edge.ends].reverse()}:edge)
+  .sort(byEdge);
  for(const {ends:[a,b]} of edges){
   degrees.set(a.node,degrees.get(a.node)+1);degrees.set(b.node,degrees.get(b.node)+1);
   if(a.node!==b.node){adjacent.get(a.node).add(b.node);adjacent.get(b.node).add(a.node);}
  }
- const groups=view.groups.map(group=>[...group].sort(compare))
-  .sort((a,b)=>b.length-a.length||compare(a[0],b[0]));
- return {nodes,adjacent,degrees,edges,groups};
+ const groups=view.groups.map(group=>[...group].sort(byNode))
+  .sort((a,b)=>b.length-a.length||byNode(a[0],b[0]));
+ return {nodes,adjacent,degrees,edges,groups,byNode,byEdge,bySocket};
 }
 
 function minimumSizes(graph,measure){
@@ -31,9 +48,9 @@ function minimumSizes(graph,measure){
  }));
 }
 
-function arrangeSiblings(children,adjacent){
+function arrangeSiblings(children,adjacent,byNode){
  const byId=new Map(children.map(child=>[child.id,child]));
- const neighbors=new Map(children.map(({id})=>[id,[...adjacent.get(id)].filter(peer=>byId.has(peer)).sort(compare)]));
+ const neighbors=new Map(children.map(({id})=>[id,[...adjacent.get(id)].filter(peer=>byId.has(peer)).sort(byNode)]));
  const result=[],seen=new Set();
  for(const child of children){
   if(seen.has(child.id))continue;
@@ -41,7 +58,7 @@ function arrangeSiblings(children,adjacent){
   for(const id of component)for(const peer of neighbors.get(id)){
    if(!members.has(peer)){members.add(peer);component.push(peer);}
   }
-  component.sort((a,b)=>neighbors.get(a).length-neighbors.get(b).length||compare(a,b));
+  component.sort((a,b)=>neighbors.get(a).length-neighbors.get(b).length||byNode(a,b));
   const pending=[component[0]];
   while(pending.length){
    const id=pending.pop();
@@ -79,22 +96,23 @@ function orderAcrossBranches(root,adjacent){
  }
 }
 
-function spanningTree(group,graph,strategy,affinity){
- const {nodes,adjacent,degrees}=graph;
- const byDegree=(a,b)=>degrees.get(b)-degrees.get(a)||compare(a,b);
+function spanningTree(group,graph,strategy,orderMode){
+ const {nodes,adjacent,degrees,byNode}=graph;
+ const byDegree=(a,b)=>degrees.get(b)-degrees.get(a)||byNode(a,b);
  const cloud=group.find(id=>nodes.get(id).kind==="internet");
  const root=((strategy==="cloud-top"||strategy==="cloud-center")&&cloud)||[...group].sort(byDegree)[0];
  const tree=new Map([[root,{id:root,level:0,children:[]}]]);
  const order=[tree.get(root)];
  for(const parent of order){
-  for(const id of [...adjacent.get(parent.id)].sort(byDegree)){
+  const byPeer=orderMode==="ports"?(a,b)=>degrees.get(b)-degrees.get(a)||graph.bySocket(parent.id,a,b):byDegree;
+  for(const id of [...adjacent.get(parent.id)].sort(byPeer)){
    if(tree.has(id))continue;
    const node={id,level:parent.level+1,parent:parent.id,children:[]};
    tree.set(id,node);order.push(node);parent.children.push(node);
   }
  }
- for(const node of order)node.children=arrangeSiblings(node.children,adjacent);
- if(affinity)orderAcrossBranches(order[0],adjacent);
+ for(const node of order)node.children=arrangeSiblings(node.children,adjacent,byNode);
+ if(orderMode==="affinity")orderAcrossBranches(order[0],adjacent);
  const arranged=[order[0]];
  for(const node of arranged)arranged.push(...node.children);
  return {root:arranged[0],order:arranged};
@@ -124,7 +142,7 @@ function hierarchy({root,order},cards,wide){
  }
 }
 
-function radial({root,order},cards,large){
+function radial({root,order},cards,large,rotation){
  const hub=cards.get(root.id);
  if(large){hub.width*=1.8;hub.height*=1.9;}
  const layers=[];
@@ -135,7 +153,7 @@ function radial({root,order},cards,large){
   (layers[item.level]??=[]).push(item);
  }
  for(const item of [...order].reverse())item.weight=Math.max(1,item.children.reduce((sum,child)=>sum+child.weight,0));
- root.angle=-Math.PI/2;root.angleSpan=2*Math.PI;
+ root.angle=rotation;root.angleSpan=2*Math.PI;
  for(const item of order){
   let angle=item.angle-item.angleSpan/2;
   for(const child of item.children){
@@ -160,16 +178,16 @@ function radial({root,order},cards,large){
  }
 }
 
-function place(graph,sizes,strategy,affinity){
+function place(graph,sizes,strategy,orderMode,rotation){
  const cards=new Map(),parents=new Map(),layered=strategy==="hierarchical"||strategy==="cloud-top";
  let x=PADDING,y=PADDING,bandHeight=0,width=0;
  let maxRow=Math.max(650,Math.sqrt(graph.nodes.size)*170);
  for(const group of graph.groups){
   const component=new Map(group.map(id=>[id,{...sizes.get(id)}]));
-  const spanning=spanningTree(group,graph,strategy,affinity);
+  const spanning=spanningTree(group,graph,strategy,orderMode);
   for(const {id,parent} of spanning.order)if(parent)parents.set(id,parent);
   if(layered)hierarchy(spanning,component,strategy==="cloud-top"&&graph.nodes.get(spanning.root.id).kind==="internet");
-  else radial(spanning,component,strategy==="cloud-center"&&graph.nodes.get(spanning.root.id).kind==="internet");
+  else radial(spanning,component,strategy==="cloud-center"&&graph.nodes.get(spanning.root.id).kind==="internet",rotation);
   const rects=[...component.values()];
   const l=Math.min(...rects.map(r=>r.x)),t=Math.min(...rects.map(r=>r.y));
   const w=Math.max(...rects.map(r=>r.x+r.width))-l,h=Math.max(...rects.map(r=>r.y+r.height))-t;
@@ -203,7 +221,7 @@ function pointOnSide(r,side,value){
  return sidePoint(r,side,Math.max(low+PORT_MARGIN,Math.min(low+extent-PORT_MARGIN,value)));
 }
 
-function preferredAnchors(graph,placement){
+function preferredAnchors(graph,placement,classic){
  const {cards,layered}=placement,bySide=new Map(),anchors=new Map();
  for(const edge of graph.edges){
   const pair=edge.ends.map(({node},i)=>{
@@ -227,13 +245,19 @@ function preferredAnchors(graph,placement){
   items.sort((a,b)=>a.target-b.target);
   const low=(horizontal?card.x:card.y)+PORT_MARGIN;
   const max=(horizontal?card.x+card.width:card.y+card.height)-PORT_MARGIN;
-  const spacing=Math.min(ANCHOR_SPACE,(max-low)/Math.max(1,items.length-1));
-  let next=low;
-  for(const [i,item] of items.entries()){
-   const value=Math.max(next,Math.min(max-(items.length-i-1)*spacing,item.target));
-   item.point=sidePoint(card,side,value);
-   next=value+spacing;
+  if(classic){
+   const spacing=Math.min(ANCHOR_SPACE,(max-low)/Math.max(1,items.length-1));
+   let next=low;
+   for(const [i,item] of items.entries()){
+    const value=Math.max(next,Math.min(max-(items.length-i-1)*spacing,item.target));
+    item.point=sidePoint(card,side,value);
+    next=value+spacing;
+   }
+   continue;
   }
+  const spacing=Math.min(2*ANCHOR_SPACE,(max-low)/Math.max(1,items.length-1));
+  const first=(low+max-(items.length-1)*spacing)/2;
+  for(const [i,item] of items.entries())item.point=sidePoint(card,side,first+i*spacing);
  }
  return anchors;
 }
@@ -266,10 +290,11 @@ function measureCandidate(points,context,maxCrossings){
    if(Math.min(t*line.length,(1-t)*line.length,s*other.length,(1-s)*other.length)<BRIDGE_RADIUS+1)return null;
   }
  }
- return {edge,points,segments,crossings,length};
+ return {edge,points,segments,crossings,length,
+  diagonal:Number(points.length===2&&!axisAligned(first,last))};
 }
 
-function directCandidates(a,b,pair){
+function directCandidates(a,b,pair,classic){
  const A=center(a),B=center(b);
  const options=[];
  if(pair?.every(Boolean))options.push(pair.map(anchor=>anchor.point));
@@ -285,6 +310,8 @@ function directCandidates(a,b,pair){
   const lo=Math.max(offsetA,offsetB)+PORT_MARGIN;
   const hi=Math.min(offsetA+(axis===0?a.width:a.height),offsetB+(axis===0?b.width:b.height))-PORT_MARGIN;
   if(lo>hi)continue;
+  for(const value of classic?[]:[A[axis],B[axis]])if(value>=lo&&value<=hi)
+   options.push([sidePoint(a,side,value),sidePoint(b,peer,value)]);
   for(const t of [.5,.25,.75,0,1]){
    const value=lo+(hi-lo)*t;
    options.push([sidePoint(a,side,value),sidePoint(b,peer,value)]);
@@ -323,17 +350,20 @@ function routedDetour(context,a,b,lookAt,tryPoints){
  }
 }
 
-function searchRoute(context,preferred,maxBends=2){
+function searchRoute(context,preferred,maxBends=2,classic=false){
  const {rectangles,edge}=context;
  const [a,b]=edge.ends.map(e=>rectangles.get(e.node));
  if(a===b)return null;
  let best=null;
  function tryPoints(points){
   const candidate=measureCandidate(points,context,best?.crossings??Infinity);
-  if(candidate&&(!best||routeOrder(candidate,best)<0))best=candidate;
+  if(!candidate)return;
+  if(classic)candidate.diagonal=0;
+  candidate.anchorOffset=!classic&&preferred?.every(Boolean)?distance(points[0],preferred[0].point)+distance(points.at(-1),preferred[1].point):0;
+  if(!best||routeOrder(candidate,best)<0)best=candidate;
  }
  const [A,B]=[center(a),center(b)];
- const direct=directCandidates(a,b,preferred);
+ const direct=directCandidates(a,b,preferred,classic);
  for(const points of direct)tryPoints(points);
  if(best?.crossings===0||maxBends===0)return best;
  const [ax,ay]=A,[bx,by]=B;
@@ -371,7 +401,8 @@ function searchRoute(context,preferred,maxBends=2){
 }
 
 function routeOrder(a,b){
- return a.crossings-b.crossings||a.points.length-b.points.length||a.length-b.length;
+ return a.crossings-b.crossings||a.points.length-b.points.length||
+  (a.diagonal??0)-(b.diagonal??0)||(a.anchorOffset??0)-(b.anchorOffset??0)||a.length-b.length;
 }
 
 function collectAnchors(links){
@@ -385,18 +416,18 @@ function collectAnchors(links){
  return anchors;
 }
 
-function naturalLinks(graph,placement){
+function naturalLinks(graph,placement,{classic=false}={}){
  const {cards,parents}=placement;
- const preferred=preferredAnchors(graph,placement);
+ const preferred=preferredAnchors(graph,placement,classic);
  const treeEdge=({ends:[a,b]})=>parents.get(a.node)===b.node||parents.get(b.node)===a.node;
  const score=({ends:[a,b]})=>distance(center(cards.get(a.node)),center(cards.get(b.node)));
- const edges=[...graph.edges].sort((a,b)=>Number(treeEdge(b))-Number(treeEdge(a))||score(a)-score(b)||compare(a.id,b.id));
+ const edges=[...graph.edges].sort((a,b)=>Number(treeEdge(b))-Number(treeEdge(a))||score(a)-score(b)||graph.byEdge(a,b));
  const links=[],occupied=[],anchors=new Map();
  for(const edge of edges){
   const context={rectangles:cards,edge,occupied,anchors};
   const proposed=preferred.get(edge.id),points=proposed?.every(Boolean)?proposed.map(anchor=>anchor.point):null;
   const treeRoute=placement.layered&&treeEdge(edge)&&points?measureCandidate(points,context,0):null;
-  const route=treeRoute??searchRoute(context,proposed);
+  const route=(classic?treeRoute:null)??searchRoute(context,proposed,2,classic);
   if(!route)return null;
   occupied.push(...route.segments);
   links.push(route);
@@ -405,7 +436,7 @@ function naturalLinks(graph,placement){
    anchors.get(node).push(...points);
   }
  }
- return links.sort((a,b)=>compare(a.edge.id,b.edge.id));
+ return links.sort((a,b)=>graph.byEdge(a.edge,b.edge));
 }
 
 function crossingsFor(links){
@@ -445,7 +476,8 @@ function decorate(layout){
  const reserve=(line,t,under,s)=>{
   const radius=BRIDGE_RADIUS/line.length,from=t-radius,to=t+radius;
   if(!intervalFree(line,from,to))return false;
-  for(const side of [1,-1]){
+  const sign=line.start[0]<line.end[0]||line.start[0]===line.end[0]&&line.start[1]<line.end[1]?1:-1;
+  for(const side of [sign,-sign]){
    const arc=bridgeAt(line,t,side);
    const closest=arc.pieces.map(piece=>contact(piece,under)).filter(hit=>hit?.type==="cross");
    // A symmetric arc may cross at the joint of its two middle chords.
@@ -477,32 +509,52 @@ function decorate(layout){
   const aFirst=Math.abs(a.start[0]-a.end[0])<Math.abs(b.start[0]-b.end[0]);
   if(!(aFirst?reserve(a,t,b,s)||reserve(b,s,a,t):reserve(b,s,a,t)||reserve(a,t,b,s)))return null;
  }
- for(const link of layout.links){
-  const commands=["M "+link.points[0].join(" ")];
-  for(const line of link.segments){
-   const crossings=[...line.bridges,...line.gaps].sort((a,b)=>a.from-b.from);
-   for(const item of crossings){
-    commands.push("L "+item.start.join(" "),item.control
-     ?"Q "+item.control.join(" ")+" "+item.end.join(" "):"M "+item.end.join(" "));
-   }
-   commands.push("L "+line.end.join(" "));
-  }
-  link.path=commands.join(" ");
- }
+ for(const link of layout.links)link.path=drawPath(link);
  return {...layout,crossings:hits.length};
+}
+
+function drawPath(link){
+ const commands=["M "+link.points[0].join(" ")];
+ for(const line of link.segments){
+  const crossings=[...line.bridges,...line.gaps].sort((a,b)=>a.from-b.from);
+  for(const item of crossings){
+   commands.push("L "+item.start.join(" "),item.control
+    ?"Q "+item.control.join(" ")+" "+item.end.join(" "):"M "+item.end.join(" "));
+  }
+  commands.push("L "+line.end.join(" "));
+ }
+ return commands.join(" ");
+}
+
+function orientLayout(layout,inputs){
+ const reverseCrossing=item=>({...item,start:item.end,end:item.start,from:1-item.to,to:1-item.from});
+ const links=layout.links.map(link=>{
+  const edge=inputs.get(link.edge.id);
+  if(edge===link.edge)return link;
+  const points=[...link.points].reverse();
+  const segments=[...link.segments].reverse().map(line=>({...segment(line.end,line.start),
+   bridges:line.bridges.map(reverseCrossing),gaps:line.gaps.map(reverseCrossing)}));
+  const oriented={...link,edge,points,segments};
+  return {...oriented,path:drawPath(oriented)};
+ });
+ return {...layout,links};
 }
 
 function totalCost(layout){
  const length=layout.links.reduce((sum,link)=>sum+link.segments.reduce((s,line)=>s+line.length,0),0);
  const bends=layout.links.reduce((sum,link)=>sum+link.points.length-2,0);
- return [layout.crossings,bends,length,layout.width*layout.height];
+ const aligned=layout.links.filter(({points})=>points.length===2&&axisAligned(...points)).length;
+  // Compare area and length together, giving aligned straight routes a modest
+ // preference without rewarding a long canvas merely for one extra alignment.
+ const area=layout.width*layout.height;
+ return [layout.crossings,bends,length+area/1000-24*aligned,area];
 }
 
 function fitCanvas(layout){
  const nodes=[...layout.cards.values()];
  const points=layout.links.flatMap(link=>link.points);
- const minX=Math.min(PADDING,...points.map(p=>p[0]-BRIDGE_RISE));
- const minY=Math.min(PADDING,...points.map(p=>p[1]-BRIDGE_RISE));
+ const minX=Math.min(PADDING,...nodes.map(r=>r.x),...points.map(p=>p[0]-BRIDGE_RISE));
+ const minY=Math.min(PADDING,...nodes.map(r=>r.y),...points.map(p=>p[1]-BRIDGE_RISE));
  const dx=PADDING-minX,dy=PADDING-minY;
  if(dx||dy){
   for(const rect of nodes){rect.x+=dx;rect.y+=dy;}
@@ -515,6 +567,31 @@ function fitCanvas(layout){
  return layout;
 }
 
+// Each pair needs clearance on at least one axis. Keep the card dimensions and
+// contract only the distance between their centers. Routes are then recomputed.
+function compactPlacement(placement){
+ const rectangles=[...placement.cards.values()];
+ let scale=0;
+ for(const [i,a] of rectangles.entries()){
+  const [x,y]=center(a);
+  for(let j=i+1;j<rectangles.length;j++){
+   const b=rectangles[j],[u,v]=center(b);
+   const horizontal=((a.width+b.width)/2+CARD_GAP)/Math.abs(x-u);
+   if(placement.layered&&horizontal<=1)continue;
+   const vertical=((a.height+b.height)/2+CARD_GAP)/Math.abs(y-v);
+   scale=Math.max(scale,placement.layered?vertical:Math.min(horizontal,vertical));
+  }
+ }
+ if(scale>=.95)return null;
+ const xScale=placement.layered?1:scale;
+ // Leave some room above the geometric minimum for cable approaches.
+ const yScale=placement.layered?(1+scale)/2:scale;
+ return {...placement,cards:new Map([...placement.cards].map(([id,r])=>{
+  const [x,y]=center(r);
+  return [id,{...r,x:PADDING+(x-PADDING)*xScale-r.width/2,y:PADDING+(y-PADDING)*yScale-r.height/2}];
+ }))};
+}
+
 function improveTracks(layout){
  // Keep a valid sketch throughout. Each shortcut competes with the existing
  // route while every other line retains its relative position and anchors.
@@ -524,7 +601,7 @@ function improveTracks(layout){
   const others=current.links.filter(link=>link.edge.id!==original.edge.id);
   const occupied=others.flatMap(link=>link.segments);
   const context={rectangles:current.cards,edge:original.edge,occupied,anchors:collectAnchors(others)};
-  const route=searchRoute(context,null,1);
+  const route=searchRoute(context,null,1,true);
   if(!route||route.points.some(([x,y])=>x<BRIDGE_RISE||y<BRIDGE_RISE||
    x>current.width-BRIDGE_RISE||y>current.height-BRIDGE_RISE))continue;
   const old=measureCandidate(original.points,context,Infinity);
@@ -557,13 +634,25 @@ function orthogonalCost(layout){
 
 export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name].length*9}={}){
  const graph=topology(view),sizes=minimumSizes(graph,measure),candidates=[];
+ const inputs=new Map(view.edges.map(edge=>[edge.id,edge]));
+ const refine=graph.edges.length<=REFINEMENT_LIMIT;
  for(const name of STRATEGIES){
   if(strategy!=="auto"&&strategy!==name)continue;
-  for(const affinity of name==="hierarchical"||name==="cloud-top"?[false,true]:[false]){
-   const placed=place(graph,sizes,name,affinity),links=naturalLinks(graph,placed);
-   if(!links)continue;
-   const candidate=decorate(fitCanvas({...placed,links,strategy:name}));
-   if(candidate)candidates.push(candidate);
+  const layered=name==="hierarchical"||name==="cloud-top";
+  const arrangements=layered?[["name",0],["affinity",0]]:[["name",-Math.PI/2]];
+  if(refine)arrangements.push(...(layered?[["ports",0]]:[["ports",-Math.PI/2],["ports",0],["affinity",-Math.PI/2]]));
+  for(const [orderMode,rotation] of arrangements){
+   const placed=place(graph,sizes,name,orderMode,rotation);
+   const compact=refine?compactPlacement(placed):null;
+   const routings=refine?[[placed,true],[placed,false]]:[[placed,true]];
+   if(compact)routings.push([compact,false],[compact,true]);
+   for(const [position,classic] of routings){
+    const cards=new Map([...position.cards].map(([id,r])=>[id,{...r}]));
+    const links=naturalLinks(graph,{...position,cards},{classic});
+    if(!links)continue;
+    const candidate=decorate(fitCanvas({...position,cards,links,strategy:name}));
+    if(candidate)candidates.push(candidate);
+   }
   }
  }
  if(candidates.length){
@@ -573,12 +662,13 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
    for(const [i,value] of x.entries())if(value!==y[i])return value-y[i];
    return 0;
   });
-  return candidates[0];
+  return orientLayout(candidates[0],inputs);
  }
  const modes=strategy==="auto"?["nearest","depth","bandwidth","wide","flat"]:["nearest"];
  const sketches=modes.flatMap(mode=>{
-  const create=(spacing)=>trackLayout(view,sizes,mode,spacing);
-  const branch=(spacing)=>branchLayout(view,graph,sizes,mode,spacing);
+  const stableView={...view,edges:graph.edges,groups:graph.groups,byNode:graph.byNode,byEdge:graph.byEdge};
+  const create=(spacing)=>trackLayout(stableView,sizes,mode,spacing);
+  const branch=(spacing)=>branchLayout(stableView,graph,sizes,mode,spacing);
   const drawing=create(36),cluster=strategy==="auto"?branch(36):null;
   const options=[{drawing,create,strategy:"tracks",score:orthogonalCost(drawing)}];
   if(cluster)options.push({drawing:cluster,create:branch,strategy:"branches",
@@ -587,8 +677,9 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  });
  sketches.sort((a,b)=>a.score.count-b.score.count||a.score.bends-b.score.bends||a.score.length-b.score.length);
  for(const sketch of sketches){
-  const fallback=decorate({...sketch.drawing,strategy:sketch.strategy})??decorate({...sketch.create(44),strategy:sketch.strategy});
-  if(fallback)return strategy==="auto"?improveTracks(fallback):{...fallback,requestedStrategy:strategy};
+  const render=drawing=>decorate({...drawing,strategy:sketch.strategy});
+  const fallback=render(sketch.drawing)??render(sketch.create(44));
+  if(fallback)return orientLayout(strategy==="auto"?improveTracks(fallback):{...fallback,requestedStrategy:strategy},inputs);
  }
  return {...sketches[0].drawing,links:[],unrouted:graph.edges,strategy:"unrouted"};
 }

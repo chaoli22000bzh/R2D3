@@ -1,4 +1,4 @@
-import {assetIcon} from "./archir-icons-v1.js?v=1.0.6";
+import {assetIcon} from "./archir-icons-v1.js?v=1.0.7";
 
 /* Projection physique uniquement. Les groupes d'appareils ne prouvent pas la continuité port à port. */
 export function projectPhysicalPark(assembly){

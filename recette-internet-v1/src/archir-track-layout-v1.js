@@ -5,7 +5,7 @@ const PADDING = 24;
 
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
-function clusterOrder(group,adjacency,mode){
+function clusterOrder(group,adjacency,mode,compare){
  const roots=[...group].sort((a,b)=>adjacency.get(b).size-adjacency.get(a).size||compare(a,b));
  const order=[],seen=new Set();
  const walk=id=>{
@@ -29,7 +29,7 @@ function clusterOrder(group,adjacency,mode){
  return order;
 }
 
-function placeComponents(groups, adjacency, mode) {
+function placeComponents(groups, adjacency, mode, compare) {
  const positions = new Map();
  const sorted = groups.map(group => [...group].sort(compare))
   .sort((a, b) => b.length - a.length || compare(a[0], b[0]));
@@ -48,7 +48,7 @@ function placeComponents(groups, adjacency, mode) {
   }
   const slots = group.map((_, i) => ({ column: left + i % width, row: top + Math.floor(i / width) }));
   if(mode!=="nearest"){
-   const order=clusterOrder(group,adjacency,mode);
+   const order=clusterOrder(group,adjacency,mode,compare);
    for(const [i,id] of order.entries()){
     const slot=slots[i];
     positions.set(id,{...slot,column:(slot.row-top)%2===0?slot.column:left+width-1-(slot.column-left)});
@@ -97,7 +97,7 @@ function partitionTracks(items, span, clearance) {
 }
 
 export function trackLayout(view, dimensions, mode="nearest", spacing=36) {
- const edges = [...view.edges].sort((a, b) => compare(a.id, b.id));
+ const edges = [...view.edges].sort(view.byEdge ?? ((a,b)=>compare(a.id,b.id)));
  const adjacency = new Map(view.nodes.map(node => [node.id, new Set()]));
  const endpoints = new Map(view.nodes.map(node => [node.id, []]));
  for (const edge of edges) {
@@ -106,7 +106,7 @@ export function trackLayout(view, dimensions, mode="nearest", spacing=36) {
   adjacency.get(a.node).add(b.node);
   adjacency.get(b.node).add(a.node);
  }
- const positions = placeComponents(view.groups, adjacency, mode);
+ const positions = placeComponents(view.groups, adjacency, mode, view.byNode ?? compare);
  const columnCount = Math.max(0, ...[...positions.values()].map(p => p.column + 1));
  const rowCount = Math.max(0, ...[...positions.values()].map(p => p.row + 1));
  const columns = Array.from({ length: columnCount }, () => ({ width: 0, routes: [] }));
