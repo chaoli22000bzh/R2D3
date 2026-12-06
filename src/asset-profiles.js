@@ -795,6 +795,10 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
     if(!a.managementConfig||a.boxConfig)throw Error("MAC de gestion sans interface de gestion : "+a.id);
     reserve(a.managementMacAddress,a.id+"/management");
    }
+   if(Object.hasOwn(a,"sviMacAddress")){
+    if(!a.networkCapabilities.includes("inter-vlan-routing"))throw Error("MAC SVI sans capacité L3 : "+a.id);
+    reserve(a.sviMacAddress,a.id+"/svi-base");
+   }
   }
   return identities;
  }
@@ -813,6 +817,8 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   for(const p of ports)if(macEligible(p))p.macAddress=allocate(p.id);
   if(management&&asset.managementConfig&&!asset.boxConfig)
    asset.managementMacAddress=allocate("management");
+  if(management&&asset.networkCapabilities?.includes("inter-vlan-routing"))
+   asset.sviMacAddress=allocate("svi-base");
  }
  // Les fiches de scénario sans identité reçoivent une MAC avant toute projection.
  // Les identités déjà attribuées par le nouveau registre restent inchangées.
@@ -825,6 +831,8 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   for(const p of a.ports)if(macEligible(p)&&!Object.hasOwn(p,"macAddress"))p.macAddress=allocate(p.id);
   if(a.managementConfig&&!a.boxConfig&&!Object.hasOwn(a,"managementMacAddress"))
    a.managementMacAddress=allocate("management");
+  if(a.networkCapabilities.includes("inter-vlan-routing")&&!Object.hasOwn(a,"sviMacAddress"))
+   a.sviMacAddress=allocate("svi-base");
  }
  // Les occupations sont déduites de la liste canonique des câbles, jamais d’une seconde source de vérité.
  for(const a of s.assets)for(const p of a.ports)p.connectedCableIds=s.cables.flatMap(c=>c.ends.some(e=>e?.portId===p.id)?[c.id]:[]);
@@ -1941,6 +1949,10 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   const a=getA(assetId);
   if(!a)return null;
   if(interfaceId==="management")return a.managementMacAddress??null;
+  if(typeof interfaceId==="string"&&interfaceId.startsWith("svi:")){
+   const vlan=a.vlanConfig?.vlans.find(v=>v.id===interfaceId.slice(4));
+   return vlan&&a.routingConfig?.interfaces?.[String(vlan.number)]?a.sviMacAddress??null:null;
+  }
   return a.ports.find(p=>p.id===interfaceId&&macEligible(p))?.macAddress??null;
  }
  function listAssetNetworkInterfaces(assetId){
