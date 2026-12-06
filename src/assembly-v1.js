@@ -222,7 +222,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    if(!target?.config.ipv4||target.config.ipv4.mode!=="dhcp"||port?.ipv4?.mode!=="dhcp"||
       entry.lease.serverId!==box.id+"/router"||entry.lease.start>legacy.clock||
-      !network.objectsById[serverId]||port.ipv4.address!==entry.address||
+      (!network.objectsById[serverId]&&box.boxConfig.lan.pools.length>0)||port.ipv4.address!==entry.address||
       target.config.ipv4.lease)
     throw Error("Bail DHCP historique non migrable : "+key);
    if(Object.values(network.objectsById).some(o=>o.config.ipv4?.lease?.serverId===serverId&&o.config.ipv4.address===entry.address))
