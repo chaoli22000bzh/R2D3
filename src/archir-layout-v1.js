@@ -1,0 +1,182 @@
+// Orthogonal tracks are allocated before routing. Card bands contain only vertical
+// leads (at their own card) and through tracks (outside every card column).
+const PADDING = 24;
+const TRACK = 24;
+const CARD_WIDTH = 212;
+const CARD_HEIGHT = 100;
+export const CROSSING_GAP = 7;
+
+const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+function placeComponents(groups, adjacency) {
+ const positions = new Map();
+ const sorted = groups.map(group => [...group].sort(compare))
+  .sort((a, b) => b.length - a.length || compare(a[0], b[0]));
+ // Place connected components in separate blocks and pack isolated assets.
+ const columns = Math.max(2, Math.ceil(Math.sqrt(sorted[0]?.length ?? 0)),
+  Math.ceil(Math.sqrt(sorted.length)));
+ let left = 0, top = 0, bandHeight = 0;
+ for (const group of sorted) {
+  const width = Math.ceil(Math.sqrt(group.length));
+  const height = Math.ceil(group.length / width);
+  if (left + width > columns) {
+   top += bandHeight;
+   left = 0;
+   bandHeight = 0;
+  }
+  const slots = group.map((_, i) => ({ column: left + i % width, row: top + Math.floor(i / width) }));
+  const center = { column: left + (width - 1) / 2, row: top + (height - 1) / 2 };
+  const ranked = [...group].sort((a, b) => adjacency.get(b).size - adjacency.get(a).size || compare(a, b));
+  const queue = [[ranked[0], center]];
+  const seen = new Set([ranked[0]]);
+  for (const [id, near] of queue) {
+   const distance = p => (near.column - p.column) ** 2 + (near.row - p.row) ** 2;
+   let closest = 0;
+   for (let i = 1; i < slots.length; i++) {
+    if (distance(slots[i]) < distance(slots[closest])) closest = i;
+   }
+   const [position] = slots.splice(closest, 1);
+   positions.set(id, position);
+   const neighbors = [...adjacency.get(id)].sort((a, b) =>
+    adjacency.get(b).size - adjacency.get(a).size || compare(a, b));
+   for (const neighbor of neighbors) {
+    if (seen.has(neighbor)) continue;
+    seen.add(neighbor);
+    queue.push([neighbor, position]);
+   }
+  }
+  left += width;
+  bandHeight = Math.max(bandHeight, height);
+ }
+ return positions;
+}
+
+function partitionTracks(items, span, clearance) {
+ // Reuse a track only when intervals are disjoint with room for the strokes.
+ const ends = [];
+ const ordered = items.map(item => ({ item, ...span(item) }))
+  .sort((a, b) => a.start - b.start || a.end - b.end);
+ for (const { item, start, end } of ordered) {
+  let index = ends.findIndex(previous => previous + clearance <= start);
+  if (index < 0) index = ends.length;
+  item.track = index;
+  ends[index] = end;
+ }
+ return ends.length;
+}
+
+export function layoutPhysicalPark(view) {
+ const edges = [...view.edges].sort((a, b) => compare(a.id, b.id));
+ const adjacency = new Map(view.nodes.map(node => [node.id, new Set()]));
+ const endpoints = new Map(view.nodes.map(node => [node.id, []]));
+ for (const edge of edges) {
+  const [a, b] = edge.ends;
+  if (a.node === b.node) continue;
+  adjacency.get(a.node).add(b.node);
+  adjacency.get(b.node).add(a.node);
+ }
+ const positions = placeComponents(view.groups, adjacency);
+ const columnCount = Math.max(0, ...[...positions.values()].map(p => p.column + 1));
+ const rowCount = Math.max(0, ...[...positions.values()].map(p => p.row + 1));
+ const columns = Array.from({ length: columnCount }, () => ({ width: CARD_WIDTH, routes: [] }));
+ const rows = Array.from({ length: rowCount }, () => []);
+ const routes = edges.map(edge => {
+  const ends = edge.ends.map(end => ({ ...end, ...positions.get(end.node) }));
+  const [a, b] = ends;
+  for (const [end, peer] of [[a, b], [b, a]]) {
+   end.top = end.row > peer.row;
+   end.band = end.row - Number(end.top);
+   endpoints.get(end.node).push({ end, peer });
+  }
+  const route = { edge, ends };
+  if (a.band !== b.band) {
+   route.column = Math.min(a.column, b.column);
+   columns[route.column].routes.push(route);
+  }
+  return route;
+ });
+ for (const [id, ends] of endpoints) {
+  const { column } = positions.get(id);
+  columns[column].width = Math.max(columns[column].width, (ends.length + 2) * TRACK);
+ }
+ let width = PADDING;
+ for (const column of columns) {
+  column.x = width;
+  column.width = Math.max(CARD_WIDTH, column.width);
+  const tracks = partitionTracks(column.routes, ({ ends: [a, b] }) =>
+   ({ start: Math.min(a.band, b.band), end: Math.max(a.band, b.band) }), 1);
+  for (const route of column.routes) route.turn = column.x + column.width + TRACK * (route.track + 1);
+  width += column.width + TRACK * (tracks + 2);
+ }
+ for (const [id, ends] of endpoints) {
+  const { column: index } = positions.get(id);
+  const column = columns[index];
+  ends.sort((a, b) => a.peer.column - b.peer.column || a.peer.row - b.peer.row);
+  ends.forEach(({ end }, i) => {
+   const start = Math.floor((column.width - (ends.length - 1) * TRACK) / (2 * TRACK)) * TRACK;
+   end.x = column.x + start + i * TRACK + (end.top ? TRACK / 2 : 0);
+  });
+ }
+ for (const route of routes) {
+  const [a, b] = route.ends;
+  if (route.turn === undefined) rows[a.band].push({ a, b, x1: a.x, x2: b.x });
+  else for (const end of [a, b]) rows[end.band].push({ a: end, x1: end.x, x2: route.turn });
+ }
+ let height = PADDING;
+ const rowTops = [];
+ for (const row of rows) {
+  rowTops.push(height);
+  const tracks = partitionTracks(row, ({ x1, x2 }) =>
+   ({ start: Math.min(x1, x2), end: Math.max(x1, x2) }), TRACK);
+  for (const { a, b, track } of row) {
+   a.lane = height + CARD_HEIGHT + TRACK * (track + 1);
+   if (b) b.lane = a.lane;
+  }
+  height += CARD_HEIGHT + TRACK * (tracks + 2);
+ }
+ const cards = new Map([...positions].map(([id, { column, row }]) => [id, {
+  x: columns[column].x, y: rowTops[row], width: columns[column].width, height: CARD_HEIGHT,
+ }]));
+ const links = routes.map(({ edge, ends: [a, b], turn }) => {
+  a.y = rowTops[a.row] + (a.top ? 0 : CARD_HEIGHT);
+  b.y = rowTops[b.row] + (b.top ? 0 : CARD_HEIGHT);
+  const points = [[a.x, a.y], [a.x, a.lane]];
+  if (turn !== undefined) points.push([turn, a.lane], [turn, b.lane]);
+  points.push([b.x, b.lane], [b.x, b.y]);
+  return { edge, points };
+ });
+ return { cards, links: cutCrossings(links), width: Math.max(260, width), height: Math.max(150, height) };
+}
+
+function cutCrossings(links) {
+ const horizontal = [], vertical = [];
+ for (const link of links) {
+  link.segments = link.points.slice(1).map((end, i) => {
+   const start = link.points[i];
+   const segment = { start, end, gaps: [] };
+   (start[0] === end[0] ? vertical : horizontal).push(segment);
+   return segment;
+  });
+ }
+ for (const v of vertical) {
+  const [[x, y1], [, y2]] = [v.start, v.end];
+  for (const h of horizontal) {
+   const [[x1, y], [x2]] = [h.start, h.end];
+   if (x > Math.min(x1, x2) && x < Math.max(x1, x2) && y > Math.min(y1, y2) && y < Math.max(y1, y2)) v.gaps.push(y);
+  }
+ }
+ for (const link of links) {
+  const commands = ["M " + link.points[0].join(" ")];
+  for (const { start, end, gaps } of link.segments) {
+   const direction = Math.sign(end[1] - start[1]);
+   gaps.sort((a, b) => direction * (a - b));
+   for (const y of gaps) {
+    commands.push("L " + start[0] + " " + (y - direction * CROSSING_GAP));
+    commands.push("M " + start[0] + " " + (y + direction * CROSSING_GAP));
+   }
+   commands.push("L " + end.join(" "));
+  }
+  link.path = commands.join(" ");
+ }
+ return links;
+}

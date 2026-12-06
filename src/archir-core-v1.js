@@ -128,7 +128,7 @@ export function projectActivePark(assembly){
  }
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
- return {nodes,edges,groups,allNodes:full.nodes,looseCables:full.edges.filter(e=>e.ends.some(p=>!p.port))};
+ return {nodes,edges,groups,physicalEdges:full.edges,allNodes:[...nodes,...full.nodes.filter(n=>!ids.has(n.id)&&n.kind!=="internet")],looseCables:full.edges.filter(e=>e.ends.some(p=>!p.port))};
 }
 
 export function switchProfileLevel(a){const c=a.networkCapabilities??[];return !a.boxConfig&&c.includes("ethernet-switching")?(c.includes("inter-vlan-routing")?"L3":c.includes("vlan")?"L2":"0"):null;}
@@ -138,74 +138,34 @@ export function projectSemanticZoom(model,level){
  if(level==="detail")return model;
  const byId=new Map(model.nodes.map(n=>[n.id,n])),adj=new Map(model.nodes.map(n=>[n.id,new Set()]));
  for(const e of model.edges){const [a,b]=e.ends.map(p=>p.node);if(a!==b){adj.get(a).add(b);adj.get(b).add(a);}}
- const preserve=n=>n.kind==="internet"||n.boundary;
- const infrastructure=n=>preserve(n)||n.switchLevel!=null||n.accessPoint;
+ const infrastructure=n=>n.kind==="internet"||n.boundary||n.switchLevel!=null||n.accessPoint;
+ const preserve=infrastructure;
  const buckets=[],seen=new Set();
- if(level==="intermediate"){
+ const degree=new Map(model.nodes.map(n=>[n.id,0]));
+ for(const e of model.edges)for(const end of e.ends)degree.set(end.node,degree.get(end.node)+1);
+ {
   const candidates=new Map();
-  for(const n of model.nodes){if(infrastructure(n)||adj.get(n.id).size!==1)continue;const peer=[...adj.get(n.id)][0];if(!infrastructure(byId.get(peer)))continue;if(!candidates.has(peer))candidates.set(peer,[]);candidates.get(peer).push(n.id);}
-  for(const ids of candidates.values())if(ids.length>1)buckets.push(ids);
- }else{
+  for(const n of model.nodes){if(infrastructure(n)||degree.get(n.id)!==1||adj.get(n.id).size!==1)continue;const peer=[...adj.get(n.id)][0];if(!infrastructure(byId.get(peer)))continue;if(!candidates.has(peer))candidates.set(peer,[]);candidates.get(peer).push(n.id);}
+  for(const ids of candidates.values())if(ids.length>1){buckets.push(ids);for(const id of ids)seen.add(id);}
+ }
+ if(level==="overview"){
   for(const n of model.nodes){if(preserve(n)||seen.has(n.id))continue;const ids=[n.id];seen.add(n.id);for(let i=0;i<ids.length;i++)for(const p of adj.get(ids[i]))if(!seen.has(p)&&!preserve(byId.get(p))){seen.add(p);ids.push(p);}if(ids.length>1)buckets.push(ids);}
  }
- const membership=new Map(),groups=[];
- for(const ids of buckets){const members=ids.map(id=>byId.get(id));const id="archir:group:"+JSON.stringify([...ids].sort());for(const member of ids)membership.set(member,id);groups.push({id,kind:"group",name:members.length+" équipements",profile:level==="intermediate"?"Terminaux regroupés":"Groupe physique",switchLevel:null,ports:[],place:"",members});}
+ if(level==="overview"){
+  const isolated=model.nodes.filter(n=>!preserve(n)&&degree.get(n.id)===0).map(n=>n.id);
+  if(isolated.length>1)buckets.push(isolated);
+ }
+ const membership=new Map(),groups=[],groupById=new Map();
+ for(const ids of buckets){const members=[...ids].sort().map(id=>byId.get(id));const id="archir:group:"+JSON.stringify([...ids].sort());for(const member of ids)membership.set(member,id);const group={id,kind:"group",name:members.length+" équipements",profile:level==="intermediate"?"Terminaux regroupés":"Groupe physique",switchLevel:null,ports:[],place:"",members,internalEdges:[]};groups.push(group);groupById.set(id,group);}
  const nodes=[...model.nodes.filter(n=>!membership.has(n.id)),...groups],edgeMap=new Map();
- for(const e of model.edges){const ends=e.ends.map(p=>({...p,node:membership.get(p.node)??p.node}));const [a,b]=ends.map(p=>p.node);if(a===b&&e.ends[0].node!==e.ends[1].node)continue;
+ for(const e of model.edges){const ends=e.ends.map(p=>({...p,node:membership.get(p.node)??p.node}));const [a,b]=ends.map(p=>p.node);if(a===b&&groupById.has(a)){groupById.get(a).internalEdges.push(e);continue;}
   const grouped=ends.some((p,i)=>p.node!==e.ends[i].node);
   if(!grouped){edgeMap.set("individual:"+e.id,e);continue;}
-  const key=JSON.stringify([[a,b].sort(),e.kind??"wired",e.medium??null]);const existing=edgeMap.get(key);if(existing){existing.count++;continue;}
-  edgeMap.set(key,{...e,id:"archir:aggregate:"+key,ends,cableIds:[],aggregate:true,count:1});
+  const key=JSON.stringify([[a,b].sort(),e.kind??"wired",e.medium??null]);const existing=edgeMap.get(key);if(existing){existing.count++;existing.sourceEdges.push(e);continue;}
+  edgeMap.set(key,{...e,id:"archir:aggregate:"+key,ends,cableIds:[],aggregate:true,count:1,sourceEdges:[e]});
  }
  const edges=[...edgeMap.values()],neighbors=new Map(nodes.map(n=>[n.id,new Set()]));
  for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const components=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const g=[n.id];visited.add(n.id);for(let i=0;i<g.length;i++)for(const id of neighbors.get(g[i]))if(!visited.has(id)){visited.add(id);g.push(id);}components.push(g);}
  return {...model,nodes,edges,groups:components};
-}
-
-/* Placement déterministe : optimisation locale bornée sur les liaisons observées.
- * Aucun changement de topologie ni routage graphique. */
-export function orderPhysicalGroup(group,edges,cols,w=212,h=100,gapX=38,gapY=38){
- if(group.length<3)return [...group];
- const n=group.length,ids=new Set(group),pairs=edges.map(e=>e.ends.map(p=>p.node)).filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b));
- if(!pairs.length)return [...group];
- const index=new Map(group.map((id,i)=>[id,i])),links=pairs.map(([a,b])=>[index.get(a),index.get(b)]);
- const adj=Array.from({length:n},()=>[]);for(const [a,b] of links){adj[a].push(b);adj[b].push(a);}
- const slots=Array.from({length:n},(_,i)=>({x:i%cols*(w+gapX),y:Math.floor(i/cols)*(h+gapY)}));
- const intersects=(a,b,c)=>{let lo=0,hi=1;for(const k of ["x","y"]){const d=b[k]-a[k],half=k==="x"?w/2:h/2;if(!d){if(Math.abs(a[k]-c[k])>half)return false;continue;}const l=(c[k]-half-a[k])/d,r=(c[k]+half-a[k])/d;lo=Math.max(lo,Math.min(l,r));hi=Math.min(hi,Math.max(l,r));if(lo>hi)return false;}return true;};
- const cross=(a,b,c,d)=>{const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return orient(a,b,c)*orient(a,b,d)<0&&orient(c,d,a)*orient(c,d,b)<0;};
- const score=order=>{const pos=[];order.forEach((v,i)=>pos[v]=slots[i]);let cost=0;
-  for(let i=0;i<links.length;i++){const [a,b]=links[i],p=pos[a],q=pos[b];cost+=Math.hypot(p.x-q.x,p.y-q.y);
-   for(let j=0;j<n;j++)if(j!==a&&j!==b&&intersects(p,q,pos[j]))cost+=10000;
-   for(let j=0;j<i;j++){const [c,d]=links[j];if(a!==c&&a!==d&&b!==c&&b!==d&&cross(p,q,pos[c],pos[d]))cost+=1000;}
-  }return cost;};
- const degree=Array.from({length:n},(_,i)=>i).sort((a,b)=>adj[b].length-adj[a].length||a-b);
- // Sur les grands parcs, parcours par voisinage linéaire plutôt qu'une recherche quadratique.
- if(n>24){const visited=new Set(),out=[];for(const seed of degree){if(visited.has(seed))continue;visited.add(seed);const queue=[seed];for(let i=0;i<queue.length;i++){const a=queue[i];out.push(a);for(const b of adj[a])if(!visited.has(b)){visited.add(b);queue.push(b);}}}const centerX=(Math.min(cols,n)-1)*(w+gapX)/2,centerY=(Math.ceil(n/cols)-1)*(h+gapY)/2;
-  const center=slots.reduce((best,p,i)=>Math.hypot(p.x-centerX,p.y-centerY)<Math.hypot(slots[best].x-centerX,slots[best].y-centerY)?i:best,0);
-  if(adj[out[0]].length>2)[out[0],out[center]]=[out[center],out[0]];
-  return out.map(i=>group[i]);}
- let best=Array.from({length:n},(_,i)=>i),cost=score(best);
- for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const candidate=[...best];[candidate[i],candidate[j]]=[candidate[j],candidate[i]];const next=score(candidate);if(next+0.001<cost){best=candidate;cost=next;improved=true;}}if(!improved)break;}
- return best.map(i=>group[i]);
-}
-
-/* Deux sorties perpendiculaires vers les couloirs libres de la grille. */
-export function physicalEdgePoints(a,b,positions,w,h,gapX,gapY){
- const start=[a.x+w/2,a.y+h/2],end=[b.x+w/2,b.y+h/2];
- const intersects=p=>{
-  let low=0,high=1;
-  for(const [axis,key,size] of [[0,"x",w],[1,"y",h]]){
-   const delta=end[axis]-start[axis],min=p[key]-3,max=p[key]+size+3;
-   if(!delta){if(start[axis]<min||start[axis]>max)return false;continue;}
-   const l=(min-start[axis])/delta,r=(max-start[axis])/delta;
-   low=Math.max(low,Math.min(l,r));high=Math.min(high,Math.max(l,r));
-   if(low>high)return false;
-  }
-  return true;
- };
- if(![...positions.values()].some(p=>p!==a&&p!==b&&intersects(p)))return [start,end];
- const py=a.y+(b.y>=a.y?h+gapY/2:-gapY/2);
- const px=b.x+(a.x<=b.x?-gapX/2:w+gapX/2);
- return [start,[start[0],py],[px,py],[px,end[1]],end];
 }

@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {chromium} from "playwright";
 
 const url=process.env.ARCHIR_URL??"http://127.0.0.1:8766/assembly-park-demo/";
-const browser=await chromium.launch();
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE});
 const sizes=[["ordinateur",1366,900,"detail"],["tablette",768,1024,"intermediate"],["smartphone",390,844,"overview"]];
 const wiredLinks=canvas=>canvas.locator('path[data-medium="cuivre"] > title, path[data-medium="fibre"] > title').allTextContents();
 try{
@@ -15,11 +15,11 @@ try{
   page.on("request",request=>{if(request.resourceType()==="script")modules.push(request.url());});
   await page.goto(url+"?multicable=1");
   const archir=page.locator("#archir"),canvas=archir.locator("svg[data-zoom-level]");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.4 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore 1.0.5 • Vue physique",exact:true}).waitFor();
   for(const name of ["archir-core","archir-ui","assembly-network-ui","assembly-network-admin-ui"]){
    const requests=modules.filter(url=>url.includes("/"+name+"-v1.js"));
    assert.equal(requests.length,1,JSON.stringify(requests));
-   assert.equal(new URL(requests[0]).searchParams.get("archir"),"1.0.4");
+   assert.equal(new URL(requests[0]).searchParams.get("archir"),"1.0.5");
   }
   const zoom=archir.getByLabel("Zoom graphique",{exact:true});
   const fit=archir.getByRole("button",{name:"Vue complète",exact:true});
@@ -28,7 +28,7 @@ try{
   const initialZoom=await zoom.inputValue();
   assert.equal(await canvas.getAttribute("data-zoom-level"),initialLevel);
   if(device==="smartphone"){
-   const group=canvas.getByRole("button",{name:"4 équipements Groupe physique",exact:true});
+   const group=canvas.getByRole("button",{name:"2 équipements Groupe physique",exact:true});
    assert.match(await group.locator("title").textContent(),/PC01[\s\S]*SRV-LC/);
    assert.equal(await fibre.count(),0);
    await group.click();

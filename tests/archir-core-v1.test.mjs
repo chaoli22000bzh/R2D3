@@ -1,6 +1,6 @@
-import test from "node:test";import assert from "node:assert/strict";import {orderPhysicalGroup,projectSemanticZoom,switchProfileLevel,projectActivePark,projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
+import test from "node:test";import assert from "node:assert/strict";import {projectSemanticZoom,switchProfileLevel,projectActivePark,projectPhysicalPark,physicalPath,exploreViaSwitches} from "../src/archir-core-v1.js";
 test("Projection : groupes, isolés, cordon libre et pont conservés",()=>{const assets=[{id:"a",name:"PC",profileId:"p"},{id:"b",name:"SW",profileId:"p"},{id:"c",name:"Stock",profileId:"p"}];const points=[{portId:"a1",assetId:"a"},{portId:"b1",assetId:"b"},{portId:"p1",infrastructureId:"p"},{portId:"p2",infrastructureId:"p"}];const cables=[{id:"1",ends:[{portId:"a1"},{portId:"p1"}]},{id:"2",ends:[{portId:"p2"},{portId:"b1"}]},{id:"3",ends:[null,null]}];const assembly={getSnapshot:()=>({registry:{profiles:[],places:[]}}),query:q=>({"asset.list":{assets},"infrastructure.list":{panels:[{id:"p",name:"Panneau"}],outlets:[]},"cable.points":{points},"cable.list":{cables}}[q.type])};const m=projectPhysicalPark(assembly);assert.equal(m.nodes.length,4);assert.deepEqual(m.groups.map(g=>g.length).sort(),[1,3]);assert.equal(m.edges[2].ends[0].node,null);});
-import {physicalEdgePoints} from "../src/archir-core-v1.js";
+
 
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
@@ -68,18 +68,7 @@ test("Zoom : regroupement explicite des terminaux, puis des composantes locales 
  const f=fixture(),{r,a,b,s,t,p,wire,assembly,must}=f;const box=must(r.createBoxComposite("BOX")).asset;wire(p(a),p(s));wire(p(b),p(s,1));wire(p(s,2),box.boxConfig.ports.lanPortIds[0]);
  const h=assembly(),before=h.exportState(),m=projectActivePark(h),middle=projectSemanticZoom(m,"intermediate"),far=projectSemanticZoom(m,"overview");
  const group=middle.nodes.find(n=>n.kind==="group");assert.deepEqual(new Set(group.members.map(n=>n.id)),new Set([a.id,b.id]));assert.ok(middle.edges.some(e=>e.aggregate&&e.count===2&&e.cableIds.length===0));
- const local=far.nodes.find(n=>n.kind==="group");assert.deepEqual(new Set(local.members.map(n=>n.id)),new Set([a.id,b.id,s.id]));assert.ok(far.nodes.some(n=>n.id===box.id));assert.ok(far.nodes.some(n=>n.kind==="internet"));assert.ok(far.nodes.some(n=>n.id===t.id));assert.equal(projectSemanticZoom(m,"detail"),m);assert.deepEqual(h.exportState(),before);
-});
-
-test("Placement physique : évite le masquage d'une liaison Wi-Fi par un switch",()=>{
- const group=["PC","SW","AP","SRV","RTR"],edges=[["PC","SW"],["SW","AP"],["SW","SRV"],["SW","RTR"],["PC","AP"]].map(pair=>({ends:pair.map(node=>({node}))}));
- const order=orderPhysicalGroup(group,edges,3);
- assert.deepEqual([...order].sort(),[...group].sort());
- assert.deepEqual(orderPhysicalGroup(group,edges,3),order);
- const pos=id=>{const i=order.indexOf(id);return [i%3,Math.floor(i/3)];};
- const [a,b]=[pos("PC"),pos("AP")],s=pos("SW");
- assert.ok(!(a[1]===b[1]&&b[1]===s[1]&&s[0]>Math.min(a[0],b[0])&&s[0]<Math.max(a[0],b[0])));
- assert.deepEqual(orderPhysicalGroup(["a","b"],[],2),["a","b"]);
+ const local=far.nodes.find(n=>n.kind==="group");assert.deepEqual(new Set(local.members.map(n=>n.id)),new Set([a.id,b.id]));assert.ok(far.nodes.some(n=>n.id===box.id));assert.ok(far.nodes.some(n=>n.kind==="internet"));assert.ok(far.nodes.some(n=>n.id===t.id));assert.equal(projectSemanticZoom(m,"detail"),m);assert.deepEqual(h.exportState(),before);
 });
 
 test("Cartographie mixte : cuivre passif, LC direct et occupation sans continuité",()=>{
@@ -105,24 +94,4 @@ test("Cartographie mixte : cuivre passif, LC direct et occupation sans continuit
  change("restore-mixed","cable.attach",{end:1,portId:p(s)});
  assert.equal(physicalPath(h,p(a),p(s)).connected,true);
  assert.deepEqual(projectActivePark(h).edges,model.edges);
-});
-
-test("Placement dense : préserve une permutation déterministe et rapproche les voisins",()=>{
- const group=Array.from({length:240},(_,i)=>"actif-"+i);
- const links=group.slice(1).map((id,i)=>({ends:[{node:group[i]},{node:id}]}));
- const arranged=orderPhysicalGroup(group,links,12);
- assert.deepEqual(arranged,orderPhysicalGroup(group,links,12));
- assert.deepEqual(new Set(arranged),new Set(group));
- const pos=new Map(arranged.map((id,i)=>[id,i]));
- for(const [i,id] of group.slice(1,-1).entries())assert.ok(Math.abs(pos.get(id)-pos.get(group[i+2]))<=2);
-});
-
-test("INT-C04 · détour par les couloirs et concentrateur placé au milieu",()=>{
- const start={x:20,y:20},obstacle={x:270,y:20},end={x:520,y:20};
- const positions=new Map([["a",start],["b",obstacle],["c",end]]);
- assert.deepEqual(physicalEdgePoints(start,end,positions,212,100,38,38),
-  [[126,70],[126,139],[501,139],[501,70],[626,70]]);
- const ids=["centre",...Array.from({length:8},(_,i)=>"terminal-"+i)];
- const edges=ids.slice(1).map(node=>({ends:[{node:"centre"},{node}]}));
- assert.equal(orderPhysicalGroup(ids,edges,3)[4],"centre");
 });

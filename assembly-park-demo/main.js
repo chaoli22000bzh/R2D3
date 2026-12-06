@@ -1,4 +1,4 @@
-import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.4";
+import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.5";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
@@ -7,8 +7,8 @@ import {createAssembly} from "../src/assembly-v1.js?v=1.4.14";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&archir=1.0.3";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.4";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.4";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.5";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.5";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";
