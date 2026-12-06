@@ -5,7 +5,8 @@ import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {mountRouterAdmin} from "../src/router-admin-ui-v1.js";
 import {projectActivePark} from "../src/archir-core-v1.js";
-import {configureRouterPort} from "../src/router-interfaces-v1.js";
+import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
+import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
 import {addBoxPatRule} from "../src/box-pat-v1.js";
@@ -394,4 +395,63 @@ test("INT-C01 · synthèse WAN avec un bail effectif et un port sans bail",()=>{
  h.act("cable.attach",link.cable.id,{end:1,portId:link.point.id});
  ui.refresh();
  assert.ok(root.innerHTML.includes(lease.address));
+});
+
+test("AUD-012 : IP Helper via VPN Internet explicite, WAN distincts cuivre/LC, bail et reprise",()=>{
+ const f=fixture(),a=yes(createRouter(f.r,{name:"RTR-IPHELPER-A"})).asset,
+  b=f.router("RTR-IPHELPER-B","ethernet-fibre"),x=f.host("Client DHCP"),y=f.host("DHCP distant","ethernet-rj45","dhcp-server");
+ const wanA=a.ports[0].id,lanA=a.ports[1].id,wanB=b.ports[0].id,lanB=b.ports[1].id;
+ f.routerIp(a,0,"wan","93.15.10.44",24,"93.15.10.1");
+ f.routerIp(b,0,"wan","94.81.10.20",24,"94.81.10.1");
+ f.routerIp(a,1,"lan","192.168.10.1",24);f.routerIp(b,1,"lan","192.168.20.1",24);
+ yes(f.r.setAssetInterfaceIpv4(x.id,port(x),{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ f.ip(y,"192.168.20.2",24,"192.168.20.1");
+ yes(f.r.setAssetDhcpServerConfig(y.id,{assetId:y.id,enabled:true,pools:[{
+  id:"remote",start:"192.168.10.100",end:"192.168.10.110",prefix:24,gateway:"192.168.10.1",dns:["192.168.20.2"],leaseSeconds:3600
+ }]}));
+ yes(setInterfaceIpHelper(f.r,a.id,lanA,"192.168.20.2",false));
+ f.wire(port(x),lanA);const serverCable=f.wire(port(y),lanB);
+ const accessA=f.attach(a),accessB=f.attach(b,"ethernet-fibre");
+ assert.notEqual(accessA.point.id,accessB.point.id);
+ for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])
+  yes(configureSiteVpn(f.r,router.id,{wanPortId:port(router),lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"audit-relay",enabled:true}));
+ const h=f.assemble(),validA=f.r.getAsset(a.id).routerConfig,validB=f.r.getAsset(b.id).routerConfig;
+ const configure=(router,config)=>h.act("network.admin.configure",router.id,{operation:"setAssetRouterConfig",args:[config]});
+ const helper=enabled=>yes(setInterfaceIpHelper(createAssemblyAdminRegistry({assembly:h.current(),commandId:()=> "audit-helper-"+enabled}),a.id,lanA,"192.168.20.2",enabled));
+ const request=()=>h.act("network.dhcp.request",x.id,{portId:port(x)});
+ const noLease=()=>{const result=request();assert.equal(result.dhcpStatus,"apipa",JSON.stringify(result));assert.equal(result.lease,null);};
+ const cut=c=>h.act("cable.detach",c.id,{end:1});
+ const reconnect=(c,p)=>h.act("cable.attach",c.id,{end:1,portId:p});
+ const ping=()=>h.probe(endpoint(x),endpoint(y));
+ const key=x.id+"/interface/"+port(x),read=()=>h.state().modules.network;
+ // Le WAN n'est pas un segment Ethernet commun : deux accès Internet réels.
+ assert.equal(h.probe(endpoint(a,wanA),endpoint(b,wanB),"network.layer2").success,false);
+ assert.equal(readIp(h,x).address,null);
+ noLease();helper(true);
+ configure(b,{...validB,siteVpn:{...validB.siteVpn,enabled:false}});noLease();
+ configure(b,{...validB,siteVpn:{...validB.siteVpn,sharedKey:"incorrecte"}});noLease();
+ configure(b,{...validB,siteVpn:{...validB.siteVpn,peerAddress:"93.15.10.45"}});noLease();
+ configure(b,validB);
+ configure(a,{...validA,interfaces:{...validA.interfaces,[wanA]:{...validA.interfaces[wanA],gateway:"93.15.10.254"}}});noLease();
+ configure(a,validA);
+ h.act("network.ipv4.set",y.id,{portId:port(y),configuration:{mode:"static",status:"connected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.254",dns:[]}});noLease();
+ h.act("network.ipv4.set",y.id,{portId:port(y),configuration:{mode:"static",status:"connected",address:"192.168.20.2",prefix:24,gateway:"192.168.20.1",dns:[]}});
+ cut(serverCable);noLease();reconnect(serverCable,lanB);
+ cut(accessA.cable);noLease();reconnect(accessA.cable,accessA.point.id);
+ cut(accessB.cable);noLease();reconnect(accessB.cable,accessB.point.id);
+ const first=request();
+ assert.equal(first.configuration.address,"192.168.10.100",JSON.stringify(first));
+ assert.equal(first.configuration.gateway,"192.168.10.1");assert.deepEqual(first.configuration.dns,["192.168.20.2"]);
+ assert.equal(first.lease.serverId,y.id+"/dhcp-service");assert.equal(first.lease.poolId,"remote");yes(ping());
+ const lease=structuredClone(read().objectsById[key].config.ipv4.lease);
+ cut(accessB.cable);assert.equal(ping().success,false);
+ h.act("simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"t1-failed");assert.deepEqual(read().objectsById[key].config.ipv4.lease,lease);
+ const saved=h.state();h.restore(saved);assert.deepEqual(h.state(),saved);
+ reconnect(accessB.cable,accessB.point.id);
+ h.act("simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(read().runtime[key].dhcpLeasePhase,"renewed-t2");
+ assert.equal(read().objectsById[key].config.ipv4.address,"192.168.10.100");
+ assert.equal(read().objectsById[key].config.ipv4.lease.start,3150);yes(ping());
+ const restored=h.state();h.restore(restored);assert.deepEqual(h.state(),restored);
 });
