@@ -1,3 +1,4 @@
+import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.6";
 import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.6";
 import {EPS,CLEARANCE,box,bounds,bridgePieces,center,contact,distance,exitsCard,mix,overlaps,segment,
  segmentDistance,throughRectangle} from "./archir-geometry-v1.js?v=1.0.6";
@@ -546,13 +547,18 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
   return candidates[0];
  }
  const modes=strategy==="auto"?["nearest","depth","bandwidth","wide","flat"]:["nearest"];
- const sketches=modes.map(mode=>{
-  const drawing=trackLayout(view,sizes,mode);
-  return {mode,drawing,score:orthogonalCost(drawing)};
+ const sketches=modes.flatMap(mode=>{
+  const create=(spacing)=>trackLayout(view,sizes,mode,spacing);
+  const branch=(spacing)=>branchLayout(view,graph,sizes,mode,spacing);
+  const drawing=create(36),cluster=strategy==="auto"?branch(36):null;
+  const options=[{drawing,create,strategy:"tracks",score:orthogonalCost(drawing)}];
+  if(cluster)options.push({drawing:cluster,create:branch,strategy:"branches",
+   score:orthogonalCost({...cluster,links:cluster.backbone})});
+  return options;
  });
  sketches.sort((a,b)=>a.score.count-b.score.count||a.score.bends-b.score.bends||a.score.length-b.score.length);
- for(const {drawing,mode} of sketches){
-  const fallback=decorate({...drawing,strategy:"tracks"})??decorate({...trackLayout(view,sizes,mode,44),strategy:"tracks"});
+ for(const sketch of sketches){
+  const fallback=decorate({...sketch.drawing,strategy:sketch.strategy})??decorate({...sketch.create(44),strategy:sketch.strategy});
   if(fallback)return strategy==="auto"?improveTracks(fallback):{...fallback,requestedStrategy:strategy};
  }
  return {...sketches[0].drawing,links:[],unrouted:graph.edges,strategy:"unrouted"};

@@ -3,6 +3,7 @@ import {join} from "node:path";
 import assert from "node:assert/strict";
 import {readGeometry,verifyGeometry} from "./archir-geometry-verifier.mjs";
 import {chromium} from "playwright";
+import {countAvoidableBends} from "../src/archir-layout-v1.js";
 import {professionalParks} from "../assembly-park-demo/archir-professional-fixture.js";
 
 const base=process.env.ARCHIR_BASE_URL??"http://127.0.0.1:8766/";
@@ -62,12 +63,21 @@ try{
     assert.deepEqual(checked.errors,[],key+" · "+level);
     assert.equal(checked.crossings.length,metrics.at(-1).crossings,key+" · "+level+" · croisements");
    }
-   for(const record of metrics){
-    records.push({key,level,...record});
-    const {cards,geometry,...summary}=record;
-    console.log(JSON.stringify({key,level,...summary}));
+   const paintedLength=await graph.locator("path[data-edge-id]").evaluateAll(paths=>
+    Math.round(paths.reduce((length,path)=>length+path.getTotalLength(),0)));
+   for(const {cards,geometry,...record} of metrics){
+    if(mode==="reference"){
+     const links=geometry.map(({id,ends,points})=>({edge:{id,ends},points}));
+     record.avoidable=countAvoidableBends({cards:new Map(cards),links},{checkBridges:false});
+    }
+    const summary={key,level,...record,paintedLength:record.strategy==="auto"||mode==="reference"?paintedLength:null};
+    records.push(summary);
+    console.log(JSON.stringify(summary));
    }
    if(output&&level==="detail"){
+    if(mode==="candidate"&&key==="parc-c"){
+     await page.locator("#archir").screenshot({path:join(output,"detail-parc-c.png"),animations:"disabled",timeout:60000});
+    }
     const markup=await graph.evaluate(svg=>{
      const {width,height}=svg.viewBox.baseVal;
      const scale=Math.min(1,4400/Math.max(width,height));
