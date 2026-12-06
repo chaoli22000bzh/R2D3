@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
 import {parseScanRange,scanNetwork,ipv4Number,scanInterfaces} from "../src/ip-scanner-v1.js";
 test("Scanner : plages IPv4 libres et bornes",()=>{
  for(const [range,count] of [["10.0.0.1",1],["10.0.1.1-254",254],["172.16.0.250-172.16.1.5",12],["10.1.0.0/16",65536],["0.0.0.0/0",4294967296]])assert.equal(parseScanRange(range).count,count);
@@ -72,5 +74,37 @@ test("Scanner : MAC canonique locale visible, MAC distante routée masquée",()=
   {assetId:"source",mac:"02-00-00-00-00-01"},
   {assetId:"local",mac:"00-1B-21-12-34-56"},
   {assetId:"remote",mac:""}
+ ]);
+});
+test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du registre",()=>{
+ const registry=createAssetRegistry();
+ const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const create=name=>{
+  const profile=registry.createProfile(name);
+  ok(profile);
+  ok(registry.addPortGroup(profile.profile.id,{type:"ethernet-fibre",prefix:"LC",start:1,count:1}));
+  const result=registry.createAsset(profile.profile.id,{name,manufacturer:"Dell"});
+  ok(result);
+  return result.asset;
+ };
+ const source=create("PC fibre"),peer=create("Serveur fibre");
+ const [sourcePort,peerPort]=[source.ports[0],peer.ports[0]];
+ for(const [asset,port,address] of [[source,sourcePort,"192.168.10.10"],[peer,peerPort,"192.168.10.20"]]){
+  ok(registry.setAssetInterfaceIpv4(asset.id,port.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ }
+ const created=registry.createCable({connectors:["lc-plug","lc-plug"]});
+ ok(created);
+ ok(registry.connectCableEnd(created.cable.id,0,sourcePort.id));
+ ok(registry.connectCableEnd(created.cable.id,1,peerPort.id));
+ const peerMac=registry.getAssetInterfaceMac(peer.id,peerPort.id);
+ assert.match(peerMac,/^(?:[0-9A-F]{2}-){5}[0-9A-F]{2}$/);
+ assert.notEqual(peerMac,registry.getAssetInterfaceMac(source.id,sourcePort.id));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"ip-scanner-fibre",scenarioVersion:"1",registry:registry.exportState()};
+ const assembly=createAssembly({scenario});
+ const result=scanNetwork({assembly,assetId:source.id,portId:sourcePort.id,range:"192.168.10.0/24"});
+ assert.equal(result.success,true);
+ assert.deepEqual(result.rows.map(row=>({assetId:row.assetId,portId:row.portId,ip:row.ip,mac:row.mac})),[
+  {assetId:source.id,portId:sourcePort.id,ip:"192.168.10.10",mac:registry.getAssetInterfaceMac(source.id,sourcePort.id)},
+  {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
 });
