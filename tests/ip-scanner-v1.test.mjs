@@ -107,4 +107,14 @@ test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du 
   {assetId:source.id,portId:sourcePort.id,ip:"192.168.10.10",mac:registry.getAssetInterfaceMac(source.id,sourcePort.id)},
   {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
+ const scan=()=>scanNetwork({assembly,assetId:source.id,portId:sourcePort.id,range:"192.168.10.0/24"});
+ assert.equal(assembly.dispatch({commandVersion:1,id:"scanner-lc-cut",type:"cable.detach",targetId:created.cable.id,params:{end:1}}).status,"applied");
+ const disconnected=scan();
+ assert.equal(disconnected.success,true);
+ assert.deepEqual(disconnected.rows.map(row=>row.assetId),[source.id]);
+ assert.equal(assembly.dispatch({commandVersion:1,id:"scanner-lc-restore",type:"cable.attach",targetId:created.cable.id,params:{end:1,portId:peerPort.id}}).status,"applied");
+ const reconnected=scan();
+ assert.equal(reconnected.success,true);
+ assert.deepEqual(reconnected.rows,result.rows);
+ assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
 });
