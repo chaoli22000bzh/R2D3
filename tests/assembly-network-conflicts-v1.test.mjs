@@ -191,3 +191,84 @@ test("IP et DNS assemblés : accès numérique avec DNS absent ou erroné, réso
   if(expected)assert.equal(result.address,"192.168.10.10");
  }
 });
+
+test("IPv4 : conflit sur fibre LC, séparation physique et reconnexion",()=>{
+ const r=createAssetRegistry(),profile=r.createProfile("Client fibre").profile;
+ ok(r.addPortGroup(profile.id,{type:"ethernet-fibre",prefix:"LAN",start:1,count:1}));
+ const {asset:a}=r.createAsset(profile.id,{name:"A"}),{asset:b}=r.createAsset(profile.id,{name:"B"});
+ const sp=r.createProfile("Switch fibre").profile;
+ ok(r.addPortGroup(sp.id,{type:"ethernet-fibre",prefix:"P",start:1,count:2}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+ const {asset:sw1}=r.createAsset(sp.id,{name:"SW1"}),{asset:sw2}=r.createAsset(sp.id,{name:"SW2"});
+ for(const sw of [sw1,sw2])for(const p of sw.ports)ok(setSwitchAccessPort(r,sw.id,p.id,1));
+ const address="192.168.10.10";
+ for(const x of [a,b])ok(r.setAssetInterfaceIpv4(x.id,x.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ const wire=(x,y)=>{
+  const result=r.createCable({connectors:["lc-plug","lc-plug"]});ok(result);
+  const c=result.cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;
+ };
+ wire(a.ports[0],sw1.ports[0]);wire(b.ports[0],sw2.ports[0]);
+ const link=wire(sw1.ports[1],sw2.ports[1]);
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"ipv4-fibre-conflict",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});
+ const checkConflict=()=>{
+  const pairs=conflicts(h);assert.equal(pairs.length,1);
+  assert.deepEqual(new Set(pairs[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,b.ports[0].id]));
+ };
+ const cmd=(id,type,params)=>{
+  const result=h.dispatch({commandVersion:1,id,type,targetId:link.id,params});
+  assert.equal(result.status,"applied",JSON.stringify(result));
+ };
+ checkConflict();
+ cmd("cut-fibre","cable.detach",{end:1});assert.equal(conflicts(h).length,0);
+ cmd("restore-fibre","cable.attach",{end:1,portId:sw2.ports[1].id});checkConflict();
+ const result=h.dispatch({commandVersion:1,id:"fix-fibre-ipv4",type:"network.ipv4.set",targetId:b.id,params:{portId:b.ports[0].id,configuration:{mode:"static",status:"connected",address:"192.168.10.11",prefix:24,gateway:null,dns:[]}}});
+ assert.equal(result.status,"applied",JSON.stringify(result));
+ assert.equal(conflicts(h).length,0);
+ assert.equal(ping(h,a,b).success,true);
+
+});
+
+test("IPv4 : conflit RJ45 et fibre LC sur switch mixte, isolation par VLAN",()=>{
+ const r=createAssetRegistry();
+ const makeClient=(name,type)=>{
+  const p=r.createProfile(name).profile;
+  ok(r.addPortGroup(p.id,{type,prefix:"LAN",start:1,count:1}));
+  const {asset}=r.createAsset(p.id,{name});
+  ok(r.setAssetInterfaceIpv4(asset.id,asset.ports[0].id,{mode:"static",status:"connected",address:"192.168.10.10",prefix:24,gateway:null,dns:[]}));
+  return asset;
+ };
+ const a=makeClient("Client RJ45","ethernet-rj45"),b=makeClient("Client LC","ethernet-fibre");
+ const sp=r.createProfile("Switch mixte").profile;
+ ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:1}));
+ ok(r.addPortGroup(sp.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+ const {asset:sw}=r.createAsset(sp.id,{name:"SW"});
+ const copper=sw.ports.find(p=>p.type==="ethernet-rj45"),fibre=sw.ports.find(p=>p.type==="ethernet-fibre");
+ for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
+ for(const p of [copper,fibre])ok(setSwitchAccessPort(r,sw.id,p.id,10));
+ const wire=(x,y,connector)=>{
+  const result=r.createCable({connectors:[connector,connector]});ok(result);
+  ok(r.connectCableEnd(result.cable.id,0,x.id));ok(r.connectCableEnd(result.cable.id,1,y.id));
+ };
+ wire(a.ports[0],copper,"rj45-male");wire(b.ports[0],fibre,"lc-plug");
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"ipv4-mixed-vlan-conflict",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});
+ const pairs=conflicts(h);assert.equal(pairs.length,1);
+ assert.deepEqual(new Set(pairs[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,b.ports[0].id]));
+ const config=structuredClone(r.getAsset(sw.id).vlanConfig);
+ config.ports[fibre.id]={...config.ports[fibre.id],vlanId:config.vlans.find(v=>v.number===20).id};
+ const result=h.dispatch({commandVersion:1,id:"isolate-fibre-vlan",type:"network.admin.configure",targetId:sw.id,params:{operation:"setAssetVlanConfig",args:[config]}});
+ assert.equal(result.status,"applied",JSON.stringify(result));
+ assert.equal(conflicts(h).length,0);
+ const reunitedConfig=structuredClone(config);
+ reunitedConfig.ports[fibre.id]={...reunitedConfig.ports[fibre.id],vlanId:reunitedConfig.vlans.find(v=>v.number===10).id};
+ const reunited=h.dispatch({commandVersion:1,id:"rejoin-fibre-vlan",type:"network.admin.configure",targetId:sw.id,params:{operation:"setAssetVlanConfig",args:[reunitedConfig]}});
+ assert.equal(reunited.status,"applied",JSON.stringify(reunited));
+ const reappeared=conflicts(h);assert.equal(reappeared.length,1);
+ assert.deepEqual(new Set(reappeared[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,b.ports[0].id]));
+ const saved=h.exportState();
+ const restored=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(restored.exportState(),saved);
+ assert.deepEqual(conflicts(restored),reappeared);
+});

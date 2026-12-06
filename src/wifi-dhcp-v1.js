@@ -15,7 +15,7 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  const ap=registry.getAsset(apId),router=registry.getAsset(routerId),client=registry.getAsset(clientId);
  if(!router?.networkCapabilities?.includes("ipv4-router")||!client)return fail("missing_assets","Routeur ou client introuvable.");
  if(router.status!=="En service"||client.status!=="En service")return fail("offline","Routeur ou client hors service.");
- const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45"),routerPorts=router.ports.filter(p=>p.type==="ethernet-rj45");
+ const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre"),routerPorts=router.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre");
  if(uplinks.length!==1)return fail("invalid_ap_uplink","Une seule interface Ethernet de borne attendue.");
  const connected=routerPorts.filter(p=>registry.explorePhysicalPath(uplinks[0].id,p.id).connected);
  if(connected.length!==1)return fail(connected.length?"ambiguous_path":"link_down",connected.length?"Plusieurs chemins Ethernet ambiguës.":"La borne n'est pas raccordée au routeur.");

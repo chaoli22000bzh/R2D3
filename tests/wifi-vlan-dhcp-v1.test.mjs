@@ -106,3 +106,59 @@ test("Wi-Fi VLAN : résultat Core APIPA épuisée distinct d'une attribution API
  assert.deepEqual(assigned.dns,[]);
  assert.equal(assigned.gatewayReachable,false);
 });
+
+test("Wi-Fi VLAN : attribution DHCP L3 via un raccordement exclusivement fibre LC",()=>{
+ const registry=createAssetRegistry();
+ const sp=registry.createProfile("Switch L3 fibre");good(sp);
+ good(registry.addPortGroup(sp.profile.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:2}));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing","dhcp-server"])
+  good(registry.setProfileNetworkCapability(sp.profile.id,cap,true));
+ const sr=registry.createAsset(sp.profile.id,{name:"SW-L3-FIBRE"});good(sr);
+ const sw=sr.asset;
+ const apProfile=registry.createProfile("Point d'accès Wi-Fi fibre");good(apProfile);
+ good(registry.addPortGroup(apProfile.profile.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ good(registry.addPortGroup(apProfile.profile.id,{type:"wifi",prefix:"RADIO",start:1,count:1}));
+ good(registry.setProfileNetworkCapability(apProfile.profile.id,"wifi-ap",true));
+ const ar=registry.createAsset(apProfile.profile.id,{name:"AP-FIBRE"});good(ar);
+ const ap=ar.asset;
+ const cp=registry.createProfile("Client Wi-Fi");good(cp);
+ good(registry.addPortGroup(cp.profile.id,{type:"wifi",prefix:"WLAN",start:1,count:1}));
+ const cr=registry.createAsset(cp.profile.id,{name:"PC-WIFI"});good(cr);
+ const client=cr.asset;
+ assert.equal(ap.ports.some(p=>p.type==="ethernet-rj45"),false);
+ assert.equal(sw.ports.some(p=>p.type==="ethernet-rj45"),false);
+ const apPort=ap.ports.find(p=>p.type==="ethernet-fibre"),swPort=sw.ports[0];
+ const cable=registry.createCable({connectors:["lc-plug","lc-plug"]});good(cable);
+ good(registry.connectCableEnd(cable.cable.id,0,apPort.id));
+ good(registry.connectCableEnd(cable.cable.id,1,swPort.id));
+ assert.equal(registry.explorePhysicalPath(apPort.id,swPort.id).connected,true);
+ good(configureWifiAp(registry,ap.id,{ssids:[
+  {id:"ssid-20",name:"FIBRE-CIEL",enabled:true,security:"wpa2-personal",password:"Ciel2026!",bands:["5"],clientIsolation:false,vlanNumber:20}
+ ]}));
+ good(addSwitchVlan(registry,sw.id,20,"VLAN 20"));
+ good(setSwitchVlanInterface(registry,sw.id,20,"192.168.20.1",24,true));
+ good(setSwitchTrunkPort(registry,sw.id,swPort.id,[20]));
+ good(configureSwitchDhcp(registry,sw.id,{enabled:true,pools:[
+  {id:"vlan20",vlanNumber:20,start:"192.168.20.100",end:"192.168.20.110",prefix:24,gateway:"192.168.20.1",dns:["1.1.1.1"],leaseSeconds:3600}
+ ]}));
+ const result=requestWifiVlanDhcp({registry,apId:ap.id,switchId:sw.id,clientId:client.id,ssidId:"ssid-20",password:"Ciel2026!",bands:["5"]});
+ good(result);
+ assert.equal(result.code,"lease");
+ assert.equal(result.address,"192.168.20.100");
+ assert.equal(result.prefix,24);
+ assert.equal(result.gateway,"192.168.20.1");
+ assert.deepEqual(result.dns,["1.1.1.1"]);
+ assert.equal(result.vlanNumber,20);
+ assert.equal(result.portId,swPort.id);
+ assert.ok(result.lease);
+ good(registry.disconnectCableEnd(cable.cable.id,1));
+ const args={registry,apId:ap.id,switchId:sw.id,clientId:client.id,ssidId:"ssid-20",password:"Ciel2026!",bands:["5"]};
+ const disconnected=requestWifiVlanDhcp(args);
+ assert.equal(disconnected.success,false);
+ assert.equal(disconnected.code,"link_down");
+ good(registry.connectCableEnd(cable.cable.id,1,swPort.id));
+ const reconnected=requestWifiVlanDhcp(args);
+ good(reconnected);
+ assert.equal(reconnected.code,"lease");
+ assert.equal(reconnected.address,"192.168.20.100");
+});
