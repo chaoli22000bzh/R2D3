@@ -40,6 +40,16 @@ export function assemblyArpNextHop(registry,projection){
   const candidates=[];
   for(const a of registry.listAssets()){
    if(a.status!=="En service")continue;
+   if(a.networkCapabilities?.includes("inter-vlan-routing")&&a.routingConfig?.routingEnabled){
+    for(const vlan of a.vlanConfig?.vlans??[]){
+     const v=a.routingConfig.interfaces?.[String(vlan.number)],portId="svi:"+vlan.id;
+     if(!v?.enabled||v.address!==src.gateway)continue;
+     const proof=observeAssemblyLayer2(registry,path.endpoint,{asset:a,vlanId:vlan.id});
+     const mac=registry.getAssetInterfaceMac(a.id,portId);
+     if(proof.status==="ok"&&proof.success&&!proof.storm&&mac&&!checkAssemblyConflicts(registry,[{assetId:a.id,portId}]))
+      candidates.push({address:v.address,mac});
+    }
+   }
    const box=a.boxConfig;
    if(box?box.mode!=="router":!a.networkCapabilities?.includes("ipv4-router"))continue;
    for(const p of a.ports){
