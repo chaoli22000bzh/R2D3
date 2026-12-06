@@ -121,8 +121,13 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    for(const member of node.members)members.append(el("li",member.name));
    compactGroups.append(section);compactGroups.hidden=false;
   }
+  if(links.some(link=>link.segments.some(segment=>segment.gaps.length))){
+   const explanation="Un trait interrompu à un croisement passe sans connexion.";
+   const description=svg("desc");description.textContent=explanation;graph.prepend(description);
+   compactGroups.append(el("p",explanation));compactGroups.hidden=false;
+  }
   if(groupedLinks.children.length){
-   const section=el("details");section.append(el("summary","Liaisons regroupées ("+groupedLinks.children.length+")"),groupedLinks);
+   const section=el("details");section.open=true;section.append(el("summary","Liaisons regroupées ("+groupedLinks.children.length+")"),groupedLinks);
    compactGroups.append(section);compactGroups.hidden=false;
   }
   for(const n of view.nodes){const p=cards.get(n.id),w=p.width,h=p.height,match=!q||[n.name,n.profile,n.place].some(v=>String(v??"").toLocaleLowerCase("fr").includes(q));const g=svg("g",{transform:"translate("+p.x+" "+p.y+")","data-node-id":n.id,...(interactive(n)?{tabindex:0,role:"button"}:{role:"img"}),"aria-label":n.name+" "+n.profile,opacity:match?1:.2});if(interactive(n))g.style.cursor="pointer";

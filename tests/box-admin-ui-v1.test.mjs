@@ -106,12 +106,12 @@ test("Box WAN UI 01 : onglet Internet et attribution DHCP publique simulée",()=
  const f=setup();f.click({page:"wan"});
  assert.match(f.root.innerHTML,/data-form="box-wan"/);
  const wan=f.registry.getBoxWanEffective(f.assetId);
- assert.ok(f.root.innerHTML.includes(wan.address+"/"+wan.prefix));
- assert.ok(f.root.innerHTML.includes("<dd>"+wan.gateway+"</dd>"));
+ assert.ok(f.root.innerHTML.includes('name="address" type="text" value="'+wan.address+'"'));
+ assert.ok(f.root.innerHTML.includes('name="prefix" type="number" value="'+wan.prefix+'"'));
+ assert.ok(f.root.innerHTML.includes('name="gateway" type="text" value="'+wan.gateway+'"'));
  assert.match(f.root.innerHTML,/80.10.246.2/);
  assert.match(f.root.innerHTML,/80.10.246.129/);
- assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- assert.match(f.root.innerHTML,/mode/);
+ assert.match(f.root.innerHTML,/name="mode"/);
 });
 test("Box WAN UI 02 : IPv4 statique dans la configuration commune",()=>{
  const f=setup();f.click({page:"wan"});
@@ -123,39 +123,30 @@ test("Box WAN UI 02 : IPv4 statique dans la configuration commune",()=>{
  assert.match(f.root.innerHTML,/203.0.113.10/);
 });
 
-test("Box WAN UI 03 : adresse réservée au DHCP absente des champs statiques",()=>{
- const f=setup();f.click({page:"wan"});
- f.change("[data-wan-mode]","static");
- assert.match(f.root.innerHTML,/name="address"[^>]+value=""/);
- assert.match(f.root.innerHTML,/name="gateway"[^>]+value=""/);
- assert.match(f.root.innerHTML,/name="dns1"[^>]+value="80.10.246.2"/);
- assert.match(f.root.innerHTML,/name="dns2"[^>]+value="80.10.246.129"/);
-});
-
 test("Box état Internet 01 : WAN adressé ne signifie pas connecté",()=>{
- const f=setup();f.click({page:"wan"});
+ const f=setup();f.click({page:"overview"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet/);
 });
 test("Box état Internet 02 : connexion affichée après observation réseau positive",()=>{
  let observation=null;const f=setup(()=>observation);
- f.click({page:"wan"});
+ f.click({page:"overview"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
  observation={connected:true,wanAddress:f.registry.getBoxWanEffective(f.assetId).address};
  f.ui.render();
- assert.match(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.match(f.root.innerHTML,/Connecté à Internet/);
  f.click({page:"overview"});
- assert.match(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.match(f.root.innerHTML,/Connecté à Internet/);
 });
 test("Box état Internet 03 : preuve WAN erronée et box hors service",()=>{
  let observation={connected:true,wanAddress:"90.14.10.99"};
- const f=setup(()=>observation);f.click({page:"wan"});
+ const f=setup(()=>observation);f.click({page:"overview"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
  observation={connected:true,wanAddress:f.registry.getBoxWanEffective(f.assetId).address};
  good(f.registry.updateAsset(f.assetId,{status:"Hors service"}));
  f.ui.render();
  assert.match(f.root.innerHTML,/Box hors service/);
- assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet/);
 });
 
 test("Box WAN visuel : Internet virtuel affiché sans câble ni fausse connexion validée",()=>{
@@ -168,9 +159,12 @@ test("Box WAN visuel : Internet virtuel affiché sans câble ni fausse connexion
 
 test("Box PAT UI : onglet commun, règles visibles et serveur LAN",()=>{
  const f=setup();f.click({page:"pat"});
+ f.submit("pat-rule",{wanPortId:f.registry.getAsset(f.assetId).boxConfig.ports.wanPortId,protocol:"udp",
+  externalPort:"37115",internalAddress:"192.168.1.80",internalPort:"37114",enabled:true});
  assert.match(f.root.innerHTML,/data-form="pat-rule"/);
  assert.match(f.root.innerHTML,/PAT entrant/);
- assert.match(f.root.innerHTML,/WAN \(Internet simulé\)/);
+ assert.match(f.root.innerHTML,/<td>WAN<\/td>/);
+ assert.doesNotMatch(f.root.innerHTML,/Internet simulé/);
 });
 
 test("Box Wi-Fi V1 : mot de passe masqué comme sur borne autonome",()=>{

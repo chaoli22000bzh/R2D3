@@ -18,7 +18,8 @@ async function exposeFixture(page, extra=""){
   body+=`\nimport {projectActivePark,projectSemanticZoom} from "../src/archir-core-v1.js";
    window.archirFixture=()=>projectActivePark(assembly);
    window.archirView=level=>projectSemanticZoom(window.archirFixture(),level);
-   window.archirDispatch=command=>assembly.dispatch(command);`;
+   window.archirDispatch=command=>assembly.dispatch(command);
+   window.archirAsset=id=>assembly.query({type:"asset.get",targetId:id}).asset;`;
   await route.fulfill({response,body});
  });
 }
@@ -53,7 +54,14 @@ try{
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
   // Real fixture plus the additional box LAN cable used in the regression.
-  const extra=parc==="C"?`must(registry.connectNewCable(dns.ports[0].id,box.boxConfig.ports.lanPortIds[1],["rj45-male","rj45-male"]));`:"";
+  const extra=parc==="C"?`
+   for(const [a,b] of [
+    [dns.ports[0].id,box.boxConfig.ports.lanPortIds[1]],
+    [physicalSwitch.ports[0].id,box.boxConfig.ports.lanPortIds[2]],
+    [physicalSwitch.ports[1].id,pc.ports[0].id],
+    [physicalSwitch.ports[2].id,physicalAp.ports.find(p=>p.type==="ethernet-rj45").id],
+   ])must(registry.connectNewCable(a,b,["rj45-male","rj45-male"]));
+  `:"";
   await exposeFixture(page,extra);
   await page.goto(new URL("recette-internet-v1/assembly-park-demo/?internet=1&parc="+parc,root).href);
   await page.waitForFunction(()=>window.archirView);
@@ -77,6 +85,18 @@ try{
   assert.equal(add.status,"applied",JSON.stringify(add));
   assert.match(await from.locator("option").allTextContents().then(x=>x.join(" ")),/Internet \/ RJ45_\d+ \(Libre\)/);
   assert.equal(await from.inputValue(),port.id);
+  const rename=await page.evaluate(({id})=>window.archirDispatch({commandVersion:1,id:"rename-neighbor",type:"asset.update",targetId:id,params:{info:{name:"BOX-RENOMMÉE"}}}),box);
+  assert.equal(rename.status,"applied",JSON.stringify(rename));
+  assert.match(await from.locator("option:checked").textContent(),/BOX-RENOMMÉE \/ WAN1/);
+  const wire=edges.find(e=>e.ends.some(p=>p.port===port.id));
+  const detached=await page.evaluate(({id,end})=>window.archirDispatch({commandVersion:1,id:"detach-neighbor",type:"cable.detach",targetId:id,params:{end}}),
+   {id:wire.id,end:wire.ends.findIndex(p=>p.port===port.id)});
+  assert.equal(detached.status,"applied",JSON.stringify(detached));
+  assert.match(await from.locator("option:checked").textContent(),/\(Libre\)$/);
+  const mobile=nodes.find(n=>n.name==="SMARTPHONE");
+  const sim=await page.evaluate(({id})=>window.archirDispatch({commandVersion:1,id:"cellular-geometry",type:"network.cellular.configure",targetId:id,params:{portId:window.archirAsset(id).ports.find(p=>p.type==="cellular").id,sim:"5G",active:true}}),mobile);
+  assert.equal(sim.status,"applied",JSON.stringify(sim));
+  assert.equal(await graph.locator('[data-medium="cellular"]').getAttribute("stroke-dasharray"),"6 4");
   assert.deepEqual(errors,[]);
   await page.close();
  }
@@ -95,7 +115,7 @@ try{
    root.id="archir";document.body.replaceChildren(root);
    mountArchirCore({root,assembly});
   },mesh(count));
-  await check(page,"maillage-"+count,count===34?zooms:[60,100,120]);
+  await check(page,"maillage-"+count);
   await page.close();
  }
 }finally{await browser.close();}

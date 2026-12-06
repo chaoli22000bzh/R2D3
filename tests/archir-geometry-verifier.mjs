@@ -38,6 +38,14 @@ export function verifyGeometry({ cards, paths }, edges) {
    if (anchors.has(p.join(","))) errors.push("ancrage partagé "+id);
    anchors.add(p.join(","));
   }
+  for (const [i,card] of cardsAtEnds.entries()){
+   if(!card)continue;
+   const [x,y]=i===0?points[0].point:points[last].point;
+   const [nextX,nextY]=i===0?points[1].point:points[last-1].point;
+   const normal=(x===card.x&&nextX<x&&nextY===y)||(x===card.x+card.width&&nextX>x&&nextY===y)||
+    (y===card.y&&nextY<y&&nextX===x)||(y===card.y+card.height&&nextY>y&&nextX===x);
+   if(!normal)errors.push("sortie d’ancrage incorrecte "+id+" "+i);
+  }
   for (let i=1;i<points.length;i++){
    const a=points[i-1].point,{op,point:b}=points[i];
    const rect=bounds(a,b);

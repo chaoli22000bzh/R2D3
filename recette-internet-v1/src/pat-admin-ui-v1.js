@@ -12,7 +12,7 @@ const options=(rows,selected)=>rows.map(([value,label])=>'<option value="'+esc(v
 const context=(registry,assetId,kind)=>{
  const a=registry.getAsset(assetId);
  if(!a)return null;
- if(kind==="box"&&a.boxConfig)return {wan:[{id:a.boxConfig.ports.wanPortId,label:"WAN (Internet simulé)"}],
+ if(kind==="box"&&a.boxConfig)return {wan:[{id:a.boxConfig.ports.wanPortId,label:"WAN"}],
   rules:getBoxPatRules(registry,assetId)??[],kind};
  if(kind==="router"&&a.routerConfig)return {wan:a.ports.filter(p=>a.routerConfig.interfaces[p.id]?.role==="wan").map(p=>({id:p.id,label:p.name})),
   rules:getRouterPatRules(registry,assetId)??[],kind};
@@ -28,7 +28,7 @@ export function renderPatAdmin({registry,assetId,kind,editingRuleId=null}={}){
   (ctx.rules.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>WAN</th><th>Protocole</th><th>Port externe</th><th>Serveur LAN</th><th>Port interne</th><th>État</th><th>Actions</th></tr></thead><tbody>'+
    ctx.rules.map(r=>'<tr><td>'+esc(ctx.wan.find(w=>w.id===r.wanPortId)?.label??r.wanPortId)+'</td>'+
     '<td>'+esc(r.protocol.toUpperCase())+'</td><td>'+r.externalPort+'</td><td>'+esc(r.internalAddress)+'</td>'+
-    '<td>'+r.internalPort+'</td><td>'+(r.enabled?'Activée':'Désactivée')+'</td><td><div class="pat-row-actions">'+
+    '<td>'+r.internalPort+'</td><td class="pat-state">'+(r.enabled?'Active':'Désactivée')+'</td><td><div class="pat-row-actions">'+
     '<button type="button" data-pat-action="edit" data-pat-id="'+esc(r.id)+'">Modifier</button> '+
     '<button type="button" data-pat-action="toggle" data-pat-id="'+esc(r.id)+'">'+(r.enabled?'Désactiver':'Activer')+'</button> '+
     '<button type="button" data-pat-action="remove" data-pat-id="'+esc(r.id)+'">Supprimer</button></div></td></tr>').join("")+
@@ -37,9 +37,9 @@ export function renderPatAdmin({registry,assetId,kind,editingRuleId=null}={}){
   '<form data-form="pat-rule" class="pat-form">'+
    '<label>Interface WAN<select name="wanPortId" required>'+options(ctx.wan.map(w=>[w.id,w.label]),chosenWan)+'</select></label>'+
    '<label>Protocole<select name="protocol">'+options([["tcp","TCP"],["udp","UDP"]],selected?.protocol??"tcp")+'</select></label>'+
-   '<label>Port externe<input name="externalPort" type="number" min="1" max="65535" style="min-width:9ch" step="1" value="'+esc(selected?.externalPort??"")+'" required></label>'+
+   '<label>Port externe<input name="externalPort" type="number" inputmode="numeric" min="1" max="65535" style="min-width:9ch" step="1" value="'+esc(selected?.externalPort??"")+'" required></label>'+
    '<label>IPv4 du serveur<input name="internalAddress" inputmode="decimal" placeholder="192.168.1.110" value="'+esc(selected?.internalAddress??"")+'" required></label>'+
-   '<label>Port interne<input name="internalPort" type="number" min="1" max="65535" style="min-width:9ch" step="1" value="'+esc(selected?.internalPort??"")+'" required></label>'+
+   '<label>Port interne<input name="internalPort" type="number" inputmode="numeric" min="1" max="65535" style="min-width:9ch" step="1" value="'+esc(selected?.internalPort??"")+'" required></label>'+
    '<label class="pat-check"><input name="enabled" type="checkbox"'+((selected?.enabled??true)?' checked':'')+'> Règle active</label>'+
    '<div class="pat-actions"><button class="primary" type="submit"'+(ctx.wan.length?'':' disabled')+'>'+(selected?'Enregistrer les modifications':'Ajouter la règle')+'</button>'+
    (selected?' <button type="button" data-pat-action="new">Annuler la modification</button>':'')+'</div></form>'+

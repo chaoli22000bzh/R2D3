@@ -1,3 +1,4 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 /* Administration partageable d'un point d'accès Wi-Fi.
  * Un seul registre R2D3, aucune logique DHCP/VLAN parallèle.
  */
@@ -19,7 +20,6 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
  if(!initial)throw Error("Point d’accès Wi-Fi introuvable.");
  let draft=copy(initial),page="overview",dirty=false,feedback="",feedbackError=false,assetName=registry.getAsset(assetId)?.name||"";
  let lanDraft=copy(registry.getAsset(assetId)?.managementConfig||{assetId,mode:"dhcp",address:null,prefix:null,gateway:null,dns:[],lease:null});
- let lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
  function ipv4(value){if(typeof value!=="string"||!/^\d{1,3}(\.\d{1,3}){3}$/.test(value))return false;return value.split(".").every(x=>Number(x)<=255);}
  function maskOf(prefix){const bits=((0xffffffff<<(32-prefix))>>>0);return [24,16,8,0].map(x=>(bits>>>x)&255).join(".");}
  function prefixOf(mask){if(!ipv4(mask))return null;const binary=mask.split(".").map(x=>Number(x).toString(2).padStart(8,"0")).join("");if(!/^1+0*$/.test(binary))return null;const count=binary.indexOf("0");return count===-1?32:count;}
@@ -48,17 +48,14 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
     '<section class="wifi-admin-panel wifi-admin-ipv4"><h3>IPv4 de gestion de la borne</h3>'+
     '<label class="wifi-admin-label wifi-admin-mode">Mode d’adressage<select data-lan-mode>'+
       opt([["dhcp","DHCP"],["static","Statique"]],mode)+'</select></label>'+
-    (dhcp?
-      '<p class="wifi-admin-ip-status">Adresse obtenue : '+esc(lanDraft.address||"En attente d’attribution DHCP")+
-      (lanDraft.prefix!=null?'/'+lanDraft.prefix:'')+'</p>'+
-      '<p class="wifi-admin-ip-note">'+(managementDhcp?'Sans serveur DHCP accessible, le Core R2D3 attribue une adresse APIPA.':'DHCP de gestion non raccordé dans ce banc.')+'</p><button type="button" class="wifi-admin-secondary wifi-admin-renew" data-dhcp-renew'+(managementDhcp?'':' disabled')+'>Renouveler DHCP</button>'
-     :'<div class="wifi-admin-ip-fields">'+
-       '<label class="wifi-admin-label wifi-admin-ip">Adresse IPv4<input data-lan-field="address" inputmode="decimal" maxlength="15" value="'+esc(lanDraft.address||"")+'" placeholder="192.168.1.10"></label>'+
-       '<label class="wifi-admin-label wifi-admin-ip">Masque de sous-réseau<input data-lan-mask inputmode="decimal" maxlength="15" value="'+esc(lanMask)+'" placeholder="255.255.255.0"></label>'+
-       '<label class="wifi-admin-label wifi-admin-ip">Passerelle<input data-lan-field="gateway" inputmode="decimal" maxlength="15" value="'+esc(lanDraft.gateway||"")+'" placeholder="192.168.1.1"></label>'+
-       '<label class="wifi-admin-label wifi-admin-ip">DNS primaire<input data-lan-dns="0" inputmode="decimal" maxlength="15" value="'+esc(lanDraft.dns?.[0]||"")+'"></label>'+
-       '<label class="wifi-admin-label wifi-admin-ip">DNS secondaire<input data-lan-dns="1" inputmode="decimal" maxlength="15" value="'+esc(lanDraft.dns?.[1]||"")+'"></label>'+
-      '</div>')+'</section>';
+    '<div class="wifi-admin-ip-fields">'+
+    '<label class="wifi-admin-label wifi-admin-ip">Adresse IPv4<input data-lan-field="address" inputmode="decimal" maxlength="15"></label>'+
+    '<label class="wifi-admin-label wifi-admin-ip">Masque de sous-réseau<input data-lan-mask inputmode="decimal" maxlength="15"></label>'+
+    '<label class="wifi-admin-label wifi-admin-ip">Passerelle<input data-lan-field="gateway" inputmode="decimal" maxlength="15"></label>'+
+    '<label class="wifi-admin-label wifi-admin-ip">DNS 1<input data-lan-dns="0" inputmode="decimal" maxlength="15"></label>'+
+    '<label class="wifi-admin-label wifi-admin-ip">DNS 2<input data-lan-dns="1" inputmode="decimal" maxlength="15"></label>'+
+    '</div><button type="button" class="wifi-admin-secondary" data-dhcp-renew'+(dhcp?'':' hidden')+
+    (!managementDhcp?' disabled':'')+'>Renouveler DHCP</button>'+'</section>';
  };
  const networkRow=s=>'<section class="wifi-admin-panel wifi-admin-ssid" data-ssid="'+esc(s.id)+'">'+
   '<h3>'+esc(ssidName(s))+'</h3>'+
@@ -100,6 +97,15 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    '<div class="wifi-admin-feedback'+(feedbackError?" error":"")+'" data-feedback role="status"'+(!feedback?" hidden":"")+'>'+esc(feedback)+'</div>'+
    pages[page]()+ '<footer class="wifi-admin-actions">'+note()+
    '<button type="button" class="wifi-admin-primary" data-save'+(!dirty?" disabled":"")+'>Enregistrer les réglages</button></footer></div>';
+  const mode=root.querySelector("[data-lan-mode]");
+  if(mode){
+   const fields=['[data-lan-field="address"]',"[data-lan-mask]",'[data-lan-field="gateway"]',
+    '[data-lan-dns="0"]','[data-lan-dns="1"]'].map(selector=>root.querySelector(selector));
+   bindIpv4Mode(mode,fields,{configured:lanDraft,effective:asset().managementConfig,
+    mask:prefix=>prefix==null?"":maskOf(prefix),
+    onChange:value=>{root.querySelector("[data-dhcp-renew]").hidden=value!=="dhcp";}});
+  }
+
  }
  function collect(){
   if(page==="overview"){
@@ -114,8 +120,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
     const gateway=root.querySelector('[data-lan-field="gateway"]')?.value.trim()||"";
     const primary=root.querySelector('[data-lan-dns="0"]')?.value.trim()||"";
     const secondary=root.querySelector('[data-lan-dns="1"]')?.value.trim()||"";
-    lanMask=root.querySelector("[data-lan-mask]")?.value.trim()||"";
-    const prefix=prefixOf(lanMask);
+    const prefix=prefixOf(root.querySelector("[data-lan-mask]")?.value.trim()||"");
     lanDraft={assetId,mode:"static",address,prefix,gateway:gateway||null,dns:[primary,secondary].filter(Boolean),lease:null};
    }else if(mode==="dhcp"&&lanDraft.mode!=="dhcp"){
     lanDraft={assetId,mode:"dhcp",address:null,prefix:null,gateway:null,dns:[],lease:null};
@@ -170,7 +175,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   const config=copy(draft);
   for(const s of config.ssids)delete s._vlanRaw;
   const currentManagement=asset()?.managementConfig;
-  const needsManagement=JSON.stringify(currentManagement)!==JSON.stringify(lanDraft);
+  const needsManagement=lanDraft.mode==="dhcp"?currentManagement?.mode!=="dhcp":JSON.stringify(currentManagement)!==JSON.stringify(lanDraft);
   if(needsManagement){
    const management=registry.setAssetManagementConfig(assetId,copy(lanDraft));
    if(!management.success){status(management.message||"Configuration IPv4 refusée.",true);return management;}
@@ -181,13 +186,13 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   }
   if(result.success){
    if(assetName!==asset()?.name){const rename=registry.updateAsset(assetId,{name:assetName});if(!rename.success){status(rename.message||"Renommage refusé.",true);return rename;}}
-   draft=copy(get());lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);dirty=false;feedback="Configuration enregistrée.";feedbackError=false;render();
+   draft=copy(get());lanDraft=copy(asset().managementConfig);dirty=false;feedback="Configuration enregistrée.";feedbackError=false;render();
   }
   else status(result.message||"Configuration refusée.",true);
   if(managementDhcp&&result.success&&lanDraft.mode==="dhcp"&&lanDraft.address===null){
    const lease=requestDhcp();
    if(lease.success){
-    lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
+    lanDraft=copy(asset().managementConfig);
     feedback=lease.code==="apipa"?"Aucun bail DHCP : APIPA attribuée par le Core.":"Bail DHCP attribué par le Core.";
     feedbackError=false;render();
    }else{feedback="Configuration enregistrée. DHCP non exécuté : "+lease.message;feedbackError=true;render();}
@@ -213,7 +218,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    if(!managementDhcp){status("DHCP de gestion non raccordé dans ce banc.",true);return;}
    const renewal=requestDhcp();
    if(renewal.success){
-    lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
+    lanDraft=copy(asset().managementConfig);
     feedback=renewal.code==="apipa"?"Aucun DHCP accessible : APIPA attribuée par le Core.":"Bail DHCP attribué par le Core.";
     feedbackError=false;render();
    }else status(renewal.message||"Renouvellement DHCP refusé.",true);
@@ -234,7 +239,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   if(e.target.matches("input,select")){dirty=true;const saveButton=root.querySelector("[data-save]");if(saveButton)saveButton.disabled=false;}
  };
  root.onchange=e=>{
-  if(e.target.matches("[data-lan-mode]")){collect();dirty=true;feedback="";render();return;}
+  if(e.target.matches("[data-lan-mode]")){dirty=true;return;}
   if(e.target.matches('[data-field="security"]')){
    const row=e.target.closest("[data-ssid]");
    const password=row?.querySelector('[data-field="password"]');
@@ -245,9 +250,8 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   const acquisition=requestWifiManagementDhcp({registry,apId:assetId});
   if(acquisition.success){
    lanDraft=copy(asset().managementConfig);
-   lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);
   }
  }
  render();
- return {render,save,getConfig:get,refresh(){if(!dirty){lanDraft=copy(asset().managementConfig);lanMask=lanDraft.prefix==null?"":maskOf(lanDraft.prefix);render();}},destroy(){root.onclick=null;root.oninput=null;root.onchange=null;root.replaceChildren();root.classList.remove("wifi-admin");}};
+ return {render,save,getConfig:get,refresh(){if(!dirty){lanDraft=copy(asset().managementConfig);render();}},destroy(){root.onclick=null;root.oninput=null;root.onchange=null;root.replaceChildren();root.classList.remove("wifi-admin");}};
 }

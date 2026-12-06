@@ -901,3 +901,14 @@
 .switch-admin select:focus-visible{outline:2px solid #2688ca;outline-offset:2px;border-color:#2688ca}
 .switch-admin select:disabled{cursor:not-allowed;opacity:.65}
 @media(prefers-color-scheme:dark){.switch-admin select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c1cfdd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
+
+.switch-admin.v4 form input[type="number"],
+input[name="network-vpn-port"]{appearance:textfield;-moz-appearance:textfield}
+.switch-admin.v4 form input[type="number"]::-webkit-inner-spin-button,
+.switch-admin.v4 form input[type="number"]::-webkit-outer-spin-button,
+input[name="network-vpn-port"]::-webkit-inner-spin-button,
+input[name="network-vpn-port"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.switch-admin.v4 .pat-admin .table-scroll{overflow-x:auto;max-width:100%}
+.switch-admin.v4 .pat-admin .admin-table{table-layout:auto}
+.switch-admin.v4 .pat-admin .admin-table :is(th,td){white-space:nowrap;overflow:visible;text-overflow:clip}
+.switch-admin.v4 .pat-admin .pat-state{min-width:9ch}

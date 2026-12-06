@@ -959,3 +959,37 @@ test("APIPA : 237 clients du parc assemblé, unicité et restauration",()=>{
  const saved=h.exportState();
  assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
 });
+
+test("INT-C12 · PC neuf, DHCP explicite et Ethernet/Wi-Fi indépendants",()=>{
+ const reg=createAssetRegistry(),profile=reg.createProfile("Ordinateur").profile;
+ ok(reg.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1}));
+ ok(reg.addPortGroup(profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"pc-neuf-ipv4",scenarioVersion:"1",registry:reg.exportState()};
+ const h=createAssembly({scenario});
+ let serial=0;
+ const exec=(type,targetId,params)=>h.dispatch({commandVersion:1,id:String(++serial),type,targetId,params});
+ assert.equal(exec("asset.create","registry",{profileId:profile.id,info:{name:"PC01"}}).status,"applied");
+ const pc=h.query({type:"asset.list"}).assets[0];
+ const [lan,wifi]=pc.ports;
+ const interfaces=()=>h.query({type:"network.interfaces",targetId:pc.id}).interfaces;
+ const request=port=>exec("network.dhcp.request",pc.id,{portId:port.id});
+ const configure=port=>exec("network.ipv4.set",pc.id,{portId:port.id,configuration:{
+  mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[],
+ }});
+ const fresh=h.exportState();
+ assert.deepEqual(interfaces().map(p=>p.ipv4),[null,null]);
+ assert.equal(h.query({type:"network.wifi.association",targetId:pc.id,portId:wifi.id}).success,false);
+ assert.equal(request(lan).status,"rejected");
+ assert.deepEqual(h.exportState(),fresh);
+ assert.equal(configure(lan).status,"applied");
+ assert.equal(configure(wifi).status,"applied");
+ assert.deepEqual(interfaces().map(p=>[p.ipv4.mode,p.ipv4.address]),[["dhcp",null],["dhcp",null]]);
+ const acquisition=request(lan);
+ assert.equal(acquisition.result.dhcpStatus,"apipa");
+ assert.match(acquisition.result.configuration.address,/^169\.254\./);
+ assert.equal(acquisition.result.lease,null);
+ const after=h.exportState();
+ assert.equal(request(wifi).status,"rejected");
+ assert.deepEqual(h.exportState(),after);
+ assert.deepEqual(createAssembly({scenario,savedState:after}).exportState(),after);
+});

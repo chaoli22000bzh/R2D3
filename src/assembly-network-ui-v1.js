@@ -1,3 +1,4 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 import {byAssetName} from "./asset-name-order.js";
 /* A2.2 : configuration explicite d'une interface, sans acquisition DHCP. */
 export function mountAssemblyNetwork({root,assembly,commandId}){
@@ -31,7 +32,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   }else{
    const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],vpnRouterId);
    const address=input("network-vpn-ip","","16ch"),remotePort=input("network-vpn-port","","12ch");
-   remotePort.type="number";remotePort.min=1;remotePort.max=65535;
+   remotePort.type="number";remotePort.inputMode="numeric";remotePort.min=1;remotePort.max=65535;
    const protocol=select("network-vpn-protocol",[["tcp","TCP"],["udp","UDP"]],"tcp");
    const username=input("network-vpn-user","","16ch"),password=input("network-vpn-password","","16ch");
    password.type="password";
@@ -95,17 +96,17 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   if(m?.configurationDeferred){body.append(el("p","Configuration dédiée à un lot ultérieur."));return;}
   const v=port.ipv4,mode=select("network-mode",[["static","Statique"],["dhcp","DHCP"]],v?.mode??"dhcp");
   const fields=el("div");fields.className="park-fields";
-  const address=input("network-address",v?.address,"16ch"),prefix=input("network-prefix",v?.prefix,"5ch"),gateway=input("network-gateway",v?.gateway,"16ch"),dns1=input("network-dns1",v?.dns?.[0],"16ch"),dns2=input("network-dns2",v?.dns?.[1],"16ch");
+  const address=input("network-address","","16ch"),prefix=input("network-prefix","","5ch"),gateway=input("network-gateway","","16ch"),dns1=input("network-dns1","","16ch"),dns2=input("network-dns2","","16ch");
   prefix.inputMode="numeric";
   const fixed=el("div");fixed.className="park-fields";fixed.append(label("IPv4",address),label("CIDR",prefix),label("Passerelle",gateway),label("DNS 1",dns1),label("DNS 2",dns2));
-  function modeChanged(){for(const n of [address,prefix,gateway,dns1,dns2])n.disabled=mode.value!=="static";}
-  mode.onchange=modeChanged;modeChanged();
+  bindIpv4Mode(mode,[address,prefix,gateway,dns1,dns2],{configured:v,effective:v});
   fields.append(label("Mode",mode),fixed,button("Enregistrer IPv4",()=>{
    const configuration=mode.value==="dhcp"?{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}:
     {mode:"static",status:"disconnected",address:address.value.trim(),prefix:prefix.value.trim()?Number(prefix.value):null,gateway:gateway.value.trim()||null,dns:[dns1.value.trim(),dns2.value.trim()].filter(Boolean)};
    act("network.ipv4.set",{portId,configuration});
   }),button("Retirer IPv4",()=>act("network.ipv4.set",{portId,configuration:null})));
-  body.append(fields,el("p",v?"Configuration enregistrée : "+(v.mode==="dhcp"?(v.address?"DHCP : "+v.address+"/"+v.prefix:"DHCP (sans adresse)"):v.address+"/"+v.prefix):"Aucun adressage configuré."));
+  body.append(fields);
+  if(!v)body.append(el("p","Aucun adressage configuré."));
   if(v?.mode==="dhcp"){
    body.append(button("Demander / renouveler le bail",()=>act("network.dhcp.request",{portId})),button("Libérer le bail",()=>act("network.dhcp.release",{portId})));
    const state=assembly.query({type:"network.snapshot"}).state;

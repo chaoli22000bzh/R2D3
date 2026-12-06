@@ -1,3 +1,4 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 import {byAssetName} from "./asset-name-order.js";
 /* R2D3 : administration NetCam V1.
  * Une caméra physique, interfaces réseau clientes communes.
@@ -44,7 +45,6 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
   if(!ports.some(p=>p.id===portId))portId=ports[0].id;
   const p=ports.find(p=>p.id===portId),c=p.ipv4,wifi=p.clientWifi;
   const mode=editMode??c?.mode??"dhcp",isWifi=p.type==="wifi";
-  const status=c?.address?c.address+"/"+c.prefix:"Adresse non attribuée";
   const rows=ports.map(v=>{
    const label=v.name+" ("+(v.type==="wifi"?"Wi-Fi":"Ethernet")+")";
    const modeLabel=v.ipv4?.mode==="static"?"IPv4 fixe":"DHCP";
@@ -58,18 +58,13 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
     '<tbody>'+rows+'</tbody></table></div>'+
     '<p class="nc-hint">Sélectionnez une interface pour afficher et modifier ses paramètres.</p>'+
     '<h3 class="nc-config-heading">Configuration : '+esc(p.name)+' ('+(isWifi?"Wi-Fi":"Ethernet")+')</h3>'+
-    '<dl class="nc-details">'+info("Adressage actuel",status)+
-     info("Passerelle",c?.gateway)+info("DNS",c?.dns?.join(", ")||null)+'</dl>'+
     '<form data-nc-form="network" class="nc-form">'+
     select("mode","Mode d'adressage",[["dhcp","Automatique (DHCP)"],["static","IPv4 fixe"]],mode)+
-    (mode==="dhcp"?
-      '<p class="nc-hint nc-wide">Le Core DHCP obtient l’adresse ou attribue une APIPA si aucun serveur n’est joignable. La réservation éventuelle se configure sur le serveur DHCP.</p>'+
-      '<p class="nc-hint nc-wide">Adresse obtenue : <strong>'+esc(status)+'</strong></p>':
-      control("address","Adresse IPv4",c?.mode==="static"?c.address:"",'required inputmode="decimal" class="nc-ip"')+
-      control("prefix","Préfixe",c?.mode==="static"?c.prefix:24,'required inputmode="numeric" pattern="[0-9]{1,2}" class="nc-prefix"')+
-      control("gateway","Passerelle",c?.mode==="static"?c.gateway:"",'inputmode="decimal" class="nc-ip"')+
-      control("dns1","DNS 1",c?.mode==="static"?c.dns?.[0]:"",'inputmode="decimal" class="nc-ip"')+
-      control("dns2","DNS 2",c?.mode==="static"?c.dns?.[1]:"",'inputmode="decimal" class="nc-ip"'))+
+    control("address","Adresse IPv4","",'required inputmode="decimal" class="nc-ip"')+
+    control("prefix","Préfixe","",'required inputmode="numeric" pattern="[0-9]{1,2}" class="nc-prefix"')+
+    control("gateway","Passerelle","",'inputmode="decimal" class="nc-ip"')+
+    control("dns1","DNS 1","",'inputmode="decimal" class="nc-ip"')+
+    control("dns2","DNS 2","",'inputmode="decimal" class="nc-ip"')+
     (isWifi?
       '<h3 class="nc-wide">Client Wi-Fi</h3>'+
       control("ssid","SSID",wifi?.ssid??"",'maxlength="32" class="nc-ssid"')+
@@ -77,7 +72,7 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
       '<label>Mot de passe<input name="password" type="password" autocomplete="new-password" maxlength="63" value="'+esc(wifi?.password??"")+'" class="nc-password"></label>'+
       '<p class="nc-hint nc-wide">Renseigner le SSID ne prouve pas la connexion. L’association est vérifiée par les composants réseau communs.</p>':'')+
     '<div class="nc-actions nc-wide"><button type="submit">Enregistrer</button>'+
-      (mode==="dhcp"?'<button type="button" data-nc-renew class="nc-secondary">Renouveler DHCP</button>':'')+'</div>'+
+      '<button type="button" data-nc-renew class="nc-secondary"'+(mode==="dhcp"?"":" hidden")+'>Renouveler DHCP</button>'+'</div>'+
     '</form></section>';
  }
  function camera(){
@@ -144,13 +139,19 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
    (page==="network"?network():page==="camera"?camera():page==="details"?details():live())+
    (feedback?'<p class="nc-feedback'+(isError?" nc-error":"")+'" role="status">'+esc(feedback)+'</p>':"")+
    '</div>';
+  const form=root.querySelector?.('form[data-nc-form="network"]');
+  if(form){
+   const ip=interfaces().find(p=>p.id===portId)?.ipv4;
+   const fields=["address","prefix","gateway","dns1","dns2"].map(name=>form.elements.namedItem(name));
+   bindIpv4Mode(form.elements.namedItem("mode"),fields,{configured:ip,effective:ip,onChange:value=>{
+    editMode=value;form.querySelector("[data-nc-renew]").hidden=value!=="dhcp";
+   }});
+  }
+
  }
  function change(e){
   if(e.target.matches("[data-nc-live-mode]")){liveMode=e.target.value;feedback="";render();return;}
   if(e.target.name==="portId"){portId=e.target.value;editMode=null;feedback="";render();}
-  if(e.target.name==="mode"){
-   editMode=e.target.value;feedback="";render();
-  }
  }
  function submit(e){
   const form=e.target.closest("[data-nc-form]");

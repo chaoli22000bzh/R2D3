@@ -1,3 +1,4 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 /*
  * Administration graphique du routeur : même langage visuel que switch-admin.
  * Aucun état réseau dupliqué hors registre R2.
@@ -26,7 +27,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   const configured=a.routerConfig.interfaces[portId];
   if(configured.role!=="wan"||configured.mode!=="dhcp")return configured;
   const port=registry.listAssetNetworkInterfaces?.(a.id).find(p=>p.id===portId);
-  return port?.lease?port.ipv4:null;
+  return port?.ipv4?.mode==="dhcp"||port?.ipv4?.address?.startsWith("169.254.")?port.ipv4:null;
  };
  const table=a=>'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Port</th><th>Rôle</th><th>IPv4</th><th>Adresse</th><th>Passerelle</th><th>DNS</th><th>Ping du routeur</th></tr></thead><tbody>'+
  a.ports.map(p=>{const i=a.routerConfig.interfaces[p.id],ip=effective(a,p.id);return '<tr><td><button type="button" class="table-port" data-port="'+esc(p.id)+'">'+esc(p.name)+'</button></td><td>'+esc(i.role.toUpperCase())+'</td><td>'+esc(i.mode==="dhcp"?"DHCP":"Statique")+'</td><td>'+esc(ip?.address?ip.address+"/"+ip.prefix:"Non attribuée")+'</td><td>'+esc(ip?.gateway??"—")+'</td><td>'+esc(ip?.dns?.join(", ")||"—")+'</td><td>'+esc(i.respondToPing?"Autorisé":"Bloqué")+'</td></tr>';}).join("")+'</tbody></table></div>';
@@ -37,17 +38,14 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   const tabs='<nav class="device-tabs">'+[['overview',"Vue d’ensemble"],['ports',"Ports et IPv4"],['dhcp',"Serveur DHCP"],['helper',"IP Helper"],['pat',"PAT entrant"],['vpn',"VPN nomade"],['site-vpn',"VPN site à site"]].filter(([key])=>includeWanServices||!["pat","vpn","site-vpn"].includes(key)).filter(([key])=>key!=="dhcp"||a.networkCapabilities.includes("dhcp-server")).filter(([key])=>key!=="helper"||a.networkCapabilities.includes("ip-helper")).map(([key,label])=>'<button type="button" class="menu-item'+(page===key?' active':'')+'" data-page="'+key+'">'+label+'</button>').join("")+'</nav>';
   const overview='<section class="admin-panel"><h3>Équipement</h3><dl class="device-details">'+row("Nom",a.name)+row("Type","Routeur générique")+row("Interfaces Ethernet",a.ports.length)+row("WAN",Object.values(cfg.interfaces).filter(i=>i.role==="wan").length)+row("LAN",Object.values(cfg.interfaces).filter(i=>i.role==="lan").length)+row("DMZ",Object.values(cfg.interfaces).filter(i=>i.role==="dmz").length)+'</dl></section>'+table(a);
   const ip=effective(a,selectedPort);
-  const dhcpSummary=v.mode==="dhcp"?'<dl class="device-details" aria-label="Bail DHCP WAN">'+
-   row("IPv4 / préfixe",ip?.address?ip.address+"/"+ip.prefix:"Non attribuée")+
-   row("Passerelle",ip?.gateway??"—")+row("DNS",ip?.dns?.join(", ")||"—")+'</dl>':"";
-  const editor='<section class="admin-panel"><h3>Configurer '+esc(p.name)+'</h3>'+dhcpSummary+'<form data-form="router-port" class="form-grid" style="max-width:530px;grid-template-columns:repeat(2,minmax(0,1fr))">'+
+  const editor='<section class="admin-panel"><h3>Configurer '+esc(p.name)+'</h3><form data-form="router-port" class="form-grid" style="max-width:530px;grid-template-columns:repeat(2,minmax(0,1fr))">'+
    '<label>Rôle<select name="role">'+[["wan","WAN"],["lan","LAN"],["dmz","DMZ"]].map(x=>opt(...x,v.role)).join("")+'</select></label>'+
    '<label>Mode IPv4<select name="mode">'+opt("dhcp","Client DHCP",v.mode)+opt("static","Statique",v.mode)+'</select></label>'+
-   '<label>Adresse IPv4<input name="address" value="'+esc(v.address)+'" placeholder="192.168.10.1" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
-   '<label>Préfixe réseau<input name="prefix" type="number" min="0" max="32" value="'+esc(v.prefix??"")+'" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
-   '<label>Passerelle IPv4<input name="gateway" value="'+esc(v.gateway)+'" placeholder="Facultatif" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
-   '<label>DNS 1<input name="wanDns1" value="'+esc(v.dns?.[0]??"")+'" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
-   '<label>DNS 2<input name="wanDns2" value="'+esc(v.dns?.[1]??"")+'" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>Adresse IPv4<input name="address" inputmode="decimal" placeholder="192.168.10.1" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>Préfixe réseau<input name="prefix" type="number" inputmode="numeric" min="0" max="32" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>Passerelle IPv4<input name="gateway" inputmode="decimal" placeholder="Facultatif" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>DNS 1<input name="wanDns1" inputmode="decimal" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>DNS 2<input name="wanDns2" inputmode="decimal" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<div class="form-actions"><button class="primary" type="submit">Appliquer au port</button></div></form>'+
    '<div class="router-ping" style="margin-top:15px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:8px"><input style="width:auto;min-height:auto" type="checkbox" name="respondToPing"'+(v.respondToPing?' checked':'')+(v.role==="wan"?'':' disabled')+'> Répondre au ping sur ce WAN</label>'+(v.role==="wan"?'<button class="primary" type="button" data-action="ping">Appliquer</button>':'<span>Option disponible uniquement sur les ports WAN</span>')+'</div>'+
    '</section>';
@@ -60,11 +58,11 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label class="remote-vpn-port">Port WAN<select name="wanPortId">'+wanPorts.map(p=>opt(p.id,p.name,vpn.wanPortId)).join("")+'</select></label>'+
    '<label class="remote-vpn-port">Port LAN<select name="lanPortId">'+lanPorts.map(p=>opt(p.id,p.name,vpn.lanPortId)).join("")+'</select></label>'+
    '<label class="remote-vpn-ip">Réseau VPN<input name="vpnNetwork" value="'+esc(vpn.vpnNetwork||"10.8.0.0")+'" inputmode="decimal"></label>'+
-   '<label class="remote-vpn-prefix">Préfixe VPN<input name="vpnPrefix" type="number" min="1" max="30" value="'+esc(vpn.vpnPrefix??24)+'"></label>'+
+   '<label class="remote-vpn-prefix">Préfixe VPN<input name="vpnPrefix" type="number" inputmode="numeric" min="1" max="30" value="'+esc(vpn.vpnPrefix??24)+'"></label>'+
    '<label class="remote-vpn-ip">DNS 1<input name="dns1" inputmode="decimal" placeholder="192.168.10.10" value="'+esc((vpn.dnsServers??[vpn.dnsServer||""])[0]||"")+'"></label>'+
    '<label class="remote-vpn-ip">DNS 2<input name="dns2" inputmode="decimal" placeholder="Facultatif" value="'+esc((vpn.dnsServers??[])[1]||"")+'"></label>'+
    '<label>Protocole VPN<select name="transportProtocol">'+opt("tcp","TCP",vpn.transport?.protocol)+opt("udp","UDP",vpn.transport?.protocol)+'</select></label>'+
-   '<label>Port VPN<input name="transportPort" type="number" min="1" max="65535" style="min-width:9ch" value="'+esc(vpn.transport?.port??"")+'"></label>'+
+   '<label>Port VPN<input name="transportPort" type="number" inputmode="numeric" min="1" max="65535" style="min-width:9ch" value="'+esc(vpn.transport?.port??"")+'"></label>'+
    '<label class="remote-vpn-enabled"><input name="enabled" type="checkbox"'+(vpn.enabled?' checked':'')+'> Activer le VPN</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer les paramètres</button></div></form>'+
    '<h3 style="margin-top:18px">Comptes nomades ('+accounts.length+'/100)</h3>'+
@@ -87,7 +85,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label class="site-vpn-ip">Adresse du routeur distant<input name="peerAddress" inputmode="decimal" placeholder="203.0.113.2" value="'+esc(site.peerAddress||"")+'" required></label>'+
    '<label class="site-vpn-ip">Réseau distant<input name="remoteNetwork" inputmode="decimal" placeholder="192.168.20.0" value="'+esc(site.remoteNetwork||"")+'" required></label>'+
    '<label>Clé partagée fictive<input name="sharedKey" type="password" autocomplete="off" value="'+esc(site.sharedKey??"")+'"></label>'+
-   '<label class="site-vpn-prefix">Préfixe<input name="remotePrefix" type="number" min="1" max="30" value="'+esc(site.remotePrefix??24)+'" required></label>'+
+   '<label class="site-vpn-prefix">Préfixe<input name="remotePrefix" type="number" inputmode="numeric" min="1" max="30" value="'+esc(site.remotePrefix??24)+'" required></label>'+
    '<label style="display:flex;align-items:center;gap:8px"><input name="enabled" type="checkbox" style="width:auto;min-height:auto"'+(site.enabled?' checked':'')+'> Activer le VPN</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer</button></div></form>'+
    '<p class="site-vpn-note">Le routeur distant doit avoir une configuration compatible.</p></section>';
@@ -115,11 +113,11 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
     '<label>Identifiant de plage<input name="poolId" required value="'+esc(currentPool?.id??'lan1')+'"'+(!newDhcpPool?' readonly':'')+'></label>'+
     '<label>Première IPv4<input name="start" required value="'+esc(currentPool?.start??'')+'"></label>'+
     '<label>Dernière IPv4<input name="end" required value="'+esc(currentPool?.end??'')+'"></label>'+
-    '<label>Préfixe<input name="prefix" type="number" min="1" max="30" required value="'+esc(currentPool?.prefix??24)+'"></label>'+
+    '<label>Préfixe<input name="prefix" type="number" inputmode="numeric" min="1" max="30" required value="'+esc(currentPool?.prefix??24)+'"></label>'+
     '<label>Passerelle<input name="gateway" required value="'+esc(currentPool?.gateway??'')+'"></label>'+
     '<label>DNS 1<input name="dns1" value="'+esc(currentPool?.dns?.[0]??'')+'"></label>'+
     '<label>DNS 2<input name="dns2" value="'+esc(currentPool?.dns?.[1]??'')+'"></label>'+
-    '<label>Bail (heures)<input name="leaseHours" type="number" min="0.0166667" max="720" step="any" required value="'+
+    '<label>Bail (heures)<input name="leaseHours" type="number" inputmode="decimal" min="0.0166667" max="720" step="any" required value="'+
       esc(Number(((currentPool?.leaseSeconds??86400)/3600).toFixed(5)))+'"></label>'+
     '<label>Exclusions (une IPv4 ou plage par ligne)<textarea name="exclusions" rows="3">'+
      esc((currentPool?.exclusions??[]).join("\\n"))+'</textarea></label>'+
@@ -139,7 +137,13 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label>IPv4 du serveur DHCP<input name="serverAddress" required placeholder="192.168.20.2" value="'+esc(selectedHelper?.serverAddress??'')+'"></label>'+
    '<label class="router-check"><input type="checkbox" name="enabled"'+(selectedHelper?.enabled?' checked':'')+'> Activer IP Helper</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer</button></div></form></section>';
-  root.innerHTML='<div class="switch-admin v4 router-admin"><header class="device-bar"><div class="device-ident"><h2>'+esc(a.name)+'</h2><span>Routeur générique</span><span class="device-state">En service</span></div></header>'+tabs+'<main class="admin-content">'+(page==="overview"?overview:page==="vpn"?vpnPanel:page==="site-vpn"?sitePanel:page==="dhcp"?dhcpPanel:page==="helper"?helperPanel:page==="pat"?renderPatAdmin({registry,assetId:id,kind:"router",editingRuleId:editingPatId}):ports(a)+editor+table(a))+(feedback?'<p role="status" style="color:'+(error?'#aa2532':'#087b5e')+'">'+esc(feedback)+'</p>':'')+'</main></div>';
+  root.innerHTML='<div class="switch-admin v4 router-admin"><header class="device-bar"><div class="device-ident"><h2>'+esc(a.name)+'</h2><span>Routeur générique</span><span class="device-state">En service</span></div></header>'+tabs+'<main class="admin-content">'+(page==="overview"?overview:page==="vpn"?vpnPanel:page==="site-vpn"?sitePanel:page==="dhcp"?dhcpPanel:page==="helper"?helperPanel:page==="pat"?renderPatAdmin({registry,assetId:id,kind:"router",editingRuleId:editingPatId}):ports(a)+editor)+(feedback?'<p role="status" style="color:'+(error?'#aa2532':'#087b5e')+'">'+esc(feedback)+'</p>':'')+'</main></div>';
+  const form=root.querySelector?.('form[data-form="router-port"]');
+  if(form){
+   const fields=["address","prefix","gateway","wanDns1","wanDns2"].map(name=>form.elements.namedItem(name));
+   bindIpv4Mode(form.elements.namedItem("mode"),fields,{configured:v,effective:ip});
+  }
+
  }
  const click=e=>{
   const button=e.target.closest("[data-port],[data-page],[data-action],[data-vpn-user-action],[data-router-dhcp-new],[data-router-dhcp-edit],[data-pat-action]");
@@ -171,7 +175,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   if(e.target?.name==="portId"&&e.target.closest('form[data-form="router-helper"]')){
    selectedHelperPort=e.target.value;feedback="";render();return;
   }
-  if(e.target?.name==="mode"){const disabled=e.target.value==="dhcp";for(const k of ["address","prefix","gateway","wanDns1","wanDns2"]){const input=root.querySelector('[name="'+k+'"]');if(input)input.disabled=disabled;}}};
+ };
  const saveVpn=(overrides={})=>{
   const old=getRemoteVpnConfig(registry,id)||{},panel=root.querySelector('form[data-form="vpn"]');
   const f=panel?.elements;

@@ -47,6 +47,11 @@ test("Vérificateur négatif · bus, jonction, carte traversée et extrémité i
  result=verifyGeometry({cards,paths},[edgeA,edge("b","C","D"),edge("perdu","C","D")]);
  assert.ok(result.errors.some(e=>e.startsWith("extrémité incorrecte")));
  assert.ok(result.errors.some(e=>e.startsWith("liaison perdue")));
+ const overlap=[...cards,{...cards[0],id:"doublon"}];
+ const brokenHit=[{...paths[0],hit:"M 5 30 L 5 31"}];
+ result=verifyGeometry({cards:overlap,paths:brokenHit},[edgeA]);
+ assert.ok(result.errors.some(e=>e.startsWith("cartes superposées")));
+ assert.ok(result.errors.some(e=>e.startsWith("zone de clic différente")));
 });
 
 test("Zoom sémantique · partition exacte des identités et des supports",()=>{

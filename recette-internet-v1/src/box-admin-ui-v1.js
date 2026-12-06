@@ -1,9 +1,9 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 /* R2D3 : administration de la box Internet V1.
  * Un actif composite, même registre R2D3 et mêmes moteurs métiers.
  * Aucune administration VLAN/switch. L’état Internet provient d’une observation réseau.
  * Un WAN adressé ne prouve jamais à lui seul l’accès Internet.
  */
-import {isAutomaticInternetAddress} from "./internet-addressing-v1.js";
 import {WIFI_RADIO_BANDS,WIFI_RADIO_OPTIONS} from "./wifi-radio-config-v1.js";
 import {renderPatAdmin,submitPatAdmin,actionPatAdmin} from "./pat-admin-ui-v1.js";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -21,7 +21,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  let id=assetId,page="overview",feedback="",feedbackError=false,ssidIndex=0,editingPatId=null;
  let ssidFeedback="",ssidFeedbackError=false,radioFeedback="",radioFeedbackError=false;
  const get=()=>{const a=registry.getAsset(id);if(!a?.boxConfig)throw Error("Box Internet introuvable.");return a;};
- let lan=copy(get().boxConfig.lan),wifi=copy(get().boxConfig.wifi),wan=copy(get().boxConfig.wan??{mode:"dhcp",address:"",prefix:null,gateway:"",dns:[]});
+ let lan=copy(get().boxConfig.lan),wifi=copy(get().boxConfig.wifi);
  // L'état de la prise appartient au port de l'actif et non à une liste
  // de câbles potentiellement filtrée (les liaisons internes restent cachées).
  const physical=(asset,portId)=>asset.ports.some(p=>
@@ -33,7 +33,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
   if(!wan?.address||!wan?.gateway)return "WAN non configuré";
   const observation=typeof getInternetStatus==="function"?getInternetStatus(id):null;
   return observation?.connected===true&&observation?.wanAddress===wan.address?
-   "Connecté à Internet simulé":"Accès Internet non vérifié";
+   "Connecté à Internet":"Accès Internet non vérifié";
  };
  function status(message,error=false){feedback=message;feedbackError=error;render();}
  function wifiStatus(section,message,error=false){
@@ -71,7 +71,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    '<div class="form-actions box-span"><button class="primary" type="submit">Enregistrer le mode</button></div></form></section>'+
    '<section class="admin-panel"><h3>Connectiques externes</h3><div class="box-port-bank">'+
    (registry.usesExplicitInternet?.()?portButton(a,c.ports.wanPortId,"WAN / RJ45"):
-    '<div class="box-port box-port-wan" title="WAN relié à Internet simulé">'+
+    '<div class="box-port box-port-wan" title="WAN relié à Internet">'+
     '<span class="mini-label">WAN</span>'+
     '<span class="mini-socket box-wan-virtual"><span></span></span>'+
     '<small>Internet</small></div>')+
@@ -88,12 +88,12 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    '<form data-form="box-lan" class="box-form">'+
    '<fieldset class="box-span"'+(bridge?' disabled':'')+' style="display:contents">'+
    field("address","Adresse IPv4",lan.address,"text",'required inputmode="decimal"')+
-   field("prefix","Préfixe CIDR",lan.prefix,"number",'min="1" max="30" required class="box-cidr"')+
+   field("prefix","Préfixe CIDR",lan.prefix,"number",'inputmode="numeric" min="1" max="30" required class="box-cidr"')+
    '<label class="box-check"><input type="checkbox" name="enabled"'+(bridge?'':checked(lan.dhcpEnabled))+'> Serveur DHCP actif</label>'+
    '<h3 class="box-span">Plage DHCP du routeur</h3>'+
    field("start","Début de plage",pool.start,"text",'required inputmode="decimal"')+
    field("end","Fin de plage",pool.end,"text",'required inputmode="decimal"')+
-   field("leaseSeconds","Bail (secondes)",pool.leaseSeconds,"number",'min="60" max="2592000" required')+
+   field("leaseSeconds","Bail (secondes)",pool.leaseSeconds,"number",'inputmode="numeric" min="60" max="2592000" required')+
    field("dns1","DNS 1",pool.dns[0]||"")+
    field("dns2","DNS 2",pool.dns[1]||"")+
    '</fieldset>'+
@@ -101,32 +101,21 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    '<div class="form-actions box-span"><button class="primary" type="submit"'+(bridge?' disabled':'')+'>Enregistrer LAN et DHCP</button></div></form></section>';
  }
  function wanPanel(){
-  const c=wan,effective=registry.getBoxWanEffective?.(id),bridge=get().boxConfig.mode==="bridge";
-  return '<section class="admin-panel"><h3>Connexion Internet : WAN IPv4</h3>'+
-   (bridge?'<p class="box-feedback" role="status">WAN en mode Bridge : l’adresse IPv4, la passerelle et les DNS WAN sont destinés à l’équipement raccordé au LAN 1. La box ne possède plus cette IPv4 pour le routage. Aucun NAT/PAT.</p>':'<p class="box-note">Le raccordement à Internet se configure depuis le panneau Câblage.</p>')+
-   '<dl class="device-details">'+
-   info("Mode de fonctionnement",bridge?"Bridge : WAN vers LAN 1":"Routeur")+
-   info("Configuration mémorisée",c.mode==="dhcp"?"Client DHCP":"IPv4 statique")+
-   info(bridge?"IPv4 destinée au PC LAN 1":"Adresse WAN de la box",effective?effective.address+"/"+effective.prefix:"Non configurée")+
-   info("Passerelle",effective?.gateway??"Non configurée")+
-   info("DNS 1",effective?.dns?.[0]??"Non configuré")+
-   info("DNS 2",effective?.dns?.[1]??"Non configuré")+
-   info("Routage et NAT/PAT",bridge?"Inactifs":"Disponibles")+
-   info("Connexion Internet",connection())+'</dl></section>'+
-   '<section class="admin-panel"><h3>Paramètres WAN IPv4</h3>'+
+  const {wan,mode}=get().boxConfig,bridge=mode==="bridge";
+  const displayed=bridge?null:registry.getBoxWanEffective?.(id);
+  const readonly=bridge||wan.mode==="dhcp"?" disabled":"";
+  return '<section class="admin-panel"><h3>Paramètres WAN IPv4</h3>'+
+   (bridge?'<p class="box-note">En mode Bridge, le WAN est transmis au client raccordé sur LAN 1. La box ne possède pas d’adresse WAN routée. Mode mémorisé : '+(wan.mode==="dhcp"?"DHCP":"Statique")+'.</p>':'')+
    '<form data-form="box-wan" class="box-form">'+
    '<fieldset class="box-span"'+(bridge?' disabled':'')+' style="display:contents">'+
-   '<label>Mode d’adressage<select name="mode" data-wan-mode>'+
-   options([["dhcp","Automatique (DHCP)"],["static","Statique"]],c.mode)+'</select></label>'+
-   (c.mode==="static"?
-     field("address","Adresse IPv4",c.address,"text",'required inputmode="decimal"')+
-     field("prefix","Préfixe réseau",c.prefix??"","number",'min="1" max="30" required class="box-cidr"')+
-     field("gateway","Passerelle",c.gateway,"text",'inputmode="decimal"')+
-     field("dns1","DNS 1",c.dns[0]??"")+
-     field("dns2","DNS 2",c.dns[1]??""):
-     '<p class="box-note box-span">L’Internet simulé attribue automatiquement l’adresse WAN, le préfixe, la passerelle et les DNS Orange de référence. Aucun équipement FAI n’est représenté.</p>')+
+   '<label>Mode d’adressage<select name="mode">'+
+   options(bridge?[["bridge","Bridge"]]:[["dhcp","Automatique (DHCP)"],["static","Statique"]],bridge?"bridge":wan.mode)+'</select></label>'+
+   field("address","Adresse IPv4",displayed?.address,"text",'required inputmode="decimal"'+readonly)+
+   field("prefix","Préfixe réseau",displayed?.prefix,"number",'min="1" max="30" required inputmode="numeric" class="box-cidr"'+readonly)+
+   field("gateway","Passerelle",displayed?.gateway,"text",'inputmode="decimal"'+readonly)+
+   field("dns1","DNS 1",displayed?.dns?.[0],"text",'inputmode="decimal"'+readonly)+
+   field("dns2","DNS 2",displayed?.dns?.[1],"text",'inputmode="decimal"'+readonly)+
    '</fieldset>'+
-   (bridge?'<p class="box-note box-span">Réglages WAN conservés et non modifiables en mode Bridge. Retourne en mode Routeur pour les modifier.</p>':'')+
    '<div class="form-actions box-span"><button type="submit" class="primary"'+(bridge?' disabled':'')+'>Enregistrer le WAN IPv4</button></div></form></section>';
  }
  function wifiPanel(){
@@ -171,12 +160,20 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     (radioFeedback?'<p class="box-feedback box-span'+(radioFeedbackError?' error':'')+'" role="status">'+esc(radioFeedback)+'</p>':'')+'</form></section>';
  }
  function render(){
-  const a=get();
+  const a=get(),bridge=a.boxConfig.mode==="bridge";
   root.innerHTML='<div class="switch-admin v4 router-admin box-admin"><header class="device-bar"><div class="device-ident"><h2>'+esc(a.name)+'</h2><span>Box Internet</span><span class="device-state">'+esc(a.status)+'</span></div></header>'+
    '<nav class="device-tabs">'+tabs.map(([key,label])=>'<button type="button" data-page="'+key+'" class="menu-item'+(page===key?' active':'')+'">'+label+'</button>').join("")+'</nav>'+
    '<main class="admin-content">'+(page==="overview"?overview(a):page==="lan"?lanPanel():page==="wan"?wanPanel():page==="pat"?(get().boxConfig.mode==="bridge"?'<p class="box-feedback">PAT entrant inactif en mode bridge. Les règles restent enregistrées.</p>':'')+renderPatAdmin({registry,assetId:id,kind:"box",editingRuleId:editingPatId}):wifiPanel())+
    (feedback?'<p class="box-feedback'+(feedbackError?' error':'')+'" role="status">'+esc(feedback)+'</p>':'')+
    '</main></div>';
+  const form=root.querySelector?.('form[data-form="box-wan"]');
+  if(form){
+   const fields=["address","prefix","gateway","dns1","dns2"].map(name=>form.elements.namedItem(name));
+   bindIpv4Mode(form.elements.namedItem("mode"),fields,{
+    configured:bridge?null:get().boxConfig.wan,effective:bridge?null:registry.getBoxWanEffective?.(id),
+   });
+  }
+
  }
  const read=(form,name)=>form.elements.namedItem(name)?.value.trim()??"";
  function submit(e){
@@ -198,7 +195,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     mode:"static",address:read(form,"address"),prefix:Number(read(form,"prefix")),
     gateway:read(form,"gateway"),dns:[read(form,"dns1"),read(form,"dns2")].filter(Boolean)};
    const result=registry.setBoxWanConfig(id,next);
-   if(result.success){wan=copy(result.wan);onChange?.();}
+   if(result.success)onChange?.();
    status(result.message,!result.success);
   }else if(kind==="box-lan"){
     if(get().boxConfig.mode==="bridge"){status("Paramètres LAN et DHCP non modifiables en mode Bridge.",true);return;}
@@ -280,17 +277,6 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
   }
  }
  function change(e){
-  if(e.target.matches("[data-wan-mode]")){
-    if(get().boxConfig.mode==="bridge")return;
-   const newMode=e.target.value;
-   const observed=registry.getBoxWanEffective?.(id);
-   const assignable=observed&&!isAutomaticInternetAddress(observed.address)?observed:null;
-   wan=newMode==="dhcp"?{mode:"dhcp",address:"",prefix:null,gateway:"",dns:[]}:
-    {...wan,mode:"static",address:wan.address||assignable?.address||"",
-     prefix:wan.prefix??assignable?.prefix??null,gateway:wan.gateway||assignable?.gateway||"",
-     dns:wan.dns?.length?wan.dns:(observed?.dns??[])};
-   feedback="";render();return;
-  }
   if(e.target.matches("[data-ssid-select]")){
    if(get().boxConfig.mode==="bridge")return;
    ssidIndex=Number(e.target.value);feedback="";ssidFeedback="";render();
@@ -304,6 +290,6 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  }
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {render,setAssetId(next){id=next;page="overview";ssidIndex=0;editingPatId=null;feedback="";ssidFeedback="";radioFeedback="";lan=copy(get().boxConfig.lan);wifi=copy(get().boxConfig.wifi);wan=copy(get().boxConfig.wan);render();},
+ return {render,setAssetId(next){id=next;page="overview";ssidIndex=0;editingPatId=null;feedback="";ssidFeedback="";radioFeedback="";lan=copy(get().boxConfig.lan);wifi=copy(get().boxConfig.wifi);render();},
   destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }
