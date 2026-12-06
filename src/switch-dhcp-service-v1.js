@@ -59,7 +59,7 @@ export function createSwitchDhcpCoreObject(registry,switchId){
   ports:sw.ports.filter(p=>p.medium==="ethernet").map(p=>({id:p.id,type:"rj45"})),
   config:{
    ...(svi?{ipv4:{interfaceId:sw.ports.find(p=>p.medium==="ethernet")?.id,mode:"static",address:svi.address,prefix:svi.prefix}}:{}),
-   ...(conf.pools.length?{dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled}:{})
+   dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled
   }
  };
 }
@@ -92,7 +92,7 @@ export function requestSwitchDhcp({
   return bad("ambiguous_pool","Plusieurs plages associées au VLAN : configuration ambiguë");
  const svi=sw.routingConfig?.interfaces?.[String(vlan.number)];
  if(!svi?.enabled||!subnet(pool.start,svi.address,pool.prefix)||
-    svi.prefix!==pool.prefix||pool.gateway!==svi.address)
+    svi.prefix!==pool.prefix||(pool.gateway!=null&&pool.gateway!==svi.address))
   return bad("invalid_interface","Interface VLAN et plage DHCP incompatibles");
  const state=dhcpEngine.getSnapshot();
  const actual=state.objectsById[sw.id],current=state.objectsById[client.id];
