@@ -81,14 +81,15 @@ function validateRegistry(raw){
 }
 // La restauration réseau conserve les identités MAC du registre et refuse
 // toute divergence. Les projections préproduction sans MAC ne sont plus migrées.
-function restoreAssemblyNetwork(projection,saved,registry,validate){
+function restoreAssemblyNetwork(projection,saved,registry,validate,newInternetObjects){
  const next=projection.scenario;
  const sameKeys=(map,list)=>obj(map)&&JSON.stringify(Object.keys(map).sort())===JSON.stringify(list.map(o=>o.id).sort());
  const fibreIds=new Set(projection.mapping.filter(m=>m.medium==="ethernet-fibre").map(m=>m.objectId));
- const withoutFibre={...next,objects:next.objects.filter(o=>!fibreIds.has(o.id)),
+ const priorInternet=newInternetObjects.size?{...next,objects:next.objects.filter(o=>!newInternetObjects.has(o.id))}:next;
+ const withoutFibre={...priorInternet,objects:priorInternet.objects.filter(o=>!fibreIds.has(o.id)),
   links:next.links.filter(l=>!l.endpoints.some(e=>fibreIds.has(e.objectId)))};
  const preFibre=fibreIds.size&&sameKeys(saved.objectsById,withoutFibre.objects)&&sameKeys(saved.linksById,withoutFibre.links);
- const prior=preFibre?withoutFibre:next;
+ const prior=preFibre?withoutFibre:priorInternet;
  const mapping=projection.mapping.filter(m=>!preFibre||!fibreIds.has(m.objectId));
  // Un ancien WAN routeur en mode DHCP était projeté comme port d'infrastructure,
  // sans configuration ni bail. La migration n'accepte que cette ancienne forme.
@@ -97,7 +98,7 @@ function restoreAssemblyNetwork(projection,saved,registry,validate){
   const old=saved.objectsById?.[m.objectId]?.config;
   return iface?.role==="wan"&&iface.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
  }).map(m=>m.objectId));
- if(!preFibre&&!preWan.size)return restoreEngine(next,saved).exportState();
+ if(!preFibre&&!preWan.size&&!newInternetObjects.size)return restoreEngine(next,saved).exportState();
  const previous={...prior,objects:prior.objects.map(o=>{
   if(!preWan.has(o.id))return o;
   const {ipv4,networkOptions,...config}=o.config;
@@ -114,6 +115,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const definition=copy(scenario);
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
+ const newInternetObjects=new Set();
  let restoredNetwork,restoredPrint,restoredStorage,restoredScan,printVersion=false,scanVersion=false;
  const storageEnabled=own(definition,"storage"),identityEnabled=own(definition,"identity");
  let restoredIdentity,restoredSmb,restoredMail,restoredSmtp;
@@ -142,6 +144,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
        (own(a,"author")&&(!exact(a.author,["accountId","label"])||typeof a.author.accountId!=="string"||typeof a.author.label!=="string")))))throw Error("Structure de journal de numérisation V6 inattendue.");
   }
   registry=validateRegistry(s.modules.registry);
+  const savedPorts=new Set(s.modules.registry.internet?.ports.map(p=>p.id));
+  for(const port of registry.getInternet().ports)
+   if(!savedPorts.has(port.id))newInternetObjects.add(port.id+"/internet-dhcp");
   if(s.schemaVersion>=2){
    if(!obj(s.modules.network))throw Error("État réseau manquant");
    restoredNetwork=s.modules.network;
@@ -175,7 +180,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   for(const key of s.appliedCommandIds)applied.add(key);
  }
  let projection=projectAssemblyNetwork(registry,definition);
- let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork,registry,validateDirectState);
+ let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork,registry,validateDirectState,newInternetObjects);
  function mirrorDhcp(assetId,portId,configuration){
   return registry.getAsset(assetId)?.boxConfig?registry.syncBoxWanLease(assetId,portId,configuration):
    registry.setAssetInterfaceIpv4(assetId,portId,configuration);

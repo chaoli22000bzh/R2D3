@@ -16,9 +16,9 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
   const internet = registry.getInternet?.();
   const devices = [
     ...(internet ? [{
-      id: internet.id, name: internet.name, kind: "Raccordements",
+      id: internet.id, name: internet.name, kind: "Raccordements", internet: true,
       placeId: null, ports: points.filter(p => p.internetId === internet.id)
-        .map(p => port({id: p.portId}, p.portName))
+        .map(p => port({id: p.portId}, p.displayLabel ?? p.portName))
     }] : []),
     ...panels.map(p => ({
       id: p.id, name: p.name, kind: "Panneau de brassage",
@@ -57,7 +57,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
     const ends = c.ends.map((end, i) => {
       if (!end?.portId) return {label: "Extrémité " + (i ? "B" : "A") + " libre", free: true};
       const p = byPort.get(end.portId);
-      return {label: p ? p.assetName + " / " + p.portName : "Port introuvable",
+      return {label: p ? (p.displayLabel ?? p.assetName + " / " + p.portName) : "Port introuvable",
         portId: end.portId, free: false, outside: !!selectedPlaceId && !visiblePorts.has(end.portId)};
     });
     return {id: c.id, ends, complete: ends.every(e => !e.free)};

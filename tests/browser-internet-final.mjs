@@ -74,6 +74,37 @@ try{
   await page.close();
  }
 
+ for(const [width,height,colorScheme] of [[390,844,"dark"],[1366,900,"light"]]){
+  const page=await browser.newPage({viewport:{width,height},colorScheme});
+  const errors=[];
+  page.on("pageerror",error=>errors.push(error.message));
+  await page.goto(new URL("recette-internet-v1/assembly-park-demo/?archir=pme",base).href);
+  const cabling=page.locator("#cabling");
+  const cards=cabling.locator("#cabling-visual .cv-device");
+  const internet=cards.filter({has:page.getByText("Internet",{exact:true})});
+  const access=cards.filter({has:page.getByText("Accès 1",{exact:true})});
+  const from=page.locator("#archir").getByLabel("Port de départ");
+  assert.equal(await cabling.getByRole("button",{name:/Ajouter un point Internet/}).count(),0);
+  for(const [medium,ports] of [["RJ45",["GE20","GE21"]],["LC",["LC10","LC11"]]]){
+   const freeLabel="Internet / "+medium+" (Libre)";
+   for(const port of ports){
+    const option=from.getByRole("option",{name:freeLabel,exact:true});
+    const oldId=await option.getAttribute("value");
+    await access.getByRole("button",{name:port,exact:true}).click();
+    await internet.getByRole("button",{name:freeLabel,exact:true}).click();
+    const occupied=from.locator('option[value="'+oldId+'"]');
+    assert.match(await occupied.textContent(),new RegExp("Accès 1 / "+port));
+    assert.notEqual(await option.getAttribute("value"),oldId);
+    assert.equal(await internet.getByRole("button",{name:freeLabel,exact:true}).count(),1);
+   }
+  }
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  if(screenshots)await internet.screenshot({path:join(screenshots,"int-c13-"+width+".png")});
+  assert.deepEqual(errors,[]);
+  console.log("PASS INT-C13 · quatre raccordements successifs · "+width+" · "+colorScheme);
+  await page.close();
+ }
+
  const page=await browser.newPage();
  await page.goto(new URL("assembly-park-demo/",base).href);
  await page.evaluate(async()=>{

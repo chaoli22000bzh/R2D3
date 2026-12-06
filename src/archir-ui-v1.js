@@ -57,6 +57,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   if(detail.hidden)return;
   detail.append(el("h3",n.name),el("p",[n.profile,n.place].filter(Boolean).join(" · ")));
   for(const p of n.ports){
+   if(p.displayLabel){
+    detail.append(el("p",p.displayLabel));
+    continue;
+   }
    const edge=[...model.physicalEdges,...model.edges].find(e=>e.ends.some(end=>end.port===p.id)&&e.ends.every(end=>end.node));
    const peer=edge?.ends.find(end=>end.port!==p.id);
    const other=model.allNodes.find(node=>node.id===peer?.node);
@@ -191,24 +195,9 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  function refresh(){
   drawLogical();model=projectActivePark(assembly);if(automaticZoom)fitZoom();
   highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";
-  const assets=new Map(model.allNodes.map(n=>[n.id,n]));
-  const internetPeers=new Map();
-  for(const e of model.edges){
-   for(const [i,end] of e.ends.entries()){
-    if(assets.get(end.node)?.kind==="internet"&&end.port)internetPeers.set(end.port,e.ends[1-i]);
-   }
-  }
-  // Prefer the actual first cable termination when a synthetic link traverses passives.
-  for(const e of model.physicalEdges){
-   for(const [i,end] of e.ends.entries()){
-    if(assets.get(end.node)?.kind==="internet"&&e.ends[1-i].port)internetPeers.set(end.port,e.ends[1-i]);
-   }
-  }
-  const ports=[...model.allNodes].sort(byAssetName).flatMap(n=>n.ports.filter(p=>!p.radio).map(p=>{
-   const neighbor=internetPeers.get(p.id);
-   const suffix=n.kind==="internet"?(neighbor?" ("+assets.get(neighbor.node)?.name+" / "+neighbor.label+")":" (Libre)"):"";
-   return [n.name+" / "+p.label+suffix,p.id];
-  }));
+  const ports=[...model.allNodes].sort(byAssetName).flatMap(n=>n.ports.filter(p=>!p.radio).map(p=>[
+   p.displayLabel??n.name+" / "+p.label,p.id
+  ]));
   for(const select of [from,to]){
    const previous=select.value;
    select.replaceChildren(new Option("Choisir un port",""),...ports.map(([label,id])=>new Option(label,id)));

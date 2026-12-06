@@ -453,7 +453,7 @@ export function warrantyEndDate(date,months){
  const last=new Date(0);last.setUTCFullYear(year,month+1,0);
  return String(year).padStart(4,"0")+"-"+String(month+1).padStart(2,"0")+"-"+String(Math.min(d,last.getUTCDate())).padStart(2,"0");
 }
-export function createAssetRegistry(saved,{explicitInternet=false}={}){
+export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=false}={}){
  // Ephemeral lifecycle counters: never exported or restored.
  const vpnEpochs=new Map();
  const bumpVpn=id=>vpnEpochs.set(id,(vpnEpochs.get(id)??0)+1);
@@ -463,6 +463,10 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
  const vpnAccounts=c=>c?.accounts??(c?.username?[{username:c.username,password:c.password,enabled:true}]:[]);
  const s=saved?clone(saved):{revision:0,nextProfile:1,nextAsset:1,nextPortGroup:1,nextPort:1,nextCable:1,cables:[],nextInfrastructure:1,nextInfrastructurePort:1,wallOutlets:[],panels:[],places:[],nextPlace:1,profiles:[],assets:[]};
  if(explicitInternet)s.explicitInternet=true;
+ // Park builders replay the original WAN allocation sequence before the
+ // assembly opens the completed registry and provisions its reserves.
+ const automaticInternet=s.explicitInternet===true&&!seedInternet;
+ const internetUnavailable=new Map();
  if(!Array.isArray(s.profiles)||!Array.isArray(s.assets)||!Number.isInteger(s.revision)||!Number.isInteger(s.nextProfile)||!Number.isInteger(s.nextAsset))throw Error("État R2 invalide");
  s.warrantyTypes??=defaultWarrantyTypes.map((name,i)=>({id:"warranty-"+(i+1),name}));
  if(!Array.isArray(s.warrantyTypes))throw Error("Types de garantie invalides");
@@ -1400,16 +1404,42 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   if(!domain)return result(false,"wan_pool_exhausted","Espace IPv4 Internet épuisé.");
   const port={id:"internet-port-"+internet.nextPort++,type,...domain};
   internet.ports.push(port);internetPortIds.set(port.id,port);s.internet=internet;s.revision++;
+  internetUnavailable.delete(type);
   return result(true,"internet_port_created","Point de raccordement Internet disponible.",{port:clone(port)});
+ }
+ function replenishInternet(types){
+  if(!automaticInternet)return [];
+  const occupied=new Set(s.cables.flatMap(c=>c.ends.map(end=>end?.portId)));
+  const failures=[];
+  for(const type of types){
+   if(internet.ports.some(p=>p.type===type&&!occupied.has(p.id))){
+    internetUnavailable.delete(type);
+    continue;
+   }
+   const added=addInternetPort(type);
+   if(!added.success){
+    const failure={type,code:added.code,message:internetMedium(type)+" : "+added.message};
+    internetUnavailable.set(type,failure);
+    failures.push(failure);
+   }
+  }
+  return failures;
  }
  function removeInternetPort(portId){
   if(!internetPortIds.has(portId))return result(false,"not_found","Point Internet introuvable.");
   if(occupiedBy(portId))return result(false,"port_occupied","Débrancher le câble avant de retirer ce point Internet.");
+  const {type}=internetPortIds.get(portId);
+  if(automaticInternet&&!internet.ports.some(p=>p.id!==portId&&p.type===type&&!occupiedBy(p.id))){
+   const replacement=addInternetPort(type);
+   if(!replacement.success)return replacement;
+  }
   internet.ports.splice(internet.ports.findIndex(p=>p.id===portId),1);
   internetPortIds.delete(portId);s.revision++;
   return result(true,"internet_port_removed","Point de raccordement Internet retiré.");
  }
- const getInternet=()=>({id:internetId,name:"Internet",ports:internet.ports.map(p=>({...p,plan:internetAddressPlan(p)}))});
+ const internetMedium=type=>type==="ethernet-fibre"?"LC":"RJ45";
+ const getInternet=()=>({id:internetId,name:"Internet",ports:internet.ports.map(p=>({...p,plan:internetAddressPlan(p)})),
+  ...(automaticInternet?{unavailable:clone([...internetUnavailable.values()])}: {})});
  const cablePoint=(cableId,end)=>s.cables.find(c=>c.id===cableId)?.ends[end]??null;
  const occupiedBy=portId=>s.cables.find(c=>c.ends.some(x=>x?.portId===portId));
  function createCable(raw={}){
@@ -1442,11 +1472,17 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
    return result(false,"incompatible_connector","Le connecteur du câble est incompatible avec ce port.");
   return result(true,"connectable","Raccordement possible.");
  }
+ function connectedCable(cable,portId,message,details){
+  const access=internetPortIds.get(portId);
+  const warnings=access?replenishInternet([access.type]):[];
+  return result(true,"connected",[message,...warnings.map(w=>w.message)].join(" "),
+   {cable:clone(cable),...details,...(warnings.length?{warnings}:{})});
+ }
  function connectCableEnd(cableId,end,portId){
   const c=s.cables.find(x=>x.id===cableId),check=validateCableEnd(c,end,portId);
   if(!check.success||check.code==="already_connected")return check;
   c.ends[end]={portId};findPort(portId).port.connectedCableIds=[c.id];s.revision++;
-  return result(true,"connected","Extrémité raccordée.",{cable:clone(c)});
+  return connectedCable(c,portId,"Extrémité raccordée.");
  }
  // Branchement rapide : aucune mutation avant validation des deux extrémités.
  function connectNewCable(fromPortId,toPortId,connectors){
@@ -1461,7 +1497,8 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   s.nextCable++;s.cables.push(candidate);
   for(const end of candidate.ends)findPort(end.portId).port.connectedCableIds=[candidate.id];
   s.revision++;
-  return result(true,"connected","Câble "+candidate.id+" raccordé.",{cable:clone(candidate),cableId:candidate.id});
+  const internetEnd=candidate.ends.find(end=>internetPortIds.has(end.portId));
+  return connectedCable(candidate,internetEnd?.portId,"Câble "+candidate.id+" raccordé.",{cableId:candidate.id});
  }
  function disconnectCableEnd(cableId,end){
   const c=s.cables.find(x=>x.id===cableId);
@@ -1469,7 +1506,10 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   if(end!==0&&end!==1)return result(false,"invalid_end","Extrémité A ou B attendue.");
   if(!c.ends[end])return result(false,"end_free","Extrémité déjà libre.");
   if(c.internalBoxId)return result(false,"internal_connection","Liaison interne de box protégée.");
-  const p=findPort(c.ends[end].portId)?.port;
+  const portId=c.ends[end].portId;
+  const type=internetPortIds.get(portId)?.type;
+  if(type)internetUnavailable.delete(type);
+  const p=findPort(portId)?.port;
   if(p)p.connectedCableIds=p.connectedCableIds.filter(x=>x!==c.id);
   c.ends[end]=null;s.revision++;
   return result(true,"disconnected","Extrémité débranchée. Le câble reste inventorié.",{cable:clone(c)});
@@ -1496,6 +1536,8 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   const c=s.cables[i];if(c.internalBoxId)return result(false,"internal_connection","Liaison interne de box protégée.");
   for(const end of c.ends){
    if(!end)continue;
+   const type=internetPortIds.get(end.portId)?.type;
+   if(type)internetUnavailable.delete(type);
    const p=findPort(end.portId)?.port;
    if(p)p.connectedCableIds=p.connectedCableIds.filter(x=>x!==c.id);
   }
@@ -1503,23 +1545,34 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   return result(true,"cable_deleted","Câble supprimé de l’inventaire.");
  }
  function listCablePoints(){
-  return clone([
-   ...internet.ports.map(p=>({portId:p.id,internetId,assetName:"Internet",
-    portName:(p.type==="ethernet-fibre"?"LC_":"RJ45_")+p.id.slice(14),
-    portType:p.type,socket:physicalPortConnector[p.type],occupied:!!occupiedBy(p.id)})),
+  const cablesByPort=new Map();
+  for(const cable of s.cables)for(const end of cable.ends)
+   if(end)cablesByPort.set(end.portId,cable);
+  const otherPoints=[
    ...s.assets.flatMap(a=>a.ports.filter(p=>p.connector!==null&&!isInternalPort(p.id)&&(s.explicitInternet||p.id!==a.boxConfig?.ports?.wanPortId)).map(p=>({
     portId:p.id,assetId:a.id,assetName:a.name,portName:p.name,portType:p.type,
-    socket:physicalPortConnector[p.type]||null,occupied:!!occupiedBy(p.id)
+    socket:physicalPortConnector[p.type]||null,occupied:cablesByPort.has(p.id)
    }))),
    ...[...s.wallOutlets,...s.panels].flatMap(obj=>obj.ports.flatMap(slot=>
     ["front","back"].map(side=>({
      portId:slot[side].id,infrastructureId:obj.id,assetName:obj.name+" ("+(obj.placeId?placePath(obj.placeId):obj.location)+")",
      portName:slot.label+" / "+(side==="front"?"avant":"arrière"),
-     portType:"ethernet-rj45",socket:"rj45-female",occupied:!!occupiedBy(slot[side].id),
+     portType:"ethernet-rj45",socket:"rj45-female",occupied:cablesByPort.has(slot[side].id),
      side,slotId:slot.id
     }))
    ))
-  ]);
+  ];
+  const byId=new Map(otherPoints.map(p=>[p.portId,p]));
+  const internetPoints=internet.ports.map(p=>{
+   const cable=cablesByPort.get(p.id);
+   const peer=byId.get(cable?.ends.find(end=>end&&end.portId!==p.id)?.portId);
+   const medium=internetMedium(p.type),portName=medium+"_"+p.id.slice(14);
+   const description=peer?peer.assetName+" / "+peer.portName:cable?"Câble raccordé à une seule extrémité":"Libre";
+   return {portId:p.id,internetId,assetName:"Internet",portName,portType:p.type,
+    socket:physicalPortConnector[p.type],occupied:!!cable,
+    displayLabel:"Internet / "+(cable?portName:medium)+" ("+description+")"};
+  });
+  return clone([...internetPoints,...otherPoints]);
  }
  // Graphe de continuité strictement physique. Une prise et un port de panneau
  // relient leurs deux faces, mais un switch ne crée aucun lien automatique entre ports.
@@ -2036,6 +2089,7 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   for(const key of common)if(info[key]!==undefined)a[key]=key==="reservable"?!!info[key]:trim(info[key]);
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
+ replenishInternet(Object.keys(internetPlug));
  return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  usesExplicitInternet:()=>s.explicitInternet===true,getInternet,addInternetPort,removeInternetPort,internetReservedAddresses,setAssetCellular,syncBoxWanLease,listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }

@@ -12,7 +12,7 @@ export function projectPhysicalPark(assembly){
  for(const p of points){
   const id=p.assetId??p.infrastructureId??p.internetId;
   if(!portsByOwner.has(id))portsByOwner.set(id,[]);
-  portsByOwner.get(id).push({id:p.portId,label:p.portName});
+  portsByOwner.get(id).push({id:p.portId,label:p.portName,...(p.displayLabel?{displayLabel:p.displayLabel}:{})});
  }
  const ports=a=>portsByOwner.get(a.id)??[];
  const cloudPoint=points.find(p=>p.internetId);
