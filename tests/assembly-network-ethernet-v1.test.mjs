@@ -205,3 +205,48 @@ test("A2.6.1 / V03 F : renumérotation locale et correspondance Trunk",()=>{
  ok(updateSwitchVlan(facade,w.id,vlanId(w.id),20,"PRO"));
  assert.equal(f.ping(h,f.a,f.b).success,true);
 });
+
+test("AUD-006 : interfaces explicites, brassage passif et redondance STP cuivre/LC",()=>{
+ const f=fixture(),r=f.reg;
+ const checked=result=>{ok(result);return result;};
+ const p=checked(r.createProfile("Switch VLAN mixte AUD-006")).profile;
+ checked(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:2}));
+ checked(r.addPortGroup(p.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ for(const cap of ["ethernet-switching","vlan"])checked(r.setProfileNetworkCapability(p.id,cap,true));
+ const a=checked(r.createAsset(p.id,{name:"SW-A"})).asset,b=checked(r.createAsset(p.id,{name:"SW-B"})).asset;
+ const copper=x=>x.ports.filter(q=>q.type==="ethernet-rj45"),lc=x=>x.ports.find(q=>q.type==="ethernet-fibre");
+ for(const sw of [a,b]){
+  ok(addSwitchVlan(r,sw.id,10,"VLAN10"));
+  ok(setSwitchAccessPort(r,sw.id,copper(sw)[0].id,10));
+  ok(setSwitchTrunkPort(r,sw.id,copper(sw)[1].id,[10]));
+  ok(setSwitchTrunkPort(r,sw.id,lc(sw).id,[10]));
+ }
+ const place=checked(r.createPlace({name:"Baie AUD-006"})).place;
+ const panel=checked(r.createPanel({name:"BRASSAGE",placeId:place.id,prefix:"P",start:1,count:1})).panel.ports[0];
+ const outlet=checked(r.createWallOutlet({name:"PRISE",location:"Salle AUD-006"})).outlet.ports[0];
+ f.wire(f.a.ports[0],copper(a)[0]);f.wire(f.b.ports[0],copper(b)[0]);
+ f.wire(f.a.ports[1],f.b.ports[1]);
+ f.wire(copper(a)[1],panel.front);
+ const permanent=f.wire(panel.back,outlet.back);
+ f.wire(outlet.front,copper(b)[1]);
+ const fiber=checked(r.connectNewCable(lc(a).id,lc(b).id,["lc-plug","lc-plug"])).cable;
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const ping=(i=0,j=0)=>f.ping(h,f.a,f.b,i,j);
+ const command=(id,type,cable,params)=>assert.equal(h.dispatch({commandVersion:1,id,type,targetId:cable.id,params}).status,"applied");
+ const before=h.exportState(),initial=ping();
+ assert.equal(initial.success,true,JSON.stringify(initial));assert.equal(initial.loop,true);assert.equal(initial.storm,false);assert.equal(initial.blockedLinks.length,1);
+ assert.equal(ping(1,1).success,true);assert.equal(ping(0,1).success,false);assert.equal(ping(1,0).success,false);
+ assert.equal(h.query({type:"network.ping",sourceId:f.a.id,targetId:f.b.id}).status,"unavailable");
+ assert.deepEqual(h.exportState(),before);
+ command("cut-lc","cable.detach",fiber,{end:1});
+ assert.equal(ping().success,true);assert.equal(ping().loop,false);
+ command("restore-lc","cable.attach",fiber,{end:1,portId:lc(b).id});
+ command("cut-passive","cable.detach",permanent,{end:1});
+ assert.equal(ping().success,true);assert.equal(ping().loop,false);
+ command("cut-both","cable.detach",fiber,{end:1});
+ assert.equal(ping().success,false);assert.equal(ping(1,1).success,true);
+ command("restore-passive","cable.attach",permanent,{end:1,portId:outlet.back.id});
+ assert.equal(ping().success,true);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);assert.equal(ping().success,true);assert.equal(ping(1,1).success,true);
+});
