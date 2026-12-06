@@ -887,7 +887,7 @@ test("APIPA assemblée : échéance du bail, stabilité après ajout et retrait,
  assert.ok(returned.lease.expires>original.lease.expires);
 });
 
-for(const mixed of [false,true])test("ARP inter-VLAN : aucune MAC fictive pour une SVI — "+(mixed?"mixte":"cuivre"),()=>{
+for(const mixed of [false,true])test("ARP inter-VLAN : MAC canonique de la passerelle SVI - "+(mixed?"mixte":"cuivre"),()=>{
  const reg=createAssetRegistry(),swProfile=reg.createProfile("Switch L3").profile;
  const media=[mixed?"ethernet-fibre":"ethernet-rj45","ethernet-rj45"];
  for(const [i,type] of media.entries())ok(reg.addPortGroup(swProfile.id,{type,prefix:"P"+i,start:1,count:1}));
@@ -916,12 +916,21 @@ for(const mixed of [false,true])test("ARP inter-VLAN : aucune MAC fictive pour u
  const h=createAssembly({scenario});
  const ping=h.query({type:"network.pingAddress",sourceId:source.assetId,sourcePortId:source.portId,address:target.address});
  assert.equal(ping.success,true,JSON.stringify(ping));
- const before=h.exportState();
- const result=h.dispatch({commandVersion:1,id:"learn-svi",type:"network.arpLearn",targetId:source.assetId,
-  params:{portId:source.portId,peerId:target.assetId,peerPortId:target.portId}});
- assert.equal(result.status,"rejected");assert.equal(result.code,"arp_unreachable");
- assert.deepEqual(h.query({type:"network.arpTable",sourceId:source.assetId,sourcePortId:source.portId}).entries,[]);
- assert.deepEqual(h.exportState(),before);
+ const vlanId=number=>reg.getAsset(sw.id).vlanConfig.vlans.find(v=>v.number===number).id;
+ const base=reg.getAssetInterfaceMac(sw.id,"svi:"+vlanId(10));
+ assert.match(base,/^(?:[0-9A-F]{2}-){5}[0-9A-F]{2}$/);
+ assert.equal(reg.getAssetInterfaceMac(sw.id,"svi:"+vlanId(20)),base);
+ assert.ok(!sw.ports.some(p=>p.macAddress===base));
+ const table=host=>h.query({type:"network.arpTable",sourceId:host.assetId,sourcePortId:host.portId}).entries;
+ assert.deepEqual(table(source),[]);assert.deepEqual(table(target),[]);
+ for(const [client,peer,gateway] of [[source,target,"192.168.10.1"],[target,source,"192.168.20.1"]]){
+  const result=h.dispatch({commandVersion:1,id:"learn-svi-"+client.assetId,type:"network.arpLearn",targetId:client.assetId,
+   params:{portId:client.portId,peerId:peer.assetId,peerPortId:peer.portId}});
+  assert.equal(result.status,"applied",JSON.stringify(result));
+  assert.deepEqual(table(client),[{address:gateway,mac:base.toLowerCase(),type:"dynamique"}]);
+  assert.notEqual(table(client)[0].mac,reg.getAssetInterfaceMac(peer.assetId,peer.portId).toLowerCase());
+ }
+ const saved=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState(),saved);
 });
 
 test("APIPA : 237 clients du parc assemblé, unicité et restauration",()=>{
