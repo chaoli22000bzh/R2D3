@@ -16,7 +16,7 @@ const validPrinterConsumables=(c,color=false)=>!!c&&validPrinterLevel(c.toner)&&
 // Capacités métier connues. Les champs descriptifs ne déclenchent jamais une simulation.
 const supportedNetworkCapabilities=["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server","dns-server","ipv4-router","wifi-ap","box-internet"];
 const wifiDefault=a=>({assetId:a.id,enabled:true,radios:defaultWifiRadios(),ssids:[{id:"ssid-1",name:"WIFI-01",enabled:true,security:"open",password:"",bands:["2.4","5"],clientIsolation:false}]});
-const validWifiConfig=(a,c)=>!!a.networkCapabilities?.includes("wifi-ap")&&c?.assetId===a.id&&typeof c.enabled==="boolean"&&(c.radios===undefined||validWifiRadios(c.radios))&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))&&a.ports.some(p=>p.type==="wifi")&&Array.isArray(c.ssids)&&c.ssids.length<=16&&new Set(c.ssids.map(x=>x.id)).size===c.ssids.length&&c.ssids.every(x=>typeof x.id==="string"&&x.id.length>0&&typeof x.name==="string"&&x.name.length>=1&&x.name.length<=32&&typeof x.enabled==="boolean"&&["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].includes(x.security)&&typeof x.password==="string"&&(x.security==="open"?x.password==="":x.password===""||x.password.length>=8&&x.password.length<=63)&&typeof x.clientIsolation==="boolean"&&(x.vlanNumber===undefined||x.vlanNumber===null||Number.isInteger(x.vlanNumber)&&x.vlanNumber>=1&&x.vlanNumber<=4094)&&Array.isArray(x.bands)&&x.bands.length>0&&new Set(x.bands).size===x.bands.length&&x.bands.every(b=>["2.4","5","6"].includes(b))&&(!x.bands.includes("6")||x.security==="wpa3-personal"));
+const validWifiConfig=(a,c)=>!!a.networkCapabilities?.includes("wifi-ap")&&c?.assetId===a.id&&typeof c.enabled==="boolean"&&(c.radios===undefined||validWifiRadios(c.radios))&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))&&a.ports.some(p=>p.type==="wifi")&&Array.isArray(c.ssids)&&new Set(c.ssids.map(x=>x.id)).size===c.ssids.length&&c.ssids.every(x=>typeof x.id==="string"&&x.id.length>0&&typeof x.name==="string"&&x.name.length>=1&&x.name.length<=32&&typeof x.enabled==="boolean"&&["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].includes(x.security)&&typeof x.password==="string"&&(x.security==="open"?x.password==="":x.password===""||x.password.length>=8&&x.password.length<=63)&&typeof x.clientIsolation==="boolean"&&(x.vlanNumber===undefined||x.vlanNumber===null||Number.isInteger(x.vlanNumber)&&x.vlanNumber>=1&&x.vlanNumber<=4094)&&Array.isArray(x.bands)&&x.bands.length>0&&new Set(x.bands).size===x.bands.length&&x.bands.every(b=>["2.4","5","6"].includes(b))&&(!x.bands.includes("6")||x.security==="wpa3-personal"));
 const empty=v=>v===undefined||v===null||v==="";
 const routerPorts=a=>a.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre");
 const routerIpv4=v=>typeof v==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(v)&&v.split(".").every(x=>Number(x)<=255);
@@ -70,7 +70,7 @@ function validBoxWan(wan){
 }
 function validBoxWifi(asset,wifi){
  if(!wifi||typeof wifi.enabled!=="boolean"||!validWifiRadios(wifi.radios)||
-    !Array.isArray(wifi.ssids)||wifi.ssids.length>16)return false;
+    !Array.isArray(wifi.ssids))return false;
  return validWifiConfig({...asset,networkCapabilities:["wifi-ap"]},{
   ...wifi,assetId:asset.id,ssids:wifi.ssids.map(ssid=>({...ssid,vlanNumber:undefined}))})&&
   wifi.ssids.every(ssid=>ssid.vlanNumber===undefined);
@@ -152,7 +152,7 @@ const portTypes={
  "bluetooth":{medium:"wireless",connector:null},
  "cellular":{medium:"wireless",connector:null}
 };
-const portGroupValid=g=>g&&Object.hasOwn(portTypes,g.type)&&/^[A-Za-z][A-Za-z0-9_-]{0,19}$/.test(g.prefix||"")&&Number.isInteger(g.count)&&g.count>=1&&g.count<=128&&Number.isInteger(g.start)&&g.start>=0&&g.start<=9999;
+const portGroupValid=g=>g&&Object.hasOwn(portTypes,g.type)&&/^[A-Za-z][A-Za-z0-9_-]{0,19}$/.test(g.prefix||"")&&Number.isSafeInteger(g.count)&&g.count>=1&&(["ethernet-rj45","ethernet-fibre"].includes(g.type)?g.count<=0xffffffff&&Number.isSafeInteger(g.start+g.count-1):g.count<=128)&&Number.isInteger(g.start)&&g.start>=0&&g.start<=9999;
 const portNames=g=>Array.from({length:g.count},(_,i)=>g.prefix+String(g.start+i).padStart(g.digits,"0"));
 const isEthernetPort=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type)&&p?.medium==="ethernet";
 const macEligible=p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p?.type);
@@ -200,7 +200,7 @@ function validRoutingConfiguration(asset,config){
  }
  // Règles L3 directionnelles persistées sur le switch. Anciennes sauvegardes compatibles.
  if(config.accessRules!==undefined){
-  if(!Array.isArray(config.accessRules)||config.accessRules.length>64)return false;
+  if(!Array.isArray(config.accessRules))return false;
   const ids=new Set();
   for(const rule of config.accessRules){
    if(!rule||typeof rule.id!=="string"||!/^[-a-zA-Z0-9_]{1,40}$/.test(rule.id)||ids.has(rule.id)||
@@ -1661,7 +1661,7 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
  }
  function setBoxPatRules(id,rules){
   const a=getA(id);if(!a?.boxConfig)return result(false,"box_missing","Box introuvable.");
-  if(!Array.isArray(rules)||rules.length>128)return result(false,"invalid_box_pat","Liste PAT invalide.");
+  if(!Array.isArray(rules))return result(false,"invalid_box_pat","Liste PAT invalide.");
   const port=n=>Number.isInteger(n)&&n>=1&&n<=65535;
   const ip=address=>routerIpv4(address);
   const lan=a.boxConfig.lan,parts=x=>x.split(".").reduce((n,o)=>(n*256+Number(o))>>>0,0);
