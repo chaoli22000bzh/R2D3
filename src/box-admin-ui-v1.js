@@ -202,7 +202,8 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     if(get().boxConfig.mode==="bridge"){status("Paramètres LAN et DHCP non modifiables en mode Bridge.",true);return;}
    const address=read(form,"address"),prefix=Number(read(form,"prefix"));
    const start=read(form,"start"),end=read(form,"end"),dns=[read(form,"dns1"),read(form,"dns2")].filter(Boolean);
-   const gateway=read(form,"gateway")||null;
+   const enteredGateway=read(form,"gateway")||null;
+   const gateway=enteredGateway===lan.address&&lan.pools[0]?.gateway===lan.address?address:enteredGateway;
    if(![address,...(start||end?[start,end]:[]),...(gateway?[gateway]:[]),...dns].every(ipv4)){status("Adresse IPv4 ou DNS incorrect.",true);return;}
    const next={...lan,address,prefix,dhcpEnabled:form.elements.namedItem("enabled").checked,
     pools:start||end?[{id:"box-lan",portId:get().boxConfig.components.router.lanPortId,...lan.pools[0],start,end,prefix,gateway,dns,
