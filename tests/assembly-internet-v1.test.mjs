@@ -175,6 +175,14 @@ test("R-INT-05 · VPN site à site cuivre/LC, clé et coupure avec retour",()=>{
  const valid=f.r.getAsset(b.id).routerConfig;
  const configure=config=>h.act("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[config]});
  configure({...valid,siteVpn:{...valid.siteVpn,sharedKey:"erronée"}});assert.equal(ping().success,false);assert.equal(resolve().address,undefined);
+ configure({...valid,siteVpn:{...valid.siteVpn,peerAddress:"93.15.10.45"}});
+ assert.equal(ping().success,false);
+ const lanId=b.ports[1].id;
+ for(const [address,prefix] of [["192.168.10.1",24],["192.168.20.1",16]]){
+  configure({...valid,interfaces:{...valid.interfaces,[lanId]:{...valid.interfaces[lanId],address,prefix}}});
+  const refused=h.probe(endpoint(x),endpoint(y),"network.vpn.site.ping",{routerAId:a.id,routerBId:b.id});
+  assert.equal(refused.success,false);assert.equal(refused.code,"network_overlap");
+ }
  configure(valid);yes(ping());
  h.act("cable.detach",wan.cable.id,{end:1});assert.equal(ping().success,false);
  h.act("cable.attach",wan.cable.id,{end:1,portId:wan.point.id});yes(ping());
@@ -207,6 +215,7 @@ for(const kind of ["box","routeur"])test("R-INT-06 · mobile, VPN interne publi�
  const connect=(extra={})=>h.dispatch("network.vpn.remote.connect",mobile.id,{clientPortId:port(mobile),routerId:server.id,
   serverAddress:outside,port:37115,protocol:"udp",username:"user",password:"fictif",...extra});
  assert.equal(internet(h,mobile).success,false);
+ assert.equal(h.dispatch("network.cellular.configure",mobile.id,{portId:port(mobile),sim:null,active:true}).status,"rejected");
  toggle(true);yes(internet(h,mobile));
  assert.equal(connect({port:37116}).status,"rejected");assert.equal(connect({password:"erroné"}).status,"rejected");
  assert.equal(connect().status,"applied");assert.equal(status().connected,true);
