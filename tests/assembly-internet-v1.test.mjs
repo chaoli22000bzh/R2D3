@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,installColorMfcProfile,installMonochromePrinterProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {mountRouterAdmin} from "../src/router-admin-ui-v1.js";
@@ -454,4 +454,85 @@ test("AUD-012 : IP Helper via VPN Internet explicite, WAN distincts cuivre/LC, b
  assert.equal(read().objectsById[key].config.ipv4.address,"192.168.10.100");
  assert.equal(read().objectsById[key].config.ipv4.lease.start,3150);yes(ping());
  const restored=h.state();h.restore(restored);assert.deepEqual(h.state(),restored);
+});
+
+test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=>{
+ const f=fixture(),r=f.r,a=f.router("RTR-AUD-APP-A"),b=f.router("RTR-AUD-APP-B","ethernet-fibre");
+ f.routerIp(a,0,"wan","93.15.10.44",24,"93.15.10.1");
+ f.routerIp(b,0,"wan","94.81.10.20",24,"94.81.10.1");
+ f.routerIp(a,1,"lan","192.168.10.1",24);f.routerIp(b,1,"lan","192.168.20.1",24);
+ const pc=f.host("PC-AUD"),mfc=yes(r.createAsset(yes(installColorMfcProfile(r)).profile.id,{name:"MFC-AUD"})).asset,
+  printer=yes(r.createAsset(yes(installMonochromePrinterProfile(r)).profile.id,{name:"IMP-B"})).asset,
+  mail=f.host("MAIL-B"),cloud=f.host("CLOUD-B"),dns=f.host("DNS-B","ethernet-rj45","dns-server");
+ const lan=a=>a.ports.find(p=>p.type==="ethernet-rj45").id;
+ const sw=(name,count)=>{
+  const p=yes(r.createProfile(name)).profile;
+  yes(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count}));
+  yes(r.setProfileNetworkCapability(p.id,"ethernet-switching",true));
+  return yes(r.createAsset(p.id,{name})).asset;
+ };
+ const sa=sw("SW-AUD-A",3),sb=sw("SW-AUD-B",5);
+ f.wire(a.ports[1].id,sa.ports[0].id);f.wire(b.ports[1].id,sb.ports[0].id);
+ for(const [i,x] of [pc,mfc].entries()){
+  f.wire(lan(x),sa.ports[i+1].id);
+  yes(r.setAssetInterfaceIpv4(x.id,lan(x),{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:"192.168.10.1",dns:["192.168.20.53"]}));
+ }
+ for(const [i,x] of [printer,mail,cloud,dns].entries()){
+  f.wire(lan(x),sb.ports[i+1].id);
+  yes(r.setAssetInterfaceIpv4(x.id,lan(x),{mode:"static",status:"connected",address:"192.168.20."+[20,50,51,53][i],prefix:24,gateway:"192.168.20.1",dns:[]}));
+ }
+ f.attach(a);const wan=f.attach(b,"ethernet-fibre");
+ for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])
+  yes(configureSiteVpn(r,router.id,{wanPortId:port(router),lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"audit-app",enabled:true}));
+ const host="smtp.atelier.test",url="https://stockage.atelier.test",email="copieur@atelier.test",recipient="accueil@atelier.test",password="demo-mail";
+ yes(r.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[
+  {name:host,type:"A",value:"192.168.20.50"},{name:"stockage.atelier.test",type:"A",value:"192.168.20.51"}
+ ]}]}));
+ const smtpConfig={email,host,port:"587",security:"starttls",username:email,password};
+ const nativeScenario={accounts:[email,recipient].map(email=>({email,type:"imap",settings:{incomingHost:"imap.atelier.test",incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:password,outgoingHost:host,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:password}})),messages:[]};
+ const source={assetId:mfc.id,portId:lan(mfc)};
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"audit-native-apps",scenarioVersion:"1",registry:r.exportState(),storage:{spaces:[]},
+  mail:{servers:[{assetId:mail.id,portId:lan(mail),hostNames:[host],scenario:nativeScenario}],sources:[source],smtpConfig:{[mfc.id]:smtpConfig}},
+  cloud:{services:[{assetId:cloud.id,portId:lan(cloud),service:{url,enabled:true},accounts:[{id:"julie",login:"julie",password:"demo-julie",label:"Julie",enabled:true,folders:[{id:"f-julie",path:"/Numerisations",files:[]}]}]}],sources:[source]}};
+ let h=createAssembly({scenario}),seq=0;
+ const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:"audit-app-"+(++seq),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const service=(asset,service,enabled)=>yes(cmd("network.setApplicationService",asset.id,{portId:lan(asset),service,enabled}));
+ const ping=(from,to)=>h.query({type:"network.ping",sourceId:from.id,sourcePortId:lan(from),targetId:to.id,targetPortId:lan(to)});
+ const print=document=>cmd("print.submit",printer.id,{sourceAssetId:pc.id,sourcePortId:lan(pc),targetPortId:lan(printer),document,pages:1});
+ const smtp=document=>cmd("scan.submit",mfc.id,{destination:"smtp",document,to:recipient});
+ const login=password=>cmd("cloud.authenticate",mfc.id,{url,login:"julie",password});
+ const upload=document=>cmd("scan.submit",mfc.id,{destination:"cloud",document,folderId:"f-julie"});
+ const jobs=()=>h.query({type:"print.jobs",targetId:printer.id}).jobs;
+ const messages=()=>h.exportState().modules.mail[mail.id].messages;
+ const files=()=>h.exportState().modules.cloud[cloud.id].accounts[0].folders[0].files;
+ const counts=()=>[jobs().length,messages().length,files().length];
+ const valid=r.getAsset(b.id).routerConfig;
+ const configure=config=>cmd("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[config]});
+ const refuse=(label)=>{
+  const before=counts();
+  assert.equal(print(label+".pdf").success,false);
+  assert.equal(smtp(label+".pdf").success,false);
+  assert.equal(upload(label+".pdf").success,false);
+  assert.deepEqual(counts(),before);
+ };
+ service(mail,"smtp",true);service(cloud,"https",true);
+ yes(ping(pc,printer));yes(ping(mfc,mail));yes(ping(mfc,cloud));
+ assert.equal(login("incorrect").success,false);yes(login("demo-julie"));
+ yes(print("initial.pdf"));yes(smtp("initial.pdf"));yes(upload("initial.pdf"));
+ assert.deepEqual(counts(),[1,1,1]);
+ service(mail,"smtp",false);assert.equal(ping(mfc,mail).success,true);assert.equal(smtp("service.pdf").success,false);service(mail,"smtp",true);
+ service(cloud,"https",false);assert.equal(ping(mfc,cloud).success,true);assert.equal(upload("service.pdf").success,false);service(cloud,"https",true);
+ assert.deepEqual(counts(),[1,1,1]);
+ configure({...valid,siteVpn:{...valid.siteVpn,enabled:false}});refuse("vpn-off");
+ configure({...valid,siteVpn:{...valid.siteVpn,sharedKey:"incorrecte"}});refuse("vpn-key");
+ configure(valid);
+ cmd("cable.detach",wan.cable.id,{end:1});refuse("wan-off");
+ // Un travail déjà reçu reste imprimable localement lorsque le VPN est coupé.
+ yes(cmd("print.advance",printer.id,{}));yes(cmd("print.advance",printer.id,{}));assert.equal(jobs()[0].status,"imprime");
+ cmd("cable.attach",wan.cable.id,{end:1,portId:wan.point.id});
+ yes(ping(pc,printer));yes(login("demo-julie"));
+ yes(print("reprise.pdf"));yes(smtp("reprise.pdf"));yes(upload("reprise.pdf"));
+ assert.deepEqual(counts(),[2,2,2]);assert.deepEqual(files(),["initial.pdf","reprise.pdf"]);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ assert.deepEqual(counts(),[2,2,2]);yes(login("demo-julie"));
 });
