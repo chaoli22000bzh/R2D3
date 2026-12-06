@@ -53,7 +53,33 @@ function arrangeSiblings(children,adjacent){
  return result;
 }
 
-function spanningTree(group,graph,strategy){
+function orderAcrossBranches(root,adjacent){
+ const items=[],index=new Map();
+ function visit(node){
+  const first=items.length;
+  items.push(node);
+  for(const child of node.children)visit(child);
+  index.set(node.id,[first,items.length]);
+ }
+ visit(root);
+ for(const node of items){
+  if(node.children.length<2)continue;
+  const [left,right]=index.get(node.id);
+  const barycenter=child=>{
+   const [start,end]=index.get(child.id);
+   let count=0,offset=0;
+   for(let i=start;i<end;i++)for(const peer of adjacent.get(items[i].id)){
+    const pos=index.get(peer)[0];
+    if(pos<left||pos>=right){count++;offset+=pos<(left+right)/2?pos-left:pos-right+1;}
+   }
+   return count?offset/count:0;
+  };
+  const scores=new Map(node.children.map(child=>[child,barycenter(child)]));
+  node.children.sort((a,b)=>scores.get(a)-scores.get(b));
+ }
+}
+
+function spanningTree(group,graph,strategy,affinity){
  const {nodes,adjacent,degrees}=graph;
  const byDegree=(a,b)=>degrees.get(b)-degrees.get(a)||compare(a,b);
  const cloud=group.find(id=>nodes.get(id).kind==="internet");
@@ -68,6 +94,7 @@ function spanningTree(group,graph,strategy){
   }
  }
  for(const node of order)node.children=arrangeSiblings(node.children,adjacent);
+ if(affinity)orderAcrossBranches(order[0],adjacent);
  const arranged=[order[0]];
  for(const node of arranged)arranged.push(...node.children);
  return {root:arranged[0],order:arranged};
@@ -133,13 +160,13 @@ function radial({root,order},cards,large){
  }
 }
 
-function place(graph,sizes,strategy){
+function place(graph,sizes,strategy,affinity){
  const cards=new Map(),parents=new Map(),layered=strategy==="hierarchical"||strategy==="cloud-top";
  let x=PADDING,y=PADDING,bandHeight=0,width=0;
  let maxRow=Math.max(650,Math.sqrt(graph.nodes.size)*170);
  for(const group of graph.groups){
   const component=new Map(group.map(id=>[id,{...sizes.get(id)}]));
-  const spanning=spanningTree(group,graph,strategy);
+  const spanning=spanningTree(group,graph,strategy,affinity);
   for(const {id,parent} of spanning.order)if(parent)parents.set(id,parent);
   if(layered)hierarchy(spanning,component,strategy==="cloud-top"&&graph.nodes.get(spanning.root.id).kind==="internet");
   else radial(spanning,component,strategy==="cloud-center"&&graph.nodes.get(spanning.root.id).kind==="internet");
@@ -532,10 +559,12 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  const graph=topology(view),sizes=minimumSizes(graph,measure),candidates=[];
  for(const name of STRATEGIES){
   if(strategy!=="auto"&&strategy!==name)continue;
-  const placed=place(graph,sizes,name),links=naturalLinks(graph,placed);
-  if(!links)continue;
-  const candidate=decorate(fitCanvas({...placed,links,strategy:name}));
-  if(candidate)candidates.push(candidate);
+  for(const affinity of name==="hierarchical"||name==="cloud-top"?[false,true]:[false]){
+   const placed=place(graph,sizes,name,affinity),links=naturalLinks(graph,placed);
+   if(!links)continue;
+   const candidate=decorate(fitCanvas({...placed,links,strategy:name}));
+   if(candidate)candidates.push(candidate);
+  }
  }
  if(candidates.length){
   const costs=new Map(candidates.map(candidate=>[candidate,totalCost(candidate)]));
