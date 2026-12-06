@@ -127,9 +127,9 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     (bridge?'<p class="box-feedback" role="status">Wi-Fi désactivé en mode Bridge. Les paramètres sont conservés pour le retour en mode Routeur.</p>':'')+
    '<label class="box-check"><input data-global-wifi type="checkbox"'+(bridge?' disabled':checked(wifi.enabled))+'> Activer le Wi-Fi</label>'+
    '<p class="box-note">La borne est reliée en interne au port LAN 5. Les clients Wi-Fi appartiennent au même LAN que les PC filaires. Aucun VLAN par SSID.</p></section>'+
-   '<section class="admin-panel"><h3>SSID ('+ssids.length+'/16)</h3>'+
+   '<section class="admin-panel"><h3>SSID ('+ssids.length+')</h3>'+
    '<div class="box-actions"><label>Réseau à configurer<select data-ssid-select'+(bridge?' disabled':'')+'>'+options(optionsSsid,ssidIndex)+'</select></label>'+
-   '<button type="button" data-action="ssid-add"'+(bridge||ssids.length>=16?' disabled':'')+'>Ajouter un SSID</button>'+
+   '<button type="button" data-action="ssid-add"'+(bridge?' disabled':'')+'>Ajouter un SSID</button>'+
    '<button type="button" data-action="ssid-remove"'+(bridge||ssids.length<=1?' disabled':'')+'>Supprimer</button></div>'+
    (sel?'<form data-form="box-ssid" class="box-form">'+
       '<fieldset class="box-span"'+(bridge?' disabled':'')+' style="display:contents">'+
@@ -263,9 +263,8 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
   const action=e.target.closest("[data-action]");if(!action)return;
   if(get().boxConfig.mode==="bridge"){status("SSID non modifiables en mode Bridge.",true);return;}
   if(action.dataset.action==="ssid-add"){
-   if(wifi.ssids.length>=16)return;
    const next=copy(wifi),n=next.ssids.length+1;
-   next.ssids.push({id:"ssid-"+(Math.max(0,...next.ssids.map(s=>Number(s.id.match(/\d+$/)?.[0])||0))+1),
+   next.ssids.push({id:"ssid-"+(next.ssids.reduce((max,s)=>Math.max(max,Number(s.id.match(/\d+$/)?.[0])||0),0)+1),
     name:"WIFI-"+String(n).padStart(2,"0"),enabled:false,security:"wpa2-personal",
     password:"",clientIsolation:false,bands:["2.4","5"]});
    const result=registry.setBoxWifiConfig(id,next);
