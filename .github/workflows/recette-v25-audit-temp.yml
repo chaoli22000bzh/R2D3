@@ -1,0 +1,29 @@
+name: Recette Chromium V25 ARP et impression
+on:
+  push:
+    branches: ['recette/v25-chromium-audit']
+    paths:
+      - '.github/workflows/recette-v25-audit-temp.yml'
+      - 'tests/browser-v25-audit.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-v25:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Installer Chromium une seule fois
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Démarrer le serveur statique
+        run: |
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory . > /tmp/v25-http.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8766/assembly-park-demo/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Recette groupée AUD-018 et AUD-023
+        run: node tests/browser-v25-audit.mjs
