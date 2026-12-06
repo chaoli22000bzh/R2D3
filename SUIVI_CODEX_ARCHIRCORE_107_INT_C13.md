@@ -80,16 +80,16 @@ Les mesures se reproduisent avec `tests/browser-archir-layout-comparison.mjs`, `
 
 ## Recette humaine
 
-Télécharger l’archive de la branche, l’extraire et exécuter `python3 -m http.server 8766` depuis la racine extraite. Les liens suivants ouvrent directement les parcs préconfigurés. Cet accès local utilise la distribution GitHub de la branche. GitHub Pages sert la branche `main`. [Archive ZIP de la livraison](https://github.com/chaoli22000bzh/R2D3/archive/refs/heads/fix/codex-archir-107-internet-ports.zip)
+Les liens en ligne affichent le commit produit public via raw.githack.com. À l’écran d’information du service, sélectionner **Open the page**. Pour une recette locale, télécharger l’archive, l’extraire, puis exécuter `python3 -m http.server 8766` depuis la racine extraite. GitHub Pages sert la branche `main`. [Archive ZIP de la livraison](https://github.com/chaoli22000bzh/R2D3/archive/refs/heads/fix/codex-archir-107-internet-ports.zip)
 
-| Parc | URL de recette |
-| --- | --- |
-| C enrichi | [Ouvrir](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?internet=1&parc=C&enrichi=1) |
-| Petite entreprise | [Ouvrir](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=petite-entreprise) |
-| PME · INT-C13 | [Ouvrir](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=pme) |
-| Multisite | [Ouvrir](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=multisite) |
-| Lycée | [Ouvrir](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=lycee) |
-| Grande infrastructure | [Ouvrir](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=infrastructure) |
+| Parc | Aperçu en ligne | URL après démarrage local |
+| --- | --- | --- |
+| C enrichi | [Ouvrir en ligne](https://raw.githack.com/chaoli22000bzh/R2D3/ebc545e6b70ca959cc51de049871882afe577054/recette-internet-v1/assembly-park-demo/index.html?internet=1&parc=C&enrichi=1) | [Ouvrir en local](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?internet=1&parc=C&enrichi=1) |
+| Petite entreprise | [Ouvrir en ligne](https://raw.githack.com/chaoli22000bzh/R2D3/ebc545e6b70ca959cc51de049871882afe577054/recette-internet-v1/assembly-park-demo/index.html?archir=petite-entreprise) | [Ouvrir en local](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=petite-entreprise) |
+| PME · INT-C13 | [Ouvrir en ligne](https://raw.githack.com/chaoli22000bzh/R2D3/ebc545e6b70ca959cc51de049871882afe577054/recette-internet-v1/assembly-park-demo/index.html?archir=pme) | [Ouvrir en local](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=pme) |
+| Multisite | [Ouvrir en ligne](https://raw.githack.com/chaoli22000bzh/R2D3/ebc545e6b70ca959cc51de049871882afe577054/recette-internet-v1/assembly-park-demo/index.html?archir=multisite) | [Ouvrir en local](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=multisite) |
+| Lycée | [Ouvrir en ligne](https://raw.githack.com/chaoli22000bzh/R2D3/ebc545e6b70ca959cc51de049871882afe577054/recette-internet-v1/assembly-park-demo/index.html?archir=lycee) | [Ouvrir en local](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=lycee) |
+| Grande infrastructure | [Ouvrir en ligne](https://raw.githack.com/chaoli22000bzh/R2D3/ebc545e6b70ca959cc51de049871882afe577054/recette-internet-v1/assembly-park-demo/index.html?archir=infrastructure) | [Ouvrir en local](http://127.0.0.1:8766/recette-internet-v1/assembly-park-demo/?archir=infrastructure) |
 
 1. Dans le parc PME, ouvrir **Câblage**. La carte Internet présente une réserve RJ45 et une réserve LC.
 2. Sur **Accès 1**, sélectionner **GE20**, puis **Internet / RJ45 (Libre)**. Vérifier le voisin affiché sur le port occupé et la présence immédiate d’un autre RJ45 libre. Refaire une fois avec **GE21**.
