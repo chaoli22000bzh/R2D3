@@ -20,9 +20,9 @@ export function validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,pas
  if(client.status!=="En service"||sw.status!=="En service")return fail("offline","Client ou switch hors service.");
  const selected=ap.wifiConfig.ssids.find(x=>x.id===ssidId),vlanNumber=selected.vlanNumber;
  if(!Number.isInteger(vlanNumber)||vlanNumber<1||vlanNumber>4094)return fail("ssid_vlan_missing","Aucun VLAN affecté au SSID.");
- const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="fiber-lc");
+ const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre");
  if(uplinks.length!==1)return fail("unsupported_ap_ports","Un unique port Ethernet montant est requis.");
- const candidate=sw.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="fiber-lc")
+ const candidate=sw.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre")
   .filter(p=>registry.explorePhysicalPath(uplinks[0].id,p.id).connected);
  if(candidate.length!==1)return fail(candidate.length?"ambiguous_path":"link_down",
   candidate.length?"Plusieurs ports du switch atteignables.":"Câble entre borne et switch interrompu.");
