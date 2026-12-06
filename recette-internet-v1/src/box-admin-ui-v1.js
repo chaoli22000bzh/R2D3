@@ -70,14 +70,15 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    (feedback&&!feedbackError?'<p class="box-feedback box-span" role="status">'+esc(feedback)+'</p>':'')+
    '<div class="form-actions box-span"><button class="primary" type="submit">Enregistrer le mode</button></div></form></section>'+
    '<section class="admin-panel"><h3>Connectiques externes</h3><div class="box-port-bank">'+
-   '<div class="box-port box-port-wan" title="WAN relié à Internet simulé">'+
+   (registry.usesExplicitInternet?.()?portButton(a,c.ports.wanPortId,"WAN / RJ45"):
+    '<div class="box-port box-port-wan" title="WAN relié à Internet simulé">'+
     '<span class="mini-label">WAN</span>'+
     '<span class="mini-socket box-wan-virtual"><span></span></span>'+
-    '<small>Internet</small></div>'+
+    '<small>Internet</small></div>')+
    c.ports.lanPortIds.map((p,i)=>portButton(a,p,"LAN "+(i+1),bridge&&i!==0)).join("")+
    '</div><p class="box-note">'+(bridge?'Bridge : LAN 1 et WAN actifs, LAN 2 à 5 inactifs. LAN 6 conserve sa liaison interne ; passage WAN logique réservé au LAN 1. Les câbles restent branchés.':'Mode routeur : LAN 1 à 6 appartiennent au même réseau. LAN 5 relie le Wi-Fi ; LAN 6 relie le routeur. Les liaisons internes sont permanentes.')+'</p></section>'+ 
    '<section class="admin-panel"><h3>Connexion Internet</h3>'+
-   '<p class="box-note">'+(bridge?'Mode bridge : aucune traduction NAT/PAT, aucun routage ni service DHCP/Wi-Fi de la box. Le WAN reste logiquement destiné au seul LAN 1 ; la communication directe avec un pare-feu externe fera l’objet d’une recette propre.':'Le WAN est relié directement à Internet simulé. Routage et PAT sortant disponibles pour les services déclarés ; une connexion doit être prouvée par un test.')+'</p></section>';
+   '<p class="box-note">'+(bridge?'Mode bridge : aucune traduction NAT/PAT, aucun routage ni service DHCP/Wi-Fi de la box. Le WAN reste logiquement destiné au seul LAN 1 ; la communication directe avec un pare-feu externe fera l’objet d’une recette propre.':(registry.usesExplicitInternet?.()?'Raccordez le port WAN en RJ45 au point Internet dans Câblage. ':'Le WAN est relié directement à Internet simulé. ')+'Routage et PAT sortant disponibles pour les services déclarés ; une connexion doit être prouvée par un test.')+'</p></section>';
  }
  const field=(name,label,value,type="text",extra="")=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
  function lanPanel(){
@@ -102,7 +103,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  function wanPanel(){
   const c=wan,effective=registry.getBoxWanEffective?.(id),bridge=get().boxConfig.mode==="bridge";
   return '<section class="admin-panel"><h3>Connexion Internet : WAN IPv4</h3>'+
-   (bridge?'<p class="box-feedback" role="status">WAN en mode Bridge : l’adresse IPv4, la passerelle et les DNS WAN sont destinés à l’équipement raccordé au LAN 1. La box ne possède plus cette IPv4 pour le routage. Aucun NAT/PAT.</p>':'<p class="box-note">La box est directement reliée à l’Internet simulé. Aucun modem ni équipement FAI n’est à installer.</p>')+
+   (bridge?'<p class="box-feedback" role="status">WAN en mode Bridge : l’adresse IPv4, la passerelle et les DNS WAN sont destinés à l’équipement raccordé au LAN 1. La box ne possède plus cette IPv4 pour le routage. Aucun NAT/PAT.</p>':'<p class="box-note">Le raccordement à Internet se configure depuis le panneau Câblage.</p>')+
    '<dl class="device-details">'+
    info("Mode de fonctionnement",bridge?"Bridge : WAN vers LAN 1":"Routeur")+
    info("Configuration mémorisée",c.mode==="dhcp"?"Client DHCP":"IPv4 statique")+

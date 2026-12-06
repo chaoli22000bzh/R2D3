@@ -1,3 +1,4 @@
+import {byAssetName} from "../src/asset-name-order.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js?v=1.4.14";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js?v=1.4.14";
 import {addRouterPatRule} from "../src/router-pat-v1.js?v=1.4.14";
@@ -23,7 +24,7 @@ import {mountAssemblyIpScanner} from "../src/assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.14";
 import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.14";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.14";
-const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
+const registry=createAssetRegistry(undefined,{explicitInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
@@ -60,6 +61,7 @@ if(internetFixture){
  const port=a=>a.ports[0].id;
  const wire=(x,y,type="ethernet-rj45")=>must(registry.connectNewCable(x,y,Array(2).fill(type==="ethernet-fibre"?"lc-plug":"rj45-male")));
  const attach=(a,p=port(a),type="ethernet-rj45")=>wire(p,must(registry.addInternetPort(type)).port.id,type);
+ if(park!=="B")attach(box,box.boxConfig.ports.wanPortId);
  const ip=(a,address,prefix,gateway,p=port(a))=>must(registry.setAssetInterfaceIpv4(a.id,p,address?{mode:"static",status:"connected",address,prefix,gateway,dns:["80.10.246.2","80.10.246.129"]}:{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
  const host=(name,type="ethernet-rj45")=>{const p=must(registry.createProfile("Recette "+name)).profile;must(registry.addPortGroup(p.id,{type,prefix:type==="cellular"?"SIM":type==="ethernet-fibre"?"LC":"LAN",start:1,count:1}));return must(registry.createAsset(p.id,{name})).asset;};
  const rtr=(name,type="ethernet-rj45")=>{const p=must(registry.createProfile("Routeur "+name)).profile;must(registry.addPortGroup(p.id,{type,prefix:"WAN",start:1,count:1}));must(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));must(registry.setProfileNetworkCapability(p.id,"ipv4-router",true));return must(registry.createAsset(p.id,{name})).asset;};
@@ -71,7 +73,7 @@ if(internetFixture){
   const local=host("PC-ROUTEUR");wire(port(local),router.ports[1].id);ip(local,"192.168.10.10",24,"192.168.10.1");
   const copper=host("PC-CUIVRE"),fiber=host("SRV-FIBRE","ethernet-fibre");
   attach(copper);ip(copper);attach(fiber,port(fiber),"ethernet-fibre");ip(fiber,"94.81.10.20",24,"94.81.10.1");web(fiber);
-  const bridge=must(registry.createBoxComposite("BOX-BRIDGE")).asset;must(registry.setBoxMode(bridge.id,"bridge"));
+  const bridge=must(registry.createBoxComposite("BOX-BRIDGE")).asset;must(registry.setBoxMode(bridge.id,"bridge"));attach(bridge,bridge.boxConfig.ports.wanPortId);
   const client=host("PC-BRIDGE");wire(port(client),bridge.boxConfig.ports.lanPortIds[0]);ip(client);
   host("SMARTPHONE","cellular");
  }else if(park==="B"){
@@ -200,7 +202,7 @@ function mountInternetDiagnostic(){
  out.style.whiteSpace="pre-wrap";out.style.overflowWrap="anywhere";out.setAttribute("role","status");
  const fill=()=>{for(const n of [src,dst]){
   const old=n.value;n.replaceChildren(new Option("Choisir une interface",""));
-  for(const a of assembly.query({type:"asset.list"}).assets)for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre","cellular","wifi"].includes(p.type)))n.add(new Option(a.name+" / "+p.name,JSON.stringify([a.id,p.id])));
+  for(const a of [...assembly.query({type:"asset.list"}).assets].sort(byAssetName))for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre","cellular","wifi"].includes(p.type)))n.add(new Option(a.name+" / "+p.name,JSON.stringify([a.id,p.id])));
   n.value=old;
  }};
  const endpoint=(n)=>n.value?JSON.parse(n.value):null;
@@ -212,7 +214,8 @@ function mountInternetDiagnostic(){
  button("Activer HTTP sur destination",()=>{const t=endpoint(dst);if(t)show(assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:t[0],params:{portId:t[1],service:"http",enabled:true}}));}),
  button("Arrêter HTTP sur destination",()=>{const t=endpoint(dst);if(t)show(assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:t[0],params:{portId:t[1],service:"http",enabled:false}}));}));
  root.append(el("h2","Diagnostic Internet • banc de recette"),row,out);fill();
- return {destroy(){root.replaceChildren();}};
+ const unsubscribe=assembly.subscribe(fill);
+ return {destroy(){unsubscribe();root.replaceChildren();}};
 }
 function mount(){
  for(const v of views)v.destroy();

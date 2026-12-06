@@ -42,7 +42,7 @@ export function projectAssemblyNetwork(registry,definition){
   // WAN opérateur implicite : une seule adresse réservée par box, accessible sur LAN1 en bridge.
   if(asset.boxConfig?.wanDomain&&asset.boxConfig.wan.mode==="dhcp")
    addInternetDhcp(asset.id,asset.boxConfig.wanDomain,asset.status==="En service");
-  else if(asset.boxConfig?.wan.mode==="dhcp"){
+  else if(!registry.usesExplicitInternet()&&asset.boxConfig?.wan.mode==="dhcp"){
    const wan=registry.getBoxWanEffective(asset.id);
    if(wan?.address&&wan.gateway)objects.push({id:asset.id+"/internet-dhcp",assetId:asset.id,kind:"dhcp-server",name:asset.name+" / DHCP Internet",ports:[],config:{dhcpPools:[{id:"internet-wan",start:wan.address,end:wan.address,prefix:wan.prefix,gateway:wan.gateway,dns:[...wan.dns],leaseSeconds:3600}],dhcpEnabled:asset.status==="En service"&&asset.boxConfig.mode==="bridge"}});
   }
@@ -55,7 +55,7 @@ export function projectAssemblyNetwork(registry,definition){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
    const config={macAddress:registry.getAssetInterfaceMac(asset.id,port.id)};
    const routerDhcp=(asset.routerConfig?.interfaces?.[port.id]?.role==="wan"||
-    asset.boxConfig?.wanDomain&&asset.boxConfig.ports.wanPortId===port.id)&&v?.mode==="dhcp";
+    asset.boxConfig?.ports.wanPortId===port.id)&&v?.mode==="dhcp";
    if(port.type==="cellular"){
     const mobile=asset.cellularConfig[port.id];
     addInternetDhcp(port.id,mobile,asset.status==="En service"&&mobile.active);

@@ -1,3 +1,4 @@
+import {byAssetName} from "./asset-name-order.js";
 /* A2.2 : configuration explicite d'une interface, sans acquisition DHCP. */
 export function mountAssemblyNetwork({root,assembly,commandId}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -7,7 +8,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
  const button=(title,fn)=>{const n=el("button",title);n.type="button";n.onclick=fn;return n;};
  const body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(el("h2","Interfaces réseau"),body,notice);
- let assetId="",portId="";
+ let assetId="",portId="",vpnRouterId="";
  function act(type,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});
   let message=r.result?.message??r.message??r.code??"Commande appliquée.";
@@ -28,17 +29,19 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
    form.append(el("p","VPN connecté · "+tunnel.session.vpnAddress),
     button("Déconnecter le VPN",()=>act("network.vpn.remote.disconnect",{})));
   }else{
-   const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],"");
-   const address=input("network-vpn-ip","","16ch"),remotePort=input("network-vpn-port","","7ch");
+   const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],vpnRouterId);
+   const address=input("network-vpn-ip","","16ch"),remotePort=input("network-vpn-port","","12ch");
    remotePort.type="number";remotePort.min=1;remotePort.max=65535;
    const protocol=select("network-vpn-protocol",[["tcp","TCP"],["udp","UDP"]],"tcp");
    const username=input("network-vpn-user","","16ch"),password=input("network-vpn-password","","16ch");
    password.type="password";
-   router.onchange=()=>{
+   const populateServer=()=>{
     const server=candidates.find(a=>a.id===router.value),config=server?.routerConfig.remoteVpn;
-    address.value=server?.routerConfig.interfaces[config?.wanPortId]?.address??"";
+    address.value=server?assembly.query({type:"network.interfaces",targetId:server.id}).interfaces.find(p=>p.id===config?.wanPortId)?.ipv4?.address??"":"";
     remotePort.value=config?.transport?.port??"";protocol.value=config?.transport?.protocol??"tcp";
    };
+   router.onchange=()=>{vpnRouterId=router.value;populateServer();};
+   populateServer();
    form.append(label("Service VPN",router),label("Adresse distante",address),label("Protocole",protocol),
     label("Port distant",remotePort),label("Utilisateur",username),label("Mot de passe fictif",password),
     button("Connecter le VPN",()=>act("network.vpn.remote.connect",{routerId:router.value,clientPortId:portId,
@@ -48,10 +51,10 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   body.append(el("h3","VPN nomade"),form);
  }
  function render(){
-  const assets=assembly.query({type:"asset.list"}).assets;
+  const assets=[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
   if(!assets.some(a=>a.id===assetId))assetId="";
   const assetsSelect=select("network-asset",[["","Choisir un équipement"],...assets.map(a=>[a.id,a.name])],assetId);
-  assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";render();};
+  assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";vpnRouterId="";render();};
   body.replaceChildren(label("Équipement",assetsSelect));
   if(!assetId)return;
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}

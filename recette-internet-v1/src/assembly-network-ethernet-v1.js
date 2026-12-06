@@ -102,6 +102,12 @@ export function createAssemblyLayer2Observer(registry){
    for(const u of a.members)for(const v of b.members)if(u.number===v.number)add(u,v);
   }else for(const m of [...a.members,...b.members])uncertain.add(m.node);
  }
+ if(registry.usesExplicitInternet?.())for(const a of assets){
+  const c=a.boxConfig;
+  if(live(a)&&c?.mode==="bridge")edges.push({
+   a:endpoint(c.ports.wanPortId),b:endpoint(c.ports.lanPortIds[0]),key:a.id+"/bridge"
+  });
+ }
  const graph=new Map();
  for(const e of edges)connect(graph,e.a,e.b);
  const byNode=new Map();

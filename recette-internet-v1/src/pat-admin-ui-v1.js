@@ -37,9 +37,9 @@ export function renderPatAdmin({registry,assetId,kind,editingRuleId=null}={}){
   '<form data-form="pat-rule" class="pat-form">'+
    '<label>Interface WAN<select name="wanPortId" required>'+options(ctx.wan.map(w=>[w.id,w.label]),chosenWan)+'</select></label>'+
    '<label>Protocole<select name="protocol">'+options([["tcp","TCP"],["udp","UDP"]],selected?.protocol??"tcp")+'</select></label>'+
-   '<label>Port externe<input name="externalPort" type="number" min="1" max="65535" step="1" value="'+esc(selected?.externalPort??"")+'" required></label>'+
+   '<label>Port externe<input name="externalPort" type="number" min="1" max="65535" style="min-width:9ch" step="1" value="'+esc(selected?.externalPort??"")+'" required></label>'+
    '<label>IPv4 du serveur<input name="internalAddress" inputmode="decimal" placeholder="192.168.1.110" value="'+esc(selected?.internalAddress??"")+'" required></label>'+
-   '<label>Port interne<input name="internalPort" type="number" min="1" max="65535" step="1" value="'+esc(selected?.internalPort??"")+'" required></label>'+
+   '<label>Port interne<input name="internalPort" type="number" min="1" max="65535" style="min-width:9ch" step="1" value="'+esc(selected?.internalPort??"")+'" required></label>'+
    '<label class="pat-check"><input name="enabled" type="checkbox"'+((selected?.enabled??true)?' checked':'')+'> Règle active</label>'+
    '<div class="pat-actions"><button class="primary" type="submit"'+(ctx.wan.length?'':' disabled')+'>'+(selected?'Enregistrer les modifications':'Ajouter la règle')+'</button>'+
    (selected?' <button type="button" data-pat-action="new">Annuler la modification</button>':'')+'</div></form>'+

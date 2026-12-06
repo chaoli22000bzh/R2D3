@@ -94,7 +94,7 @@ export function projectActivePark(assembly){
   const scan=physicalPath(assembly,a.id,a.id);
   for(const p of scan.fromReachable??[]){const b=byPort.get(p.portId);if(!b||a.id===b.id)continue;
    const key=JSON.stringify([a.id,b.id].sort());if(seen.has(key))continue;seen.add(key);
-   const route=physicalPath(assembly,a.id,b.id);if(!route.connected)continue;
+   const route=physicalPath(assembly,a.id,b.id);if(!route.connected||route.segments.some(segment=>segment.kind==="passage"&&ids.has(segment.id)))continue;
    const cableIds=route.segments.filter(s=>s.kind==="cable").map(s=>s.id);if(!cableIds.length)continue;
    const medium=cableIds.every(id=>media.get(id)===media.get(cableIds[0]))?media.get(cableIds[0]):"câble";
    edges.push({id:cableIds.length===1?cableIds[0]:"path:"+key,cableIds,medium,ends:[a,b].map(p=>({port:p.id,node:p.node,label:p.label}))});
@@ -109,14 +109,21 @@ export function projectActivePark(assembly){
  }
  // Le nuage est un objet de projection, jamais un actif ni un équipement de transit.
  const assets=assembly.query({type:"asset.list"}).assets;
- const boxes=assets.filter(a=>a.boxConfig);
+ const boxes=assembly.getSnapshot().registry.explicitInternet?[]:assets.filter(a=>a.boxConfig);
  const mobile=assets.flatMap(a=>a.ports.filter(p=>p.type==="cellular"&&
   assembly.query({type:"network.cellular.status",targetId:a.id,portId:p.id})?.connected).map(p=>({a,p})));
  if(boxes.length||mobile.length){
   const internetId="archir:internet";
   if(!ids.has(internetId))nodes.push({id:internetId,name:"Internet",kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:[],place:""});
-  for(const {a,p} of mobile)edges.push({id:"cellular:"+p.id,kind:"cellular",cableIds:[],
-   ends:[{node:a.id,port:p.id,label:p.name},{node:internetId,port:null,label:"Internet mobile"}]});
+  const cloud=nodes.find(n=>n.id===internetId);
+  for(const {a,p} of mobile){
+   const access={id:"internet-mobile:"+p.id,label:"Mobile_"+p.id.replace(/^port-/,""),radio:true};
+   cloud.ports.push(access);
+   const asset=nodes.find(n=>n.id===a.id);
+   asset.ports.push({id:p.id,label:p.name,radio:true});
+   edges.push({id:"cellular:"+p.id,kind:"cellular",cableIds:[],
+    ends:[{node:a.id,port:p.id,label:p.name},{node:internetId,port:access.id,label:access.label}]});
+  }
   for(const a of boxes)edges.push({id:"internet:"+a.id,kind:"internet",cableIds:[],ends:[{node:a.id,port:a.boxConfig.ports.wanPortId,label:"WAN"},{node:internetId,port:null,label:"Internet"}]});
  }
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
@@ -174,8 +181,31 @@ export function orderPhysicalGroup(group,edges,cols,w=212,h=100,gapX=38,gapY=38)
   }return cost;};
  const degree=Array.from({length:n},(_,i)=>i).sort((a,b)=>adj[b].length-adj[a].length||a-b);
  // Sur les grands parcs, parcours par voisinage linéaire plutôt qu'une recherche quadratique.
- if(n>24){const visited=new Set(),out=[];for(const seed of degree){if(visited.has(seed))continue;visited.add(seed);const queue=[seed];for(let i=0;i<queue.length;i++){const a=queue[i];out.push(a);for(const b of adj[a])if(!visited.has(b)){visited.add(b);queue.push(b);}}}return out.map(i=>group[i]);}
+ if(n>24){const visited=new Set(),out=[];for(const seed of degree){if(visited.has(seed))continue;visited.add(seed);const queue=[seed];for(let i=0;i<queue.length;i++){const a=queue[i];out.push(a);for(const b of adj[a])if(!visited.has(b)){visited.add(b);queue.push(b);}}}const centerX=(Math.min(cols,n)-1)*(w+gapX)/2,centerY=(Math.ceil(n/cols)-1)*(h+gapY)/2;
+  const center=slots.reduce((best,p,i)=>Math.hypot(p.x-centerX,p.y-centerY)<Math.hypot(slots[best].x-centerX,slots[best].y-centerY)?i:best,0);
+  if(adj[out[0]].length>2)[out[0],out[center]]=[out[center],out[0]];
+  return out.map(i=>group[i]);}
  let best=Array.from({length:n},(_,i)=>i),cost=score(best);
  for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const candidate=[...best];[candidate[i],candidate[j]]=[candidate[j],candidate[i]];const next=score(candidate);if(next+0.001<cost){best=candidate;cost=next;improved=true;}}if(!improved)break;}
  return best.map(i=>group[i]);
+}
+
+/* Deux sorties perpendiculaires vers les couloirs libres de la grille. */
+export function physicalEdgePoints(a,b,positions,w,h,gapX,gapY){
+ const start=[a.x+w/2,a.y+h/2],end=[b.x+w/2,b.y+h/2];
+ const intersects=p=>{
+  let low=0,high=1;
+  for(const [axis,key,size] of [[0,"x",w],[1,"y",h]]){
+   const delta=end[axis]-start[axis],min=p[key]-3,max=p[key]+size+3;
+   if(!delta){if(start[axis]<min||start[axis]>max)return false;continue;}
+   const l=(min-start[axis])/delta,r=(max-start[axis])/delta;
+   low=Math.max(low,Math.min(l,r));high=Math.min(high,Math.max(l,r));
+   if(low>high)return false;
+  }
+  return true;
+ };
+ if(![...positions.values()].some(p=>p!==a&&p!==b&&intersects(p)))return [start,end];
+ const py=a.y+(b.y>=a.y?h+gapY/2:-gapY/2);
+ const px=b.x+(a.x<=b.x?-gapX/2:w+gapX/2);
+ return [start,[start[0],py],[px,py],[px,end[1]],end];
 }
