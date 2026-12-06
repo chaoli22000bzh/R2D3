@@ -228,3 +228,37 @@ test("IPv4 : conflit sur fibre LC, séparation physique et reconnexion",()=>{
  assert.equal(ping(h,a,b).success,true);
 
 });
+
+test("IPv4 : conflit RJ45 et fibre LC sur switch mixte, isolation par VLAN",()=>{
+ const r=createAssetRegistry();
+ const makeClient=(name,type)=>{
+  const p=r.createProfile(name).profile;
+  ok(r.addPortGroup(p.id,{type,prefix:"LAN",start:1,count:1}));
+  const {asset}=r.createAsset(p.id,{name});
+  ok(r.setAssetInterfaceIpv4(asset.id,asset.ports[0].id,{mode:"static",status:"connected",address:"192.168.10.10",prefix:24,gateway:null,dns:[]}));
+  return asset;
+ };
+ const a=makeClient("Client RJ45","ethernet-rj45"),b=makeClient("Client LC","ethernet-fibre");
+ const sp=r.createProfile("Switch mixte").profile;
+ ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:1}));
+ ok(r.addPortGroup(sp.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+ const {asset:sw}=r.createAsset(sp.id,{name:"SW"});
+ const copper=sw.ports.find(p=>p.type==="ethernet-rj45"),fibre=sw.ports.find(p=>p.type==="ethernet-fibre");
+ for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
+ for(const p of [copper,fibre])ok(setSwitchAccessPort(r,sw.id,p.id,10));
+ const wire=(x,y,connector)=>{
+  const result=r.createCable({connectors:[connector,connector]});ok(result);
+  ok(r.connectCableEnd(result.cable.id,0,x.id));ok(r.connectCableEnd(result.cable.id,1,y.id));
+ };
+ wire(a.ports[0],copper,"rj45-male");wire(b.ports[0],fibre,"lc-plug");
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"ipv4-mixed-vlan-conflict",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});
+ const pairs=conflicts(h);assert.equal(pairs.length,1);
+ assert.deepEqual(new Set(pairs[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,b.ports[0].id]));
+ const config=structuredClone(r.getAsset(sw.id).vlanConfig);
+ config.ports[fibre.id]={...config.ports[fibre.id],vlanId:config.vlans.find(v=>v.number===20).id};
+ const result=h.dispatch({commandVersion:1,id:"isolate-fibre-vlan",type:"network.admin.configure",targetId:sw.id,params:{operation:"setAssetVlanConfig",args:[config]}});
+ assert.equal(result.status,"applied",JSON.stringify(result));
+ assert.equal(conflicts(h).length,0);
+});
