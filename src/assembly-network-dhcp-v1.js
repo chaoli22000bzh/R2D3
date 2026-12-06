@@ -1,6 +1,7 @@
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
+import {observePublicTransport} from "./assembly-internet-transport-v1.js";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2,createAssemblyLayer2Observer,hasCompatibleEthernetPath} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {restoreEngine} from "./r2d3-core.js?v=1.3.0";
@@ -30,7 +31,7 @@ function observeVpnRelay(registry,authority,clientPortId,server,serverPort,serve
  const endpoints=[{assetId:server.id,portId:serverPort.id},
   ...[ [authority,local],[peer,remote] ].flatMap(([a,c])=>[c.wanPortId,c.lanPortId].map(portId=>({assetId:a.id,portId})))];
  if(checkAssemblyConflicts(registry,endpoints))return noResponse("ip_conflict");
- const view={getAsset:id=>registry.getAsset(id),explorePhysicalPath:(from,to)=>({connected:observeAssemblyLayer2(registry,from,to).success})};
+ const view={getAsset:id=>registry.getAsset(id),observeSiteVpnWan:(a,b)=>observePublicTransport(registry,a,b),explorePhysicalPath:(from,to)=>({connected:observeAssemblyLayer2(registry,from,to).success})};
  const result=observeSiteVpnRelay(view,authority.id,peer.id,clientPortId,server.id,serverPort.id,serverPort.ipv4);
  return result.success?{status:"ok",enabled:true}:noResponse(result.code);
 }
@@ -141,6 +142,13 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(!client||!port)return unknown("interface_missing");
  if(client.status!=="En service")return unknown("client_offline");
  if(port.ipv4?.mode!=="dhcp")return unknown("not_dhcp_client");
+ if(client.boxConfig?.wanDomain&&portId===client.boxConfig.ports.wanPortId)
+  return {status:"ok",kind:"internet_wan",serverId:client.id+"/internet-dhcp",poolId:"internet-wan",enabled:true};
+ if(port.type==="cellular"){
+  const cell=client.cellularConfig?.[portId];
+  return cell?.active&&cell.sim?{status:"ok",kind:"internet_wan",serverId:portId+"/internet-dhcp",poolId:"internet-wan",enabled:true}:
+   {status:"ok",kind:"no_direct_peer"};
+ }
  let endpoint=portId;
  if(management){
   if(client.vlanConfig){
@@ -159,6 +167,10 @@ export function observeDirectDhcp(registry,assetId,portId){
  if(domain.storm)return {status:"ok",kind:"relay_no_response",reason:"broadcast_storm"};
  if(domain.status!=="ok")return unknown("ethernet_domain_not_evaluated");
  const candidates=[],pending=[];
+ for(const point of registry.getInternet().ports){
+  if(domain.sourcePorts.includes(point.id))candidates.push({status:"ok",kind:"internet_wan",
+   serverId:point.id+"/internet-dhcp",poolId:"internet-wan",enabled:true});
+ }
  for(const a of registry.listAssets()){
   if((a.id===assetId&&!management)||a.status!=="En service")continue;
   const caps=a.networkCapabilities??[];
@@ -171,8 +183,8 @@ export function observeDirectDhcp(registry,assetId,portId){
     else if(c.lan.dhcpEnabled&&c.lan.pools.length>1)pending.push("box_pool_not_determined");
    }else if(c.mode==="bridge"&&domain.sourcePorts.includes(c.ports.lanPortIds[0])){
     // Périmètre historique : un client filaire directement raccordé à LAN1.
-    if(!["ethernet-rj45","ethernet-fibre"].includes(port.type)||!registry.explorePhysicalPath(portId,c.ports.lanPortIds[0]).connected){pending.push("bridge_client_not_determined");continue;}
-    if(c.wan.mode==="dhcp"&&registry.getBoxWanEffective(a.id)?.address)candidates.push({status:"ok",kind:"box_bridge_wan",serverId:a.id+"/internet-dhcp",poolId:"internet-wan",enabled:true});
+    if(!["ethernet-rj45","ethernet-fibre"].includes(port.type)){pending.push("bridge_client_not_determined");continue;}
+    if(c.wan.mode==="dhcp"&&(c.wanDomain||registry.getBoxWanEffective(a.id)?.address))candidates.push({status:"ok",kind:"box_bridge_wan",serverId:a.id+"/internet-dhcp",poolId:"internet-wan",enabled:true});
     else candidates.push(noResponse("bridge_static_wan"));
    }
    continue;
@@ -202,7 +214,7 @@ export function observeDirectDhcp(registry,assetId,portId){
   for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)&&domain.sourcePorts.includes(p.id))){
    if(a.boxConfig||caps.some(c=>/wifi-ap|access-point|box/i.test(c))){pending.push("active_boundary_not_evaluated");continue;}
    if(!a.dhcpServerConfig&&!caps.includes("ipv4-router"))continue;
-   candidates.push(observePeer(registry,assetId,portId,a,p));
+   if(a.routerConfig?.interfaces[p.id]?.role!=="wan")candidates.push(observePeer(registry,assetId,portId,a,p));
   }
  }
  if(pending.length)return unknown(pending[0]);
@@ -238,12 +250,14 @@ export function assemblyLinkLocalDomain(registry,projection){
    return null;
   }
   if(m.medium==="wifi")return observeWifiAttachment(registry,m.assetId,m.portId);
+  if(m.medium==="cellular")return {endpoint:m.portId,cellular:true};
   return {endpoint:m.portId};
  };
  return ({sourceId,targetId})=>{
   const a=endpoint(mapping.get(sourceId));
   const b=endpoint(mapping.get(targetId));
   if(!a||!b)return undefined;
+  if(a.cellular||b.cellular)return a.endpoint===b.endpoint;
   if(a.success===false||b.success===false)return undefined;
   if(a.association&&b.association&&a.association.apId===b.association.apId&&a.association.ssidId===b.association.ssidId&&a.association.clientIsolation)return false;
   observe??=createAssemblyLayer2Observer(registry);
@@ -265,7 +279,7 @@ export function assemblyDhcpTransport(registry,projection){
  */
 export function requestDirectDhcpCandidate({registry,projection,state,assetId,portId,commandId}){
  const observation=observeDirectDhcp(registry,assetId,portId);
- if(observation.status!=="ok"||!["direct_router","direct_standalone","switch_l3","box_lan","box_bridge_wan","relay_router","relay_vlan","relay_vpn","relay_no_response","no_direct_peer"].includes(observation.kind))
+ if(observation.status!=="ok"||!["internet_wan","direct_router","direct_standalone","switch_l3","box_lan","box_bridge_wan","relay_router","relay_vlan","relay_vpn","relay_no_response","no_direct_peer"].includes(observation.kind))
   return {success:false,code:"dhcp_path_not_evaluated",observation};
  const engine=restoreEngine(projection.scenario,state,assemblyDhcpTransport(registry,projection));
  const targetId=interfaceObjectId(assetId,portId);

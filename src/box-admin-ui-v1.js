@@ -3,6 +3,7 @@
  * Aucune administration VLAN/switch. L’état Internet provient d’une observation réseau.
  * Un WAN adressé ne prouve jamais à lui seul l’accès Internet.
  */
+import {isAutomaticInternetAddress} from "./internet-addressing-v1.js";
 import {WIFI_RADIO_BANDS,WIFI_RADIO_OPTIONS} from "./wifi-radio-config-v1.js";
 import {renderPatAdmin,submitPatAdmin,actionPatAdmin} from "./pat-admin-ui-v1.js";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -118,8 +119,8 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    options([["dhcp","Automatique (DHCP)"],["static","Statique"]],c.mode)+'</select></label>'+
    (c.mode==="static"?
      field("address","Adresse IPv4",c.address,"text",'required inputmode="decimal"')+
-     field("prefix","Préfixe réseau",c.prefix??24,"number",'min="1" max="30" required class="box-cidr"')+
-     field("gateway","Passerelle",c.gateway,"text",'required inputmode="decimal"')+
+     field("prefix","Préfixe réseau",c.prefix??"","number",'min="1" max="30" required class="box-cidr"')+
+     field("gateway","Passerelle",c.gateway,"text",'inputmode="decimal"')+
      field("dns1","DNS 1",c.dns[0]??"")+
      field("dns2","DNS 2",c.dns[1]??""):
      '<p class="box-note box-span">L’Internet simulé attribue automatiquement l’adresse WAN, le préfixe, la passerelle et les DNS Orange de référence. Aucun équipement FAI n’est représenté.</p>')+
@@ -281,11 +282,12 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
   if(e.target.matches("[data-wan-mode]")){
     if(get().boxConfig.mode==="bridge")return;
    const newMode=e.target.value;
+   const observed=registry.getBoxWanEffective?.(id);
+   const assignable=observed&&!isAutomaticInternetAddress(observed.address)?observed:null;
    wan=newMode==="dhcp"?{mode:"dhcp",address:"",prefix:null,gateway:"",dns:[]}:
-    {...wan,mode:"static",address:wan.address||registry.getBoxWanEffective?.(id)?.address||"",
-     prefix:wan.prefix??registry.getBoxWanEffective?.(id)?.prefix??24,
-     gateway:wan.gateway||registry.getBoxWanEffective?.(id)?.gateway||"",
-     dns:wan.dns?.length?wan.dns:(registry.getBoxWanEffective?.(id)?.dns??[])};
+    {...wan,mode:"static",address:wan.address||assignable?.address||"",
+     prefix:wan.prefix??assignable?.prefix??null,gateway:wan.gateway||assignable?.gateway||"",
+     dns:wan.dns?.length?wan.dns:(observed?.dns??[])};
    feedback="";render();return;
   }
   if(e.target.matches("[data-ssid-select]")){

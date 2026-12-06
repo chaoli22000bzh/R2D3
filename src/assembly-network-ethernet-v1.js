@@ -24,7 +24,8 @@ export function hasCompatibleEthernetPath(registry,fromPort,toPort){
  return path.connected&&path.path.every(point=>point.portType===fromPort.type);
 }
 export function createAssemblyLayer2Observer(registry){
- const assets=registry.listAssets(),terminals=new Map(),nodes=new Map(),edges=[],uncertain=new Set(),boundaries=new Set();
+ const access=registry.getInternet?.();
+ const assets=[...registry.listAssets(),...(access?.ports.length?[{...access,status:"En service",internet:true}]:[])],terminals=new Map(),nodes=new Map(),edges=[],uncertain=new Set(),boundaries=new Set();
  function node(id,asset=null){if(!nodes.has(id))nodes.set(id,asset);return id;}
  for(const a of assets)for(const p of a.ports.filter(eth)){
   terminals.set(p.id,{a,p});
@@ -36,7 +37,7 @@ export function createAssemblyLayer2Observer(registry){
    continue;
   }
   if(apTrunk(a)){node(apManagement(a));for(const n of apVlans(a))node(domain(a,"radio-"+n));}
-  else if(!sw(a)){node(endpoint(p.id));if(frontier(a))boundaries.add(endpoint(p.id));}
+  else if(!sw(a)){node(endpoint(p.id));if(a.internet||frontier(a))boundaries.add(endpoint(p.id));}
   else if(!managed(a))node(domain(a,"untagged"),a);
   else for(const v of a.vlanConfig.vlans)node(domain(a,v.id),a);
  }

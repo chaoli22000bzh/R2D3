@@ -36,6 +36,8 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label>Adresse IPv4<input name="address" value="'+esc(v.address)+'" placeholder="192.168.10.1" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<label>Préfixe réseau<input name="prefix" type="number" min="0" max="32" value="'+esc(v.prefix??"")+'" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<label>Passerelle IPv4<input name="gateway" value="'+esc(v.gateway)+'" placeholder="Facultatif" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>DNS 1<input name="wanDns1" value="'+esc(v.dns?.[0]??"")+'" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>DNS 2<input name="wanDns2" value="'+esc(v.dns?.[1]??"")+'" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<div class="form-actions"><button class="primary" type="submit">Appliquer au port</button></div></form>'+
    '<div class="router-ping" style="margin-top:15px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:8px"><input style="width:auto;min-height:auto" type="checkbox" name="respondToPing"'+(v.respondToPing?' checked':'')+(v.role==="wan"?'':' disabled')+'> Répondre au ping sur ce WAN</label>'+(v.role==="wan"?'<button class="primary" type="button" data-action="ping">Appliquer</button>':'<span>Option disponible uniquement sur les ports WAN</span>')+'</div>'+
    '</section>';
@@ -51,6 +53,8 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label class="remote-vpn-prefix">Préfixe VPN<input name="vpnPrefix" type="number" min="1" max="30" value="'+esc(vpn.vpnPrefix??24)+'"></label>'+
    '<label class="remote-vpn-ip">DNS 1<input name="dns1" inputmode="decimal" placeholder="192.168.10.10" value="'+esc((vpn.dnsServers??[vpn.dnsServer||""])[0]||"")+'"></label>'+
    '<label class="remote-vpn-ip">DNS 2<input name="dns2" inputmode="decimal" placeholder="Facultatif" value="'+esc((vpn.dnsServers??[])[1]||"")+'"></label>'+
+   '<label>Protocole VPN<select name="transportProtocol">'+opt("tcp","TCP",vpn.transport?.protocol)+opt("udp","UDP",vpn.transport?.protocol)+'</select></label>'+
+   '<label>Port VPN<input name="transportPort" type="number" min="1" max="65535" value="'+esc(vpn.transport?.port??"")+'"></label>'+
    '<label class="remote-vpn-enabled"><input name="enabled" type="checkbox"'+(vpn.enabled?' checked':'')+'> Activer le VPN</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer les paramètres</button></div></form>'+
    '<h3 style="margin-top:18px">Comptes nomades ('+accounts.length+'/100)</h3>'+
@@ -72,6 +76,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label class="site-vpn-port">Interface LAN<select name="lanPortId" required>'+lanPorts.map(p=>opt(p.id,p.name,site.lanPortId)).join("")+'</select></label>'+
    '<label class="site-vpn-ip">Adresse du routeur distant<input name="peerAddress" inputmode="decimal" placeholder="203.0.113.2" value="'+esc(site.peerAddress||"")+'" required></label>'+
    '<label class="site-vpn-ip">Réseau distant<input name="remoteNetwork" inputmode="decimal" placeholder="192.168.20.0" value="'+esc(site.remoteNetwork||"")+'" required></label>'+
+   '<label>Clé partagée fictive<input name="sharedKey" type="password" autocomplete="off" value="'+esc(site.sharedKey??"")+'"></label>'+
    '<label class="site-vpn-prefix">Préfixe<input name="remotePrefix" type="number" min="1" max="30" value="'+esc(site.remotePrefix??24)+'" required></label>'+
    '<label style="display:flex;align-items:center;gap:8px"><input name="enabled" type="checkbox" style="width:auto;min-height:auto"'+(site.enabled?' checked':'')+'> Activer le VPN</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer</button></div></form>'+
@@ -156,7 +161,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   if(e.target?.name==="portId"&&e.target.closest('form[data-form="router-helper"]')){
    selectedHelperPort=e.target.value;feedback="";render();return;
   }
-  if(e.target?.name==="mode"){const disabled=e.target.value==="dhcp";for(const k of ["address","prefix","gateway"]){const input=root.querySelector('[name="'+k+'"]');input.disabled=disabled;}}};
+  if(e.target?.name==="mode"){const disabled=e.target.value==="dhcp";for(const k of ["address","prefix","gateway","wanDns1","wanDns2"]){const input=root.querySelector('[name="'+k+'"]');if(input)input.disabled=disabled;}}};
  const saveVpn=(overrides={})=>{
   const old=getRemoteVpnConfig(registry,id)||{},panel=root.querySelector('form[data-form="vpn"]');
   const f=panel?.elements;
@@ -166,6 +171,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    wanPortId:f.wanPortId.value,lanPortId:f.lanPortId.value,
    vpnNetwork:f.vpnNetwork.value.trim(),vpnPrefix:Number(f.vpnPrefix.value),
    dnsServers:dns,accounts:overrides.accounts??old.accounts??(old.username?[{username:old.username,password:old.password,enabled:true}]:[]),
+   transport:f.transportPort?.value?{protocol:f.transportProtocol.value,port:Number(f.transportPort.value)}:undefined,
    enabled:f.enabled.checked
   });
  };
@@ -212,7 +218,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    const result=configureSiteVpn(registry,id,{
     wanPortId:f.wanPortId.value,lanPortId:f.lanPortId.value,
     peerAddress:f.peerAddress.value.trim(),remoteNetwork:f.remoteNetwork.value.trim(),
-    remotePrefix:Number(f.remotePrefix.value),enabled:f.enabled.checked
+    remotePrefix:Number(f.remotePrefix.value),sharedKey:f.sharedKey?.value||undefined,enabled:f.enabled.checked
    });
    report({...result,message:result.success?"VPN site à site enregistré":result.message});return;
   }
@@ -227,7 +233,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    reportVpn({...result,message:result.success?"Nomade ajouté":result.message});return;
   }
   if(!e.target.matches('form[data-form="router-port"]'))return;e.preventDefault();const f=e.target.elements;
-  report(configureRouterPort(registry,id,selectedPort,{role:f.role.value,mode:f.mode.value,address:f.address.value,prefix:f.prefix.value,gateway:f.gateway.value}));
+  report(configureRouterPort(registry,id,selectedPort,{role:f.role.value,mode:f.mode.value,address:f.address.value,prefix:f.prefix.value,gateway:f.gateway.value,dns:[f.wanDns1?.value,f.wanDns2?.value].filter(Boolean)}));
  };
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();

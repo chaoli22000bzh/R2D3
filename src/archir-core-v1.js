@@ -8,12 +8,14 @@ export function projectPhysicalPark(assembly){
  const pointById=new Map(points.map(p=>[p.portId,p]));
  const portsByOwner=new Map(),profileById=new Map(profiles.map(p=>[p.id,p])),placeById=new Map(places.map(p=>[p.id,p.name]));
  for(const p of points){
-  const id=p.assetId??p.infrastructureId;
+  const id=p.assetId??p.infrastructureId??p.internetId;
   if(!portsByOwner.has(id))portsByOwner.set(id,[]);
   portsByOwner.get(id).push({id:p.portId,label:p.portName});
  }
  const ports=a=>portsByOwner.get(a.id)??[];
+ const cloudPoint=points.find(p=>p.internetId);
  const nodes=[
+  ...(cloudPoint?[{id:cloudPoint.internetId,name:cloudPoint.assetName,kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:ports({id:cloudPoint.internetId}),place:""}]:[]),
   ...assets.map(a=>{
    const profile=profileById.get(a.profileId)?.name??"Équipement";
    return {id:a.id,name:a.name,kind:"asset",switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
@@ -27,7 +29,7 @@ export function projectPhysicalPark(assembly){
   const medium=c.connectors?.every(type=>type==="lc-plug")?"fibre":c.connectors?.every(type=>type==="rj45-male")?"cuivre":"câble";
   return {id:c.id,medium,ends:c.ends.map(e=>{
    const point=pointById.get(e?.portId);
-   return {port:e?.portId??null,node:point?.assetId??point?.infrastructureId??null,label:point?.portName??"Libre"};
+   return {port:e?.portId??null,node:point?.assetId??point?.infrastructureId??point?.internetId??null,label:point?.portName??"Libre"};
   })};
  });
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));
@@ -44,7 +46,7 @@ export function physicalPath(assembly,fromPortId,toPortId){
  * Une transition switch est conceptuelle, jamais une continuité électrique ou L2. */
 export function exploreViaSwitches(assembly,fromPortId,toPortId){
  const {points}=assembly.query({type:"cable.points"});
- const byId=new Map(points.filter(p=>p.portType==="ethernet-rj45").map(p=>[p.portId,p]));
+ const byId=new Map(points.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.portType)).map(p=>[p.portId,p]));
  if(!byId.has(fromPortId)||!byId.has(toPortId))return {success:false,message:"Deux ports Ethernet sont nécessaires."};
  const switchPorts=new Map();
  for(const a of assembly.query({type:"asset.list"}).assets){
@@ -81,7 +83,7 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
 
 /* Cartographie synthétique : seuls les actifs et les parcours passifs réels sont affichés. */
 export function projectActivePark(assembly){
- const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>n.kind==="asset"),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
+ const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>["asset","internet"].includes(n.kind)),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
  const points=nodes.flatMap(n=>n.ports.map(p=>({...p,node:n.id}))),byPort=new Map(points.map(p=>[p.id,p]));
  const direct=full.edges.filter(e=>e.ends.every(p=>ids.has(p.node)));
  for(const e of direct){edges.push({...e,cableIds:[e.id]});seen.add(JSON.stringify(e.ends.map(p=>p.port).sort()));}
@@ -106,10 +108,15 @@ export function projectActivePark(assembly){
   edges.push({id:"wifi:"+a.id+":"+p.id,kind:"wifi",cableIds:[],ssid:r.ssid,band:r.band,ends:[{node:a.id,port:p.id,label:p.name},{node:r.apId,port:null,label:r.ssid}]});
  }
  // Le nuage est un objet de projection, jamais un actif ni un équipement de transit.
- const boxes=assembly.query({type:"asset.list"}).assets.filter(a=>a.boxConfig);
- if(boxes.length){
+ const assets=assembly.query({type:"asset.list"}).assets;
+ const boxes=assets.filter(a=>a.boxConfig);
+ const mobile=assets.flatMap(a=>a.ports.filter(p=>p.type==="cellular"&&
+  assembly.query({type:"network.cellular.status",targetId:a.id,portId:p.id})?.connected).map(p=>({a,p})));
+ if(boxes.length||mobile.length){
   const internetId="archir:internet";
-  nodes.push({id:internetId,name:"Internet",kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:[],place:""});
+  if(!ids.has(internetId))nodes.push({id:internetId,name:"Internet",kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:[],place:""});
+  for(const {a,p} of mobile)edges.push({id:"cellular:"+p.id,kind:"cellular",cableIds:[],
+   ends:[{node:a.id,port:p.id,label:p.name},{node:internetId,port:null,label:"Internet mobile"}]});
   for(const a of boxes)edges.push({id:"internet:"+a.id,kind:"internet",cableIds:[],ends:[{node:a.id,port:a.boxConfig.ports.wanPortId,label:"WAN"},{node:internetId,port:null,label:"Internet"}]});
  }
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}

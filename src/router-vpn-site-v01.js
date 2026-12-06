@@ -26,13 +26,13 @@ const asset=(registry,id)=>{
  const a=registry?.getAsset?.(id);
  return a?.networkCapabilities?.includes("ipv4-router")&&a.routerConfig?a:null;
 };
-const port=(router,id)=>router?.ports?.find(p=>p.id===id&&p.type==="ethernet-rj45");
+const port=(router,id)=>router?.ports?.find(p=>p.id===id&&["ethernet-rj45","ethernet-fibre"].includes(p.type));
 const intf=(router,id)=>router?.routerConfig?.interfaces?.[id];
 const config=router=>router?.routerConfig?.siteVpn??null;
 export function getSiteVpnConfig(registry,routerId){
  const r=asset(registry,routerId);return r?clone(config(r)):null;
 }
-export function configureSiteVpn(registry,routerId,{wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,enabled=false}={}){
+export function configureSiteVpn(registry,routerId,{wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,sharedKey,enabled=false}={}){
  const r=asset(registry,routerId);
  if(!r)return fail("router_missing","Routeur introuvable");
  const wan=intf(r,wanPortId),lan=intf(r,lanPortId);
@@ -41,12 +41,12 @@ export function configureSiteVpn(registry,routerId,{wanPortId,lanPortId,peerAddr
  if(!port(r,lanPortId)||lanPortId===wanPortId||!lan||lan.role!=="lan"||lan.mode!=="static"||!net(lan.address,lan.prefix))
   return fail("lan_invalid","Choisir une interface LAN avec une IPv4 statique");
  const remote=net(remoteNetwork,remotePrefix),local=net(lan.address,lan.prefix),outside=net(wan.address,wan.prefix);
- if(!remote||ipv4(remoteNetwork)!==remote.network||ipv4(peerAddress)===null||typeof enabled!=="boolean")
+ if(!remote||ipv4(remoteNetwork)!==remote.network||ipv4(peerAddress)===null||typeof enabled!=="boolean"||sharedKey!==undefined&&(typeof sharedKey!=="string"||!sharedKey.trim()))
   return fail("settings_invalid","Adresse du pair, réseau distant ou état invalide");
  if(same(remote,local)||inside(remoteNetwork,local)||inside(lan.address,remote)||inside(peerAddress,local)||inside(peerAddress,remote)||
     inside(lan.address,outside)||inside(remoteNetwork,outside))
   return fail("network_overlap","Les réseaux LAN et WAN doivent rester distincts");
- const settings={wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,enabled};
+ const settings={wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,enabled,...(sharedKey===undefined?{}:{sharedKey})};
  const updated=clone(r.routerConfig);updated.siteVpn=settings;
  const saved=registry.setAssetRouterConfig(routerId,updated);
  return saved.success?{success:true,config:clone(settings)}:fail("config_rejected",saved.message||"Configuration refusée");
@@ -83,12 +83,24 @@ export function validateSiteVpnPair(registry,routerAId,routerBId){
     [wa,wb,la,lb].some(i=>i.mode!=="static"))
   return fail("interface_invalid","Interfaces VPN incorrectes");
  const lanA=net(la.address,la.prefix),lanB=net(lb.address,lb.prefix),wanA=net(wa.address,wa.prefix),wanB=net(wb.address,wb.prefix);
- if(!lanA||!lanB||!same(wanA,wanB))return fail("wan_mismatch","Réseau WAN incompatible");
+ if(!lanA||!lanB||!wanA||!wanB)return fail("wan_mismatch","Réseau WAN incompatible");
+ if(inside(la.address,lanB)||inside(lb.address,lanA))return fail("network_overlap","Les LAN des sites se chevauchent");
+ const routed=typeof registry.observeSiteVpnWan==="function"&&
+  !registry.explorePhysicalPath(ca.wanPortId,cb.wanPortId).connected;
+ if(!routed&&!same(wanA,wanB))return fail("wan_mismatch","Réseau WAN incompatible");
+ if(routed||ca.sharedKey!==undefined||cb.sharedKey!==undefined){
+  if(typeof ca.sharedKey!=="string"||!ca.sharedKey.trim()||ca.sharedKey!==cb.sharedKey)
+   return fail("authentication_failed","Clés partagées incompatibles");
+ }
  if(ca.peerAddress!==wb.address||cb.peerAddress!==wa.address||
     !same(net(ca.remoteNetwork,ca.remotePrefix),lanB)||
     !same(net(cb.remoteNetwork,cb.remotePrefix),lanA))
   return fail("mirror_mismatch","Configurations des deux VPN non concordantes");
- return {success:true,ca,cb,wa,wb,la,lb,lanA,lanB};
+ if(routed){
+  const outside=registry.observeSiteVpnWan({assetId:a.id,portId:ca.wanPortId},{assetId:b.id,portId:cb.wanPortId});
+  if(!outside.success)return fail("wan_unreachable",outside.reason);
+ }
+ return {success:true,ca,cb,wa,wb,la,lb,lanA,lanB,routed};
 }
 // Le relais émet depuis l'interface LAN réelle du routeur, pas depuis
 // une adresse inventée pour le client DHCP. Le domaine client est prouvé en amont.
@@ -96,12 +108,12 @@ export function observeSiteVpnRelay(registry,routerAId,routerBId,clientRouterPor
  const tunnel=validateSiteVpnPair(registry,routerAId,routerBId);
  if(!tunnel.success)return tunnel;
  const a=asset(registry,routerAId),b=asset(registry,routerBId),server=registry.getAsset(serverId);
- const {ca,cb,wa,wb,lb,lanB}=tunnel;
+ const {ca,cb,wa,wb,lb,lanB,routed}=tunnel;
  if(clientRouterPortId!==ca.lanPortId)return fail("client_invalid","Interface LAN du VPN requise");
  if(!server||server.id===a.id||server.id===b.id||server.status!=="En service")return fail("device_down","Serveur indisponible");
  if(!serverIp||!same(net(serverIp.address,serverIp.prefix),lanB)||serverIp.gateway!==lb.address||serverIp.address===lb.address)
   return fail("address_invalid","Adresse ou passerelle du serveur incorrecte");
- for(const [left,lp,lip,right,rp,rip] of [[a,ca.wanPortId,wa,b,cb.wanPortId,wb],[b,cb.lanPortId,lb,server,serverPortId,serverIp]]){
+ for(const [left,lp,lip,right,rp,rip] of [(routed?null:[a,ca.wanPortId,wa,b,cb.wanPortId,wb]),[b,cb.lanPortId,lb,server,serverPortId,serverIp]].filter(Boolean)){
   const checked=segment(registry,left,lp,lip,right,rp,rip);
   if(!checked.success)return checked;
  }
@@ -116,19 +128,19 @@ export function observeSiteVpnPing(registry,routerAId,routerBId,sourceId,targetI
  if([a,b,source,target].some(x=>x.status!=="En service"))return fail("device_down","Un équipement est arrêté");
  const tunnel=validateSiteVpnPair(registry,a.id,b.id);
  if(!tunnel.success)return tunnel;
- const {ca,cb,wa,wb,la,lb,lanA,lanB}=tunnel;
- const srcPort=source.ports.filter(p=>p.type==="ethernet-rj45");
- const dstPort=target.ports.filter(p=>p.type==="ethernet-rj45");
- if(srcPort.length!==1||dstPort.length!==1)return fail("client_invalid","Ce lot exige un port RJ45 par PC");
+ const {ca,cb,wa,wb,la,lb,lanA,lanB,routed}=tunnel;
+ const srcPort=source.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
+ const dstPort=target.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
+ if(srcPort.length!==1||dstPort.length!==1)return fail("client_invalid","Une interface Ethernet par poste est requise");
  const si=addresses?.[sourceId],ti=addresses?.[targetId];
  if(!si||!ti||!same(net(si.address,si.prefix),lanA)||!same(net(ti.address,ti.prefix),lanB)||
     si.gateway!==la.address||ti.gateway!==lb.address||si.address===la.address||ti.address===lb.address)
   return fail("address_invalid","Adresse IPv4 ou passerelle du PC incorrecte");
  for(const [left,lp,lip,right,rp,rip] of [
   [source,srcPort[0].id,si,a,ca.lanPortId,la],
-  [a,ca.wanPortId,wa,b,cb.wanPortId,wb],
+  routed?null:[a,ca.wanPortId,wa,b,cb.wanPortId,wb],
   [b,cb.lanPortId,lb,target,dstPort[0].id,ti]
- ]){
+ ].filter(Boolean)){
   const checked=segment(registry,left,lp,lip,right,rp,rip);
   if(!checked.success)return checked;
  }

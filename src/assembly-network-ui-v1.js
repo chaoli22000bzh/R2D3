@@ -19,6 +19,34 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   notice.textContent=message;
   notice.dataset.success=String(r.status==="applied");
  }
+ function renderVpn(assets){
+  const candidates=assets.filter(a=>a.id!==assetId&&a.routerConfig?.remoteVpn);
+  if(!candidates.length)return;
+  const tunnel=assembly.query({type:"network.vpn.remote.status",clientId:assetId});
+  const form=el("div");form.className="park-fields";
+  if(tunnel.connected){
+   form.append(el("p","VPN connecté · "+tunnel.session.vpnAddress),
+    button("Déconnecter le VPN",()=>act("network.vpn.remote.disconnect",{})));
+  }else{
+   const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],"");
+   const address=input("network-vpn-ip","","16ch"),remotePort=input("network-vpn-port","","7ch");
+   remotePort.type="number";remotePort.min=1;remotePort.max=65535;
+   const protocol=select("network-vpn-protocol",[["tcp","TCP"],["udp","UDP"]],"tcp");
+   const username=input("network-vpn-user","","16ch"),password=input("network-vpn-password","","16ch");
+   password.type="password";
+   router.onchange=()=>{
+    const server=candidates.find(a=>a.id===router.value),config=server?.routerConfig.remoteVpn;
+    address.value=server?.routerConfig.interfaces[config?.wanPortId]?.address??"";
+    remotePort.value=config?.transport?.port??"";protocol.value=config?.transport?.protocol??"tcp";
+   };
+   form.append(label("Service VPN",router),label("Adresse distante",address),label("Protocole",protocol),
+    label("Port distant",remotePort),label("Utilisateur",username),label("Mot de passe fictif",password),
+    button("Connecter le VPN",()=>act("network.vpn.remote.connect",{routerId:router.value,clientPortId:portId,
+     serverAddress:address.value.trim(),port:remotePort.value?Number(remotePort.value):undefined,
+     protocol:protocol.value,username:username.value.trim(),password:password.value})));
+  }
+  body.append(el("h3","VPN nomade"),form);
+ }
  function render(){
   const assets=assembly.query({type:"asset.list"}).assets;
   if(!assets.some(a=>a.id===assetId))assetId="";
@@ -27,13 +55,14 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   body.replaceChildren(label("Équipement",assetsSelect));
   if(!assetId)return;
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
+  const physical=assets.find(a=>a.id===assetId).ports;
   const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
+  for(const p of physical.filter(p=>p.type==="cellular"&&!ports.some(q=>q.id===p.id)))ports.push(p);
   if(!ports.some(p=>p.id===portId))portId="";
-  const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":"Ethernet")+")"])],portId);
+  const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":p.type==="cellular"?"Mobile":"Ethernet")+")"])],portId);
   portSelect.onchange=()=>{portId=portSelect.value;render();};body.append(label("Interface",portSelect));
   const mapping=new Map(assembly.query({type:"network.projection"}).mapping.map(m=>[m.portId,m]));
   const configured=new Map(ports.map(p=>[p.id,p]));
-  const physical=assets.find(a=>a.id===assetId).ports;
   for(const p of physical.filter(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type))){
    const association=p.type==="wifi"?assembly.query({type:"network.wifi.association",targetId:assetId,portId:p.id}):null;
    const peer=association?.success?assets.find(a=>a.id===association.apId):null;
@@ -45,6 +74,19 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
    line.dataset.interfaceSummary=p.id;body.append(line);
   }
   const port=ports.find(p=>p.id===portId);if(!port)return;
+  if(port.type==="cellular"){
+   const mobile=assembly.query({type:"network.cellular.status",targetId:assetId,portId});
+   const sim=select("network-mobile-sim",[["","SIM absente"],["4G","SIM 4G"],["5G","SIM 5G"],["6G","SIM 6G"]],mobile.sim??"");
+   const active=el("input");active.type="checkbox";active.checked=mobile.active;
+   const update=()=>{active.disabled=!sim.value;if(!sim.value)active.checked=false;};
+   sim.onchange=update;update();
+   body.append(label("Carte SIM",sim),label("Connexion mobile",active),
+    button("Appliquer",()=>act("network.cellular.configure",{portId,sim:sim.value||null,active:active.checked})),
+    el("p",mobile.connected?"Connecté · "+mobile.configuration.address+"/"+mobile.configuration.prefix:
+     !mobile.sim?"SIM absente":mobile.active?"Connexion indisponible":"Connexion désactivée"));
+   renderVpn(assets);
+   return;
+  }
   const m=mapping.get(portId);
   body.append(el("p","État équipement : "+(m?.administrativeStatus??"inconnu")));
   if(m?.configurationDeferred){body.append(el("p","Configuration dédiée à un lot ultérieur."));return;}
@@ -75,6 +117,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
    const ap=select("network-ap",[["","Choisir une borne"],...choices],w?.association?w.association.apId+"|"+w.association.ssidId:"");
    body.append(label("Borne",ap),button("Connecter",()=>{const [apId,ssidId]=ap.value.split("|");if(apId&&ssidId)act("network.wifi.connect",{portId,apId,ssidId});}),button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
   }
+  renderVpn(assets);
  }
  const unsubscribe=assembly.subscribe(render);render();return {selectAsset(id){assetId=id;portId="";render();return assetId===id;},destroy(){unsubscribe();root.replaceChildren();}};
 }

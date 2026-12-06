@@ -32,7 +32,7 @@ const configOf=(r)=>r?.routerConfig?.remoteVpn||null;
 export function getRemoteVpnConfig(registry,routerId){
  const r=router(registry,routerId);return r?clone(configOf(r)):null;
 }
-export function configureRemoteVpn(registry,routerId,{wanPortId,lanPortId,vpnNetwork,vpnPrefix,username,password,accounts,dnsServer="",dnsServers,enabled=false}={}){
+export function configureRemoteVpn(registry,routerId,{wanPortId,lanPortId,vpnNetwork,vpnPrefix,username,password,accounts,dnsServer="",dnsServers,transport,enabled=false}={}){
  const r=router(registry,routerId);
  if(!r)return fail("router_missing","Routeur introuvable");
  const wan=iface(r,wanPortId),lan=iface(r,lanPortId);
@@ -56,7 +56,9 @@ export function configureRemoteVpn(registry,routerId,{wanPortId,lanPortId,vpnNet
   return fail("dns_invalid","DNS incorrect : deux adresses maximum, sans doublon");
  const capacity=(2**(32-pool.prefix))-2;
  if(users.length>capacity)return fail("vpn_pool_full","Réseau VPN trop petit pour les comptes");
- const settings={wanPortId,lanPortId,vpnNetwork,vpnPrefix,accounts:users.map(u=>({username:u.username.trim(),password:u.password,enabled:u.enabled})),dnsServers:[...dns],enabled};
+ if(transport!==undefined&&(!["tcp","udp"].includes(transport?.protocol)||!Number.isInteger(transport.port)||transport.port<1||transport.port>65535))
+  return fail("transport_invalid","Protocole ou port du service VPN invalide");
+ const settings={wanPortId,lanPortId,vpnNetwork,vpnPrefix,...(transport?{transport:{protocol:transport.protocol,port:transport.port}}:{}),accounts:users.map(u=>({username:u.username.trim(),password:u.password,enabled:u.enabled})),dnsServers:[...dns],enabled};
  const updated=clone(r.routerConfig);updated.remoteVpn=settings;
  const done=registry.setAssetRouterConfig(routerId,updated);
  return done.success?{success:true,config:clone(settings)}:fail("config_rejected",done.message||"Configuration refusée");
@@ -81,12 +83,17 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  const users=cfg.accounts??[{username:cfg.username,password:cfg.password,enabled:true}];
  const index=users.findIndex(u=>u.username===username&&u.password===password&&u.enabled!==false);
  if(index<0)return fail("wrong_credentials","Identifiant ou mot de passe incorrect");
- const clientPorts=client.ports.filter(p=>p.type==="ethernet-rj45");
+ if(typeof registry.observeRemoteVpnWan==="function"){
+  const observed=registry.observeRemoteVpnWan({assetId:clientId},{assetId:routerId,portId:cfg.wanPortId});
+  if(!observed.success)return fail("network_down",observed.reason);
+ }else{
+ const clientPorts=client.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
  if(clientPorts.length!==1||!registry.explorePhysicalPath(clientPorts[0].id,cfg.wanPortId).connected)
   return fail("network_down","Routeur VPN inaccessible");
  const ci=addresses?.[clientId],wi=subnet(wan.address,wan.prefix),cn=subnet(ci?.address,ci?.prefix);
  if(!cn||!wi||cn.network!==wi.network||cn.prefix!==wi.prefix||ci.gateway!==wan.address)
   return fail("network_down","Adresse IP ou passerelle incorrecte");
+ }
  const pool=subnet(cfg.vpnNetwork,cfg.vpnPrefix);
  if(!pool)return fail("config_invalid","Plage VPN incorrecte");
  // Une IPv4 stable et distincte par compte autorisé dans ce lot.
@@ -136,7 +143,9 @@ export function observeRemoteVpnPing(registry,session,targetId,addresses){
   return fail("vpn_changed","Configuration VPN modifiée");
  const lan=iface(r,cfg.lanPortId),net=subnet(lan?.address,lan?.prefix),ip=addresses?.[targetId]?.address;
  if(!net||!inSubnet(ip,net))return fail("wrong_destination","Machine hors du réseau interne");
- const check=observeRouterPing(registry,session.routerId,session.clientId,targetId,addresses);
+ const check=typeof registry.observeRemoteVpnLan==="function"?
+  registry.observeRemoteVpnLan({assetId:session.routerId,portId:cfg.lanPortId},targetId,addresses[targetId]):
+  observeRouterPing(registry,session.routerId,session.clientId,targetId,addresses);
  return check.success?{success:true,status:"ok",reason:"Réponse du PC distant",vpnAddress:session.vpnAddress}:fail(check.status==="unavailable"?"unsupported":"unreachable",check.reason||"Réseau inaccessible");
 }
 

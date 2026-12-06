@@ -7,12 +7,15 @@ export function createCablingAdapter(assembly,commandId){
   return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};
  };
  return {
+  getInternet:()=>query("internet.object").internet,
   listPlaces:()=>query("place.list").places,listAssets:()=>query("asset.list").assets,
   listPanels:()=>query("infrastructure.list").panels,listWallOutlets:()=>query("infrastructure.list").outlets,
   listCables:()=>query("cable.list").cables,listCablePoints:()=>query("cable.points").points,
   cableConnectors:()=>query("cable.connectors").connectors,
   explorePhysicalPath:(fromPortId,toPortId)=>query("cable.path",{fromPortId,toPortId}),
   connectNewCable:(fromPortId,toPortId)=>act("cable.connect","registry",{fromPortId,toPortId}),
+  addInternetPort:type=>act("cable.internet.add","registry",{type}),
+  removeInternetPort:portId=>act("cable.internet.remove","registry",{portId}),
   createCable:p=>act("cable.create","registry",p),
   connectCableEnd:(id,end,portId)=>act("cable.attach",id,{end,portId}),
   disconnectCableEnd:(id,end)=>act("cable.detach",id,{end}),
@@ -55,6 +58,9 @@ export function mountAssemblyCabling({root,assembly,commandId}){
   });
  }
  controls.append(button("Créer un câble libre",()=>{const r=registry.createCable({connectors:connectors.map(s=>s.value)});if(r.success)selectedCable=r.cable.id;say(r);refresh();}),
+ button("Ajouter un point Internet RJ45",()=>{const r=registry.addInternetPort("ethernet-rj45");if(r.success)selectedPort=r.port.id;say(r);refresh();}),
+ button("Ajouter un point Internet LC",()=>{const r=registry.addInternetPort("ethernet-fibre");if(r.success)selectedPort=r.port.id;say(r);refresh();}),
+ button("Retirer le point Internet sélectionné",()=>{if(selectedPort){say(registry.removeInternetPort(selectedPort));refresh();}}),
  button("Annuler la sélection",()=>{pending=null;selectedPort=null;selectedCable=null;refresh();}));
  visual.id="cabling-visual";front.id="cabling-frontpanel";
  root.replaceChildren(title,controls,status,visual,el("h3","Façade de brassage"),front);

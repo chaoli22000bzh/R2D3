@@ -32,11 +32,15 @@ test("A2.5.2 : PAT Box et état HTTP effectif, coupure, restauration, observatio
  const server=r.createAsset(p.id,{name:"SRV"}).asset,port=server.ports[0].id,lan=box.boxConfig.ports.lanPortIds[0],c=r.createCable().cable;
  assert.ok(r.connectCableEnd(c.id,0,port).success);assert.ok(r.connectCableEnd(c.id,1,lan).success);
  assert.ok(r.setAssetInterfaceIpv4(server.id,port,{mode:"static",status:"connected",address:"192.168.1.110",prefix:24,gateway:"192.168.1.1",dns:[]}).success);
+ const client=r.createAsset(p.id,{name:"EXT"}).asset,clientPortId=client.ports[0].id;
+ const access=r.addInternetPort("ethernet-rj45").port;
+ assert.ok(r.connectNewCable(clientPortId,access.id,["rj45-male","rj45-male"]).success);
+ assert.ok(r.setAssetInterfaceIpv4(client.id,clientPortId,{mode:"static",status:"connected",address:"90.14.20.22",prefix:24,gateway:"90.14.20.1",dns:[]}).success);
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a252-box-web",scenarioVersion:"1",registry:r.exportState()};
  let h=createAssembly({scenario}),n=0;
  const facade=()=>createAssemblyAdminRegistry({assembly:h,commandId:()=>"web-"+(++n)});
  const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:"web-"+(++n),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
- const q=(patch={})=>h.query({type:"network.pat.inbound",gatewayId:box.id,wanAddress:r.getBoxWanEffective(box.id).address,externalAddress:"90.14.20.22",protocol:"tcp",port:8080,service:"http",...patch});
+ const q=(patch={})=>h.query({type:"network.pat.inbound",gatewayId:box.id,wanAddress:r.getBoxWanEffective(box.id).address,sourceId:client.id,sourcePortId:clientPortId,protocol:"tcp",port:8080,service:"http",...patch});
  const service=enabled=>cmd("network.setApplicationService",server.id,{portId:port,service:"http",enabled});
  assert.equal(q().success,false);
  const rule=addBoxPatRule(facade(),box.id,{protocol:"tcp",externalPort:8080,internalAddress:"192.168.1.110",internalPort:80});

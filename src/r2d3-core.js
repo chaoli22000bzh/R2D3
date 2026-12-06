@@ -634,8 +634,8 @@ function makeEngine(scenario, existing, options={}) {
       const client=next.objectsById[c.targetId], ip=client?.config.ipv4;
       if(!ip || ip.mode!=="dhcp")return fail("not_dhcp_client","Client DHCP inexistant");
       const prior=ip.lease!==null && ip.lease.expires>next.simulationClock;
-      const servers=Object.values(next.objectsById).filter(o=>dhcpPools(o.config).length && o.config.dhcpEnabled && dhcpPath(c.targetId,o.id,c.params.poolId));
-      const server=c.params.serverId?servers.find(o=>o.id===c.params.serverId):servers[0];
+      const candidates=c.params.serverId?[next.objectsById[c.params.serverId]]:Object.values(next.objectsById);
+      const server=candidates.find(o=>o&&dhcpPools(o.config).length && o.config.dhcpEnabled && dhcpPath(c.targetId,o.id,c.params.poolId));
       if(server && c.params.poolId===undefined && dhcpPools(server.config).length>1)
         return fail("dhcp_pool_required","Choisir la plage explicitement avant simulation VLAN");
       if(server){

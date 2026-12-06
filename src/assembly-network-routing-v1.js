@@ -1,6 +1,8 @@
 /* A2.4.3 : sélection de l'autorité L3 par domaines L2 démontrés.
  * Les règles de routage restent dans les moteurs historiques.
  */
+import {assemblyInterfaceIp,observePublicTransport} from "./assembly-internet-transport-v1.js";
+import {publicIpv4} from "./internet-addressing-v1.js";
 import {checkAssemblyConflicts,conflictFailure} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2,observeAssemblyEthernet,observeProvenEthernetIpv4} from "./assembly-network-ethernet-v1.js?v=1.3.0";
@@ -27,10 +29,14 @@ function observeRouterWanIcmp(registry,source,target){
  if(checkAssemblyConflicts(registry,[source,target]))return conflictFailure();
  return observeProvenEthernetIpv4(source,target,[ip,iface],l2);
 }
-export function observeAssemblyIp(registry,source,target){
+export function observeAssemblyIp(registry,source,target,{icmp=true}={}){
  if(!source||!target)return unknown("Interfaces clientes explicites requises");
- const wan=observeRouterWanIcmp(registry,source,target);
- if(wan)return wan;
+ const wan=icmp?observeRouterWanIcmp(registry,source,target):null;
+ if(wan?.success||source.assetId===target.assetId)return wan??fail("Interfaces d'un même hôte");
+ const targetAddress=assemblyInterfaceIp(registry,target)?.address;
+ const internetTarget=publicIpv4(targetAddress);
+ if(source.medium==="cellular"||target.medium==="cellular")
+  return observePublicTransport(registry,source,target,{icmp});
  const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
  const broken=paths.find(p=>!p.success);
  if(broken)return {status:broken.status,success:false,reason:broken.reason};
@@ -39,6 +45,9 @@ export function observeAssemblyIp(registry,source,target){
  const endpoints=paths.map(p=>p.endpoint);
  const l2=observeAssemblyLayer2(registry,...endpoints);
  const local=observeAssemblyEthernet(registry,source,target,l2);
+ if(l2.storm)return l2;
+ if(!l2.success&&internetTarget)return observePublicTransport(registry,source,target,{icmp});
+ if(wan)return wan;
  if(local.status!=="ok"||local.storm)return local;
  if(l2.success)return checkAssemblyConflicts(registry,[source,target])?conflictFailure():local;
  if(l2.status!=="ok"||l2.storm)return local;

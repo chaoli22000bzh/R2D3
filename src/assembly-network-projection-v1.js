@@ -1,9 +1,16 @@
 /* A2.2 : projection dérivée du registre, sans seconde topologie éditable. */
+import {internetPool} from "./internet-addressing-v1.js";
 import {createEngine} from "./r2d3-core.js?v=1.3.0";
 export const interfaceObjectId=(assetId,portId)=>assetId+"/interface/"+portId;
 export function projectAssemblyNetwork(registry,definition){
  const objects=[],links=[],mapping=[],deferred=[];
  const endpoints=new Map();
+ const excluded=registry.internetReservedAddresses();
+ function addInternetDhcp(id,domain,enabled){
+  objects.push({id:id+"/internet-dhcp",kind:"dhcp-server",name:"DHCP Internet",
+   ports:[],config:{dhcpPools:[internetPool(domain,excluded)],dhcpEnabled:enabled}});
+ }
+ for(const point of registry.getInternet().ports)addInternetDhcp(point.id,point,true);
  for(const asset of registry.listAssets()){
   // Les équipements actifs d'infrastructure ont leurs propres moteurs.
   const capabilities=asset.networkCapabilities??[];
@@ -33,7 +40,9 @@ export function projectAssemblyNetwork(registry,definition){
    objects.push({id:asset.id+"/box-lan-dhcp",assetId:asset.id,kind:"dhcp-server",name:asset.name+" / DHCP LAN",ports:[],config:{dhcpPools:c.lan.pools.map(({portId,...pool})=>pool),dhcpEnabled:asset.status==="En service"&&c.mode==="router"&&c.lan.dhcpEnabled}});
   }
   // WAN opérateur implicite : une seule adresse réservée par box, accessible sur LAN1 en bridge.
-  if(asset.boxConfig?.wan.mode==="dhcp"){
+  if(asset.boxConfig?.wanDomain&&asset.boxConfig.wan.mode==="dhcp")
+   addInternetDhcp(asset.id,asset.boxConfig.wanDomain,asset.status==="En service");
+  else if(asset.boxConfig?.wan.mode==="dhcp"){
    const wan=registry.getBoxWanEffective(asset.id);
    if(wan?.address&&wan.gateway)objects.push({id:asset.id+"/internet-dhcp",assetId:asset.id,kind:"dhcp-server",name:asset.name+" / DHCP Internet",ports:[],config:{dhcpPools:[{id:"internet-wan",start:wan.address,end:wan.address,prefix:wan.prefix,gateway:wan.gateway,dns:[...wan.dns],leaseSeconds:3600}],dhcpEnabled:asset.status==="En service"&&asset.boxConfig.mode==="bridge"}});
   }
@@ -45,7 +54,13 @@ export function projectAssemblyNetwork(registry,definition){
   for(const port of registry.listAssetNetworkInterfaces(asset.id)){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
    const config={macAddress:registry.getAssetInterfaceMac(asset.id,port.id)};
-   if(v&&!infrastructure){
+   const routerDhcp=(asset.routerConfig?.interfaces?.[port.id]?.role==="wan"||
+    asset.boxConfig?.wanDomain&&asset.boxConfig.ports.wanPortId===port.id)&&v?.mode==="dhcp";
+   if(port.type==="cellular"){
+    const mobile=asset.cellularConfig[port.id];
+    addInternetDhcp(port.id,mobile,asset.status==="En service"&&mobile.active);
+   }
+   if(v&&(!infrastructure||routerDhcp)){
     config.ipv4=v.mode==="static"?{mode:"static",address:v.address,prefix:v.prefix,interfaceId:port.id}:
      {mode:"dhcp",address:null,prefix:null,lease:null,interfaceId:port.id};
     config.networkOptions=v.mode==="static"?{gateway:v.gateway??null,dns:[...(v.dns??[])]}:{gateway:null,dns:[]};
@@ -66,7 +81,7 @@ export function projectAssemblyNetwork(registry,definition){
     ports:[{id:port.id,type:port.type==="wifi"?"wifi":"rj45"}],config});
    mapping.push({objectId:id,assetId:asset.id,portId:port.id,medium:port.type,
     administrativeStatus:asset.status,physicalOccupied:["ethernet-rj45","ethernet-fibre"].includes(port.type)&&!!port.connectedCableIds?.length,
-    radioAssociation:port.type==="wifi"?"not_evaluated":null,configurationDeferred:infrastructure});
+    radioAssociation:port.type==="wifi"?"not_evaluated":null,configurationDeferred:infrastructure&&!routerDhcp});
    if(["ethernet-rj45","ethernet-fibre"].includes(port.type))endpoints.set(port.id,{objectId:id,portId:port.id});
   }
  }

@@ -39,11 +39,13 @@ export function assemblyArpNextHop(registry,projection){
   if(!path.success)return null;
   const candidates=[];
   for(const a of registry.listAssets()){
-   if(a.status!=="En service"||!a.networkCapabilities?.includes("ipv4-router"))continue;
+   if(a.status!=="En service")continue;
+   const box=a.boxConfig;
+   if(box?box.mode!=="router":!a.networkCapabilities?.includes("ipv4-router"))continue;
    for(const p of a.ports){
-    const v=a.routerConfig?.interfaces?.[p.id];
-    if(v?.mode!=="static"||v.address!==src.gateway)continue;
-    const proof=observeAssemblyLayer2(registry,path.endpoint,p.id);
+    const v=box?(p.id===box.components.router.lanPortId?box.lan:null):a.routerConfig?.interfaces?.[p.id];
+    if(!v||(!box&&v.mode!=="static")||v.address!==src.gateway)continue;
+    const proof=observeAssemblyLayer2(registry,path.endpoint,box?{asset:a,vlanId:"box-lan"}:p.id);
     const mac=registry.getAssetInterfaceMac(a.id,p.id);
     if(proof.status==="ok"&&proof.success&&!proof.storm&&mac&&!checkAssemblyConflicts(registry,[{assetId:a.id,portId:p.id}]))candidates.push({address:v.address,mac});
    }

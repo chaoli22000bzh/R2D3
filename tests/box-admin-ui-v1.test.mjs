@@ -102,11 +102,12 @@ test("Box UI 05 : SSID et radios ont des enregistrements indépendants sur la m�
  assert.match(f.root.innerHTML,/data-form="box-radios"/);
 });
 
-test("Box WAN UI 01 : onglet Internet et attribution DHCP Orange simulée",()=>{
+test("Box WAN UI 01 : onglet Internet et attribution DHCP publique simulée",()=>{
  const f=setup();f.click({page:"wan"});
  assert.match(f.root.innerHTML,/data-form="box-wan"/);
- assert.match(f.root.innerHTML,/90.14.10.20/);
- assert.match(f.root.innerHTML,/90.14.10.1/);
+ const wan=f.registry.getBoxWanEffective(f.assetId);
+ assert.ok(f.root.innerHTML.includes(wan.address+"/"+wan.prefix));
+ assert.ok(f.root.innerHTML.includes("<dd>"+wan.gateway+"</dd>"));
  assert.match(f.root.innerHTML,/80.10.246.2/);
  assert.match(f.root.innerHTML,/80.10.246.129/);
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
@@ -122,11 +123,11 @@ test("Box WAN UI 02 : IPv4 statique dans la configuration commune",()=>{
  assert.match(f.root.innerHTML,/203.0.113.10/);
 });
 
-test("Box WAN UI 03 : statique prérempli à partir des paramètres Orange DHCP",()=>{
+test("Box WAN UI 03 : adresse réservée au DHCP absente des champs statiques",()=>{
  const f=setup();f.click({page:"wan"});
  f.change("[data-wan-mode]","static");
- assert.match(f.root.innerHTML,/name="address"[^>]+value="90.14.10.20"/);
- assert.match(f.root.innerHTML,/name="gateway"[^>]+value="90.14.10.1"/);
+ assert.match(f.root.innerHTML,/name="address"[^>]+value=""/);
+ assert.match(f.root.innerHTML,/name="gateway"[^>]+value=""/);
  assert.match(f.root.innerHTML,/name="dns1"[^>]+value="80.10.246.2"/);
  assert.match(f.root.innerHTML,/name="dns2"[^>]+value="80.10.246.129"/);
 });
@@ -140,7 +141,7 @@ test("Box état Internet 02 : connexion affichée après observation réseau pos
  let observation=null;const f=setup(()=>observation);
  f.click({page:"wan"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- observation={connected:true,wanAddress:"90.14.10.20"};
+ observation={connected:true,wanAddress:f.registry.getBoxWanEffective(f.assetId).address};
  f.ui.render();
  assert.match(f.root.innerHTML,/Connecté à Internet simulé/);
  f.click({page:"overview"});
@@ -150,7 +151,7 @@ test("Box état Internet 03 : preuve WAN erronée et box hors service",()=>{
  let observation={connected:true,wanAddress:"90.14.10.99"};
  const f=setup(()=>observation);f.click({page:"wan"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- observation={connected:true,wanAddress:"90.14.10.20"};
+ observation={connected:true,wanAddress:f.registry.getBoxWanEffective(f.assetId).address};
  good(f.registry.updateAsset(f.assetId,{status:"Hors service"}));
  f.ui.render();
  assert.match(f.root.innerHTML,/Box hors service/);

@@ -1,48 +1,81 @@
-/* A2.5.2 : publication HTTP/HTTPS, topologie assemblée en lecture seule. */
-import {observeBoxInboundPat} from "./box-pat-v1.js";
+/* Redirections explicites, trajet WAN et retour LAN observés séparément. */
 import {observeInboundPat} from "./router-pat-v1.js";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {checkAssemblyConflicts,conflictFailure} from "./assembly-network-conflicts-v1.js?v=1.3.0";
-import {validBoxInternetLanClient,validBoxInternetWan} from "./box-internet-v1.js?v=1.3.0";
+import {validBoxInternetLanClient} from "./box-internet-v1.js?v=1.3.0";
+import {assemblyInterfaceIp,observePublicTransport,overlappingNetworks} from "./assembly-internet-transport-v1.js";
+import {interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
+import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 const fail=reason=>({status:"ok",success:false,reason});
 const unknown=reason=>({status:"unavailable",success:false,reason});
-export function observeAssemblyPat(registry,projection,request,engine){
+const servicePorts={http:80,https:443};
+
+export function observePatPath(registry,source,request,acceptTarget){
  const gateway=registry.getAsset(request.gatewayId);
  if(!gateway?.boxConfig&&!gateway?.routerConfig)return unknown("Passerelle inconnue");
  if(gateway.status!=="En service")return fail("Passerelle hors service");
- const isBox=!!gateway.boxConfig;
- if(isBox&&gateway.boxConfig.mode==="bridge")return fail("PAT désactivé en mode Bridge");
- const rules=isBox?gateway.boxConfig.patRules:gateway.routerConfig.patRules;
- const matched=(rules??[]).filter(r=>r.enabled&&r.protocol===request.protocol&&r.externalPort===Number(request.port)&&
-  (isBox?registry.getBoxWanEffective(gateway.id)?.address===request.wanAddress:
-   gateway.routerConfig.interfaces[r.wanPortId]?.address===request.wanAddress));
- if(matched.length!==1)return fail("Aucune redirection PAT active et unique");
- const rule=matched[0];
- const candidates=projection.mapping.filter(m=>!m.configurationDeferred&&m.medium==="ethernet-rj45"&&m.administrativeStatus==="En service").map(m=>({m,ip:registry.listAssetNetworkInterfaces(m.assetId).find(p=>p.id===m.portId)?.ipv4})).filter(x=>x.ip?.address===rule.internalAddress);
- const internal=isBox?gateway.boxConfig.ports.lanPortIds:gateway.ports.filter(p=>["lan","dmz"].includes(gateway.routerConfig.interfaces[p.id]?.role)).map(p=>p.id);
- const reachable=candidates.flatMap(x=>internal.filter(p=>observeAssemblyLayer2(registry,x.m.portId,isBox?{asset:gateway,vlanId:"box-lan"}:p).success).map(p=>({...x,gatewayPort:p})));
- // Le LAN composite est un domaine unique : les prises ne sont pas des routes distinctes.
- const targets=isBox?[...new Map(reachable.map(x=>[x.m.objectId,x])).values()]:reachable;
- if(targets.length!==1)return fail("Destination publiée absente, inaccessible ou ambiguë");
- const {m,ip,gatewayPort}=targets[0];
- const serviceEngine={query:q=>engine.query({...q,targetId:m.objectId})};
- const selected=new Map([[m.assetId,m.portId]]);
- const view={getAsset:id=>{const a=registry.getAsset(id);return a&&selected.has(id)?{...a,ports:a.ports.filter(p=>p.id===selected.get(id))}:a;},
-  getBoxWanEffective:id=>registry.getBoxWanEffective(id),
-  setBoxPatRules:()=>{throw Error("Observation en lecture seule");},
-  explorePhysicalPath:(from,to)=>({connected:from===m.portId&&to===gatewayPort})};
- if(isBox){
-  if(!validBoxInternetWan(registry.getBoxWanEffective(gateway.id))||!validBoxInternetLanClient(ip,gateway.boxConfig.lan))return fail("Adressage ou passerelle invalide");
-  if(checkAssemblyConflicts(registry,[m,{assetId:gateway.id,portId:gateway.boxConfig.components.router.lanPortId}]))return conflictFailure();
-  const result=observeBoxInboundPat(view,gateway.id,{...request,targetId:m.assetId,targetAddress:ip.address,targetGateway:ip.gateway},serviceEngine);
-  return {status:"ok",...result};
+ if(gateway.boxConfig?.mode==="bridge")return fail("PAT désactivé en mode Bridge");
+ if(!source||source.assetId===gateway.id)return unknown("Interface WAN cliente explicite requise");
+ const rules=gateway.boxConfig?.patRules??gateway.routerConfig?.patRules??[];
+ const matches=rules.filter(r=>r.enabled&&r.protocol===request.protocol&&r.externalPort===Number(request.port)&&
+  assemblyInterfaceIp(registry,{assetId:gateway.id,portId:r.wanPortId})?.address===request.wanAddress);
+ if(matches.length!==1)return fail("Aucune redirection PAT active et unique");
+ const rule=matches[0],wan={assetId:gateway.id,portId:rule.wanPortId};
+ const external=observePublicTransport(registry,source,wan);
+ if(!external.success)return external;
+ const lan=gateway.boxConfig?
+  [{id:gateway.boxConfig.components.router.lanPortId,iface:gateway.boxConfig.lan,endpoint:{asset:gateway,vlanId:"box-lan"}}]:
+  Object.entries(gateway.routerConfig.interfaces).filter(([,iface])=>iface.mode==="static"&&["lan","dmz"].includes(iface.role))
+   .map(([id,iface])=>({id,iface,endpoint:id}));
+ const wanIp=assemblyInterfaceIp(registry,wan),candidates=[];
+ for(const a of registry.listAssets()){
+  if(a.status!=="En service"||[gateway.id,source.assetId].includes(a.id))continue;
+  for(const p of registry.listAssetNetworkInterfaces(a.id)){
+   const target={assetId:a.id,portId:p.id,medium:p.type};
+   if(p.ipv4?.address!==rule.internalAddress)continue;
+   const path=p.type==="wifi"?observeWifiAttachment(registry,a.id,p.id):{success:true,endpoint:p.id};
+   if(!path.success)continue;
+   for(const l of lan){
+    if(!overlappingNetworks(l.iface,wanIp)&&validBoxInternetLanClient(p.ipv4,l.iface)&&observeAssemblyLayer2(registry,path.endpoint,l.endpoint).success)
+     candidates.push({target,interfaceId:l.id});
+   }
+  }
  }
- const source=projection.mapping.find(x=>x.assetId===request.sourceId&&x.portId===request.sourcePortId&&!x.configurationDeferred&&x.medium==="ethernet-rj45");
- if(!source||source.assetId===m.assetId||source.administrativeStatus!=="En service")return unknown("Interface WAN cliente explicite requise");
- const sourceIp=registry.listAssetNetworkInterfaces(source.assetId).find(p=>p.id===source.portId)?.ipv4;
- if(!sourceIp?.address||!observeAssemblyLayer2(registry,source.portId,rule.wanPortId).success)return fail("Source non raccordée au WAN");
- if(checkAssemblyConflicts(registry,[source,m,{assetId:gateway.id,portId:rule.wanPortId},{assetId:gateway.id,portId:gatewayPort}]))return conflictFailure();
- selected.set(source.assetId,source.portId);
- view.explorePhysicalPath=(from,to)=>({connected:from===m.portId&&to===gatewayPort||from===source.portId&&to===rule.wanPortId});
- return observeInboundPat(view,gateway.id,source.assetId,m.assetId,{[source.assetId]:sourceIp,[m.assetId]:ip},request,serviceEngine);
+ if(candidates.length!==1)return fail("Destination publiée absente, inaccessible ou ambiguë");
+ const {target,interfaceId}=candidates[0];
+ if(!acceptTarget(target,rule))return fail("Protocole, port ou service interne incompatible");
+ if(checkAssemblyConflicts(registry,[target,{assetId:gateway.id,portId:interfaceId},wan]))return conflictFailure();
+ return {status:"ok",success:true,target,rule,external};
+}
+
+export function observeAssemblyPat(registry,projection,request,engine){
+ const source=projection.mapping.find(x=>x.assetId===request.sourceId&&x.portId===request.sourcePortId&&!x.configurationDeferred);
+ const status=target=>engine.query({type:"network.applicationService",targetId:interfaceObjectId(target.assetId,target.portId),service:request.service});
+ const gateway=registry.getAsset(request.gatewayId);
+ // L'ancien laboratoire routeur peut placer un client sur le même segment WAN.
+ // Utiliser son moteur historique seulement quand cette liaison est démontrée.
+ if(source&&gateway?.routerConfig){
+  const wan=Object.entries(gateway.routerConfig.interfaces).find(([port,iface])=>iface.role==="wan"&&iface.address===request.wanAddress&&
+   observeAssemblyLayer2(registry,source.portId,port).success);
+  if(wan){
+   const rule=gateway.routerConfig.patRules?.find(r=>r.enabled&&r.wanPortId===wan[0]&&r.protocol===request.protocol&&r.externalPort===Number(request.port));
+   const candidates=rule?projection.mapping.filter(m=>!m.configurationDeferred&&m.assetId!==source.assetId&&m.administrativeStatus==="En service"&&
+    assemblyInterfaceIp(registry,m)?.address===rule.internalAddress&&
+    Object.entries(gateway.routerConfig.interfaces).some(([port,iface])=>["lan","dmz"].includes(iface.role)&&observeAssemblyLayer2(registry,m.portId,port).success)):[];
+   if(candidates.length!==1)return fail("Destination publiée absente, inaccessible ou ambiguë");
+   const target=candidates[0];
+   if(checkAssemblyConflicts(registry,[source,target,{assetId:gateway.id,portId:wan[0]}]))return conflictFailure();
+   const selected=new Map([[source.assetId,source.portId],[target.assetId,target.portId]]);
+   const view={getAsset(id){const a=registry.getAsset(id);return a&&selected.has(id)?{...a,ports:a.ports.filter(p=>p.id===selected.get(id))}:a;},
+    explorePhysicalPath:(from,to)=>({connected:observeAssemblyLayer2(registry,from,to).success})};
+   return observeInboundPat(view,gateway.id,source.assetId,target.assetId,
+    {[source.assetId]:assemblyInterfaceIp(registry,source),[target.assetId]:assemblyInterfaceIp(registry,target)},request,{query:()=>status(target)});
+  }
+ }
+ const path=observePatPath(registry,source,request,(_target,rule)=>rule.protocol==="tcp"&&rule.internalPort===servicePorts[request.service]);
+ if(!path.success)return path;
+ if(status(path.target).status!=="available")return fail("Service interne absent ou arrêté");
+ return {status:"ok",success:true,reason:"Service publié joignable",ruleId:path.rule.id,
+  destination:{assetId:path.target.assetId,address:path.rule.internalAddress,port:path.rule.internalPort},
+  public:{address:request.wanAddress,port:path.rule.externalPort,protocol:path.rule.protocol}};
 }

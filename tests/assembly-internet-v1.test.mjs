@@ -1,0 +1,337 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
+import {projectActivePark} from "../src/archir-core-v1.js";
+import {configureRouterPort} from "../src/router-interfaces-v1.js";
+import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
+import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
+import {addBoxPatRule} from "../src/box-pat-v1.js";
+import {addRouterPatRule} from "../src/router-pat-v1.js";
+import {classifyIPv4} from "../vendor/ipcalc/address-classification.js";
+import {isAutomaticInternetAddress,staticInternetPlan} from "../src/internet-addressing-v1.js";
+
+const yes=r=>{assert.equal(r.success,true,JSON.stringify(r));return r;};
+const port=a=>a.ports[0].id;
+const endpoint=(a,portId=port(a))=>({assetId:a.id,portId});
+const wireTypes={"ethernet-rj45":"rj45-male","ethernet-fibre":"lc-plug"};
+function fixture(){
+ const r=createAssetRegistry();
+ const profiles=new Map();
+ function host(name,type="ethernet-rj45",capability){
+  const key=[type,capability].filter(Boolean).join(" ");
+  if(!profiles.has(key)){
+   const profile=yes(r.createProfile("Hôte "+key)).profile;
+   yes(r.addPortGroup(profile.id,{type,prefix:"P",start:1,count:1}));
+   if(capability)yes(r.setProfileNetworkCapability(profile.id,capability,true));
+   profiles.set(key,profile);
+  }
+  return yes(r.createAsset(profiles.get(key).id,{name})).asset;
+ }
+ function wire(a,b,type="ethernet-rj45"){
+  return yes(r.connectNewCable(a,b,[wireTypes[type],wireTypes[type]])).cable;
+ }
+ function attach(a,type="ethernet-rj45",portId=port(a)){
+  const point=yes(r.addInternetPort(type)).port;
+  return {point,cable:wire(portId,point.id,type)};
+ }
+ function ip(a,address,prefix,gateway,portId=port(a)){
+  yes(r.setAssetInterfaceIpv4(a.id,portId,address?{mode:"static",status:"connected",address,prefix,gateway,dns:["192.0.2.1"]}:
+   {mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ }
+ function router(name,wanType="ethernet-rj45",twoWan=false){
+  const profile=yes(r.createProfile(name+" profil")).profile;
+  yes(r.addPortGroup(profile.id,{type:wanType,prefix:"W",start:1,count:twoWan?2:1}));
+  yes(r.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"L",start:1,count:1}));
+  yes(r.setProfileNetworkCapability(profile.id,"ipv4-router",true));
+  const a=yes(r.createAsset(profile.id,{name})).asset;
+  if(twoWan)yes(configureRouterPort(r,a.id,a.ports[1].id,{role:"wan",mode:"dhcp"}));
+  return a;
+ }
+ function routerIp(a,p,role,address,prefix,gateway){
+  yes(configureRouterPort(r,a.id,a.ports[p].id,{role,mode:"static",address,prefix,gateway}));
+ }
+ function assemble(services=[]){
+  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"internet-v1",scenarioVersion:"1",registry:r.exportState(),internetServices:services};
+  let h=createAssembly({scenario}),command=0;
+  const dispatch=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"act-"+(++command),type,targetId,params});
+  const act=(...args)=>{const a=dispatch(...args);assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+  const query=(type,params)=>h.query({type,...params});
+  const probe=(source,target,type="network.ping",extra={})=>query(type,{sourceId:source.assetId,sourcePortId:source.portId,
+   targetId:target.assetId,targetPortId:target.portId,...extra});
+  return {query,dispatch,act,probe,state:()=>h.exportState(),current:()=>h,restore(saved=h.exportState()){h=createAssembly({scenario,savedState:saved});}};
+ }
+ return {r,host,attach,wire,ip,router,routerIp,assemble};
+}
+const catalog=[{id:"catalogue",address:"80.10.246.50",kind:"http",available:true}];
+const internet=(h,a,address=catalog[0].address,service="http")=>h.query("network.internet",{sourceId:a.id,sourcePortId:port(a),targetAddress:address,service});
+const readIp=(h,a,p=port(a))=>h.query("network.interfaces",{targetId:a.id}).interfaces.find(x=>x.id===p).ipv4;
+const service=(h,a,enabled=true)=>h.act("network.setApplicationService",a.id,{portId:port(a),service:"http",enabled});
+
+test("R-INT-01 · objet unique, cuivre et fibre séparés, débranchement et restauration",()=>{
+ const f=fixture(),a=f.host("Cuivre"),b=f.host("Fibre","ethernet-fibre"),box=yes(f.r.createBoxComposite("Box")).asset;
+ const x=f.attach(a),y=f.attach(b,"ethernet-fibre");
+ assert.equal(f.r.connectNewCable(x.point.id,y.point.id,["rj45-male","lc-plug"]).success,false);
+ const h=f.assemble(),q=(fromPortId,toPortId)=>h.query("cable.path",{fromPortId,toPortId}).connected;
+ assert.equal(q(port(a),x.point.id),true);
+ assert.equal(q(port(b),y.point.id),true);
+ assert.equal(q(x.point.id,y.point.id),false);
+ assert.equal(h.probe(endpoint(a),endpoint(b),"network.layer2").success,false);
+ const model=projectActivePark(h.current());
+ assert.equal(model.nodes.filter(n=>n.kind==="internet").length,1);
+ assert.ok(model.edges.some(e=>e.kind==="internet"&&e.ends[0].node===box.id));
+ assert.ok(model.edges.some(e=>e.medium==="fibre"&&e.cableIds.includes(y.cable.id)));
+ h.act("cable.detach",x.cable.id,{end:1});assert.equal(q(port(a),x.point.id),false);
+ h.restore();h.act("cable.attach",x.cable.id,{end:1,portId:x.point.id});assert.equal(q(port(a),x.point.id),true);
+});
+
+test("R-INT-02 · attributions publiques, multi-WAN, bail conservé et plage sans plafond de 210",()=>{
+ const f=fixture(),router=f.router("Deux WAN","ethernet-rj45",true),box=yes(f.r.createBoxComposite("Box")).asset;
+ const a=f.host("Client"),b=f.host("Serveur","ethernet-fibre");
+ const first=f.attach(a);
+ f.attach(b,"ethernet-fibre");f.attach(router);f.attach(router,"ethernet-rj45",router.ports[1].id);
+ f.ip(a);f.ip(b);
+ const allAddresses=new Set();
+ // 211 box distinctes traversent la création et le moteur DHCP du registre.
+ for(let i=0;i<211;i++){
+  const id=yes(f.r.createBoxComposite("Box "+i)).asset.id;
+  const address=f.r.getBoxWanEffective(id).address;
+  assert.ok(isAutomaticInternetAddress(address));allAddresses.add(address);
+ }
+ assert.equal(allAddresses.size,211);
+ const h=f.assemble();
+ const ips=[readIp(h,a),readIp(h,b),readIp(h,router),readIp(h,router,router.ports[1].id),h.query("network.box.wan",{targetId:box.id}).configuration];
+ assert.equal(new Set(ips.map(x=>x.address)).size,ips.length);
+ assert.ok(new Set(ips.map(x=>x.prefix)).size>1);
+ for(const ip of ips){assert.equal(classifyIPv4(ip.address).type,"global");assert.ok(isAutomaticInternetAddress(ip.address));assert.notEqual(ip.address,ip.gateway);}
+ const before=readIp(h,a).address;
+ h.act("cable.detach",first.cable.id,{end:1});
+ assert.equal(readIp(h,a).address,before);
+ h.restore();
+ h.act("cable.attach",first.cable.id,{end:1,portId:first.point.id});
+ assert.equal(readIp(h,a).address,before);
+});
+
+test("R-INT-03 et 04 · transport bidirectionnel, NAT de box et prochain saut ARP canonique",()=>{
+ const f=fixture(),a=f.host("Client LAN"),b=f.host("Serveur public","ethernet-fibre"),box=yes(f.r.createBoxComposite("Box")).asset;
+ const lan=box.boxConfig.lan;
+ const link=f.wire(port(a),box.boxConfig.ports.lanPortIds[0]);
+ f.ip(a,"192.168.1.110",24,lan.address);
+ const wan=f.attach(b,"ethernet-fibre");f.ip(b,"94.81.10.20",24,"94.81.10.1");
+ const h=f.assemble(),ping=()=>h.probe(endpoint(a),endpoint(b));
+ const route=yes(ping());
+ assert.equal(route.nat.internalAddress,"192.168.1.110");
+ assert.equal(route.returnAddress,"192.168.1.110");
+ assert.equal(route.nat.externalAddress,h.query("network.box.wan",{targetId:box.id}).configuration.address);
+ assert.equal(internet(h,a,"94.81.10.20").success,false);
+ service(h,b);yes(internet(h,a,"94.81.10.20"));
+ const saved=h.state();
+ h.act("network.arpLearn",a.id,{portId:port(a),peerId:b.id,peerPortId:port(b)});
+ const arp=h.query("network.arpTable",{sourceId:a.id,sourcePortId:port(a)}).entries;
+ assert.equal(arp.length,1);assert.equal(arp[0].address,lan.address);
+ assert.equal(arp[0].mac.toUpperCase(),f.r.getAssetInterfaceMac(box.id,box.boxConfig.components.router.lanPortId));
+ assert.notEqual(arp[0].mac.toUpperCase(),f.r.getAssetInterfaceMac(b.id,port(b)));
+ assert.equal(internet(h,a,"94.81.10.22").success,false);
+ h.act("cable.detach",wan.cable.id,{end:1});assert.equal(ping().success,false);
+ h.act("cable.attach",wan.cable.id,{end:1,portId:wan.point.id});yes(ping());
+ h.act("cable.detach",link.id,{end:1});assert.equal(ping().success,false);
+ h.restore(saved);yes(ping());
+});
+
+test("R-INT-03 · adresses statiques, erreurs de retour et conflits entre points Internet",()=>{
+ const f=fixture(),a=f.host("A"),b=f.host("B","ethernet-fibre"),c=f.host("C");
+ f.attach(a);f.attach(b,"ethernet-fibre");f.attach(c);
+ f.ip(a,"93.15.10.44",24,"93.15.10.1");f.ip(b,"94.81.10.20",24,"94.81.10.1");
+ const h=f.assemble(),ping=(x,y)=>h.probe(endpoint(x),endpoint(y));
+ const set=(x,address,prefix,gateway)=>h.act("network.ipv4.set",x.id,{portId:port(x),configuration:{mode:"static",status:"connected",address,prefix,gateway,dns:[]}});
+ yes(ping(a,b));yes(ping(b,a));
+ assert.deepEqual(staticInternetPlan("94.81.10.20",24),{network:"94.81.10.0",prefix:24,gateway:"94.81.10.1"});
+ set(b,"94.81.10.20",24,"94.81.10.254");assert.equal(ping(a,b).success,false);
+ set(b,"94.81.10.20",25,"94.81.10.254");assert.equal(ping(a,b).success,false);
+ set(b,"94.81.10.20",24,"94.81.10.1");yes(ping(a,b));
+ set(c,"94.81.10.20",24,"94.81.10.1");assert.equal(ping(a,b).conflict,true);
+});
+
+test("R-INT-05 · VPN site à site cuivre/LC, clé et coupure avec retour",()=>{
+ const f=fixture(),a=f.router("RTR A"),b=f.router("RTR B","ethernet-fibre"),x=f.host("LAN A"),y=f.host("LAN B","ethernet-rj45","dns-server");
+ f.routerIp(a,0,"wan","93.15.10.44",24,"93.15.10.1");
+ f.routerIp(b,0,"wan","94.81.10.20",24,"94.81.10.1");
+ f.routerIp(a,1,"lan","192.168.10.1",24);f.routerIp(b,1,"lan","192.168.20.1",24);
+ f.ip(x,"192.168.10.10",24,"192.168.10.1");f.ip(y,"192.168.20.10",24,"192.168.20.1");
+ yes(f.r.setAssetInterfaceIpv4(x.id,port(x),{mode:"static",status:"connected",address:"192.168.10.10",prefix:24,
+  gateway:"192.168.10.1",dns:["192.168.20.10"]}));
+ yes(f.r.setAssetDnsServerConfig(y.id,{assetId:y.id,enabled:true,zones:[
+  {domain:"intersites.test",records:[{name:"srv.intersites.test",type:"A",value:"192.168.20.10",ttl:120}]}
+ ]}));
+ f.wire(port(x),a.ports[1].id);f.wire(port(y),b.ports[1].id);
+ f.attach(a);const wan=f.attach(b,"ethernet-fibre");
+ for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]]){
+  yes(configureSiteVpn(f.r,router.id,{wanPortId:port(router),lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"exercice",enabled:true}));
+ }
+ const h=f.assemble(),ping=()=>h.probe(endpoint(x),endpoint(y));
+ const resolve=()=>h.query("network.dns.resolve",{targetId:x.id,portId:port(x),name:"srv.intersites.test"});
+ yes(ping());yes(h.probe(endpoint(y),endpoint(x)));
+ assert.equal(resolve().address,"192.168.20.10");
+ const valid=f.r.getAsset(b.id).routerConfig;
+ const configure=config=>h.act("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[config]});
+ configure({...valid,siteVpn:{...valid.siteVpn,sharedKey:"erronée"}});assert.equal(ping().success,false);assert.equal(resolve().address,undefined);
+ configure(valid);yes(ping());
+ h.act("cable.detach",wan.cable.id,{end:1});assert.equal(ping().success,false);
+ h.act("cable.attach",wan.cable.id,{end:1,portId:wan.point.id});yes(ping());
+});
+
+for(const kind of ["box","routeur"])test("R-INT-06 · mobile, VPN interne publié par "+kind+", révocation et Internet indépendant",()=>{
+ const f=fixture(),mobile=f.host("Smartphone","cellular"),server=f.router("VPN"),target=f.host("Serveur LAN");
+ const gateway=kind==="box"?yes(f.r.createBoxComposite("Box")).asset:f.router("Passerelle");
+ const lanAddress=kind==="box"?"192.168.1.1":"192.168.44.1";
+ const outside=kind==="box"?f.r.getBoxWanEffective(gateway.id).address:"94.81.10.20";
+ const internal=kind==="box"?"192.168.1.80":"192.168.44.80";
+ const lanPort=kind==="box"?gateway.boxConfig.ports.lanPortIds[0]:gateway.ports[1].id;
+ if(kind==="routeur"){
+  f.routerIp(gateway,0,"wan",outside,24,"94.81.10.1");
+  f.routerIp(gateway,1,"lan",lanAddress,24);
+  f.attach(gateway);
+ }
+ f.routerIp(server,0,"wan",internal,24,lanAddress);
+ f.routerIp(server,1,"lan","192.168.20.1",24);
+ f.ip(target,"192.168.20.50",24,"192.168.20.1");
+ f.wire(lanPort,port(server));f.wire(server.ports[1].id,port(target));
+ const config={wanPortId:port(server),lanPortId:server.ports[1].id,vpnNetwork:"10.66.0.0",vpnPrefix:24,
+  transport:{protocol:"udp",port:37114},accounts:[{username:"user",password:"fictif",enabled:true}],enabled:true};
+ yes(configureRemoteVpn(f.r,server.id,config));
+ const opts={protocol:"udp",externalPort:37115,internalAddress:internal,internalPort:37114};
+ if(kind==="box")yes(addBoxPatRule(f.r,gateway.id,opts));
+ else yes(addRouterPatRule(f.r,gateway.id,{...opts,wanPortId:port(gateway)}));
+ const h=f.assemble(catalog),toggle=active=>h.act("network.cellular.configure",mobile.id,{portId:port(mobile),sim:"5G",active});
+ const status=()=>h.query("network.vpn.remote.status",{clientId:mobile.id});
+ const connect=(extra={})=>h.dispatch("network.vpn.remote.connect",mobile.id,{clientPortId:port(mobile),routerId:server.id,
+  serverAddress:outside,port:37115,protocol:"udp",username:"user",password:"fictif",...extra});
+ assert.equal(internet(h,mobile).success,false);
+ toggle(true);yes(internet(h,mobile));
+ assert.equal(connect({port:37116}).status,"rejected");assert.equal(connect({password:"erroné"}).status,"rejected");
+ assert.equal(connect().status,"applied");assert.equal(status().connected,true);
+ yes(h.probe(endpoint(mobile),endpoint(target)));
+ toggle(false);assert.equal(status().connected,false);assert.equal(internet(h,mobile).success,false);
+ toggle(true);assert.equal(status().connected,true);
+ const serverCfg=f.r.getAsset(server.id).routerConfig;
+ h.act("network.admin.configure",server.id,{operation:"setAssetRouterConfig",args:[
+  {...serverCfg,remoteVpn:{...serverCfg.remoteVpn,accounts:[{username:"user",password:"fictif",enabled:false}]}}
+ ]});
+ assert.equal(status().connected,false);assert.equal(h.probe(endpoint(mobile),endpoint(target)).success,false);
+ h.act("network.vpn.remote.disconnect",mobile.id,{});yes(internet(h,mobile));
+ const saved=h.state();h.restore(saved);
+ assert.equal(h.query("network.cellular.status",{targetId:mobile.id,portId:port(mobile)}).connected,true);
+ assert.equal(status().connected,false);assert.deepEqual(h.state(),saved);
+ assert.ok(projectActivePark(h.current()).edges.some(e=>e.kind==="cellular"));
+});
+
+test("R-INT-07 et 08 · catalogue, serveur réel, collisions, sauvegardes et lecture pure",()=>{
+ const f=fixture(),a=f.host("Client"),b=f.host("Web");
+ f.attach(a);f.attach(b);
+ f.ip(a,"93.15.10.44",24,"93.15.10.1");f.ip(b,"94.81.10.20",24,"94.81.10.1");
+ const h=f.assemble([...catalog,{id:"collision",address:"94.81.10.20",kind:"https",available:true}]);
+ service(h,b);yes(internet(h,a));
+ assert.equal(internet(h,a,"94.81.10.20").success,false);
+ assert.equal(internet(h,a,"94.81.10.20","https").success,false);
+ assert.equal(h.probe(endpoint(a),endpoint(b),"network.applicationReachability",{service:"http"}).status,"reachable");
+ service(h,b,false);
+ assert.equal(h.probe(endpoint(a),endpoint(b),"network.applicationReachability",{service:"http"}).status,"unreachable");
+ const saved=h.state();h.restore(saved);
+ assert.equal(internet(h,a,"94.81.10.20").success,false);yes(internet(h,a));
+ assert.deepEqual(h.state(),saved);
+});
+
+test("R-INT-02 · épuisement d’un domaine WAN, coupure, expiration et reprise DHCP",()=>{
+ const f=fixture(),profile=yes(f.r.createProfile("Commutateur WAN")).profile;
+ yes(f.r.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:7}));
+ yes(f.r.setProfileNetworkCapability(profile.id,"ethernet-switching",true));
+ const sw=yes(f.r.createAsset(profile.id,{name:"SW"})).asset;
+ f.r.addInternetPort("ethernet-rj45"); // Le second domaine utilise le préfixe /29.
+ const access=f.attach(sw);
+ const clients=Array.from({length:6},(_,i)=>{
+  const a=f.host("Client "+i);f.ip(a);f.wire(port(a),sw.ports[i+1].id);return a;
+ });
+ const h=f.assemble(),assigned=clients.filter(a=>isAutomaticInternetAddress(readIp(h,a).address));
+ assert.equal(assigned.length,5);
+ const overflow=clients.find(a=>!assigned.includes(a));
+ const absent=h.act("network.dhcp.request",overflow.id,{portId:port(overflow)});
+ assert.equal(absent.dhcpStatus,"apipa");assert.match(absent.configuration.address,/^169\.254\./);
+ h.act("cable.detach",access.cable.id,{end:1});
+ h.act("simulation.advanceTime","simulation-clock",{seconds:3599});
+ assert.ok(isAutomaticInternetAddress(readIp(h,assigned[0]).address));
+ h.act("simulation.advanceTime","simulation-clock",{seconds:1});
+ assert.ok(!isAutomaticInternetAddress(readIp(h,assigned[0]).address));
+ const saved=h.state();h.restore(saved);assert.deepEqual(h.state(),saved);
+ h.act("cable.attach",access.cable.id,{end:1,portId:access.point.id});
+ assert.equal(clients.filter(a=>isAutomaticInternetAddress(readIp(h,a).address)).length,5);
+});
+
+test("R-INT-03 · le ping du WAN est distinct du service et non activé par défaut",()=>{
+ const f=fixture(),a=f.host("Client"),r=f.router("Routeur"),b=f.host("Serveur HTTP");
+ f.attach(a);f.attach(r);
+ f.ip(a,"93.15.10.44",24,"93.15.10.1");
+ f.routerIp(r,0,"wan","94.81.10.20",24,"94.81.10.1");
+ f.routerIp(r,1,"lan","192.168.10.1",24);
+ f.ip(b,"192.168.10.10",24,"192.168.10.1");f.wire(port(b),r.ports[1].id);
+ yes(addRouterPatRule(f.r,r.id,{wanPortId:port(r),protocol:"tcp",externalPort:6500,internalAddress:"192.168.10.10",internalPort:80}));
+ const h=f.assemble(),ping=()=>h.probe(endpoint(a),endpoint(r));
+ const web=(patch={})=>h.query("network.internet",{sourceId:a.id,sourcePortId:port(a),targetAddress:"94.81.10.20",service:"http",port:6500,...patch});
+ assert.equal(ping().success,false);assert.equal(web().success,false);
+ service(h,b);yes(web());assert.equal(ping().success,false);
+ const cfg=f.r.getAsset(r.id).routerConfig;
+ cfg.interfaces[port(r)].respondToPing=true;
+ h.act("network.admin.configure",r.id,{operation:"setAssetRouterConfig",args:[cfg]});
+ yes(ping());assert.equal(web({protocol:"udp"}).success,false);assert.equal(web({port:6501}).success,false);
+ service(h,b,false);assert.equal(web().success,false);yes(ping());
+});
+
+test("R-INT-04 · LAN 1 en bridge sans traduction, restauration et retour en mode routeur",()=>{
+ const f=fixture(),a=f.host("Client bridge"),b=f.host("Public"),box=yes(f.r.createBoxComposite("Box bridge")).asset;
+ yes(f.r.setBoxMode(box.id,"bridge"));
+ f.wire(port(a),box.boxConfig.ports.lanPortIds[0]);f.attach(b);
+ f.ip(a);f.ip(b,"94.81.10.20",24,"94.81.10.1");
+ const h=f.assemble(),ping=()=>h.probe(endpoint(a),endpoint(b));
+ const ip=h.act("network.dhcp.request",a.id,{portId:port(a)}).configuration;
+ assert.ok(isAutomaticInternetAddress(ip.address));assert.equal(yes(ping()).nat,undefined);
+ const saved=h.state();h.restore(saved);assert.deepEqual(h.state(),saved);yes(ping());
+ h.act("network.admin.configure",box.id,{operation:"setBoxMode",args:["router"]});
+ assert.equal(ping().success,false);
+ h.act("network.dhcp.request",a.id,{portId:port(a)});
+ assert.ok(yes(ping()).nat.externalAddress);
+});
+
+test("R-INT-08 · restauration d’un ancien WAN DHCP routeur sans état projeté",()=>{
+ const f=fixture(),router=f.router("Ancien routeur"),h=f.assemble();
+ const saved=h.state(),key=router.id+"/interface/"+port(router);
+ delete saved.modules.network.objectsById[key].config.ipv4;
+ delete saved.modules.network.objectsById[key].config.networkOptions;
+ h.restore(saved);
+ const ip=readIp(h,router);
+ assert.equal(ip.mode,"dhcp");assert.equal(ip.address,null);
+ const migrated=h.state();h.restore(migrated);assert.deepEqual(h.state(),migrated);
+});
+
+test("R-INT-06 · nomades en Ethernet direct, Wi-Fi derrière NAT et bridge",()=>{
+ const f=fixture(),vpn=f.router("VPN public","ethernet-fibre"),server=f.host("Ressource"),direct=f.host("Direct"),
+  wifi=f.host("Wi-Fi","wifi"),bridged=f.host("Bridge"),
+  box=yes(f.r.createBoxComposite("Box Wi-Fi")).asset,bridge=yes(f.r.createBoxComposite("Box bridge")).asset;
+ f.routerIp(vpn,0,"wan","94.81.10.20",24,"94.81.10.1");f.attach(vpn,"ethernet-fibre");
+ f.routerIp(vpn,1,"lan","192.168.40.1",24);
+ f.ip(server,"192.168.40.10",24,"192.168.40.1");f.wire(port(server),vpn.ports[1].id);
+ f.attach(direct);f.ip(direct);
+ f.ip(wifi);yes(f.r.setAssetClientWifi(wifi.id,port(wifi),{ssid:"BOX-WIFI",security:"wpa2-personal",password:"12345678"}));
+ yes(f.r.setBoxMode(bridge.id,"bridge"));f.wire(port(bridged),bridge.boxConfig.ports.lanPortIds[0]);f.ip(bridged);
+ yes(configureRemoteVpn(f.r,vpn.id,{wanPortId:port(vpn),lanPortId:vpn.ports[1].id,vpnNetwork:"10.52.0.0",vpnPrefix:24,
+  transport:{protocol:"tcp",port:33188},accounts:[{username:"user",password:"fictif",enabled:true}],enabled:true}));
+ const h=f.assemble(catalog);
+ h.act("network.wifi.connect",wifi.id,{portId:port(wifi),apId:box.id,ssidId:"ssid-1"});
+ for(const a of [wifi,bridged])h.act("network.dhcp.request",a.id,{portId:port(a)});
+ for(const a of [direct,wifi,bridged]){
+  yes(internet(h,a));
+  h.act("network.vpn.remote.connect",a.id,{clientPortId:port(a),routerId:vpn.id,serverAddress:"94.81.10.20",
+   protocol:"tcp",port:33188,username:"user",password:"fictif"});
+  yes(h.probe(endpoint(a),endpoint(server)));
+  h.act("network.vpn.remote.disconnect",a.id,{});
+  yes(internet(h,a));assert.equal(h.probe(endpoint(a),endpoint(server)).success,false);
+ }
+});

@@ -20,7 +20,7 @@ export function createAssemblyCloud({assembly,definition,saved}){
   sources.set(s.assetId,s);
  }
  const mapping=end=>assembly.query({type:"network.projection"}).mapping.find(m=>m.assetId===end.assetId&&m.portId===end.portId);
- function validate(){for(const end of [...services.values(),...sources.values()]){const m=mapping(end);if(!m||m.configurationDeferred||!["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium))fail();}}
+ function validate(){for(const end of [...services.values(),...sources.values()]){const m=mapping(end);if(!m||m.configurationDeferred||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium))fail();}}
  validate();
  function observe(target,{sourceId,url}){
   const source=sources.get(sourceId);if(!source)return {status:"unknown"};
