@@ -39,3 +39,14 @@ test("Scanner : sélection des interfaces IPv4 RJ45, fibre et Wi-Fi configurées
   {portId:"wifi",address:"10.0.2.10",prefix:26}
  ]);
 });
+test("Scanner : refus d'un équipement source hors service malgré une IPv4 valide",()=>{
+ const assets=[{id:"pc",name:"PC",status:"Hors service"}];
+ const mapping=[{assetId:"pc",portId:"lan",objectId:"pc",medium:"ethernet-rj45"}];
+ const state={objectsById:{pc:{config:{ipv4:{address:"10.0.0.10",prefix:24}}}}};
+ const assembly={getSnapshot:()=>({revision:0}),query:q=>q.type==="network.projection"?{mapping}:q.type==="network.snapshot"?{state}:q.type==="asset.list"?{assets}:{success:true}};
+ assert.deepEqual(scanInterfaces(assembly,"pc"),[{portId:"lan",address:"10.0.0.10",prefix:24}]);
+ const r=scanNetwork({assembly,assetId:"pc",portId:"lan",range:"10.0.0.0/24"});
+ assert.equal(r.success,false);
+ assert.equal(r.code,"source_unavailable");
+ assert.equal(r.message,"Poste hors service.");
+});
