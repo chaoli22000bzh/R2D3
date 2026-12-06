@@ -4,9 +4,10 @@ import {chromium} from "playwright";
 
 const url=process.env.ARCHIR_URL??"http://127.0.0.1:8766/assembly-park-demo/";
 const browser=await chromium.launch();
-const sizes=[["ordinateur",1366,900],["tablette",768,1024],["smartphone",390,844]];
+const sizes=[["ordinateur",1366,900,"detail"],["tablette",768,1024,"intermediate"],["smartphone",390,844,"overview"]];
+const wiredLinks=canvas=>canvas.locator('path[data-medium="cuivre"] > title, path[data-medium="fibre"] > title').allTextContents();
 try{
- for(const [device,width,height] of sizes)for(const colorScheme of ["light","dark"]){
+ for(const [device,width,height,initialLevel] of sizes)for(const colorScheme of ["light","dark"]){
   const page=await browser.newPage({viewport:{width,height},colorScheme,hasTouch:device!=="ordinateur",acceptDownloads:true});
   page.setDefaultTimeout(10000);
   const errors=[],modules=[];
@@ -20,8 +21,31 @@ try{
    assert.equal(requests.length,1,JSON.stringify(requests));
    assert.equal(new URL(requests[0]).searchParams.get("archir"),"1.0.4");
   }
-  assert.equal(await canvas.locator('path[data-medium="fibre"]').count(),1);
-  assert.equal(await canvas.locator('path[data-medium="fibre"]').getAttribute("stroke-dasharray"),null);
+  const zoom=archir.getByLabel("Zoom graphique",{exact:true});
+  const fit=archir.getByRole("button",{name:"Vue complète",exact:true});
+  const search=archir.getByLabel("Rechercher un équipement",{exact:true});
+  const fibre=canvas.locator('path[data-medium="fibre"]');
+  const initialZoom=await zoom.inputValue();
+  assert.equal(await canvas.getAttribute("data-zoom-level"),initialLevel);
+  if(device==="smartphone"){
+   const group=canvas.getByRole("button",{name:"4 équipements Groupe physique",exact:true});
+   assert.match(await group.locator("title").textContent(),/PC01[\s\S]*SRV-LC/);
+   assert.equal(await fibre.count(),0);
+   await group.click();
+   assert.equal(await canvas.getAttribute("data-zoom-level"),"detail");
+   for(const resizedWidth of [width+20,width]){
+    const graph=await canvas.elementHandle();
+    await page.setViewportSize({width:resizedWidth,height});
+    await page.waitForFunction(previous=>!previous.isConnected,graph);
+    await graph.dispose();
+    assert.equal(await zoom.inputValue(),"100","Le détail ouvert depuis un groupe doit rester affiché après redimensionnement");
+    assert.equal(await canvas.getAttribute("data-zoom-level"),"detail");
+   }
+  }
+  const initialLinks=await wiredLinks(canvas);
+  assert.equal(initialLinks.length,4);
+  assert.equal(await fibre.count(),1);
+  assert.equal(await fibre.getAttribute("stroke-dasharray"),null);
   const from=archir.getByLabel("Port de départ",{exact:true}),to=archir.getByLabel("Port d'arrivée",{exact:true});
   const destination=label=>to.selectOption({label});
   const continuity=()=>archir.getByRole("button",{name:"Vérifier la continuité",exact:true}).click();
@@ -55,6 +79,7 @@ try{
   await network.locator("[name=network-port]").selectOption({label:"LAN1 (Ethernet)"});
   await network.getByRole("button",{name:"Demander / renouveler le bail"}).click();
   await network.getByText(/LAN1 : .*192.168.10.100\/24 \(DHCP\)/).waitFor();
+  if(device==="smartphone")assert.equal(await zoom.inputValue(),"100","Le détail ouvert depuis un groupe doit survivre à une mise à jour du parc");
   if(process.env.ARCHIR_NETWORK_FINALIZATION==="1"){
    await network.locator("[name=network-port]").selectOption({label:"LC01 (Ethernet fibre)"});
    await network.locator("[name=network-mode]").selectOption("static");
@@ -97,12 +122,40 @@ try{
   await network.getByRole("button",{name:"Déconnecter",exact:true}).click();
   await radio.waitFor({state:"detached"});
   await admin.getByText("Aucun client associé.",{exact:true}).waitFor();
+  await from.selectOption({label:"PC01 / LC01"});
+  await destination("SRV-LC / LC01");
+  await continuity();
+  await archir.getByText("Continuité physique établie.",{exact:true}).waitFor();
+  await search.fill("SRV-LC");
+  await zoom.fill("125");
+  const scroller=canvas.locator("..");
+  if(device==="smartphone"){
+   assert.ok(await scroller.evaluate(el=>{el.scrollLeft=el.scrollWidth;return el.scrollLeft>0;}));
+  }
+  await fit.click();
+  assert.equal(await zoom.inputValue(),initialZoom);
+  assert.equal(await canvas.getAttribute("data-zoom-level"),initialLevel);
+  assert.equal(await search.inputValue(),"");
+  assert.equal(await physical.textContent(),"");
+  assert.equal(await canvas.locator('path[stroke="#16a34a"]').count(),0);
+  assert.deepEqual(await scroller.evaluate(el=>[el.scrollLeft,el.scrollTop]),[0,0]);
+  if(device==="smartphone"){
+   await page.setViewportSize({width:768,height});
+   await archir.locator('svg[data-zoom-level="intermediate"]').waitFor();
+   assert.ok(Number(await zoom.inputValue())>Number(initialZoom));
+   await page.setViewportSize({width,height});
+   await archir.locator('svg[data-zoom-level="overview"]').waitFor();
+   assert.equal(await zoom.inputValue(),initialZoom);
+  }
+  // Les ports restent sélectionnés et le même chemin reste vérifiable après le retour automatique.
+  await continuity();
+  await archir.getByText("Continuité physique établie.",{exact:true}).waitFor();
   await from.selectOption("");
-  const zoom=archir.getByLabel("Zoom graphique",{exact:true});
   for(const [value,level] of [[50,"overview"],[80,"intermediate"],[100,"detail"]]){
-   await zoom.evaluate((e,value)=>{e.value=value;e.dispatchEvent(new Event("input",{bubbles:true}));},value);
+   await zoom.fill(String(value));
    await archir.locator('svg[data-zoom-level="'+level+'"]').waitFor();
   }
+  assert.deepEqual(await wiredLinks(canvas),initialLinks);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),device+" "+colorScheme);
   const unique=await canvas.locator("g[data-asset-id]").evaluateAll(nodes=>new Set(nodes.map(n=>n.getAttribute("transform"))).size===nodes.length);
   assert.equal(unique,true);
@@ -112,13 +165,32 @@ try{
  }
  const dense=await browser.newPage({viewport:{width:1366,height:900}});
  await dense.goto(url+"?multicable=1&dense=1");
- const nodes=dense.locator("#archir g[data-asset-id]");
- await nodes.first().waitFor();
- assert.equal(await nodes.count(),34);
- assert.ok(await nodes.evaluateAll(nodes=>new Set(nodes.map(n=>n.getAttribute("transform"))).size===nodes.length));
- const original=await nodes.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("transform")));
- await dense.locator("#archir").getByRole("button",{name:"Vue complète"}).click();
- assert.deepEqual(await nodes.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("transform"))),original);
+ const archir=dense.locator("#archir"),canvas=archir.locator("svg[data-zoom-level]");
+ const zoom=archir.getByLabel("Zoom graphique",{exact:true}),nodes=canvas.locator("g[data-asset-id]");
+ const groups=canvas.getByRole("button",{name:"6 équipements Terminaux regroupés",exact:true});
+ const layout=()=>nodes.evaluateAll(nodes=>nodes.map(n=>[n.dataset.assetId,n.getAttribute("transform")]));
+ await canvas.waitFor();
+ const automatic=await zoom.inputValue();
+ assert.equal(await canvas.getAttribute("data-zoom-level"),"intermediate");
+ assert.equal(await nodes.count(),10);
+ assert.equal(await groups.count(),4);
+ const grouped=await layout();
+ const aggregates=canvas.locator('path[data-medium="cuivre"][data-aggregate-count]');
+ assert.deepEqual(await aggregates.evaluateAll(paths=>paths.map(p=>Number(p.dataset.aggregateCount))),[6,6,6,6]);
+ await groups.first().click();
+ assert.equal(await canvas.getAttribute("data-zoom-level"),"detail");
+ const original=await layout(),links=await wiredLinks(canvas);
+ assert.equal(original.length,34);
+ assert.equal(new Set(original.map(([,transform])=>transform)).size,34);
+ assert.equal(links.length,32);
+ await archir.getByRole("button",{name:"Vue complète",exact:true}).click();
+ assert.equal(await zoom.inputValue(),automatic);
+ assert.equal(await canvas.getAttribute("data-zoom-level"),"intermediate");
+ assert.deepEqual(await layout(),grouped);
+ await zoom.fill("100");
+ assert.equal(await canvas.getAttribute("data-zoom-level"),"detail");
+ assert.deepEqual(await layout(),original);
+ assert.deepEqual(await wiredLinks(canvas),links);
  console.log("PASS parc dense — 34 équipements, placement déterministe sans superposition des cartes");
 }finally{
  await browser.close();

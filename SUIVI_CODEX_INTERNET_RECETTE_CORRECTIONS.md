@@ -10,6 +10,7 @@
 | R2D3 | `f24a7c0` | Correctif importmap isolé de `4e7d811`. Blob vérifié `10de8bc682eca81be705f5d9d2532217b4f10471` |
 | R2D3 | `19bb1f4` | Moteurs, interfaces du parc et régressions Node |
 | R2D3 | `af044b0` puis `13477de` | Reprise du banc depuis `fed82f9`, adaptation des parcs et contrôle Chromium ciblé |
+| R2D3 | `766e6dc` | Stabilisation du zoom adaptatif et mise à jour de la recette physique ArchirCore |
 | C2-Lab | `0d870d2f57b10005e4e502177f85e209e510108f` | Registre et interfaces routeur/PAT synchronisés depuis la base `c742c67` |
 
 Les modifications sont limitées aux branches correctives. Les workflows de la recette précédente restent hors de ces commits.
@@ -37,6 +38,23 @@ Le plan automatique `92.64.0.0/12`, le plan statique et les tables MAC/OUI sont 
 | Empreintes A3.4 | `node tests/convergence-a34.mjs native ../C2-Lab` et `node tests/convergence-a34.mjs lab ../C2-Lab` | **2 contrôles conformes** |
 | Laboratoires Box | Pages LAN, Internet et PAT, exécution des boutons sous Chromium | **12/12** |
 | Chromium ciblé, version 156 | Depuis la racine R2D3, serveur HTTP local port 3000 et `CHROMIUM_PATH=/usr/bin/chromium node tests-integration/recette-internet-corrections.chromium.cjs` avec Playwright disponible | **A, B, C et ArchirCore dense conformes** |
+
+## Reprise ciblée après la campagne 47650613201
+
+La campagne globale a exécuté le commit `0f759a7` sur `assembly/v24-internet-corrections-recette`. La recette ArchirCore a échoué à la ligne 23 de `tests/browser-archir-physical.mjs` au premier passage sur smartphone. GitHub Actions a ensuite sauté la recette Chromium des corrections Internet. [Campagne 47650613201](https://github.com/chaoli22000bzh/R2D3/actions/runs/47650613201/job/146085552492)
+
+- **Assertion obsolète.** Le zoom initial observé est de 150 % sur ordinateur, 90 % sur tablette et 60 % sur smartphone. À 60 %, PC01 et SRV-LC appartiennent au même groupe physique. La vue d’ensemble masque leur tracé interne et la vue détaillée affiche de nouveau la fibre en trait plein. La recette vérifie le tracé en vue détaillée, la continuité cuivre via la prise et le panneau, la continuité fibre et la restitution des quatre liaisons filaires après les changements de vue.
+- **Régressions corrigées.** L’ouverture d’un groupe fixe le détail à 100 % et conserve ce choix au redimensionnement et après une mise à jour du parc. « Vue complète » réactive l’ajustement automatique, efface la recherche, le résultat de continuité et ses surlignages, puis ramène le canevas à l’origine. Les ports sélectionnés permettent de relancer la même vérification. La correction est appliquée au parc assemblé et à sa copie dans le banc Internet.
+- **Parc dense.** À 1366 px, le zoom initial observé de 75 % affiche dix cartes individuelles et quatre groupes de six terminaux avec leurs liaisons cuivre agrégées. Le contrôle historique des 34 cartes s’applique à la vue détaillée, où la recette vérifie les 32 liaisons filaires et le placement déterministe sans superposition à 100 %. Elle vérifie aussi le retour au regroupement automatique via « Vue complète ».
+
+Les deux recettes ont été exécutées depuis la racine R2D3 sur un serveur HTTP local au port 8766, avec Node 24.22.3, Playwright 1.58.2 et Chromium Headless Shell 145.0.7632.6.
+
+| Recette | Commande | Résultat |
+| --- | --- | --- |
+| ArchirCore physique | `ARCHIR_NETWORK_FINALIZATION=1 node tests/browser-archir-physical.mjs` | **6/6** combinaisons appareil et thème, plus parc dense |
+| Corrections Internet | `RECETTE_URL=http://127.0.0.1:8766 node tests-integration/recette-internet-corrections.chromium.cjs` | **Parcs A, B et C conformes**, plus ArchirCore dense sur tablette et smartphone |
+
+Les résultats de la campagne 47650613201 restent la référence pour les suites Node R2D3 et C2-Lab, Identity, la convergence A3.4, la recette navigateur générale, StorageCore V2 et le parc assemblé. La reprise locale couvre les deux recettes ci-dessus.
 
 Références de recette
 
