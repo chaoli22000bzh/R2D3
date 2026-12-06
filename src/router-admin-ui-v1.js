@@ -42,7 +42,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label>Rôle<select name="role">'+[["wan","WAN"],["lan","LAN"],["dmz","DMZ"]].map(x=>opt(...x,v.role)).join("")+'</select></label>'+
    '<label>Mode IPv4<select name="mode">'+opt("dhcp","Client DHCP",v.mode)+opt("static","Statique",v.mode)+'</select></label>'+
    '<label>Adresse IPv4<input name="address" inputmode="decimal" placeholder="192.168.10.1" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
-   '<label>Préfixe réseau<input name="prefix" type="number" inputmode="numeric" min="0" max="32" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
+   '<label>Préfixe réseau<input name="prefix" type="number" inputmode="numeric" min="1" max="30" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<label>Passerelle IPv4<input name="gateway" inputmode="decimal" placeholder="Facultatif" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<label>DNS 1<input name="wanDns1" inputmode="decimal" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
    '<label>DNS 2<input name="wanDns2" inputmode="decimal" '+(v.mode==="dhcp"?'disabled':'')+'></label>'+
@@ -97,8 +97,8 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   const editingPool=newDhcpPool||!!currentPool;
   const dhcpPanel='<section class="admin-panel"><h3>Serveur DHCP du routeur</h3>'+
    '<form data-form="router-dhcp-state" class="router-dhcp-status">'+
-   '<label class="router-check"><input type="checkbox" name="enabled"'+(confDhcp?.enabled?' checked':'')+(!allPools.length?' disabled':'')+'> Activer le serveur</label>'+
-   '<button class="primary" type="submit"'+(!allPools.length?' disabled':'')+'>Appliquer</button></form>'+
+   '<label class="router-check"><input type="checkbox" name="enabled"'+(confDhcp?.enabled?' checked':'')+'> Activer le serveur</label>'+
+   '<button class="primary" type="submit"'+'>Appliquer</button></form>'+
    '<p>Le DHCP est local au routeur. Chaque plage est associée à une interface LAN ou DMZ.</p>'+
    '<h3>Plages configurées</h3><button type="button" data-router-dhcp-new>+ Nouvelle plage</button>'+
    (allPools.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Interface</th><th>Début</th><th>Fin</th><th>Bail</th></tr></thead><tbody>'+
@@ -114,7 +114,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
     '<label>Première IPv4<input name="start" required value="'+esc(currentPool?.start??'')+'"></label>'+
     '<label>Dernière IPv4<input name="end" required value="'+esc(currentPool?.end??'')+'"></label>'+
     '<label>Préfixe<input name="prefix" type="number" inputmode="numeric" min="1" max="30" required value="'+esc(currentPool?.prefix??24)+'"></label>'+
-    '<label>Passerelle<input name="gateway" required value="'+esc(currentPool?.gateway??'')+'"></label>'+
+    '<label>Passerelle<input name="gateway" value="'+esc(currentPool?.gateway??'')+'"></label>'+
     '<label>DNS 1<input name="dns1" value="'+esc(currentPool?.dns?.[0]??'')+'"></label>'+
     '<label>DNS 2<input name="dns2" value="'+esc(currentPool?.dns?.[1]??'')+'"></label>'+
     '<label>Bail (heures)<input name="leaseHours" type="number" inputmode="decimal" min="0.0166667" max="720" step="any" required value="'+
@@ -205,14 +205,14 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    const deleting=e.submitter?.value==="delete";
    if(deleting){
     const pools=old.filter(p=>p.id!==selectedDhcpPool);
-    const result=configureRouterDhcp(registry,id,{enabled:conf.enabled&&pools.length>0,pools});
+    const result=configureRouterDhcp(registry,id,{enabled:conf.enabled,pools});
     if(result.success){selectedDhcpPool=null;newDhcpPool=false;}
     report({...result,message:result.success?"Plage supprimée":result.message});return;
    }
    const lines=value=>value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
    const reservations=lines(f.reservations.value).map(x=>{const parts=x.split(";").map(v=>v.trim());return {mac:parts[0]??"",address:parts[1]??""};});
    const pool={id:f.poolId.value.trim(),portId:f.portId.value,start:f.start.value.trim(),end:f.end.value.trim(),
-    prefix:Number(f.prefix.value),gateway:f.gateway.value.trim(),
+    prefix:Number(f.prefix.value),gateway:f.gateway.value.trim()||null,
     dns:[f.dns1.value.trim(),f.dns2.value.trim()].filter(Boolean),
     leaseSeconds:Math.round(Number(f.leaseHours.value)*3600),
     exclusions:lines(f.exclusions.value),reservations};

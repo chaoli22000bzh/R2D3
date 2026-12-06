@@ -59,7 +59,7 @@ export function createSwitchDhcpCoreObject(registry,switchId){
   ports:sw.ports.filter(p=>p.medium==="ethernet").map(p=>({id:p.id,type:"rj45"})),
   config:{
    ...(svi?{ipv4:{interfaceId:sw.ports.find(p=>p.medium==="ethernet")?.id,mode:"static",address:svi.address,prefix:svi.prefix}}:{}),
-   ...(conf.pools.length?{dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled}:{})
+   dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled
   }
  };
 }
@@ -87,12 +87,12 @@ export function requestSwitchDhcp({
  if(!sw||!client||!conf)return bad("missing_asset","Switch DHCP ou client introuvable");
  const vlan=clientVlan(registry,sw,client);if(!vlan.success)return vlan;
  const pool=conf.pools.find(p=>p.vlanNumber===vlan.number);
- if(!pool)return bad("missing_pool","Aucune plage DHCP du VLAN "+vlan.number);
- if(conf.pools.filter(p=>p.vlanNumber===vlan.number).length!==1)
+ if(!pool&&conf.pools.length!==0)return bad("missing_pool","Aucune plage DHCP du VLAN "+vlan.number);
+ if(conf.pools.filter(p=>p.vlanNumber===vlan.number).length>1)
   return bad("ambiguous_pool","Plusieurs plages associées au VLAN : configuration ambiguë");
  const svi=sw.routingConfig?.interfaces?.[String(vlan.number)];
- if(!svi?.enabled||!subnet(pool.start,svi.address,pool.prefix)||
-    svi.prefix!==pool.prefix||pool.gateway!==svi.address)
+ if(!svi?.enabled||pool&&(!subnet(pool.start,svi.address,pool.prefix)||
+    svi.prefix!==pool.prefix||(pool.gateway!=null&&pool.gateway!==svi.address)))
   return bad("invalid_interface","Interface VLAN et plage DHCP incompatibles");
  const state=dhcpEngine.getSnapshot();
  const actual=state.objectsById[sw.id],current=state.objectsById[client.id];
@@ -104,7 +104,7 @@ export function requestSwitchDhcp({
   return bad("out_of_sync","Configuration du Core DHCP et du registre R2 non synchronisée");
  const response=dhcpEngine.dispatch({
   commandVersion:1,id:commandId??"l3-dhcp-"+(state.revision+1),
-  type:"dhcp.request",targetId:clientId,params:{serverId:switchId,poolId:pool.id}
+  type:"dhcp.request",targetId:clientId,params:{serverId:switchId,...(pool?{poolId:pool.id}:{})}
  });
  if(response.status!=="applied")return bad("core_rejected",response.message||"Requête DHCP refusée");
  const updated=dhcpEngine.getSnapshot();

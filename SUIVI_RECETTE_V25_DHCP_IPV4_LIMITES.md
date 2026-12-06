@@ -1,0 +1,5 @@
+# Recette V25 DHCP, IPv4 et limites
+
+Base validée `006b6c86352047c6bd861d2ccc8407af3d45d995`, PR #248 non fusionnée. Lot indépendant AUD-007/009/022, tête code `966df779896d85c3ef1d460da4f83d3cda0ab795`. Référence : C2/docs/CONTRAT_COMPORTEMENT_RESEAU_R2D3_V03.md, complément DHCP-01 à DHCP-06, IPV4-05, LIM-01.
+
+Corrections registre, Core, adaptateurs et formulaires. Tests regroupés : tests/v25-dhcp-ipv4-limits.test.mjs et adaptation normative de A2.3.5a. Une seule campagne Node/Identity, pas de Chromium à cette étape, pas de fusion. Vérifier les résultats exécutés avant validation. Les anciennes configurations IPv4 restaurées ne sont pas réécrites ; nouvelles saisies classiques 1..30. Les variantes autonomes non couvertes et la convergence des distributions C2-Lab restent à vérifier. Le plafond de 254 adresses d'une plage d'exclusion textuelle dans normalizeDhcpExclusions reste distinct du plafond d'une étendue ; pas d'énumération de grande étendue ajoutée. Pas de nouveau moteur DORA. Vérifier notamment le cas d'une autre autorité disponible au moment de l'expiration d'un bail retiré, au-delà de la reprise par demande explicite.

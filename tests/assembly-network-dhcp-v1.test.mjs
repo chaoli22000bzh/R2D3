@@ -323,9 +323,13 @@ test("A2.3.5a : modification puis suppression de plage, bail client inchangé",(
  cmd(6,"simulation.advanceTime","simulation-clock",{seconds:1800});
  assert.equal(read().objectsById[key].config.ipv4.lease,null);
  assert.match(read().objectsById[key].config.ipv4.address,/^169\.254\./);
- const before=h.exportState();
- const bad=h.dispatch({commandVersion:1,id:"invalid",type:"network.dhcp.configure",targetId:f.rt.id,params:{configuration:{assetId:f.rt.id,enabled:true,pools:[]}}});
- assert.equal(bad.status,"rejected");assert.deepEqual(h.exportState(),before);
+ // DHCP-02 : le contrat autorise désormais un serveur actif sans étendue.
+ cmd(7,"network.dhcp.configure",f.rt.id,{configuration:{assetId:f.rt.id,enabled:true,pools:[]}});
+ assert.equal(h.query({type:"asset.get",targetId:f.rt.id}).asset.dhcpServerConfig.enabled,true);
+ assert.equal(cmd(8,"network.dhcp.request",f.pc.id,{portId:f.lan.id}).result.dhcpStatus,"apipa");
+ cmd(9,"network.dhcp.configure",f.rt.id,{configuration:{assetId:f.rt.id,enabled:true,pools:[f.pool]}});
+ assert.equal(cmd(10,"network.dhcp.request",f.pc.id,{portId:f.lan.id}).result.dhcpStatus,"lease");
+ const restored=h.exportState();assert.deepEqual(createAssembly({scenario,savedState:restored}).exportState(),restored);
 });
 
 test("A2.3.5b : restauration V1 et refus de projection V2 incomplète avec routeur DHCP",()=>{

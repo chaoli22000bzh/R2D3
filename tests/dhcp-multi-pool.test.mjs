@@ -63,7 +63,7 @@ test("MULTIPOOL-06 : reservations par pool et export restauration",()=>{
  assert.deepEqual(restoreEngine(scenario,saved).exportState(),saved);
 });
 
-test("MULTIPOOL-07 : registre serveur en lecture, uniquement les baux de plages gerees",()=>{
+test("MULTIPOOL-07 : registre serveur en lecture, baux valides meme apres suppression de plage",()=>{
  const e=createEngine(scenario);
  request(e,"pc1","pc-dhcp-01","reseau-a");request(e,"pc2","pc-dhcp-02","reseau-b");
  const before=e.exportState();
@@ -72,6 +72,13 @@ test("MULTIPOOL-07 : registre serveur en lecture, uniquement les baux de plages 
  assert.equal(e.query({type:"dhcp.leases",serverId:"srv-dhcp",poolId:"reseau-b"}).leases[0].clientId,"pc-dhcp-02");
  assert.deepEqual(e.exportState(),before);
  issue(e,"remove","dhcp.removePool","srv-dhcp",{poolId:"reseau-b"});
- assert.equal(e.query({type:"dhcp.leases",serverId:"srv-dhcp"}).leases.length,1);
+ const removed=e.exportState();
+ const retained=e.query({type:"dhcp.leases",serverId:"srv-dhcp"}).leases;
+ assert.equal(retained.length,2);
+ assert.ok(retained.some(l=>l.clientId==="pc-dhcp-02"&&l.poolId==="reseau-b"));
  assert.ok(pc(e,"pc-dhcp-02").lease);
+ assert.deepEqual(e.exportState(),removed);
+ assert.equal(issue(e,"expiry","dhcp.advanceTime","srv-dhcp",{seconds:86400}).status,"applied");
+ assert.equal(pc(e,"pc-dhcp-02").lease,null);
+ assert.equal(e.query({type:"dhcp.leases",serverId:"srv-dhcp"}).leases.length,1);
 });

@@ -123,9 +123,10 @@ function observePeer(registry,assetId,portId,a,p){
  if(helper?.enabled===false&&pools.length===0)
   return {status:"ok",kind:"relay_no_response",reason:"helper_disabled"};
  if(pools.length===0)return {status:"ok",kind:"relay_no_response",reason:"missing_pool"};
+ if(!a.dhcpServerConfig.enabled&&pools.length!==1)return noResponse("service_disabled");
  if(pools.length!==1)return unknown("pool_not_evaluated");
  const pool=pools[0];
- if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)
+ if((pool.gateway!=null&&pool.gateway!==iface.address)||pool.prefix!==iface.prefix||subnet(pool.start,pool.prefix)!==subnet(iface.address,iface.prefix))
   return unknown("pool_interface_mismatch");
  return {status:"ok",kind:"direct_router",serverId:interfaceObjectId(a.id,p.id),poolId:pool.id,
   enabled:a.status==="En service"&&a.dhcpServerConfig.enabled};
@@ -206,7 +207,7 @@ export function observeDirectDhcp(registry,assetId,portId){
     if(!pools.length)continue;
     if(pools.length!==1){pending.push("switch_pool_not_determined");continue;}
     const pool=pools[0],svi=a.routingConfig?.interfaces?.[String(number)];
-    if(!svi?.enabled||pool.prefix!==svi.prefix||pool.gateway!==svi.address||
+    if(!svi?.enabled||pool.prefix!==svi.prefix||(pool.gateway!=null&&pool.gateway!==svi.address)||
        subnet(pool.start,pool.prefix)!==subnet(svi.address,svi.prefix)||
        subnet(pool.end,pool.prefix)!==subnet(svi.address,svi.prefix)){
      pending.push("switch_pool_interface_mismatch");continue;
