@@ -82,7 +82,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  }
  const field=(name,label,value,type="text",extra="")=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
  function lanPanel(){
-  const pool=lan.pools[0],bridge=get().boxConfig.mode==="bridge";
+  const pool=lan.pools[0]??{},bridge=get().boxConfig.mode==="bridge";
   return '<section class="admin-panel"><h3>Adresse IPv4 du routeur LAN</h3>'+
    (bridge?'<p class="box-feedback" role="status">Serveur DHCP désactivé en mode Bridge. Les paramètres sont conservés pour le retour en mode Routeur.</p>':'')+
    '<form data-form="box-lan" class="box-form">'+
@@ -91,13 +91,14 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    field("prefix","Préfixe CIDR",lan.prefix,"number",'inputmode="numeric" min="1" max="30" required class="box-cidr"')+
    '<label class="box-check"><input type="checkbox" name="enabled"'+(bridge?'':checked(lan.dhcpEnabled))+'> Serveur DHCP actif</label>'+
    '<h3 class="box-span">Plage DHCP du routeur</h3>'+
-   field("start","Début de plage",pool.start,"text",'required inputmode="decimal"')+
-   field("end","Fin de plage",pool.end,"text",'required inputmode="decimal"')+
-   field("leaseSeconds","Bail (secondes)",pool.leaseSeconds,"number",'inputmode="numeric" min="60" max="2592000" required')+
-   field("dns1","DNS 1",pool.dns[0]||"")+
-   field("dns2","DNS 2",pool.dns[1]||"")+
+   field("start","Début de plage",pool.start,"text",'inputmode="decimal"')+
+   field("end","Fin de plage",pool.end,"text",'inputmode="decimal"')+
+   field("leaseSeconds","Bail (secondes)",pool.leaseSeconds??3600,"number",'inputmode="numeric" min="60" max="2592000"')+
+   field("gateway","Passerelle DHCP",pool.gateway??"","text",'inputmode="decimal"')+
+   field("dns1","DNS 1",pool.dns?.[0]||"")+
+   field("dns2","DNS 2",pool.dns?.[1]||"")+
    '</fieldset>'+
-   (!bridge?'<p class="box-note box-span">Le routeur reste l’unique serveur DHCP. Tous les PC filaires et Wi-Fi utilisent ce réseau et sa passerelle.</p>':'')+
+   (!bridge?'<p class="box-note box-span">Laissez les deux bornes de plage vides pour supprimer la plage DHCP. Passerelle et DNS facultatifs.</p>':'')+
    '<div class="form-actions box-span"><button class="primary" type="submit"'+(bridge?' disabled':'')+'>Enregistrer LAN et DHCP</button></div></form></section>';
  }
  function wanPanel(){
@@ -201,10 +202,11 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     if(get().boxConfig.mode==="bridge"){status("Paramètres LAN et DHCP non modifiables en mode Bridge.",true);return;}
    const address=read(form,"address"),prefix=Number(read(form,"prefix"));
    const start=read(form,"start"),end=read(form,"end"),dns=[read(form,"dns1"),read(form,"dns2")].filter(Boolean);
-   if(![address,start,end,...dns].every(ipv4)){status("Adresse IPv4 ou DNS incorrect.",true);return;}
+   const gateway=read(form,"gateway")||null;
+   if(![address,...(start||end?[start,end]:[]),...(gateway?[gateway]:[]),...dns].every(ipv4)){status("Adresse IPv4 ou DNS incorrect.",true);return;}
    const next={...lan,address,prefix,dhcpEnabled:form.elements.namedItem("enabled").checked,
-    pools:[{...lan.pools[0],start,end,prefix,gateway:address,dns,
-     leaseSeconds:Number(read(form,"leaseSeconds"))}]};
+    pools:start||end?[{id:"box-lan",portId:get().boxConfig.components.router.lanPortId,...lan.pools[0],start,end,prefix,gateway,dns,
+     leaseSeconds:Number(read(form,"leaseSeconds"))}]:[]};
    const result=registry.setBoxLanConfig(id,next);
    if(result.success){lan=copy(result.lan);onChange?.();}
    status(result.message,!result.success);
