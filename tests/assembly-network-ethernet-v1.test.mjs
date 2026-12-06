@@ -280,7 +280,7 @@ test("AUD-018 : ARP des passerelles SVI, MAC de base commune, domaines et persis
  const migrated=createAssetRegistry(legacy);
  assert.equal(migrated.getAssetInterfaceMac(sw.id,svi(sw,10)),base);
  assert.deepEqual(migrated.exportState(),original);
- ok(updateSwitchVlan(r,sw.id,20,{number:30,name:"VLAN30"}));
+ ok(updateSwitchVlan(r,sw.id,r.getAsset(sw.id).vlanConfig.vlans.find(v=>v.number===20).id,30,"VLAN30"));
  // L'identité ne dépend pas du numéro du VLAN ni de son adresse.
  assert.equal(r.getAssetInterfaceMac(sw.id,svi(sw,30)),base);
  ok(setSwitchVlanInterface(r,sw.id,30,"192.168.20.1",24,true));
