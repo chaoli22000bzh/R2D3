@@ -47,11 +47,17 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  const cmd=engine.dispatch({commandVersion:1,id:"wifi-dhcp-request",type:"dhcp.request",
   targetId:clientId,params:{serverId:routerId,poolId:pool.id}});
  if(cmd.status!=="applied")return fail("core_rejected",cmd.message||cmd.code||"Requête DHCP refusée.");
- const snapshot=engine.getSnapshot(),ip=snapshot.objectsById[clientId].config.ipv4;
- const lease=snapshot.runtime?.[clientId]?.dhcpStatus==="lease";
- return {success:lease,code:lease?"lease":"apipa",message:lease?"Bail attribué par le Core DHCP.":"Aucun bail : adressage APIPA.",
+ return formatWifiDhcpResult(engine.getSnapshot(),{clientId,apId,routerPortId:port.id});
+}
+// Publication du résultat Core, testable indépendamment de la taille du parc.
+export function formatWifiDhcpResult(snapshot,{clientId,apId,routerPortId}){
+ const ip=snapshot.objectsById[clientId].config.ipv4;
+ const status=snapshot.runtime?.[clientId]?.dhcpStatus;
+ const lease=status==="lease";
+ const exhausted=status==="apipa-exhausted";
+ return {success:lease,code:lease?"lease":exhausted?"apipa-exhausted":"apipa",message:lease?"Bail attribué par le Core DHCP.":exhausted?"Plage APIPA épuisée : aucune adresse attribuée.":"Aucun bail : adressage APIPA.",
   address:ip.address,prefix:ip.prefix,lease:ip.lease,
   gateway:snapshot.objectsById[clientId].config.networkOptions.gateway,
   dns:snapshot.objectsById[clientId].config.networkOptions.dns,
-  apId,routerPortId:port.id,macAddress:snapshot.objectsById[clientId].config.macAddress};
+  apId,routerPortId,macAddress:snapshot.objectsById[clientId].config.macAddress};
 }

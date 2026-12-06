@@ -66,9 +66,16 @@ export function requestWifiVlanDhcp({registry,apId,switchId,clientId,ssidId,pass
  const response=engine.dispatch({commandVersion:1,id:"wifi-vlan-dhcp-request",type:"dhcp.request",
   targetId:clientId,params:{serverId:switchId,poolId:pool.id}});
  if(response.status!=="applied")return fail("core_rejected",response.message||response.code||"DHCP refusé.");
- const state=engine.getSnapshot(),c=state.objectsById[clientId],ip=c.config.ipv4,lease=state.runtime?.[clientId]?.dhcpStatus==="lease";
+ const state=engine.getSnapshot();
  const gatewayPing=engine.query({type:"network.ping",sourceId:clientId,targetId:switchId});
- return {success:lease,code:lease?"lease":"apipa",message:lease?"Bail attribué par le Core DHCP du VLAN.":"Aucun bail DHCP : APIPA.",
+ return formatWifiVlanDhcpResult(state,{clientId,vlanNumber,ssid,portId},gatewayPing);
+}
+// Publication du résultat Core, testable indépendamment de la taille du parc.
+export function formatWifiVlanDhcpResult(state,{clientId,vlanNumber,ssid,portId},gatewayPing){
+ const c=state.objectsById[clientId],ip=c.config.ipv4;
+ const status=state.runtime?.[clientId]?.dhcpStatus;
+ const lease=status==="lease",exhausted=status==="apipa-exhausted";
+ return {success:lease,code:lease?"lease":exhausted?"apipa-exhausted":"apipa",message:lease?"Bail attribué par le Core DHCP du VLAN.":exhausted?"Plage APIPA épuisée : aucune adresse attribuée.":"Aucun bail DHCP : APIPA.",
   address:ip.address,prefix:ip.prefix,gateway:c.config.networkOptions.gateway,dns:c.config.networkOptions.dns,
   lease:ip.lease,vlanNumber,ssid,portId,macAddress:c.config.macAddress,
   gatewayReachable:gatewayPing.status==="ok"&&gatewayPing.success};

@@ -126,7 +126,7 @@ export function requestAssetInterfaceDhcp({registry,assetId,portId}={}){
  const saved=registry.setAssetInterfaceIpv4(assetId,portId,{
   mode:"dhcp",status:isEthernet(port)?
    (port.connectedCableIds?.length?"connected":"disconnected"):
-   (result.code==="apipa"?"disconnected":"connected"),
+   (["apipa","apipa-exhausted"].includes(result.code)?"disconnected":"connected"),
   address:result.address,prefix:result.prefix,
   gateway:result.gateway??null,dns:result.dns??[]
  });
