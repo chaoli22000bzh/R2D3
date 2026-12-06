@@ -144,3 +144,22 @@ test("V25 DHCP-01/02 : box sans passerelle ni DNS, suppression du dernier pool a
  cmd("network.admin.configure",box.id,{operation:"setBoxLanConfig",args:[lan]});
  assert.equal(req().dhcpStatus,"lease");assert.equal(read().networkOptions.gateway,null);
 });
+
+test("V25 DHCP-04 : Core autonome refuse deux autorités sans modifier un bail valide",()=>{
+ const s=fixture(),first=s.objects.find(o=>o.id==="srv-dhcp"),sw=s.objects.find(o=>o.id==="sw-dhcp");
+ const second=structuredClone(first);second.id="srv-second";second.name="Deuxième DHCP";second.config.ipv4.address="192.168.10.3";
+ second.config.macAddress="02-00-03-AA-BB-DD";second.config.dhcpEnabled=false;
+ sw.ports.push({id:"3",type:"rj45"});s.objects.push(second);
+ s.links.push({id:"second-dhcp",kind:"ethernet-cable",connected:true,endpoints:[{objectId:second.id,portId:"eth0"},{objectId:sw.id,portId:"3"}]});
+ const e=createEngine(s);let seq=0;
+ const cmd=(type,targetId,params={})=>e.dispatch({commandVersion:1,id:"core-audit-"+(++seq),type,targetId,params});
+ assert.equal(cmd("dhcp.request","pc-dhcp").status,"applied");
+ const initial=e.getSnapshot().objectsById["pc-dhcp"].config;
+ assert.equal(cmd("dhcp.setServerEnabled",second.id,{enabled:true}).status,"applied");
+ const before=e.exportState();
+ assert.equal(cmd("dhcp.request","pc-dhcp").code,"dhcp_authority_ambiguous");
+ assert.deepEqual(e.exportState(),before);
+ assert.equal(cmd("dhcp.setServerEnabled",second.id,{enabled:false}).status,"applied");
+ assert.equal(cmd("dhcp.request","pc-dhcp").status,"applied");
+ assert.deepEqual(e.getSnapshot().objectsById["pc-dhcp"].config,initial);
+});
