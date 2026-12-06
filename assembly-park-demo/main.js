@@ -48,7 +48,15 @@ must(registry.addPortGroup(swp.id,{type:"ethernet-rj45",prefix:"GE",start:1,coun
 for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dhcp-server"])must(registry.setProfileNetworkCapability(swp.id,c,true));
 const physicalSwitch=must(registry.createAsset(swp.id,{name:"SW-L3"})).asset;
 const physicalAp=must(createWifiAccessPoint(registry,{name:"AP01"})).asset;
-if(new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
+const internetFixture=new URLSearchParams(location.search).get("internet")==="1";
+if(internetFixture||new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
+if(internetFixture){
+ const wan=router.ports[0];
+ must(configureRouterPort(registry,router.id,wan.id,{role:"wan",mode:"dhcp"}));
+ const point=must(registry.addInternetPort("ethernet-rj45")).port;
+ must(registry.connectNewCable(wan.id,point.id,["rj45-male","rj45-male"]));
+ document.querySelector("h1").textContent="Recette Internet V1 • T01 • WAN DHCP / statique";
+}
 const physicalParams=new URLSearchParams(location.search);
 const physicalFixture=physicalParams.get("multicable")==="1"&&!a4Mode&&!globalMode&&!smbMode&&!smtpMode&&!usbMode;
 if(physicalFixture)prepareArchirFixture(registry,{pc,router,switchAsset:physicalSwitch,ap:physicalAp,office,dense:physicalParams.get("dense")==="1"});
