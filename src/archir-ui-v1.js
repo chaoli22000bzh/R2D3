@@ -1,7 +1,8 @@
 import {byAssetName} from "./asset-name-order.js";
 import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.5";
-export const ARCHIR_UI_VERSION="1.0.5";
+import {glyphs} from "./archir-icons-v1.js?v=1.0.6";
+import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.6";
+export const ARCHIR_UI_VERSION="1.0.6";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -37,8 +38,9 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
  function zoomLevel(){return search.value.trim()||requested?"detail":Number(zoom.value)>=100?"detail":Number(zoom.value)>=75?"intermediate":"overview";}
- function iconFor(n){const p=n.profile.toLocaleLowerCase("fr");return n.kind==="group"?"group":n.kind==="internet"?"internet":n.kind==="panel"?"panel":n.kind==="outlet"?"outlet":n.switchLevel!==null||p.includes("switch")?"switch":p.includes("box")?"box":p.includes("routeur")?"router":p.includes("wi-fi")||p.includes("wifi")?"wifi":p.includes("serveur")?"server":p.includes("ordinateur")||p.includes("écran")?"computer":p.includes("imprimante")||p.includes("multifonction")?"printer":"device";}
- const glyphs={group:"M2 3H15V13H2ZM9 11H22V21H9Z",internet:"M6 19H19A4 4 0 0 0 19 11A6 6 0 0 0 8 8A5.5 5.5 0 0 0 6 19Z",computer:"M2 3H22V16H2ZM8 21H16M12 16V21",switch:"M2 6H22V18H2ZM5 10H8M10 10H13M15 10H18M5 14H8M10 14H13M15 14H18",box:"M3 10H21V19H3ZM7 10V3M17 10V3M7 15H9M12 15H14M17 15H19",router:"M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2M10 10L6 6M6 9V6H9M14 10L18 6M15 6H18V9M10 14L6 18M6 15V18H9M14 14L18 18M15 18H18V15",wifi:"M2 8Q12 -1 22 8M5 12Q12 5 19 12M9 16Q12 13 15 16M12 20H12.1",server:"M3 2H21V10H3ZM3 14H21V22H3ZM6 6H8M6 18H8",panel:"M2 5H22V19H2ZM5 9H8V15H5ZM11 9H14V15H11ZM17 9H20V15H17Z",outlet:"M3 3H21V21H3ZM8 8H16V15H8Z",printer:"M6 8V2H18V8M6 17H2V8H22V17H18M6 14H18V22H6Z",device:"M3 3H21V21H3ZM7 7H17V13H7Z"};
+ const ruler=d.createElement("canvas").getContext("2d");
+ if(ruler)ruler.font="600 16px Arial";
+ const measure=name=>ruler?.measureText(name).width??[...name].length*9;
  function showPassive(n){
   detail.replaceChildren();detail.hidden=!n||n.kind==="asset";
   if(detail.hidden)return;
@@ -65,12 +67,16 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    view.edges.map(e=>[e.id,e.ends.map(p=>[p.node,p.port])]).sort(),
   ]);
   let cached=layouts.get(level);
-  if(cached?.topology!==topology){
-   cached={topology,geometry:layoutPhysicalPark(view)};
+  const overflows=cached&&view.nodes.some(n=>{
+   const rect=cached.geometry.cards.get(n.id);
+   return rect&&measure(n.name)+(n.switchLevel!=null?86:66)>rect.width;
+  });
+  if(cached?.topology!==topology||overflows){
+   cached={topology,geometry:layoutPhysicalPark(view,{measure})};
    layouts.set(level,cached);
   }
-  const {cards,links,width,height}=cached.geometry;
-  const scale=Number(zoom.value)/100,compact=level!=="detail";
+  const {cards,links,width,height,unrouted}=cached.geometry;
+  const scale=Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
   graph.style.display="block";graph.style.color="CanvasText";
@@ -89,6 +95,20 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const linkedNodes=new Set(view.edges.flatMap(e=>e.ends.map(end=>end.node)));
   const byId=new Map(view.nodes.map(n=>[n.id,n]));
   const byEdge=new Map(view.edges.map(e=>[e.id,e]));
+  if(unrouted?.length){
+   const section=el("section"),list=el("ul");
+   section.append(el("p","Le calcul n’a pas trouvé de tracés lisibles pour ce parc. Consultez les raccordements ci-dessous."),list);
+   for(const edge of unrouted){
+    const row=el("li",edge.ends.map(end=>[byId.get(end.node).name,end.label].filter(Boolean).join(" / ")).join(" ↔ "));
+    row.append(d.createTextNode(" · "+(edge.kind??edge.medium??"câble")+" · "+(edge.aggregate?edge.count+" liaisons":edge.cableIds.join(", "))));
+    if(edge.cableIds.length===1&&onOpenCable){
+     const id=edge.cableIds[0],open=el("button","Ouvrir "+id);
+     open.type="button";open.onclick=()=>onOpenCable(id);row.append(open);
+    }
+    list.append(row);
+   }
+   compactGroups.append(section);compactGroups.hidden=false;
+  }
   const groupedLinks=el("ul");
   for(const route of links){
    const e=byEdge.get(route.edge.id),[a,b]=e.ends;
@@ -121,8 +141,8 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    for(const member of node.members)members.append(el("li",member.name));
    compactGroups.append(section);compactGroups.hidden=false;
   }
-  if(links.some(link=>link.segments.some(segment=>segment.gaps.length))){
-   const explanation="Un trait interrompu à un croisement passe sans connexion.";
+  if(links.some(link=>link.segments.some(segment=>segment.bridges.length))){
+   const explanation="À un croisement, un arc indique qu’une liaison franchit l’autre sans connexion.";
    const description=svg("desc");description.textContent=explanation;graph.prepend(description);
    compactGroups.append(el("p",explanation));compactGroups.hidden=false;
   }
@@ -131,8 +151,24 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    compactGroups.append(section);compactGroups.hidden=false;
   }
   for(const n of view.nodes){const p=cards.get(n.id),w=p.width,h=p.height,match=!q||[n.name,n.profile,n.place].some(v=>String(v??"").toLocaleLowerCase("fr").includes(q));const g=svg("g",{transform:"translate("+p.x+" "+p.y+")","data-node-id":n.id,...(interactive(n)?{tabindex:0,role:"button"}:{role:"img"}),"aria-label":n.name+" "+n.profile,opacity:match?1:.2});if(interactive(n))g.style.cursor="pointer";
-   const linked=linkedNodes.has(n.id);const category=iconFor(n);const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});g.append(rect);const symbol=svg("g",{transform:"translate(12 13)",stroke:"currentColor","stroke-width":1.8,"stroke-linecap":"round","stroke-linejoin":"round",fill:"none","aria-hidden":"true"});symbol.append(svg("path",{d:glyphs[category]}));g.append(symbol);if(n.switchLevel!==null){const mark=svg("text",{x:24,y:51,fill:"currentColor","font-size":13,"font-weight":700,"text-anchor":"middle","data-switch-level":n.switchLevel});mark.textContent=n.switchLevel;g.append(mark);}
-   for(const [i,t] of (compact?[n.name,n.profile,linked?"Raccordé":"Non raccordé"]:[n.name,n.profile,linked?"Raccordé":"Non raccordé",n.status??""]).entries()){const line=svg("text",{x:45,y:22+i*21,fill:"currentColor","font-size":i===0?16:13,"font-weight":i===0?600:400});line.textContent=t.length>24?t.slice(0,23)+"…":t;g.append(line);}
+   const linked=linkedNodes.has(n.id), category=n.kind==="asset"?n.icon:n.kind;
+   const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",
+    stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});
+   g.append(rect);
+   const iconWidth=category==="switch"?42:24;
+   const start=(w-iconWidth-12-measure(n.name))/2;
+   const symbol=svg("g",{transform:"translate("+start+" "+(h/2-12)+")",stroke:"currentColor",
+    "stroke-width":1.6,"stroke-linecap":"round","stroke-linejoin":"round",fill:"none","aria-hidden":"true","data-icon":category??"device"});
+   symbol.append(svg("path",{d:glyphs[category]??glyphs.device}));
+   if(category==="switch"){
+    const mark=svg("text",{x:33.5,y:12,fill:"currentColor",stroke:"none","font-family":"Arial",
+     "font-size":9,"font-weight":700,"dominant-baseline":"central","text-anchor":"middle","data-switch-level":n.switchLevel});
+    mark.textContent=n.switchLevel;symbol.append(mark);
+   }
+   g.append(symbol);
+   const label=svg("text",{x:start+iconWidth+12,y:h/2,fill:"currentColor","font-family":"Arial",
+    "font-size":16,"font-weight":600,"dominant-baseline":"central","data-card-name":""});
+   label.textContent=n.name;g.append(label);
    const title=svg("title");title.textContent=n.kind==="group"?[...n.members.map(m=>m.name),n.internalEdges.length+" liaison(s) interne(s)"].join("\n"):[n.name,n.profile,n.place,n.status].filter(Boolean).join(" · ");g.append(title);if(n.kind==="asset"||n.kind==="internet"){if(n.kind==="asset")g.setAttribute("data-asset-id",n.id);g.onclick=()=>{choose(n);draw();};g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(n);draw();}};}if(n.kind==="group"){const expand=()=>{automaticZoom=false;zoom.value=100;draw();const first=Array.from(graph.querySelectorAll("[data-asset-id]")).find(x=>x.getAttribute("data-asset-id")===n.members[0].id);first?.scrollIntoView({block:"nearest",inline:"nearest"});first?.focus();};g.onclick=expand;g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();expand();}};}graph.append(g);
   }
   canvas.replaceChildren(graph);

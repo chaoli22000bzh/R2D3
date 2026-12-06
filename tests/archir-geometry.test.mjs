@@ -71,3 +71,36 @@ test("Zoom sémantique · partition exacte des identités et des supports",()=>{
   assert.deepEqual(verifyGeometry(geometry(layoutPhysicalPark(view)),view.edges).errors,[]);
  }
 });
+
+test("Arbre et cycle planaire · tracés directs, ancrages distincts et zéro croisement",()=>{
+ const nodes=Array.from({length:26},(_,i)=>({id:String(i),name:"Équipement "+i,kind:"asset",switchLevel:i===0?"L2":null}));
+ const edge=(a,b)=>({id:a+"-"+b,ends:[{node:String(a)},{node:String(b)}],cableIds:[]});
+ const tree=nodes.slice(1).map((_,i)=>edge(i<20?0:i-18,i+1));
+ for(const edges of [tree,[...tree,edge(1,2),edge(2,3)]]){
+  const model={nodes,edges,groups:[nodes.map(n=>n.id)]};
+  for(const level of ["overview","intermediate","detail"]){
+   const view=projectSemanticZoom(model,level),layout=layoutPhysicalPark(view);
+   const report=verifyGeometry(geometry(layout),view.edges);
+   assert.deepEqual(report.errors,[]);
+   assert.equal(report.crossings.length,0);
+   if(edges===tree)assert.ok(layout.links.every(link=>link.points.length===2));
+  }
+ }
+});
+
+test("Diagonales · arc rendu, interruption associée et refus d’un croisement muet",()=>{
+ const cards=[[0,0],[90,90],[90,0],[0,90]].map(([x,y],i)=>({id:String(i),x,y,width:10,height:10}));
+ const edges=[{id:"diagonale",ends:[{node:"0"},{node:"1"}]},
+  {id:"transverse",ends:[{node:"2"},{node:"3"}]}];
+ const r=Math.SQRT1_2*7,a=50-r,b=50+r;
+ const paths=[
+  {id:"diagonale",d:`M 10 5 L ${a} ${a} Q ${50+2*r} ${50-2*r} ${b} ${b} L 90 95`},
+  {id:"transverse",d:`M 90 10 L 50 50 M ${50-2*r} ${50+2*r} L 10 90`},
+ ];
+ // The straight sections must be collinear with the underlying diagonal.
+ paths[0].d=paths[0].d.replace("10 5","10 10").replace("90 95","90 90");
+ paths[1].d=`M 90 10 L ${50+2*r} ${50-2*r} M 50 50 L 10 90`;
+ assert.deepEqual(verifyGeometry({cards,paths},edges),{errors:[],crossings:[["diagonale","transverse"]]});
+ paths[1].d="M 90 10 L 10 90";
+ assert.ok(verifyGeometry({cards,paths},edges).errors.some(e=>e.startsWith("croisement sans arc")));
+});

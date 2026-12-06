@@ -1,5 +1,7 @@
 import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
+import assert from "node:assert/strict";
+import {readGeometry,verifyGeometry} from "./archir-geometry-verifier.mjs";
 import {chromium} from "playwright";
 import {professionalParks} from "../assembly-park-demo/archir-professional-fixture.js";
 
@@ -12,17 +14,21 @@ const records=[];
 try{
  if(output)await mkdir(output,{recursive:true});
  for(const [key,query] of scenarios){
+  if(process.env.ARCHIR_SCENARIO&&process.env.ARCHIR_SCENARIO!==key)continue;
   const page=await browser.newPage({viewport:{width:1366,height:900}});
   await page.route(/\/assembly-park-demo\/main\.js\?/,async route=>{
    const response=await route.fetch();
    const body=(await response.text())+`
     import {projectActivePark,projectSemanticZoom} from "../src/archir-core-v1.js";
     import * as layout from "../src/archir-layout-v1.js";
+    window.archirView=level=>projectSemanticZoom(projectActivePark(assembly),level);
+    const ruler=document.createElement("canvas").getContext("2d");
+    ruler.font="600 16px Arial";
     window.archirBench=(level,mode)=>{
      const view=projectSemanticZoom(projectActivePark(assembly),level);
      const strategies=mode==="reference"?["reference"]:["hierarchical","cloud-top","cloud-center","radial","auto"];
      return strategies.map(strategy=>{
-      const start=performance.now(),g=layout.layoutPhysicalPark(view,{strategy}),ms=performance.now()-start;
+      const start=performance.now(),g=layout.layoutPhysicalPark(view,{strategy,measure:name=>ruler.measureText(name).width}),ms=performance.now()-start;
       let bends=0,direct=0,length=0,chord=0,crossings=0;
       for(const link of g.links){
        const points=link.points, distances=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1]));
@@ -42,13 +48,20 @@ try{
   });
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
-  await page.goto(new URL("recette-internet-v1/assembly-park-demo/"+query,base).href);
-  await page.waitForFunction(()=>window.archirBench||document.querySelector("#archir svg"),{timeout:30000});
+  await page.goto(new URL("recette-internet-v1/assembly-park-demo/"+query,base).href,{timeout:300000});
+  await page.waitForFunction(()=>window.archirBench,undefined,{timeout:300000});
   if(errors.length)throw Error(errors.join("\n"));
   const graph=page.locator("#archir svg[data-zoom-level]");
   for(const [level,zoom] of [["overview",60],["intermediate",85],["detail",100]]){
    await page.getByLabel("Zoom graphique").fill(String(zoom));
    const metrics=await page.evaluate(([level,mode])=>window.archirBench(level,mode),[level,mode]);
+   if(mode==="candidate"){
+    const actual=await graph.evaluate(readGeometry);
+    const view=await page.evaluate(level=>window.archirView(level),level);
+    const checked=verifyGeometry(actual,view.edges);
+    assert.deepEqual(checked.errors,[],key+" · "+level);
+    assert.equal(checked.crossings.length,metrics.at(-1).crossings,key+" · "+level+" · croisements");
+   }
    for(const record of metrics){
     records.push({key,level,...record});
     const {cards,geometry,...summary}=record;

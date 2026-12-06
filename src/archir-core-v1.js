@@ -1,3 +1,5 @@
+import {assetIcon} from "./archir-icons-v1.js?v=1.0.6";
+
 /* Projection physique uniquement. Les groupes d'appareils ne prouvent pas la continuité port à port. */
 export function projectPhysicalPark(assembly){
  const assets=assembly.query({type:"asset.list"}).assets;
@@ -17,8 +19,12 @@ export function projectPhysicalPark(assembly){
  const nodes=[
   ...(cloudPoint?[{id:cloudPoint.internetId,name:cloudPoint.assetName,kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:ports({id:cloudPoint.internetId}),place:""}]:[]),
   ...assets.map(a=>{
-   const profile=profileById.get(a.profileId)?.name??"Équipement";
-   return {id:a.id,name:a.name,kind:"asset",switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
+   const definition=profileById.get(a.profileId);
+   const profile=definition?.name??"Équipement";
+   const icon=assetIcon(a,definition);
+   const usbOnly=icon==="printer"&&a.ports.some(p=>p.type.startsWith("usb-"))&&
+    !a.ports.some(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type));
+   return {id:a.id,name:a.name,kind:"asset",icon,usbOnly,switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
     boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profile),
     profile,status:a.status,place:placeById.get(a.placeId)??"",ports:ports(a)};
   }),
@@ -83,7 +89,7 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
 
 /* Cartographie synthétique : seuls les actifs et les parcours passifs réels sont affichés. */
 export function projectActivePark(assembly){
- const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>["asset","internet"].includes(n.kind)),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
+ const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>["asset","internet"].includes(n.kind)&&!n.usbOnly),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
  const points=nodes.flatMap(n=>n.ports.map(p=>({...p,node:n.id}))),byPort=new Map(points.map(p=>[p.id,p]));
  const direct=full.edges.filter(e=>e.ends.every(p=>ids.has(p.node)));
  for(const e of direct){edges.push({...e,cableIds:[e.id]});seen.add(JSON.stringify(e.ends.map(p=>p.port).sort()));}
