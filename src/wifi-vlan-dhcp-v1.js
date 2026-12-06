@@ -34,7 +34,7 @@ export function validateWifiVlanPath({registry,apId,switchId,clientId,ssidId,pas
  const conf=getSwitchDhcpConfig(registry,switchId),pools=conf?.pools?.filter(p=>p.vlanNumber===vlanNumber)??[];
  if(pools.length!==1)return fail(pools.length?"ambiguous_pool":"missing_pool","Une plage DHCP unique est requise pour le VLAN "+vlanNumber+".");
  const pool=pools[0],svi=sw.routingConfig?.interfaces?.[String(vlanNumber)];
- if(!svi?.enabled||pool.gateway!==svi.address||pool.prefix!==svi.prefix||!sameNetwork(pool.start,svi.address,pool.prefix))
+ if(!svi?.enabled||(pool.gateway!=null&&pool.gateway!==svi.address)||pool.prefix!==svi.prefix||!sameNetwork(pool.start,svi.address,pool.prefix))
   return fail("invalid_interface","Interface VLAN et plage DHCP incompatibles.");
  const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
  if(clientPortId&&radios.length!==1||macAddress===undefined&&radios.length>1)return fail("ambiguous_interface","Préciser une interface Wi-Fi du client.");
