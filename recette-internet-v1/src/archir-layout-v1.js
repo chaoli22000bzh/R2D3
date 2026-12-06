@@ -1,14 +1,15 @@
-import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.7";
-import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.7";
+import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.8";
+import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.8";
 import {EPS,CLEARANCE,box,bounds,bridgePieces,center,contact,distance,exitsCard,mix,overlaps,segment,
- segmentDistance,throughRectangle} from "./archir-geometry-v1.js?v=1.0.7";
+ segmentDistance,throughRectangle} from "./archir-geometry-v1.js?v=1.0.8";
 
 const PADDING=24,ANCHOR_SPACE=11,PORT_MARGIN=12,BRIDGE_RADIUS=7,BRIDGE_RISE=7;
 const STRATEGIES=["hierarchical","cloud-top","cloud-center","radial"];
 const compare=(a,b)=>a<b?-1:a>b?1:0;
 const shelfGap=38;
 const CARD_GAP=36;
-const REFINEMENT_LIMIT=80;
+const REFINEMENT_LIMIT=80,SHORTCUT_LIMIT=120;
+const COMPACT_GAP=28;
 const axisAligned=([x,y],[u,v])=>Math.abs(x-u)<EPS||Math.abs(y-v)<EPS;
 
 
@@ -592,12 +593,90 @@ function compactPlacement(placement){
  }))};
 }
 
+// Fold unused space independently on both axes. Preserve card dimensions,
+// ordering and separation where cards share a row or column.
+function tightenPlacement(layout,xFactor,yFactor){
+ const cards=new Map([...layout.cards].map(([id,r])=>[id,{...r}]));
+ for(const [axis,extent,other,depth,factor] of [
+  ["x","width","y","height",xFactor],["y","height","x","width",yFactor],
+ ]){
+  const ordered=[...cards.values()].sort((a,b)=>a[axis]-b[axis]);
+  const start=ordered[0]?.[axis]??PADDING;
+  const placed=[];
+  for(const card of ordered){
+   const original=card[axis];
+   let next=start+(original-start)*factor;
+   for(const [previous,position] of placed){
+    if(card[other]>=previous[other]+previous[depth]+COMPACT_GAP||
+     previous[other]>=card[other]+card[depth]+COMPACT_GAP)continue;
+    const clearance=Math.min(COMPACT_GAP,original-position-previous[extent]);
+    next=Math.max(next,previous[axis]+previous[extent]+clearance);
+   }
+   placed.push([card,original]);
+   card[axis]=next;
+  }
+ }
+ return {...layout,cards};
+}
+
+function compareCosts(a,b){
+ for(const [i,value] of a.entries())if(value!==b[i])return value-b[i];
+ return 0;
+}
+
+function refinementCost(layout){
+ const length=layout.links.reduce((sum,link)=>sum+link.segments.reduce((s,line)=>s+line.length,0),0);
+ const bends=layout.links.reduce((sum,link)=>sum+link.points.length-2,0);
+ const diagonal=layout.links.reduce((sum,{points})=>points.length!==2||axisAligned(...points)?sum:
+  sum+40+Math.min(Math.abs(points[1][0]-points[0][0]),Math.abs(points[1][1]-points[0][1]))*.25,0);
+ return {rank:[layout.crossings,bends,length+layout.width*layout.height/750+diagonal],length};
+}
+
+function compactChoice(baseline,variants){
+ const reference=refinementCost(baseline);
+ let best=baseline,bestCost=reference,referenceAvoidable;
+ for(const candidate of variants){
+  if(!candidate||candidate.crossings>baseline.crossings||
+   candidate.width>baseline.width||candidate.height>baseline.height)continue;
+  const cost=refinementCost(candidate);
+  if(cost.rank[1]>reference.rank[1]||cost.length>reference.length+EPS||
+   compareCosts(cost.rank,bestCost.rank)>=0)continue;
+  if(cost.rank[1]){
+   referenceAvoidable??=countAvoidableBends(baseline);
+   if(countAvoidableBends(candidate)>referenceAvoidable)continue;
+  }
+  best=candidate;bestCost=cost;
+ }
+ return best;
+}
+
+function* placementVariants(graph,candidates){
+ // Bound extra routing work to one representative per placement family.
+ const families=new Set();
+ for(const placement of candidates){
+  if(families.has(placement.strategy))continue;
+  families.add(placement.strategy);
+  for(const [xFactor,yFactor] of [[.58,.58],[.60,.64],[.64,.64],[.83,.83]])for(const classic of [false,true]){
+   const position=tightenPlacement(placement,xFactor,yFactor);
+   const links=naturalLinks(graph,position,{classic});
+   if(links)yield decorate(fitCanvas({...position,links}));
+  }
+ }
+}
+
+function* trackVariants(sketch){
+ for(const spacing of [32,34]){
+  const candidate=decorate(fitCanvas({...sketch.create(spacing),strategy:sketch.strategy}));
+  if(candidate)yield improveTracks(candidate);
+ }
+}
+
 function improveTracks(layout){
  // Keep a valid sketch throughout. Each shortcut competes with the existing
  // route while every other line retains its relative position and anchors.
  let current=layout;
  for(const original of layout.links){
-  if(original.points.length===2||current.links.length>120)continue;
+  if(original.points.length===2||current.links.length>SHORTCUT_LIMIT)continue;
   const others=current.links.filter(link=>link.edge.id!==original.edge.id);
   const occupied=others.flatMap(link=>link.segments);
   const context={rectangles:current.cards,edge:original.edge,occupied,anchors:collectAnchors(others)};
@@ -657,12 +736,9 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  }
  if(candidates.length){
   const costs=new Map(candidates.map(candidate=>[candidate,totalCost(candidate)]));
-  candidates.sort((a,b)=>{
-   const x=costs.get(a),y=costs.get(b);
-   for(const [i,value] of x.entries())if(value!==y[i])return value-y[i];
-   return 0;
-  });
-  return orientLayout(candidates[0],inputs);
+  candidates.sort((a,b)=>compareCosts(costs.get(a),costs.get(b)));
+  const best=refine&&strategy==="auto"?compactChoice(candidates[0],placementVariants(graph,candidates)):candidates[0];
+  return orientLayout(best,inputs);
  }
  const modes=strategy==="auto"?["nearest","depth","bandwidth","wide","flat"]:["nearest"];
  const sketches=modes.flatMap(mode=>{
@@ -679,7 +755,11 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  for(const sketch of sketches){
   const render=drawing=>decorate({...drawing,strategy:sketch.strategy});
   const fallback=render(sketch.drawing)??render(sketch.create(44));
-  if(fallback)return orientLayout(strategy==="auto"?improveTracks(fallback):{...fallback,requestedStrategy:strategy},inputs);
+  if(!fallback)continue;
+  if(strategy!=="auto")return orientLayout({...fallback,requestedStrategy:strategy},inputs);
+  const baseline=improveTracks(fallback);
+  const best=graph.edges.length<=SHORTCUT_LIMIT?compactChoice(baseline,trackVariants(sketch)):baseline;
+  return orientLayout(best,inputs);
  }
  return {...sketches[0].drawing,links:[],unrouted:graph.edges,strategy:"unrouted"};
 }

@@ -1,8 +1,8 @@
 import {byAssetName} from "./asset-name-order.js";
 import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-import {glyphs} from "./archir-icons-v1.js?v=1.0.7";
-import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.7";
-export const ARCHIR_UI_VERSION="1.0.7";
+import {glyphs} from "./archir-icons-v1.js?v=1.0.8";
+import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.8";
+export const ARCHIR_UI_VERSION="1.0.8";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};

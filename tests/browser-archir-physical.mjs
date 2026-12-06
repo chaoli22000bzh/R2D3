@@ -15,11 +15,11 @@ try{
   page.on("request",request=>{if(request.resourceType()==="script")modules.push(request.url());});
   await page.goto(url+"?multicable=1");
   const archir=page.locator("#archir"),canvas=archir.locator("svg[data-zoom-level]");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.7 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore 1.0.8 • Vue physique",exact:true}).waitFor();
   for(const name of ["archir-core","archir-ui","assembly-network-ui","assembly-network-admin-ui"]){
    const requests=modules.filter(url=>url.includes("/"+name+"-v1.js"));
    assert.equal(requests.length,1,JSON.stringify(requests));
-   assert.equal(new URL(requests[0]).searchParams.get("archir"),"1.0.7");
+   assert.equal(new URL(requests[0]).searchParams.get("archir"),"1.0.8");
   }
   const zoom=archir.getByLabel("Zoom graphique",{exact:true});
   const fit=archir.getByRole("button",{name:"Vue complète",exact:true});

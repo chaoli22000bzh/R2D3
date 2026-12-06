@@ -1,4 +1,4 @@
-import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.7";
+import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.8";
 import {byAssetName} from "../src/asset-name-order.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js?v=1.4.14";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js?v=1.4.14";
@@ -13,8 +13,8 @@ import {createAssembly} from "../src/assembly-v1.js?v=1.4.14&ports=13";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&ports=13";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.7";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.7";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.8";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.8";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";

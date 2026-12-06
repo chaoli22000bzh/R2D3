@@ -72,12 +72,16 @@ try{
   await page.waitForFunction(()=>window.archirBench,undefined,{timeout:300000});
   if(errors.length)throw Error(errors.join("\n"));
   const graph=page.locator("#archir svg[data-zoom-level]");
-  for(const [level,zoom] of [["overview",60],["intermediate",85],["detail",100]]){
+  for(const [level,zoom] of [["overview",50],["intermediate",85],["detail",100]]){
    await page.getByLabel("Zoom graphique").fill(String(zoom));
    const metrics=await page.evaluate(([level,mode,auto])=>window.archirBench(level,mode,auto),[level,mode,autoOnly]);
    if(mode!=="reference"){
     const actual=await graph.evaluate(readGeometry);
     const view=await page.evaluate(level=>window.archirView(level),level);
+    const dashed=await graph.locator("path[data-edge-id][stroke-dasharray]").evaluateAll(paths=>
+     paths.map(path=>path.dataset.edgeId).sort());
+    assert.deepEqual(dashed,view.edges.filter(edge=>["wifi","cellular"].includes(edge.kind)).map(edge=>edge.id).sort(),
+     key+" · "+level+" · pointillés radio");
     const checked=verifyGeometry(actual,view.edges);
     assert.deepEqual(checked.errors,[],key+" · "+level);
     assert.equal(checked.crossings.length,metrics.at(-1).crossings,key+" · "+level+" · croisements");
@@ -86,6 +90,11 @@ try{
      assert.equal(metrics.at(-1).direct,view.edges.length,key+" · "+level+" · liaisons droites");
     }
    }
+   const viewport=await graph.evaluate(svg=>{
+    const panel=svg.parentElement;
+    return {width:panel.clientWidth,height:panel.clientHeight,
+     scrollWidth:panel.scrollWidth,scrollHeight:panel.scrollHeight};
+   });
    const paintedLength=await graph.locator("path[data-edge-id]").evaluateAll(paths=>
     Math.round(paths.reduce((length,path)=>length+path.getTotalLength(),0)));
    for(const {cards,geometry,...record} of metrics){
@@ -93,9 +102,12 @@ try{
      const links=geometry.map(({id,ends,points})=>({edge:{id,ends},points}));
      record.avoidable=countAvoidableBends({cards:new Map(cards),links},{checkBridges:false});
     }
-    const summary={key,level,...record,paintedLength:record.strategy==="auto"||mode==="reference"?paintedLength:null};
+    const summary={key,level,...record,viewport,paintedLength:record.strategy==="auto"||mode==="reference"?paintedLength:null};
     records.push(summary);
     console.log(JSON.stringify(summary));
+   }
+   if(output&&level==="overview"){
+    await page.screenshot({path:join(output,mode+"-"+key+"-50.png"),animations:"disabled",timeout:60000});
    }
    if(output&&level==="detail"){
     if(mode==="candidate"&&key==="parc-c"){
