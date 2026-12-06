@@ -1,32 +1,10 @@
 # Recette de convergence inter-dépôts : relance du 2 décembre 2026 après synchronisation C2-Lab PR #140.
-name: Recette navigateur R2D3 V1
+name: Recette groupee Internet V1 (versions epinglees)
 
 on:
-  workflow_dispatch:
   push:
-    branches: [main, storage-core-v2-integration, 'assembly/**']
-    paths:
-      - "src/**"
-      - "vendor/identity-access-v1/**"
-      - "scenarios/**"
-      - "tests/browser-smoke.mjs"
-      - "tests/convergence-a34.mjs"
-      - "tests/browser-storage-v2.mjs"
-      - "tests/browser-assembly-park.mjs"
-      - "assembly-park-demo/**"
-      - ".github/workflows/browser.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "vendor/identity-access-v1/**"
-      - "scenarios/**"
-      - "tests/browser-smoke.mjs"
-      - "tests/convergence-a34.mjs"
-      - "tests/browser-storage-v2.mjs"
-      - "tests/browser-assembly-park.mjs"
-      - "assembly-park-demo/**"
-      - ".github/workflows/browser.yml"
+    branches: [assembly/v24-internet-recette]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,7 +20,7 @@ jobs:
         with:
           repository: chaoli22000bzh/C2-Lab
           path: c2-lab
-          ref: ${{ github.ref_name == 'storage-core-v2-integration' && 'storage-core-v2-integration' || 'main' }}
+          ref: c742c67a8b2c9da7c57982e7624d85286d4f9fd2
       - name: Installer Node.js
         uses: actions/setup-node@v4
         with:
@@ -77,3 +55,50 @@ jobs:
 
       - name: Recette navigateur du parc assemblé
         run: node tests/browser-assembly-park.mjs
+
+      - name: Recette physique ArchirCore responsive
+        env:
+          ARCHIR_NETWORK_FINALIZATION: "1"
+        run: node tests/browser-archir-physical.mjs
+
+  lab-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: c742c67a8b2c9da7c57982e7624d85286d4f9fd2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test r2d3-v1/*.test.mjs tests/*.test.mjs
+
+  core-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm test
+
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: R2D3
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: 6bbe295aa67fcf4bd782447029153c490821aee8
+          path: identity-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - working-directory: R2D3
+        run: node tests/convergence-a34.mjs native ../identity-source
+      - working-directory: R2D3
+        env:
+          IDENTITY_ACCESS_SOURCE_ROOT: ../identity-source/identity-access-v1
+        run: node --test tests-integration/identity-access.test.mjs
