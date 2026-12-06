@@ -221,3 +221,61 @@ test("Archir : association Wi-Fi effective, sans câble montant ni IPv4, et déc
  assert.ok(projectActivePark(h).groups.some(g=>g.includes(f.pc.id)&&g.includes(f.ap.id)));
  assert.equal(cmd("disconnect","network.wifi.disconnect",{}).status,"applied");assert.equal(links().length,0);
 });
+
+for(const medium of ["ethernet-rj45","ethernet-fibre"])test("AUD-008 : association et transport VLAN assemblés via "+medium,()=>{
+ const f=fixture(),r=f.r;
+ const checked=result=>{ok(result);return result;};
+ const copper=medium==="ethernet-rj45";
+ const apProfile=checked(r.createProfile("AP AUD-008 "+medium)).profile;
+ checked(r.addPortGroup(apProfile.id,{type:medium,prefix:"UP",start:1,count:1}));
+ checked(r.addPortGroup(apProfile.id,{type:"wifi",prefix:"RADIO",start:1,count:1}));
+ checked(r.setProfileNetworkCapability(apProfile.id,"wifi-ap",true));
+ const ap=checked(r.createAsset(apProfile.id,{name:"AP-AUD"})).asset;
+ ok(configureWifiAp(r,ap.id,{enabled:true,ssids:[f.ssid]}));
+ const sp=checked(r.createProfile("Switch AUD-008 "+medium)).profile;
+ checked(r.addPortGroup(sp.id,{type:medium,prefix:"UP",start:1,count:1}));
+ checked(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+ for(const cap of ["ethernet-switching","vlan"])checked(r.setProfileNetworkCapability(sp.id,cap,true));
+ const sw=checked(r.createAsset(sp.id,{name:"SW-AUD"})).asset;
+ const uplink=sw.ports.find(p=>p.name==="UP1")??sw.ports[0],lanPorts=sw.ports.filter(p=>p.id!==uplink.id);
+ for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
+ ok(setSwitchTrunkPort(r,sw.id,uplink.id,[10,20]));
+ ok(setSwitchAccessPort(r,sw.id,lanPorts[0].id,10));ok(setSwitchAccessPort(r,sw.id,lanPorts[1].id,20));
+ const wire=(a,b,connector="rj45-male")=>checked(r.connectNewCable(a.id,b.id,[connector,connector])).cable;
+ const apPort=ap.ports.find(p=>p.type===medium);
+ let cutCable,reconnectPort;
+ if(copper){
+  const place=checked(r.createPlace({name:"Baie AUD-008"})).place;
+  const panel=checked(r.createPanel({name:"BRASSAGE",placeId:place.id,prefix:"P",start:1,count:1})).panel.ports[0];
+  const outlet=checked(r.createWallOutlet({name:"PRISE",location:"Salle AUD-008"})).outlet.ports[0];
+  wire(apPort,outlet.front);cutCable=wire(outlet.back,panel.back);reconnectPort=panel.back;
+  wire(panel.front,uplink);
+ }else{
+  cutCable=wire(apPort,uplink,"lc-plug");reconnectPort=uplink;
+ }
+ const hosts=[10,20].map(n=>checked(r.createAsset(f.pc.profileId,{name:"PC-VLAN"+n})).asset);
+ const lan=x=>x.ports.find(p=>p.type==="ethernet-rj45");
+ const ip=(a,p,address)=>ok(r.setAssetInterfaceIpv4(a.id,p.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ // Même préfixe dans deux VLAN isolés : le ping ne doit pas traverser leur séparation.
+ for(const [i,x] of hosts.entries()){wire(lan(x),lanPorts[i]);ip(x,lan(x),"192.168.10."+(20+i));}
+ ip(f.pc,f.port,"192.168.10.10");
+ ok(r.setAssetClientWifi(f.pc.id,f.port.id,{ssid:"PRO",security:"wpa2-personal",password:"secret123"}));
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const cmd=(id,type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id,type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));};
+ const query=type=>h.query({type,targetId:f.pc.id,portId:f.port.id});
+ const ping=i=>h.query({type:"network.ping",sourceId:f.pc.id,sourcePortId:f.port.id,targetId:hosts[i].id,targetPortId:lan(hosts[i]).id});
+ cmd("audit-connect","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:ap.id,ssidId:f.ssid.id});
+ assert.equal(query("network.wifi.association").success,true);
+ const domain=query("network.wifi.domain");assert.equal(domain.success,true,JSON.stringify(domain));assert.equal(domain.vlanNumber,10);
+ assert.ok(domain.sourcePorts.includes(lan(hosts[0]).id));assert.ok(!domain.sourcePorts.includes(lan(hosts[1]).id));
+ assert.equal(ping(0).success,true);assert.equal(ping(1).success,false);
+ cmd("audit-cut","cable.detach",cutCable.id,{end:1});
+ assert.equal(query("network.wifi.association").success,true);assert.equal(query("network.wifi.domain").code,"link_down");assert.equal(ping(0).success,false);
+ cmd("audit-restore","cable.attach",cutCable.id,{end:1,portId:reconnectPort.id});
+ assert.equal(ping(0).success,true);assert.equal(ping(1).success,false);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);assert.equal(ping(0).success,true);
+ ok(setSwitchTrunkPort(r,sw.id,uplink.id,[20]));h=createAssembly({scenario:f.scenario()});
+ cmd("audit-connect-blocked","network.wifi.connect",f.pc.id,{portId:f.port.id,apId:ap.id,ssidId:f.ssid.id});
+ assert.equal(query("network.wifi.association").success,true);assert.equal(query("network.wifi.domain").code,"vlan_blocked");assert.equal(ping(0).success,false);
+});
