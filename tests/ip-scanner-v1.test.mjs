@@ -50,3 +50,27 @@ test("Scanner : refus d'un équipement source hors service malgré une IPv4 vali
  assert.equal(r.code,"source_unavailable");
  assert.equal(r.message,"Poste hors service.");
 });
+test("Scanner : MAC canonique locale visible, MAC distante routée masquée",()=>{
+ const assets=[{id:"source",name:"PC",status:"En service"},{id:"local",name:"Serveur local",status:"En service"},{id:"remote",name:"Serveur distant",status:"En service"}];
+ const mapping=assets.map(a=>({assetId:a.id,portId:a.id+"p",objectId:a.id,medium:"ethernet-rj45"}));
+ const state={objectsById:{
+  source:{config:{ipv4:{address:"10.0.0.10",prefix:24},macAddress:"02-00-00-00-00-01"}},
+  local:{config:{ipv4:{address:"10.0.0.20",prefix:24},macAddress:"00-1B-21-12-34-56"}},
+  remote:{config:{ipv4:{address:"10.0.1.20",prefix:24},macAddress:"00-1B-21-12-34-57"}}
+ }};
+ const assembly={getSnapshot:()=>({revision:0}),query:q=>{
+  if(q.type==="network.projection")return {mapping};
+  if(q.type==="network.snapshot")return {state};
+  if(q.type==="asset.list")return {assets};
+  if(q.type==="network.ping")return {success:q.targetId==="local"||q.targetId==="remote"};
+  if(q.type==="network.layer2")return {success:q.targetId==="local"};
+  return {success:false};
+ }};
+ const r=scanNetwork({assembly,assetId:"source",portId:"sourcep",range:"10.0.0.0/23"});
+ assert.equal(r.success,true);
+ assert.deepEqual(r.rows.map(x=>({assetId:x.assetId,mac:x.mac})),[
+  {assetId:"source",mac:"02-00-00-00-00-01"},
+  {assetId:"local",mac:"00-1B-21-12-34-56"},
+  {assetId:"remote",mac:""}
+ ]);
+});
