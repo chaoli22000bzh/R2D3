@@ -151,4 +151,14 @@ test("Wi-Fi VLAN : attribution DHCP L3 via un raccordement exclusivement fibre L
  assert.equal(result.vlanNumber,20);
  assert.equal(result.portId,swPort.id);
  assert.ok(result.lease);
+ good(registry.disconnectCableEnd(cable.cable.id,1));
+ const args={registry,apId:ap.id,switchId:sw.id,clientId:client.id,ssidId:"ssid-20",password:"Ciel2026!",bands:["5"]};
+ const disconnected=requestWifiVlanDhcp(args);
+ assert.equal(disconnected.success,false);
+ assert.equal(disconnected.code,"link_down");
+ good(registry.connectCableEnd(cable.cable.id,1,swPort.id));
+ const reconnected=requestWifiVlanDhcp(args);
+ good(reconnected);
+ assert.equal(reconnected.code,"lease");
+ assert.equal(reconnected.address,"192.168.20.100");
 });
