@@ -222,4 +222,9 @@ test("IPv4 : conflit sur fibre LC, séparation physique et reconnexion",()=>{
  checkConflict();
  cmd("cut-fibre","cable.detach",{end:1});assert.equal(conflicts(h).length,0);
  cmd("restore-fibre","cable.attach",{end:1,portId:sw2.ports[1].id});checkConflict();
+ const result=h.dispatch({commandVersion:1,id:"fix-fibre-ipv4",type:"network.ipv4.set",targetId:b.id,params:{portId:b.ports[0].id,configuration:{mode:"static",status:"connected",address:"192.168.10.11",prefix:24,gateway:null,dns:[]}}});
+ assert.equal(result.status,"applied",JSON.stringify(result));
+ assert.equal(conflicts(h).length,0);
+ assert.equal(ping(h,a,b).success,true);
+
 });
