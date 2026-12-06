@@ -168,4 +168,19 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.deepEqual(result.rows.map(row=>({assetId:row.assetId,portId:row.portId,ip:row.ip,mac:row.mac})),[
   {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
+ const scan=()=>scanNetwork({assembly,assetId:client.id,portId:clientPort.id,range:"192.168.10.20"});
+ const observe=()=>assembly.query({type:"network.wifi.association",targetId:client.id,portId:clientPort.id});
+ const disconnect=assembly.dispatch({commandVersion:1,id:"scanner-wifi-disconnect",type:"network.wifi.disconnect",targetId:client.id,params:{portId:clientPort.id}});
+ assert.equal(disconnect.status,"applied",JSON.stringify(disconnect));
+ assert.equal(observe().code,"not_associated");
+ const disconnected=scan();
+ assert.equal(disconnected.success,true);
+ assert.deepEqual(disconnected.rows,[]);
+ const reconnect=assembly.dispatch({commandVersion:1,id:"scanner-wifi-reconnect",type:"network.wifi.connect",targetId:client.id,params:{portId:clientPort.id,apId:ap.id,ssidId:ssid.id}});
+ assert.equal(reconnect.status,"applied",JSON.stringify(reconnect));
+ assert.equal(observe().success,true);
+ const reconnected=scan();
+ assert.equal(reconnected.success,true);
+ assert.deepEqual(reconnected.rows,result.rows);
+ assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
 });
