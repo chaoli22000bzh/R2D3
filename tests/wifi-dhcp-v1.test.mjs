@@ -123,4 +123,14 @@ test("Wi-Fi : attribution DHCP du routeur via un raccordement exclusivement fibr
  assert.deepEqual(result.dns,["192.168.10.1"]);
  assert.equal(result.routerPortId,lan.id);
  assert.ok(result.lease);
+ const args={registry,apId:ap.id,routerId:router.id,clientId:client.id,password:"Ciel2026!",bands:["5"]};
+ good(registry.disconnectCableEnd(cable.cable.id,1));
+ const disconnected=requestWifiRouterDhcp(args);
+ assert.equal(disconnected.success,false);
+ assert.equal(disconnected.code,"link_down");
+ good(registry.connectCableEnd(cable.cable.id,1,lan.id));
+ const reconnected=requestWifiRouterDhcp(args);
+ good(reconnected);
+ assert.equal(reconnected.code,"lease");
+ assert.equal(reconnected.address,"192.168.10.100");
 });
