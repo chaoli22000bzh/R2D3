@@ -75,7 +75,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    '</div>'+
   '</div><div class="wifi-admin-panel-foot"><button type="button" class="wifi-admin-danger" data-remove-ssid="'+esc(s.id)+'">Supprimer ce SSID</button></div></section>';
  const networks=()=>'<div class="wifi-admin-section-head"><div><h3>Réseaux Wi-Fi</h3><p>Chaque SSID peut être diffusé sur plusieurs bandes.</p></div>'+
-  '<button type="button" class="wifi-admin-secondary" data-add-ssid'+(draft.ssids.length>=16?" disabled":"")+'>Ajouter un SSID ('+draft.ssids.length+'/16)</button></div>'+
+  '<button type="button" class="wifi-admin-secondary" data-add-ssid>Ajouter un SSID ('+draft.ssids.length+')</button></div>'+
   (draft.ssids.length?draft.ssids.map(networkRow).join(""):'<p>Aucun SSID configuré. Ajoutez un réseau Wi-Fi.</p>');
  const radios=()=>'<div class="wifi-admin-section-head"><div><h3>Radios et canaux</h3><p>Réglage indépendant des bandes disponibles.</p></div></div>'+
   '<section class="wifi-admin-panel wifi-admin-radio-panel">'+WIFI_RADIO_BANDS.map(band=>{
@@ -157,7 +157,6 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    if(lanDraft.dns.some(x=>!ipv4(x)))return "Une adresse DNS est invalide.";
   }
 
-  if(draft.ssids.length>16)return "Une borne accepte au maximum 16 SSID.";
   for(const s of draft.ssids){
    if(!s.name||s.name.length>32)return "Le nom de chaque SSID doit contenir de 1 à 32 caractères.";
    if(!s.bands.length)return "Sélectionnez au moins une bande pour "+s.name+".";
@@ -201,10 +200,9 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   return result;
  }
  function newSsid(){
-  if(draft.ssids.length>=16){status("Limite de 16 SSID atteinte.",true);return;}
   let n=1;while(draft.ssids.some(s=>s.id==="ssid-"+n))n++;
   let name="WIFI-"+String(n).padStart(2,"0");
-  while(draft.ssids.some(s=>s.name===name)){n++;name="WIFI-"+String(n).padStart(2,"0");}
+  while(draft.ssids.some(s=>s.name===name||s.id==="ssid-"+n)){n++;name="WIFI-"+String(n).padStart(2,"0");}
   draft.ssids.push({id:"ssid-"+n,name,enabled:true,security:"open",password:"",bands:["2.4","5"],clientIsolation:false,vlanNumber:null});
   dirty=true;feedback="";render();
  }
