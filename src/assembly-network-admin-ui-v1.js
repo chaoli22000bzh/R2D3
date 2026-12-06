@@ -10,7 +10,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
  const registry=createAssemblyAdminRegistry({assembly,commandId});
  const title=document.createElement("h2");title.textContent="Administration réseau";
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
- const host=document.createElement("div"),policy=document.createElement("div");root.replaceChildren(title,picker,host,policy);
+ const host=document.createElement("div"),policy=document.createElement("div"),clients=document.createElement("section");root.replaceChildren(title,picker,host,policy,clients);
  let mounted=[],selected="";
  const eligible=a=>(a.boxConfig||a.vlanConfig||a.routerConfig||a.wifiConfig||assembly.query({type:"print.status",targetId:a.id}).status==="ok");
  function mountPrint(a){
@@ -100,12 +100,25 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   else if(a.vlanConfig){mounted.push(mountSwitchAdmin({...options,requestManagementDhcp:registry.requestManagementDhcp}));if(a.networkCapabilities.includes("inter-vlan-routing"))mounted.push(mountSwitchAccessPolicy({root:policy,registry,switchId:a.id}));}
   }finally{opening=false;if(pendingRefresh){pendingRefresh=false;refresh();for(const m of mounted)m?.refresh?.();}}
  }
+ function refreshClients(){
+  clients.replaceChildren();
+  const ap=registry.getAsset(selected);
+  if(!ap?.wifiConfig||ap.boxConfig)return;
+  const heading=document.createElement("h3");heading.textContent="Clients Wi-Fi associés";clients.append(heading);
+  const list=document.createElement("ul");
+  for(const a of registry.listAssets())for(const p of a.ports.filter(p=>p.type==="wifi")){
+   const x=assembly.query({type:"network.wifi.association",targetId:a.id,portId:p.id});
+   if(!x.success||x.apId!==ap.id)continue;
+   const item=document.createElement("li");item.textContent=a.name+" · "+x.ssid+" · "+x.band+" GHz";list.append(item);
+  }
+  if(!list.children.length){const p=document.createElement("p");p.textContent="Aucun client associé.";clients.append(p);}else clients.append(list);
+ }
  function refresh(){
   const assets=registry.listAssets().filter(eligible),old=selected;
   picker.replaceChildren(new Option("Choisir un équipement",""),...assets.map(a=>new Option(a.name,a.id)));
   picker.value=assets.some(a=>a.id===old)?old:"";
-  if(old!==picker.value)open();
+  if(old!==picker.value)open();refreshClients();
  }
- picker.onchange=open;const unsub=assembly.subscribe(event=>{if(opening){pendingRefresh=true;return;}refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
- return {selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
+ picker.onchange=()=>{open();refreshClients();};const unsub=assembly.subscribe(event=>{if(opening){pendingRefresh=true;return;}refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
+ return {selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }
