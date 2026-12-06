@@ -34,11 +34,18 @@ export function branchLayout(view,graph,dimensions,mode,spacing){
  }
 
  const drawing=trackLayout({nodes,edges,groups},sizes,mode,spacing);
- const cards=new Map(drawing.cards),fans=[];
- for(const [id,{hub,left,right}] of clusters){
-  const slot=drawing.cards.get(id);
+ const cards=new Map(),fans=[];
+ for(const [id,slot] of drawing.cards){
+  const min=dimensions.get(id),degree=degrees.get(id);
+  const cluster=clusters.get(id);
+  const hub=cluster?.hub??{
+   width:Math.min(slot.width,Math.max(min.width,degree?spacing*(degree+2):0)),
+   height:min.height,
+  };
   const x=slot.x+(slot.width-hub.width)/2,y=slot.y+(slot.height-hub.height)/2;
   cards.set(id,{...hub,x,y});
+  if(!cluster)continue;
+  const {left,right}=cluster;
   for(const [side,items] of [[-1,left],[1,right]]){
    const tip=side<0?x:x+hub.width;
    const rail=tip+side*GAP;
@@ -54,7 +61,6 @@ export function branchLayout(view,graph,dimensions,mode,spacing){
   }
  }
  for(const {edge,points} of drawing.links)for(const [i,{node}] of edge.ends.entries()){
-  if(!clusters.has(node))continue;
   const slot=drawing.cards.get(node),card=cards.get(node),p=points[i?points.length-1:0];
   p[1]=p[1]===slot.y?card.y:card.y+card.height;
  }

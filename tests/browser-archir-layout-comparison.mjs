@@ -15,7 +15,7 @@ const records=[];
 try{
  if(output)await mkdir(output,{recursive:true});
  for(const [key,query] of scenarios){
-  if(process.env.ARCHIR_SCENARIO&&process.env.ARCHIR_SCENARIO!==key)continue;
+  if(process.env.ARCHIR_SCENARIO&&!process.env.ARCHIR_SCENARIO.split(",").includes(key))continue;
   const page=await browser.newPage({viewport:{width:1366,height:900}});
   await page.route(/\/assembly-park-demo\/main\.js\?/,async route=>{
    const response=await route.fetch();
@@ -62,6 +62,10 @@ try{
     const checked=verifyGeometry(actual,view.edges);
     assert.deepEqual(checked.errors,[],key+" · "+level);
     assert.equal(checked.crossings.length,metrics.at(-1).crossings,key+" · "+level+" · croisements");
+    if(key==="parc-c"){
+     assert.equal(checked.crossings.length,0,key+" · "+level);
+     assert.equal(metrics.at(-1).direct,view.edges.length,key+" · "+level+" · liaisons droites");
+    }
    }
    const paintedLength=await graph.locator("path[data-edge-id]").evaluateAll(paths=>
     Math.round(paths.reduce((length,path)=>length+path.getTotalLength(),0)));
