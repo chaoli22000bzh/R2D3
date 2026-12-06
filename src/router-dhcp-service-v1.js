@@ -45,7 +45,7 @@ export function createRouterDhcpCoreObject(reg,routerId){
   config:{
    ...(iface?{ipv4:{interfaceId:ethernet(a).find(p=>a.routerConfig.interfaces[p.id]===iface)?.id,
     mode:"static",address:iface.address,prefix:iface.prefix}}:{}),
-   ...(conf.pools.length?{dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled}:{})
+   dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled
   }};
 }
 export function requestRouterDhcp({registry,routerId,clientId,dhcpEngine,commandId}){
@@ -63,7 +63,7 @@ export function requestRouterDhcp({registry,routerId,clientId,dhcpEngine,command
  if(matching.length!==1)return fail(matching.length?"ambiguous_pool":"missing_pool",
   matching.length?"Plages DHCP ambiguës":"Aucune plage DHCP pour cette interface");
  const pool=matching[0];
- if(network(pool.start,pool.prefix)!==network(port.address,port.prefix)||pool.prefix!==port.prefix||pool.gateway!==port.address)
+ if(network(pool.start,pool.prefix)!==network(port.address,port.prefix)||pool.prefix!==port.prefix||(pool.gateway!=null&&pool.gateway!==port.address))
   return fail("invalid_pool","Plage incompatible avec l'interface");
  const state=dhcpEngine.getSnapshot(),coreServer=state.objectsById?.[routerId],coreClient=state.objectsById?.[clientId];
  if(!coreServer||coreClient?.config?.ipv4?.mode!=="dhcp")return fail("missing_core_asset","Équipements absents du Core DHCP");
