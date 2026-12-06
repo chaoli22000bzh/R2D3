@@ -1,3 +1,7 @@
+import {configureSiteVpn} from "../src/router-vpn-site-v01.js?v=1.4.14";
+import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js?v=1.4.14";
+import {addRouterPatRule} from "../src/router-pat-v1.js?v=1.4.14";
+import {addBoxPatRule} from "../src/box-pat-v1.js?v=1.4.14";
 import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.4";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
@@ -49,13 +53,45 @@ for(const c of ["ethernet-switching","vlan","inter-vlan-routing","ip-helper","dh
 const physicalSwitch=must(registry.createAsset(swp.id,{name:"SW-L3"})).asset;
 const physicalAp=must(createWifiAccessPoint(registry,{name:"AP01"})).asset;
 const internetFixture=new URLSearchParams(location.search).get("internet")==="1";
-if(internetFixture||new URLSearchParams(location.search).get("box")==="1")must(registry.createBoxComposite("BOX01"));
+const park=new URLSearchParams(location.search).get("parc")||"A";
+const webHosts=[];
+const box=internetFixture||new URLSearchParams(location.search).get("box")==="1"?must(registry.createBoxComposite("BOX01")).asset:null;
 if(internetFixture){
- const wan=router.ports[0];
- must(configureRouterPort(registry,router.id,wan.id,{role:"wan",mode:"dhcp"}));
- const point=must(registry.addInternetPort("ethernet-rj45")).port;
- must(registry.connectNewCable(wan.id,point.id,["rj45-male","rj45-male"]));
- document.querySelector("h1").textContent="Recette Internet V1 • T01 • WAN DHCP / statique";
+ const port=a=>a.ports[0].id;
+ const wire=(x,y,type="ethernet-rj45")=>must(registry.connectNewCable(x,y,Array(2).fill(type==="ethernet-fibre"?"lc-plug":"rj45-male")));
+ const attach=(a,p=port(a),type="ethernet-rj45")=>wire(p,must(registry.addInternetPort(type)).port.id,type);
+ const ip=(a,address,prefix,gateway,p=port(a))=>must(registry.setAssetInterfaceIpv4(a.id,p,address?{mode:"static",status:"connected",address,prefix,gateway,dns:["80.10.246.2","80.10.246.129"]}:{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
+ const host=(name,type="ethernet-rj45")=>{const p=must(registry.createProfile("Recette "+name)).profile;must(registry.addPortGroup(p.id,{type,prefix:type==="cellular"?"SIM":type==="ethernet-fibre"?"LC":"LAN",start:1,count:1}));return must(registry.createAsset(p.id,{name})).asset;};
+ const rtr=(name,type="ethernet-rj45")=>{const p=must(registry.createProfile("Routeur "+name)).profile;must(registry.addPortGroup(p.id,{type,prefix:"WAN",start:1,count:1}));must(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));must(registry.setProfileNetworkCapability(p.id,"ipv4-router",true));return must(registry.createAsset(p.id,{name})).asset;};
+ const ri=(a,index,role,address,prefix,gateway)=>must(configureRouterPort(registry,a.id,a.ports[index].id,{role,mode:address?"static":"dhcp",address,prefix,gateway}));
+ const web=(a)=>webHosts.push({assetId:a.id,portId:port(a)});
+ if(park==="A"){
+  ri(router,0,"wan");attach(router);
+  wire(port(pc),box.boxConfig.ports.lanPortIds[0]);ip(pc);
+  const local=host("PC-ROUTEUR");wire(port(local),router.ports[1].id);ip(local,"192.168.10.10",24,"192.168.10.1");
+  const copper=host("PC-CUIVRE"),fiber=host("SRV-FIBRE","ethernet-fibre");
+  attach(copper);ip(copper);attach(fiber,port(fiber),"ethernet-fibre");ip(fiber,"94.81.10.20",24,"94.81.10.1");web(fiber);
+  const bridge=must(registry.createBoxComposite("BOX-BRIDGE")).asset;must(registry.setBoxMode(bridge.id,"bridge"));
+  const client=host("PC-BRIDGE");wire(port(client),bridge.boxConfig.ports.lanPortIds[0]);ip(client);
+  host("SMARTPHONE","cellular");
+ }else if(park==="B"){
+  ri(router,0,"wan","93.15.10.44",24,"93.15.10.1");attach(router);
+  const b=rtr("RTR-B","ethernet-fibre");ri(b,0,"wan","94.81.10.20",24,"94.81.10.1");attach(b,port(b),"ethernet-fibre");ri(b,1,"lan","192.168.20.1",24);
+  ip(pc,"192.168.10.10",24,"192.168.10.1");wire(port(pc),router.ports[1].id);
+  const srv=host("SRV-WEB");ip(srv,"192.168.20.10",24,"192.168.20.1");wire(port(srv),b.ports[1].id);web(srv);
+  const ext=host("PC-EXTERNE");attach(ext);ip(ext,"85.20.30.100",24,"85.20.30.1");
+  must(addRouterPatRule(registry,b.id,{wanPortId:port(b),protocol:"tcp",externalPort:6500,internalAddress:"192.168.20.10",internalPort:80}));
+  for(const [a,peer,remote] of [[router,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])must(configureSiteVpn(registry,a.id,{wanPortId:port(a),lanPortId:a.ports[1].id,peerAddress:peer,remoteNetwork:remote,remotePrefix:24,sharedKey:"exercice",enabled:true}));
+ }else if(park==="C"){
+  const pub=rtr("VPN-PUBLIC");ri(pub,0,"wan","94.81.10.20",24,"94.81.10.1");attach(pub);ri(pub,1,"lan","192.168.40.1",24);
+  const srv=host("SRV-VPN-PUBLIC");ip(srv,"192.168.40.10",24,"192.168.40.1");wire(port(srv),pub.ports[1].id);
+  const vpn=rtr("VPN-INTERNE");ri(vpn,0,"wan","192.168.1.80",24,"192.168.1.1");ri(vpn,1,"lan","192.168.50.1",24);wire(port(vpn),box.boxConfig.ports.lanPortIds[0]);
+  const internal=host("SRV-VPN-INTERNE");ip(internal,"192.168.50.10",24,"192.168.50.1");wire(port(internal),vpn.ports[1].id);
+  for(const [a,network,p] of [[pub,"10.52.0.0",33188],[vpn,"10.66.0.0",37114]])must(configureRemoteVpn(registry,a.id,{wanPortId:port(a),lanPortId:a.ports[1].id,vpnNetwork:network,vpnPrefix:24,transport:{protocol:"udp",port:p},accounts:[{username:"user",password:"fictif",enabled:true}],enabled:true}));
+  must(addBoxPatRule(registry,box.id,{protocol:"udp",externalPort:37115,internalAddress:"192.168.1.80",internalPort:37114}));
+  host("SMARTPHONE","cellular");
+ }
+ document.querySelector("h1").textContent="Recette Internet V1 • Parc "+park;
 }
 const physicalParams=new URLSearchParams(location.search);
 const physicalFixture=physicalParams.get("multicable")==="1"&&!a4Mode&&!globalMode&&!smbMode&&!smtpMode&&!usbMode;
@@ -145,12 +181,39 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:internetFixture?"internet-manuel-"+park:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(internetFixture?{internetServices:[{id:"catalogue",address:"80.10.246.50",kind:"http",available:true}]}:{}),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
+for(const target of webHosts){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:target.assetId,params:{portId:target.portId,service:"http",enabled:true}});if(r.status!=="applied")throw Error(JSON.stringify(r));}
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","imap","pop3","m365"]:["smtp"])){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
+function mountInternetDiagnostic(){
+ let root=document.getElementById("internet-diagnostic");
+ if(!root){root=document.createElement("article");root.id="internet-diagnostic";root.style.gridColumn="1/-1";document.querySelector("main").prepend(root);}
+ root.replaceChildren();
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const label=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
+ const sel=()=>el("select"),input=(value)=>{const n=el("input");n.value=value;return n;};
+ const button=(title,fn)=>{const b=el("button",title);b.type="button";b.onclick=fn;return b;};
+ const src=sel(),dst=sel(),address=input("80.10.246.50"),servicePort=input("80"),out=el("pre");
+ out.style.whiteSpace="pre-wrap";out.style.overflowWrap="anywhere";out.setAttribute("role","status");
+ const fill=()=>{for(const n of [src,dst]){
+  const old=n.value;n.replaceChildren(new Option("Choisir une interface",""));
+  for(const a of assembly.query({type:"asset.list"}).assets)for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre","cellular","wifi"].includes(p.type)))n.add(new Option(a.name+" / "+p.name,JSON.stringify([a.id,p.id])));
+  n.value=old;
+ }};
+ const endpoint=(n)=>n.value?JSON.parse(n.value):null;
+ const show=r=>{out.textContent=(r.success===true?"SUCCÈS":r.success===false?"ÉCHEC":"Résultat")+" — "+(r.reason??r.message??r.status??"")+"\\n"+JSON.stringify(r,null,2);};
+ const source=()=>{const p=endpoint(src);if(!p){out.textContent="Sélectionner la source.";return null;}return {sourceId:p[0],sourcePortId:p[1]};};
+ const row=el("div");row.className="park-fields";
+ row.append(label("Source",src),label("Destination dans le parc",dst),button("Ping entre interfaces",()=>{const q=source(),t=endpoint(dst);if(q&&t)show(assembly.query({type:"network.ping",...q,targetId:t[0],targetPortId:t[1]}));else if(q)out.textContent="Sélectionner la destination.";}),
+ label("IPv4 Internet",address),label("Port TCP",servicePort),button("Tester HTTP",()=>{const q=source();if(q)show(assembly.query({type:"network.internet",...q,targetAddress:address.value.trim(),service:"http",port:Number(servicePort.value),protocol:"tcp"}));}),
+ button("Activer HTTP sur destination",()=>{const t=endpoint(dst);if(t)show(assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:t[0],params:{portId:t[1],service:"http",enabled:true}}));}),
+ button("Arrêter HTTP sur destination",()=>{const t=endpoint(dst);if(t)show(assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:t[0],params:{portId:t[1],service:"http",enabled:false}}));}));
+ root.append(el("h2","Diagnostic Internet • banc de recette"),row,out);fill();
+ return {destroy(){root.replaceChildren();}};
+}
 function mount(){
  for(const v of views)v.destroy();
  const targets=new Map();
@@ -176,6 +239,7 @@ function mount(){
   for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"ip-scanner",label:"Scanner IP",icon:"network",mount:mountAssemblyIpScanner},{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
  }
  register("cabling",mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
+ if(internetFixture)views.push(mountInternetDiagnostic());
 }
 mount();
 const status=document.getElementById("save-status"),file=document.getElementById("restore-file");
