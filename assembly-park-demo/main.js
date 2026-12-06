@@ -1,3 +1,4 @@
+import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.6";
 import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.5";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
@@ -137,7 +138,10 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const professionalKey=new URLSearchParams(location.search).get("archir");
+const professional=professionalScenario(professionalKey);
+if(professional)document.querySelector("h1").textContent=professionalParks[professionalKey].label;
+const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}

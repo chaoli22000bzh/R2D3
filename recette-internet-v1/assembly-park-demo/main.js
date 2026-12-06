@@ -1,3 +1,4 @@
+import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.6";
 import {byAssetName} from "../src/asset-name-order.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js?v=1.4.14";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js?v=1.4.14";
@@ -91,7 +92,18 @@ if(internetFixture){
   const internal=host("SRV-VPN-INTERNE");ip(internal,"192.168.50.10",24,"192.168.50.1");wire(port(internal),vpn.ports[1].id);
   for(const [a,network,p] of [[pub,"10.52.0.0",33188],[vpn,"10.66.0.0",37114]])must(configureRemoteVpn(registry,a.id,{wanPortId:port(a),lanPortId:a.ports[1].id,vpnNetwork:network,vpnPrefix:24,transport:{protocol:"udp",port:p},accounts:[{username:"user",password:"fictif",enabled:true}],enabled:true}));
   must(addBoxPatRule(registry,box.id,{protocol:"udp",externalPort:37115,internalAddress:"192.168.1.80",internalPort:37114}));
-  host("SMARTPHONE","cellular");
+  const mobile=host("SMARTPHONE","cellular");
+  if(new URLSearchParams(location.search).get("enrichi")==="1"){
+   for(const [a,b] of [
+    [port(dns),box.boxConfig.ports.lanPortIds[1]],
+    [port(physicalSwitch),box.boxConfig.ports.lanPortIds[2]],
+    [physicalSwitch.ports[1].id,port(pc)],
+    [physicalSwitch.ports[2].id,port(physicalAp)],
+    [physicalSwitch.ports[3].id,router.ports[1].id],
+   ])wire(a,b);
+   ri(router,0,"wan");attach(router);
+   must(registry.setAssetCellular(mobile.id,port(mobile),{sim:"5G",active:true}));
+  }
  }
  document.querySelector("h1").textContent="Recette Internet V1 • Parc "+park;
 }
@@ -183,7 +195,10 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:internetFixture?"internet-manuel-"+park:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(internetFixture?{internetServices:[{id:"catalogue",address:"80.10.246.50",kind:"http",available:true}]}:{}),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const professionalKey=new URLSearchParams(location.search).get("archir");
+const professional=professionalScenario(professionalKey);
+if(professional)document.querySelector("h1").textContent=professionalParks[professionalKey].label;
+const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:internetFixture?"internet-manuel-"+park:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(internetFixture?{internetServices:[{id:"catalogue",address:"80.10.246.50",kind:"http",available:true}]}:{}),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
 for(const target of webHosts){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:target.assetId,params:{portId:target.portId,service:"http",enabled:true}});if(r.status!=="applied")throw Error(JSON.stringify(r));}
