@@ -97,7 +97,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   const v=port.ipv4,mode=select("network-mode",[["static","Statique"],["dhcp","DHCP"]],v?.mode??"dhcp");
   const fields=el("div");fields.className="park-fields";
   const address=input("network-address","","16ch"),prefix=input("network-prefix","","5ch"),gateway=input("network-gateway","","16ch"),dns1=input("network-dns1","","16ch"),dns2=input("network-dns2","","16ch");
-  prefix.inputMode="numeric";
+  prefix.type="number";prefix.inputMode="numeric";prefix.min="1";prefix.max="30";prefix.step="1";
   const fixed=el("div");fixed.className="park-fields";fixed.append(label("IPv4",address),label("CIDR",prefix),label("Passerelle",gateway),label("DNS 1",dns1),label("DNS 2",dns2));
   bindIpv4Mode(mode,[address,prefix,gateway,dns1,dns2],{configured:v,effective:v});
   fields.append(label("Mode",mode),fixed,button("Enregistrer IPv4",()=>{
