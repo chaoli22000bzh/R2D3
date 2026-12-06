@@ -60,7 +60,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    info("Wi-Fi",bridge?"Inactif (bridge)":c.wifi.enabled?"Actif":"Arrêté")+
    info("Routage IPv4",bridge?"Inactif":"Actif")+
    info("NAT/PAT",bridge?"Inactif":"Actif")+
-   info("WAN IPv4",effective?effective.address+"/"+effective.prefix:"Non configurée")+
+   info("IPv4 WAN de la box",bridge?"Aucune adresse routée":effective?effective.address+"/"+effective.prefix:"Non configurée")+
    info("Accès Internet",connection())+
    info("VLAN","Non administrables")+
    '</dl></section>'+

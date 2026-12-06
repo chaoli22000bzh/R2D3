@@ -40,6 +40,7 @@ try{
   await wan.locator('[name="mode"]').selectOption("static");
   assert.equal(await wan.locator('[name="address"]').inputValue(),"80.10.20.100");
   await select("BOX-BRIDGE");
+  assert.ok(await admin.getByText("Aucune adresse routée",{exact:true}).isVisible());
   await admin.getByRole("button",{name:"Internet (WAN)",exact:true}).click();
   await inspect(wan,net,empty,true);
   await select("RTR-DHCP");

@@ -97,7 +97,35 @@ try{
   const sim=await page.evaluate(({id})=>window.archirDispatch({commandVersion:1,id:"cellular-geometry",type:"network.cellular.configure",targetId:id,params:{portId:window.archirAsset(id).ports.find(p=>p.type==="cellular").id,sim:"5G",active:true}}),mobile);
   assert.equal(sim.status,"applied",JSON.stringify(sim));
   assert.equal(await graph.locator('[data-medium="cellular"]').getAttribute("stroke-dasharray"),"6 4");
+  const radioView=await page.evaluate(()=>window.archirView("detail"));
+  assert.deepEqual(verifyGeometry(await graph.evaluate(readGeometry),radioView.edges).errors,[]);
+  await graph.getByRole("button",{name:"Internet Réseau étendu",exact:true}).click();
+  assert.ok(await page.locator("#archir").getByRole("button",{name:/Mobile_.+SMARTPHONE/}).isVisible());
+
   assert.deepEqual(errors,[]);
+  await page.close();
+ }
+ {
+  const page=await browser.newPage({viewport:{width:1366,height:900}});
+  await exposeFixture(page,`
+   for(let i=0;i<16;i++){
+    const type=i%2?"ethernet-rj45":"ethernet-fibre";
+    const p=must(registry.createProfile("Serveur Internet "+i)).profile;
+    must(registry.addPortGroup(p.id,{type,prefix:i%2?"RJ":"LC",start:1,count:1}));
+    const device=must(registry.createAsset(p.id,{name:"SRV-WAN-"+i})).asset;
+    const port=must(registry.addInternetPort(type)).port;
+    const connector=i%2?"rj45-male":"lc-plug";
+    must(registry.connectNewCable(device.ports[0].id,port.id,[connector,connector]));
+   }
+  `);
+  await page.goto(new URL("recette-internet-v1/assembly-park-demo/?internet=1&parc=A",root).href);
+  await page.waitForFunction(()=>window.archirView);
+  const {nodes,edges}=await page.evaluate(()=>window.archirFixture());
+  const internet=nodes.find(n=>n.kind==="internet");
+  const attached=edges.filter(edge=>edge.ends.some(end=>end.node===internet.id));
+  assert.equal(attached.length,21);
+  assert.equal(attached.filter(edge=>edge.medium==="fibre").length,9);
+  await check(page,"internet-21-wan",[60,95,100,150]);
   await page.close();
  }
  for(const count of [34,240]){
