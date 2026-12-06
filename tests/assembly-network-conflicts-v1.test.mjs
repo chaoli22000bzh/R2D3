@@ -261,4 +261,14 @@ test("IPv4 : conflit RJ45 et fibre LC sur switch mixte, isolation par VLAN",()=>
  const result=h.dispatch({commandVersion:1,id:"isolate-fibre-vlan",type:"network.admin.configure",targetId:sw.id,params:{operation:"setAssetVlanConfig",args:[config]}});
  assert.equal(result.status,"applied",JSON.stringify(result));
  assert.equal(conflicts(h).length,0);
+ const reunitedConfig=structuredClone(config);
+ reunitedConfig.ports[fibre.id]={...reunitedConfig.ports[fibre.id],vlanId:reunitedConfig.vlans.find(v=>v.number===10).id};
+ const reunited=h.dispatch({commandVersion:1,id:"rejoin-fibre-vlan",type:"network.admin.configure",targetId:sw.id,params:{operation:"setAssetVlanConfig",args:[reunitedConfig]}});
+ assert.equal(reunited.status,"applied",JSON.stringify(reunited));
+ const reappeared=conflicts(h);assert.equal(reappeared.length,1);
+ assert.deepEqual(new Set(reappeared[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,b.ports[0].id]));
+ const saved=h.exportState();
+ const restored=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(restored.exportState(),saved);
+ assert.deepEqual(conflicts(restored),reappeared);
 });
