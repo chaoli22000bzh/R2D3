@@ -17,9 +17,14 @@ test("A2.3.3b : serveur DHCP autonome, plages locales et distantes persistantes"
  const saved=r.exportState();assert.deepEqual(restoreAssetRegistry(saved).exportState(),saved);
  assert.deepEqual(r.getAsset(a.id).dhcpServerConfig,config);
  assert.equal(r.setAssetDhcpServerConfig(a.id,{...config,pools:[{...config.pools[0],portId:a.ports[0].id}]}).success,false);
- assert.equal(r.setAssetDhcpServerConfig(a.id,{...config,pools:[]}).success,false);
  assert.equal(r.setAssetDhcpServerConfig(a.id,{...config,pools:[...config.pools,{...config.pools[0],id:"overlap"}]}).success,false);
  assert.deepEqual(r.exportState(),saved);
+ ok(r.setAssetDhcpServerConfig(a.id,{...config,pools:[]}));
+ assert.deepEqual(r.getAsset(a.id).dhcpServerConfig,{assetId:a.id,enabled:true,pools:[]});
+ const empty=r.exportState();
+ assert.deepEqual(restoreAssetRegistry(empty).exportState(),empty);
+ ok(r.setAssetDhcpServerConfig(a.id,config));
+ assert.deepEqual(r.getAsset(a.id).dhcpServerConfig,config);
 });
 test("A2.3.3b : serveur autonome sans port et switch L2 refusés",()=>{
  const r=createAssetRegistry(),p=r.createProfile("Serveur").profile;
