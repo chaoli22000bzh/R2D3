@@ -191,3 +191,35 @@ test("IP et DNS assemblés : accès numérique avec DNS absent ou erroné, réso
   if(expected)assert.equal(result.address,"192.168.10.10");
  }
 });
+
+test("IPv4 : conflit sur fibre LC, séparation physique et reconnexion",()=>{
+ const r=createAssetRegistry(),profile=r.createProfile("Client fibre").profile;
+ ok(r.addPortGroup(profile.id,{type:"ethernet-fibre",prefix:"LAN",start:1,count:1}));
+ const {asset:a}=r.createAsset(profile.id,{name:"A"}),{asset:b}=r.createAsset(profile.id,{name:"B"});
+ const sp=r.createProfile("Switch fibre").profile;
+ ok(r.addPortGroup(sp.id,{type:"ethernet-fibre",prefix:"P",start:1,count:2}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+ const {asset:sw1}=r.createAsset(sp.id,{name:"SW1"}),{asset:sw2}=r.createAsset(sp.id,{name:"SW2"});
+ for(const sw of [sw1,sw2])for(const p of sw.ports)ok(setSwitchAccessPort(r,sw.id,p.id,1));
+ const address="192.168.10.10";
+ for(const x of [a,b])ok(r.setAssetInterfaceIpv4(x.id,x.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ const wire=(x,y)=>{
+  const result=r.createCable({connectors:["lc-plug","lc-plug"]});ok(result);
+  const c=result.cable;ok(r.connectCableEnd(c.id,0,x.id));ok(r.connectCableEnd(c.id,1,y.id));return c;
+ };
+ wire(a.ports[0],sw1.ports[0]);wire(b.ports[0],sw2.ports[0]);
+ const link=wire(sw1.ports[1],sw2.ports[1]);
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"ipv4-fibre-conflict",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});
+ const checkConflict=()=>{
+  const pairs=conflicts(h);assert.equal(pairs.length,1);
+  assert.deepEqual(new Set(pairs[0].interfaces.map(i=>i.portId)),new Set([a.ports[0].id,b.ports[0].id]));
+ };
+ const cmd=(id,type,params)=>{
+  const result=h.dispatch({commandVersion:1,id,type,targetId:link.id,params});
+  assert.equal(result.status,"applied",JSON.stringify(result));
+ };
+ checkConflict();
+ cmd("cut-fibre","cable.detach",{end:1});assert.equal(conflicts(h).length,0);
+ cmd("restore-fibre","cable.attach",{end:1,portId:sw2.ports[1].id});checkConflict();
+});
