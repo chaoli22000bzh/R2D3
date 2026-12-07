@@ -27,6 +27,9 @@ export function validateUsersPhoto(value){
    if(++image!==1||n<5||bytes[p]!==47)return invalid();
    const bits=v.getUint32(p+1,true);if(bits>>>29)return invalid();
    w=1+(bits&16383);h=1+((bits>>>14)&16383);
+  }else if(type==="ICCP"){
+   // Chromium joint un profil colorimétrique sRGB au WebP produit par Canvas.
+   if(!extended||image||n<128||tag(p+36)!=="acsp"||v.getUint32(p,false)!==n)return invalid();
   }else if(type!=="ALPH")return invalid();
   i=end+n%2;
  }
