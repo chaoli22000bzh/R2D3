@@ -834,25 +834,27 @@ try {
   const siteA=sitePage.locator("#admin-a"),siteB=sitePage.locator("#admin-b");
   await siteA.getByRole("button",{name:"VPN site à site"}).click();
   await siteB.getByRole("button",{name:"VPN site à site"}).click();
-  assert.equal(await siteA.locator('form[data-form="site-vpn"] [name="peerAddress"]').inputValue(),"203.0.113.2");
-  assert.equal(await siteB.locator('form[data-form="site-vpn"] [name="peerAddress"]').inputValue(),"203.0.113.1");
-  assert.equal(await siteA.locator('form[data-form="site-vpn"] [name="remoteNetwork"]').inputValue(),"192.168.20.0");
-  assert.equal(await siteA.locator('form[data-form="site-vpn"] [name="enabled"]').isChecked(),true);
-  assert.equal(await siteA.locator('form[data-form="site-vpn"] [name="dns1"]').count(),0);
-  const siteSizes=await siteA.locator('form[data-form="site-vpn"]').evaluate(form=>{
-   const w=name=>Math.round(form.elements[name].getBoundingClientRect().width);
-   return {wan:w("wanPortId"),lan:w("lanPortId"),ip:w("peerAddress"),prefix:w("remotePrefix"),enabled:w("enabled")};
-  });
-  assert.ok(siteSizes.wan<=115&&siteSizes.lan<=115&&siteSizes.ip<=160&&siteSizes.prefix<=75&&siteSizes.enabled<=20,
-   "Dimensions site à site trop grandes : "+JSON.stringify(siteSizes));
+  const siteForm = admin => admin.locator('form[data-form="site-vpn"]');
+  for (const [admin, peer, local, remote] of [
+    [siteA,"203.0.113.2","192.168.10.0/24","192.168.20.0/24"],
+    [siteB,"203.0.113.1","192.168.20.0/24","192.168.10.0/24"]
+  ]) {
+    await admin.getByRole("button",{name:"Modifier",exact:true}).click();
+    const form=siteForm(admin);
+    assert.equal(await form.locator('[name="peerAddress"]').inputValue(),peer);
+    assert.equal(await form.locator('[name="localNetworks"]').inputValue(),local);
+    assert.equal(await form.locator('[name="remoteNetworks"]').inputValue(),remote);
+    assert.equal(await form.locator('[name="lanPortIds"]:checked').count(),1);
+    assert.equal(await form.locator('[name="enabled"]').isChecked(),true);
+    assert.equal(await form.locator('[name="dns1"]').count(),0);
+    assert.ok(await form.evaluate(element=>element.scrollWidth<=element.clientWidth));
+  }
   await sitePage.locator("#test-ping").click();
   assert.match(await sitePage.locator("#status").innerText(),/Ping PC A vers PC B : réussi/);
-  await siteB.locator('form[data-form="site-vpn"] [name="enabled"]').uncheck();
-  await siteB.locator('form[data-form="site-vpn"] button[type="submit"]').click();
+  await siteB.getByRole("button",{name:"Désactiver",exact:true}).click();
   await sitePage.locator("#test-ping").click();
   assert.match(await sitePage.locator("#status").innerText(),/échec/);
-  await siteB.locator('form[data-form="site-vpn"] [name="enabled"]').check();
-  await siteB.locator('form[data-form="site-vpn"] button[type="submit"]').click();
+  await siteB.getByRole("button",{name:"Activer",exact:true}).click();
   await sitePage.locator("#test-ping-name").click();
   assert.match(await sitePage.locator("#status").innerText(),/pc-b\.entreprise\.test : réussi/);
   await siteA.getByRole("button",{name:"VPN nomade"}).click();
