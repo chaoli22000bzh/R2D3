@@ -16,7 +16,7 @@ export function mountUsers({root,engine}){
   list.replaceChildren();const names=new Map(engine.listServices().map(s=>[s.id,s.name]));
   const users=engine.listUsers({search:search.value,status:filter.value}).sort((a,b)=>a.lastName.localeCompare(b.lastName,"fr")||a.firstName.localeCompare(b.firstName,"fr"));
   if(!users.length)list.append(el("p","Aucun utilisateur."));
-  for(const u of users){const row=el("div");row.className="users-row";row.append(button(u.lastName+" "+u.firstName,()=>edit(u.id)),el("span",u.serviceIds.map(id=>names.get(id)).join(", ")||"Sans service"),el("span",u.active?"Actif":"Inactif"));list.append(row)}
+  for(const u of users){const row=el("div");row.className="users-row";const photo=el("div");photo.className="users-row-photo";if(u.photo){const img=el("img");img.src=u.photo;img.alt="Photo de "+u.firstName+" "+u.lastName;photo.append(img)}else{const icon=el("span","👤");icon.setAttribute("role","img");icon.setAttribute("aria-label","Sans photo : "+u.firstName+" "+u.lastName);photo.append(icon)}row.append(button(u.lastName+" "+u.firstName,()=>edit(u.id)),photo,el("span",u.serviceIds.map(id=>names.get(id)).join(", ")||"Sans service"),el("span",u.active?"Actif":"Inactif"));list.append(row)}
  }
  function checks(title,options,selected,k,label){
   const fs=el("fieldset");fs.append(el("legend",title));const map=new Map(options.map(x=>[k(x),x]));
