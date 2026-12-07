@@ -5,7 +5,7 @@ import {warrantyEndDate} from "./asset-profiles.js";
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const button=(text,fn)=>{const b=el("button",text);b.type="button";b.onclick=fn;return b;};
-const label=(text,c)=>{const l=el("label",text);l.append(c);return l;};
+const label=(text,c)=>{const l=el("label",text);c.setAttribute("aria-label",text);l.append(c);return l;};
 const input=(value,type="text")=>{const c=el("input");c.type=type;c.value=value??"";return c;};
 const select=(options,value)=>{const c=el("select");for(const [v,t] of options){const o=el("option",t);o.value=v;c.append(o);}c.value=value??"";return c;};
 const block=(title)=>{const s=el("section");s.className="parc-block";s.append(el("h3",title));return s;};

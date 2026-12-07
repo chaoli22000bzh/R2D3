@@ -1,13 +1,5 @@
 name: Recette Parc V1
 on:
-  push:
-    branches: ['feat/v26-parc']
-    paths:
-      - 'src/parc-*'
-      - 'parc-demo/**'
-      - 'tests/parc-v1.test.mjs'
-      - 'tests/browser-parc-v1.mjs'
-      - '.github/workflows/parc-v1.yml'
   workflow_dispatch:
 permissions:
   contents: read

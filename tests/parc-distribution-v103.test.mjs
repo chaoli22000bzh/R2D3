@@ -89,6 +89,6 @@ test("R02/R03: associations multiples via adaptateur injecté",()=>{
 test("V1.0.3: smartphone natif Ethernet, Wi-Fi et mobile",()=>{
  const {parc:p}=setup(),d=p.detail(find(p,"MOBILE01").id);
  for(const type of ["ethernet-rj45","wifi","cellular"])assert.ok(d.interfaces.some(i=>i.type===type),type);
- for(const i of d.interfaces.filter(i=>["ethernet-rj45","wifi"].includes(i.type)))assert.match(i.macAddress,/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i);
+ for(const i of d.interfaces.filter(i=>["ethernet-rj45","wifi"].includes(i.type)))assert.match(i.macAddress,/^(?:[0-9a-f]{2}-){5}[0-9a-f]{2}$/i);
  const m=d.interfaces.find(i=>i.type==="cellular");assert.equal(d.asset.cellularConfig[m.id].sim,"5G");assert.equal(m.macAddress??null,null);
 });

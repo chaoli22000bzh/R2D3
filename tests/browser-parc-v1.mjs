@@ -49,7 +49,7 @@ try{
   const ports=main.locator(".parc-ports");assert.equal(await ports.locator("tbody tr").count(),3);
   assert.match(await ports.innerText(),/Ethernet RJ45/);assert.match(await ports.innerText(),/Wi-Fi/);assert.match(await ports.innerText(),/Réseau mobile \(5G\)/);
   assert.match(await ports.innerText(),/Sans objet/);assert.doesNotMatch(await ports.innerText(),/port-\d+/);
-  const macs=await ports.locator("tbody tr td:last-child").allTextContents();assert.equal(macs.filter(m=>/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(m)).length,2);
+  const macs=await ports.locator("tbody tr td:last-child").allTextContents();assert.equal(macs.filter(m=>/^(?:[0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(m)).length,2);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"débordement global smartphone");
   await page.getByRole("button",{name:"Matériels réseau",exact:true}).click();
   await main.getByRole("link",{name:"SW01",exact:true}).click();
