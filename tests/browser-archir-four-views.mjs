@@ -59,10 +59,22 @@ async function inspectReference(){
  if(screenshots)await root.screenshot({path:join(screenshots,"v26-vlan.png"),animations:"disabled"});
  await view("IPv4").click();
  assert.equal(await root.locator('path[data-ipv4-edge="vpn"]').count(),7);
- assert.match(await root.innerText(),/VPN nomade · 10\.66\.0\.(10|11) · opérationnel/);
+ const bar=root.locator('[data-ipv4-node="internet"][data-internet-bar]');
+ assert.equal(await bar.count(),1);
+ assert.ok(await bar.evaluate(node=>{
+  const x=node.transform.baseVal.getItem(0).matrix.e;
+  return Math.abs(2*x+Number(node.querySelector("rect").getAttribute("width"))-node.ownerSVGElement.viewBox.baseVal.width)<1;
+ }));
+ const cidr=root.locator('[data-ipv4-node="network"]').filter({hasText:"94.81.0.0/29"});
+ assert.ok(await cidr.evaluate(node=>Number(node.querySelector("rect").getAttribute("width"))<=160));
+ assert.match(await root.innerText(),/VPN nomade · 10\.66\.0\.10 · opérationnel/);
+ assert.match(await root.innerText(),/VPN nomade · 10\.66\.0\.11 · opérationnel/);
  assert.match(await root.innerText(),/VPN site à site · désactivé/);
  assert.match(await root.innerText(),/Terminaison nomade/);
- if(screenshots)await root.screenshot({path:join(screenshots,"v26-ipv4.png"),animations:"disabled"});
+ if(screenshots){
+  await root.getByRole("button",{name:"Vue complète"}).click();
+  await root.screenshot({path:join(screenshots,"v26-ipv4.png"),animations:"disabled"});
+ }
  assert.deepEqual(errors,[]);
  console.log("V26 : panoramique, Trunk, 5 tunnels site à site et 2 sessions nomades");
  await page.close();
