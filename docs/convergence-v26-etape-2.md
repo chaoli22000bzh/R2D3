@@ -62,6 +62,15 @@ Les cinq lots de l’étape 2 sont validés sur les branches publiées. La rése
 
 Les 39 commits de `main` de R2D3, jusqu’à `cacf7a4d7bca8972f48f82f32dbd57f60e0622a1`, entrent dans `feat/v26-convergence`. C2-Lab `102c18985902dc2bec15ec552779d56078e50283` contient déjà son `main` `494242e4a9d82a933450ea17839a95d784645c28` et garde la révision validée.
 
-Les 57 conflits d’ajout concurrent se répartissent entre Nova (8) et Internet V1 (49). Les arbres de publication de Parc, D3, Users, ArchirCore, Nova et Internet V2 correspondent à ceux de `main`. Le banc Nova publié reste à `recette-archir-reference-v26/`. La [variante Nova de convergence](../recette-archir-reference-v26-convergence/index.html) conserve le transit VPN validé et sa recette. Internet V1 conserve les sources et miroirs V26 à son adresse de recette. Internet V2 apporte la version autonome publiée sur `main`, avec son diagnostic et le service Catalogue.
+Les 57 conflits d’ajout concurrent se répartissent entre Nova (8) et Internet V1 (49). Les arbres de publication de Parc 1.0.4, D3, Users, ArchirCore, Nova et Internet V2 correspondent à ceux de `main`. Le banc Nova publié reste à `recette-archir-reference-v26/`. La [variante Nova de convergence](../recette-archir-reference-v26-convergence/index.html) conserve le transit VPN validé et sa recette. Internet V1 conserve les sources et miroirs V26 à son adresse de recette. Internet V2 apporte la version autonome publiée sur `main`, avec son diagnostic et le service Catalogue.
 
-Les sources canoniques, les tests historiques et le miroir Internet V1 sont identiques à leur état validé. La vérification complémentaire de la nouvelle adresse Nova et des bancs intégrés reste en cours.
+Le contrôle Chromium a relevé un chemin de feuille de style incorrect dans deux anciennes entrées Parc. Ces deux liens pointent désormais sur la feuille de câblage déjà distribuée avec leur banc. L’entrée publique et l’arbre Parc 1.0.4 sont identiques à ceux de `main`.
+
+| Vérification complémentaire | Résultat |
+| --- | --- |
+| Node, deux variantes Nova | Les deux recettes natives passent. La variante de convergence valide le transit VPN et le DNS après déplacement. |
+| Chromium, bancs intégrés | Entrée Parc 1.0.4, deux entrées Parc historiques corrigées, D3 1.0.4, Users, ArchirCore 1.0.10, Internet V2 et les deux variantes Nova chargés. La feuille de câblage répond en HTTP 200 aux trois entrées Parc. |
+| Sources, miroirs et versions | Sources canoniques, tests historiques et Internet V1 identiques à `f1c5d43`. 159 miroirs du banc Internet et dix copies réseau C2-Lab identiques à leurs sources. Les deux modes A3.4 passent. ArchirCore 1.0.10 autonome et 1.0.12 pour Nova et la convergence. |
+| Aptitude à fusionner | Les deux branches contiennent le `main` respectif vérifié. Les simulations Git de fusion dans ces révisions aboutissent sans conflit. |
+
+La recette complémentaire est locale. Les campagnes déjà acquises ont été réutilisées pour les composants inchangés. Publication limitée aux branches de travail, sans PR, sans fusion dans `main` ni crédit payant.
