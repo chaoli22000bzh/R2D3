@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {buildReference, restoreReference, startReference} from "./fixture.js";
 import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssemblyVpn} from "../src/assembly-network-vpn-v1.js";
 import {observePublicTransport} from "../src/assembly-internet-transport-v1.js";
 import {projectActivePark} from "../src/archir-core-v1.js";
 import {projectGeography} from "../src/archir-geography-v1.js";
 
-test("Nova Services · recette native, VPN et réserves du transit", {timeout:180000}, () => {
+test("Nova Services · recette native et VPN via le transit", {timeout:180000}, () => {
  const {assembly, scenario, observations} = startReference();
  assert.deepEqual(buildReference().scenario, scenario);
  const query = (type, options = {}) => assembly.query({type,...options});
@@ -78,8 +79,9 @@ test("Nova Services · recette native, VPN et réserves du transit", {timeout:18
   assert.equal(ping(b,a).success,true,b + " → " + a);
  }
  for (const [a,b] of [["PC-NAMUR","PC-CPT-01"],["PC-BILBAO","SRV-INFRA"],["PC-CORK","PORT-COM"]]) {
-  assert.equal(ping(a,b).success,false,a + " → " + b);
-  assert.equal(ping(b,a).success,false,b + " → " + a);
+  const forward = ping(a,b), reverse = ping(b,a);
+  assert.equal(forward.success,true,JSON.stringify(forward));
+  assert.equal(reverse.success,true,JSON.stringify(reverse));
  }
  function resolve(name) {
   return query("network.dns.resolve",{
@@ -87,14 +89,31 @@ test("Nova Services · recette native, VPN et réserves du transit", {timeout:18
   });
  }
  assert.equal(resolve("PC-CPT-01").address,"192.168.99.11");
- assert.equal(resolve("PC-NAMUR").status,"unavailable");
+ for (const name of ["PC-NAMUR","PC-BILBAO","PC-CORK"]) {
+  assert.deepEqual(registry.listAssetNetworkInterfaces(id(name))[0].ipv4.dns,["192.168.99.10"]);
+  assert.equal(resolve(name).address,"192.168.99.11",name);
+ }
+ const core = registry.getAsset(id("SW-L3-LYON"));
+ const {vpnUplink} = core.routingConfig;
+ const simulatedVpn = createAssemblyVpn(registry);
+ const from = endpoint("PC-NAMUR"), to = endpoint("PC-CPT-01");
+ assert.equal(registry.setAssetRoutingConfig(core.id,{
+  ...core.routingConfig, vpnUplink:{...vpnUplink,networks:[]}
+ }).success,true);
+ assert.equal(simulatedVpn.reach(from,to).code,"vpn_return_down");
+ assert.equal(registry.setAssetRoutingConfig(core.id,{
+  ...core.routingConfig, accessRules:[{id:"transit-deny",sourceVlan:90,targetVlan:10,action:"deny",enabled:true}]
+ }).success,true);
+ assert.equal(simulatedVpn.reach(from,to).code,"access_denied");
+ assert.equal(simulatedVpn.reach(to,from).success,true);
  for (const name of ["PORT-NOMADE","SMARTPHONE-NOMADE"]) {
   const request = {clientId:id(name),targetId:id("SRV-INFRA"),targetPortId:port("SRV-INFRA")};
-  assert.equal(query("network.vpn.remote.ping",request).code,"network_down");
+  const reached = query("network.vpn.remote.ping",request);
+  assert.equal(reached.success,true,JSON.stringify(reached));
   const session = query("network.vpn.remote.status",{clientId:id(name)}).session;
-  assert.equal(query("network.ping",{...endpoints("SRV-INFRA",name),targetVpnAddress:session.vpnAddress}).success,false);
+  assert.equal(query("network.ping",{...endpoints("SRV-INFRA",name),targetVpnAddress:session.vpnAddress}).success,true);
   assert.deepEqual(session.dnsServers,["192.168.99.10"]);
-  assert.equal(resolve(name).status,"unavailable");
+  assert.equal(resolve(name).address,"192.168.99.11",name);
  }
  for (const service of ["ad-ds","smb","smtp","imap"]) {
   assert.equal(query("network.applicationReachability",{...endpoints("PC-CPT-01","SRV-SERVICES"),service}).status,"reachable");

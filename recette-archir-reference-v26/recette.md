@@ -29,13 +29,13 @@ Les routeurs VPN utilisent des adresses statiques simulées acceptées par `stat
 | Déclarations VPN site à site | 6 relations et 12 terminaisons avec identifiants réciproques. Lyon annonce les 4 réseaux de service. Le transit ne figure pas dans les annonces. |
 | Transport VPN site à site | 12 terminaisons opérationnelles côté transport. Ping bidirectionnel pour les 3 paires d’agences, y compris via le bridge Bilbao. |
 | VPN nomade | Deux sessions simultanées, 192.168.200.10 et 192.168.200.11. Le DNS 192.168.99.10 est transmis aux deux clients. |
-| Joignabilité des VLAN de Lyon par VPN | Échec agence ↔ Lyon et nomade ↔ SRV-INFRA. DNS central indisponible sur ces parcours. Le DNS central n’est pas distribué par le DHCP des agences. |
+| Joignabilité des VLAN de Lyon par VPN | Ping bidirectionnel entre les agences et des hôtes de Lyon, et entre SRV-INFRA et les deux nomades. Le DHCP des agences distribue le DNS central, également transmis aux deux nomades. Les cinq clients résolvent srv-services.nova.test vers 192.168.99.11. |
 | Services | Disponibilité réseau AD DS, SMB, SMTP et IMAP depuis la Comptabilité, réponse de l’annuaire natif, dépôt SMB validé sur le partage Comptabilite avec le compte local dédié. Travail d’impression accepté par le MFC. Numérisation SMTP envoyée à la boîte commerciale par le moteur natif. |
 | Quatre vues | Physique, Géographique, VLAN et IPv4 vérifiées dans Chromium. Les liaisons VPN sont absentes de la vue physique. |
 
-## Dépendance de routage à arbitrer avec V26
+## Routage VPN sur le transit unique
 
-`vpnLanAnchors` dans `assembly-network-vpn-routes-v1.js` exige une interface LAN du routeur VPN dans le même domaine Ethernet et le même sous-réseau que le terminal. Les LAN de Lyon sont derrière les SVI, tandis que le seul LAN de RTR-LYON est le /30 de transit. Les sélecteurs VPN transportent les annonces mais ne créent pas de route vers ce saut suivant. Le moteur de switch expose les SVI et le routage entre VLAN directement raccordés. Le modèle V26 ne fournit pas de commande de route statique permettant d’établir l’aller et le retour via le transit, y compris pour le pool nomade. Le contrôle `network.vpn.remote.ping` retourne `network_down` et « LAN distant inaccessible » vers SRV-INFRA. Le réseau conserve le transit unique prévu.
+Le routeur de Lyon déclare les réseaux locaux et le prochain saut SVI `10.0.0.2` dans `routerConfig.vpnLanRoutes` pour son interface LAN du transit. Le commutateur L3 déclare le VLAN de transit 90, le prochain saut routeur `10.0.0.1`, les trois réseaux des agences et le pool nomade dans `routingConfig.vpnUplink`. L’observateur VPN vérifie les domaines Ethernet, les SVI, les passerelles, la route de retour et les règles directionnelles du commutateur. Le test couvre aussi l’absence de route de retour et le refus par une règle VLAN. Le lien /30 reste la seule liaison entre le routeur et le commutateur L3.
 
 L’autorisation SMB avec un compte du domaine vérifie l’accès AD DS depuis l’hôte du partage. Lorsque ce serveur est aussi l’unique contrôleur de domaine, cette vérification sur lui-même échoue dans le moteur natif. Le test de dépôt emploie le compte local fictif `SRV-SERVICES\recette`, doté de droits d’écriture sur le partage et le dossier Comptabilite.
 

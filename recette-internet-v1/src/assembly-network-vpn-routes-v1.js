@@ -6,12 +6,13 @@ import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {checkAssemblyConflicts} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {observePublicTransport,publicDestination} from "./assembly-internet-transport-v1.js";
 import {observePatPath} from "./assembly-network-pat-v1.js";
+import {evaluateInterVlanLogicalEndpoints} from "./inter-vlan-routing-v01.js?v=1.3.0";
 import {validBoxInternetLanClient} from "./box-internet-v1.js?v=1.3.0";
 const fail=(code,reason)=>({status:"ok",success:false,code,reason,message:reason});
 const live=a=>a?.status==="En service";
 const key=e=>JSON.stringify([e.router.id,e.tunnel.id]);
 const equalNetworks=(a,b)=>a.length===b.length&&a.every(x=>b.some(y=>vpnSelectorKey(x)===vpnSelectorKey(y)));
-const matches=(list,address)=>list.some(s=>vpnSelectorIncludes(s,address));
+const matches=(list,address)=>list.some(s=>s&&vpnSelectorIncludes(s,address));
 const wan=e=>e.router.routerConfig.interfaces?.[e.tunnel.wanPortId];
 const end=e=>({assetId:e.router.id,portId:e.tunnel.wanPortId});
 const advertised=e=>e.tunnel.publishedAddress??wan(e)?.address;
@@ -141,6 +142,41 @@ export function selectVpnPath(edges,from,to,sourceAddress,targetAddress){
 export function vpnDestinationDeclared(topology,anchor,address){
  return topology.entries.some(e=>e.router.id===anchor.routerId&&matches(e.tunnel.remoteNetworks,address));
 }
+function attached(registry,first,second){
+ const path=observeAssemblyLayer2(registry,first,second);
+ return path.success&&!path.storm;
+}
+function routedLanAnchors(registry,router,portId,iface,endpoint){
+ const route=router.routerConfig.vpnLanRoutes?.[portId];
+ if(!route||!Array.isArray(route.networks)||!matches(route.networks,endpoint.ip.address))return [];
+ const routerEnd={assetId:router.id,portId};
+ const anchors=[];
+ for(const sw of registry.listAssets()){
+  const config=sw.routingConfig,uplink=config?.vpnUplink;
+  if(!live(sw)||!config?.routingEnabled||uplink?.nextHop!==iface.address||!Array.isArray(uplink.networks))continue;
+  const transit=sw.vlanConfig?.vlans.find(v=>v.number===uplink.vlan);
+  const svi=transit&&config.interfaces[transit.number];
+  if(!svi?.enabled||svi.address!==route.nextHop||
+     !validBoxInternetLanClient({...svi,gateway:iface.address},iface)||
+     !attached(registry,portId,{asset:sw,vlanId:transit.id}))continue;
+  for(const vlan of sw.vlanConfig.vlans){
+   const lan=config.interfaces[vlan.number];
+   const network=vpnSelector(lan?.address,lan?.prefix);
+   if(vlan.id===transit.id||!network||!route.networks.some(n=>n&&vpnSelectorKey(n)===vpnSelectorKey(network)))continue;
+   const client={assetId:endpoint.assetId,portId:endpoint.portId};
+   if(!attached(registry,endpoint.layer2,{asset:sw,vlanId:vlan.id}))continue;
+   const numbers=[vlan.number,transit.number],clients=[endpoint.ip,{...iface,gateway:svi.address}];
+   // Validate both adjacent subnets before applying directional ACLs to the request.
+   if(!evaluateInterVlanLogicalEndpoints({...config,accessRules:[]},numbers,clients).success)continue;
+   const conflict=checkAssemblyConflicts(registry,[client,routerEnd,
+    {assetId:sw.id,portId:"svi:"+vlan.id},{assetId:sw.id,portId:"svi:"+transit.id}]);
+   anchors.push({routerId:router.id,address:endpoint.ip.address,network,portId,kind:"lan",conflict,
+    uplink,fromLan:()=>evaluateInterVlanLogicalEndpoints(config,numbers,clients),
+    toLan:()=>evaluateInterVlanLogicalEndpoints(config,[...numbers].reverse(),[...clients].reverse())});
+  }
+ }
+ return anchors;
+}
 export function vpnLanAnchors(registry,topology,endpoint){
  if(!endpoint?.ip?.address||!endpoint.layer2)return [];
  const result=[];
@@ -150,10 +186,13 @@ export function vpnLanAnchors(registry,topology,endpoint){
   if(a.routerConfig.remoteVpn)configured.push(...Object.entries(a.routerConfig.interfaces).filter(([,i])=>i.role==="lan").map(([id])=>id));
   for(const id of new Set(configured)){
    const i=a.routerConfig.interfaces?.[id];
-   if(i?.role!=="lan"||i.mode!=="static"||!validBoxInternetLanClient(endpoint.ip,i))continue;
-   if(!observeAssemblyLayer2(registry,endpoint.layer2,id).success)continue;
-   const conflict=checkAssemblyConflicts(registry,[{assetId:endpoint.assetId,portId:endpoint.portId},{assetId:a.id,portId:id}]);
-   result.push({routerId:a.id,address:endpoint.ip.address,network:vpnSelector(i.address,i.prefix),portId:id,kind:"lan",conflict});
+   if(i?.role!=="lan"||i.mode!=="static")continue;
+   if(validBoxInternetLanClient(endpoint.ip,i)&&attached(registry,endpoint.layer2,id)){
+    const conflict=checkAssemblyConflicts(registry,[{assetId:endpoint.assetId,portId:endpoint.portId},{assetId:a.id,portId:id}]);
+    result.push({routerId:a.id,address:endpoint.ip.address,network:vpnSelector(i.address,i.prefix),portId:id,kind:"lan",conflict});
+   }else{
+    result.push(...routedLanAnchors(registry,a,id,i,endpoint));
+   }
   }
  }
  return result;
@@ -190,6 +229,10 @@ export function validateVpnDomain(registry,topology,routerId){
 export function observeVpnRoute(registry,topology,source,target){
  if(!source||!target)return fail("vpn_destination_unknown","Terminaison VPN ou LAN distant non déterminé");
  if(source.conflict||target.conflict)return fail("ip_conflict","Conflit IPv4 sur une interface du chemin VPN");
+ if(source.uplink&&!matches(source.uplink.networks,target.address)||
+    target.uplink&&!matches(target.uplink.networks,source.address))
+  return fail("vpn_return_down","Route du switch vers le réseau VPN absente");
+ for(const access of [source.fromLan?.(),target.toLan?.()])if(access&&!access.success)return access;
  const domain=validateVpnDomain(registry,topology,source.routerId);
  if(!domain.success)return domain;
  const forward=selectVpnPath(topology.edges,source.routerId,target.routerId,source.address,target.address);

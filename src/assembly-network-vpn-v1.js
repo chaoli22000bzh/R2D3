@@ -130,6 +130,9 @@ export function createAssemblyVpn(registry){
  }
  function onRouterLan(routerId,address){
   const a=registry.getAsset(routerId);
+  const routes=a?.routerConfig?.vpnLanRoutes??{};
+  if(Object.values(routes).some(route=>Array.isArray(route?.networks)&&
+     route.networks.some(network=>network&&vpnSelectorIncludes(network,address))))return true;
   return Object.values(a?.routerConfig?.interfaces??{}).some(i=>i.role==="lan"&&i.mode==="static"&&
    vpnSelectorIncludes(vpnSelector(i.address,i.prefix)??{},address));
  }

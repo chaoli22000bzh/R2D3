@@ -23,6 +23,12 @@ Comparaison binaire avec les sources canoniques : 159 fichiers du banc Internet 
 
 Les deux cartes d’import du parc résolvent leurs cibles locales, avec des clés uniques et des URL ArchirCore UI et géographie versionnées en 1.0.12. Le banc Nova charge son point d’entrée avec `v=1.0.12` et importe les modules canoniques. Le contrôle porte sur les URL et les fichiers du dépôt. Les caches HTTP d’une éventuelle publication distante restent hors de cette vérification.
 
+## 4. Réserve VPN du banc Nova
+
+Le routeur de Lyon et le commutateur L3 déclarent leurs prochains sauts et préfixes via le transit unique. L’observateur vérifie les deux raccordements L2, les sous-réseaux des SVI, les passerelles, les routes de retour et les règles directionnelles du commutateur. Le DNS central est distribué par le DHCP des agences et par les sessions VPN nomades. Le banc couvre les trajets agence–Lyon et nomade–SRV-INFRA dans les deux sens, la résolution DNS et le rejet d’un trajet si la route de retour manque ou si une règle VLAN bloque la demande.
+
+La correction est distribuée dans les deux miroirs VPN du banc Internet. Les cartes d’import du parc et de Nova sélectionnent les versions avec le paramètre de cache `v26-transit=1`. Recette Node VPN/DNS et Nova après correction : 44 réussites, zéro échec ou test ignoré. Voir la [recette Nova](../recette-archir-reference-v26/recette.md).
+
 ## Point de reprise
 
-Prochain lot : traiter la réserve VPN, VLAN de Lyon et DNS central. La recette globale intégrera ensuite les contrôles affectés par la correction.
+Prochain lot : exécuter la recette globale sur les révisions publiées, en réutilisant les preuves des contrôles déjà réussis et en ciblant les parcours affectés.

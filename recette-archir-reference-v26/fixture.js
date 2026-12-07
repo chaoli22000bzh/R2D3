@@ -192,9 +192,15 @@ export function buildReference() {
   access(sw, 1, vlan, port(pc));
   access(sw, 2, vlan, port(print));
   staticHost(print, vlan, 20, []);
-  ok(configureRouterDhcp(registry, branch.host.id, {enabled:true, pools:[{...pool(vlan, []),portId:branch.inside}]}), label + " DHCP");
+  ok(configureRouterDhcp(registry, branch.host.id, {enabled:true, pools:[{...pool(vlan),portId:branch.inside}]}), label + " DHCP");
   dhcp(pc);
  }
+ const hubConfig = registry.getAsset(hub.host.id).routerConfig;
+ hubConfig.vpnLanRoutes = {[hub.inside]:{nextHop:"10.0.0.2",networks:hub.networks}};
+ ok(registry.setAssetRouterConfig(hub.host.id, hubConfig), "Routes VPN de Lyon");
+ const coreRouting = registry.getAsset(core.id).routingConfig;
+ coreRouting.vpnUplink = {vlan:90,nextHop:"10.0.0.1",networks:[...sites.slice(1).flatMap(site => site.networks),subnet(200)]};
+ ok(registry.setAssetRoutingConfig(core.id, coreRouting), "Routes de retour VPN via le transit");
  const terminate = (local, remote) => ok(upsertSiteVpn(registry, local.host.id, {
   wanPortId:local.outside, lanPortIds:[local.inside], peerAddress:remote.address,
   localNetworks:local.networks, remoteNetworks:remote.networks, enabled:true,
