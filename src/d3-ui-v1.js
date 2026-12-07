@@ -48,11 +48,11 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
     const refs={};
     for(const [key,label,adapter] of [['requester','Demandeur',adapters.users],['asset','Objet',adapters.assets]]){
      const q=field(f,'Rechercher '+label.toLowerCase(),input(referenceQueries[key]));const choices=select([]);field(f,label,choices);refs[key]=choices;
-     const refresh=()=>{referenceQueries[key]=q.value;const old=choices.value||t[key],items=adapter.search(q.value);if(old&&!items.some(x=>x.id===old))items.push(adapter.get(old));choices.replaceChildren(...Array.from(select(opt(items.map(x=>({...x,label:x.label+' ('+x.id+') '+x.detail}))),old).children));choices.value=old??''};
+     const refresh=()=>{referenceQueries[key]=q.value;const old=choices.dataset.ready==='yes'?choices.value:t[key],items=adapter.search(q.value);choices.dataset.ready='yes';if(old&&!items.some(x=>x.id===old))items.push(adapter.get(old));choices.replaceChildren(...Array.from(select(opt(items.map(x=>({...x,label:x.label+' ('+x.id+') '+x.detail}))),old).children));choices.value=old??''};
      q.oninput=refresh;refresh();
     }submit(f,'Enregistrer');
    }
-   if(!closed&&!t.escalation&&canAct('assign',p,ctx())){const f=form(detail,'Affectation',()=>run('assign',{...p,assignee:a.value||null}));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer')}
+   if(!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx())){const f=form(detail,'Affectation',()=>run('assign',{...p,assignee:a.value||null}));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer')}
    const actions=el('div');actions.className='d3-actions';detail.append(actions);
    if(current&&!closed){
     if(t.status==='Nouveau')action(actions,'Prendre en charge','start',p);
