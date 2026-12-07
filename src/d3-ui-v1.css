@@ -85,3 +85,40 @@
 .d3-fiche .d3-priority-display{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .d3-fiche .d3-signal-form textarea{min-height:70px}
 @media(max-width:700px){.d3.d3-fiche{padding:var(--ctp-tp-gutter,12px)}.d3-fiche .d3-ticket-heading h2{flex-basis:100%}}
+
+/* D3 1.0.4: actions et chronologie de la fiche uniquement. */
+.d3-fiche .d3-treatment{display:block;margin:10px 0}
+.d3-fiche .d3-treatment-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.d3-fiche button.d3-treatment-button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 10px;margin:0;font:700 13px/1.35 Arial,sans-serif;border:1px solid var(--treatment-color,var(--ctp-line,#e7eaf0));border-radius:8px;color:var(--ctp-text,#182230);background:color-mix(in srgb,var(--treatment-color,var(--ctp-line,#e7eaf0)) 12%,var(--ctp-panel,#fff))}
+.d3-fiche button.d3-treatment-button span{font-size:16px;line-height:1;color:var(--treatment-color,var(--ctp-muted,#6b7280))}
+.d3-fiche button.d3-treatment-primary{background:var(--ctp-accent,#1769e0);border-color:var(--ctp-accent,#1769e0);color:var(--ctp-accent-text,#fff)}
+.d3-fiche button.d3-treatment-primary span{color:inherit}
+.d3-fiche .d3-treatment-warning{--treatment-color:#d97706}
+.d3-fiche .d3-treatment-accent{--treatment-color:var(--ctp-accent,#1769e0)}
+.d3-fiche .d3-treatment-success{--treatment-color:#16a34a}
+.d3-fiche .d3-treatment-danger{--treatment-color:#dc2626}
+.d3-fiche .d3-treatment-neutral{--treatment-color:var(--ctp-muted,#6b7280)}
+.d3-fiche button.d3-treatment-button:hover,.d3-fiche button.d3-treatment-button[aria-expanded=true]{filter:brightness(.94);box-shadow:0 0 0 1px var(--treatment-color,var(--ctp-accent,#1769e0))}
+.d3-fiche .d3-treatment-extra:empty{display:none}
+.d3-fiche .d3-treatment-extra form{max-width:36rem;padding:8px 10px;margin:8px 0 0}
+.d3-fiche .d3-treatment-extra form h3{margin:0 0 4px;font-size:15px}
+.d3-fiche .d3-treatment-extra label{margin:4px 0}
+.d3-fiche .d3-treatment-extra input,.d3-fiche .d3-treatment-extra select,.d3-fiche .d3-treatment-extra button{min-height:36px;padding:6px 9px;font-size:14px}
+.d3-fiche .d3-timeline{padding-left:12px;border-left:2px solid var(--ctp-line,#e7eaf0)}
+.d3-fiche .d3-timeline .d3-history-item{position:relative;margin:0 0 7px;padding:8px 10px;background:var(--ctp-panel,#fff);border-radius:8px}
+.d3-fiche .d3-history-item:before{content:'';position:absolute;left:-18px;top:15px;width:9px;height:9px;border-radius:50%;background:var(--ctp-muted,#6b7280);border:2px solid var(--ctp-page,#f5f7fa)}
+.d3-fiche .d3-history-initial:before,.d3-fiche .d3-history-note:before{background:var(--ctp-accent,#1769e0)}
+.d3-fiche .d3-history-header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 12px}
+.d3-fiche .d3-history-header strong{display:inline-flex;gap:7px;align-items:center}
+.d3-fiche .d3-history-header strong span{color:var(--ctp-accent,#1769e0)}
+.d3-fiche .d3-history-header small,.d3-fiche .d3-history-item>small{font-size:12px;color:var(--ctp-muted,#6b7280);opacity:1}
+.d3-fiche .d3-timeline .d3-history-item p{margin:4px 0;white-space:pre-wrap}
+.d3-fiche .d3-history-event{font-size:14px}
+.d3-fiche .d3-note-edit{border:0;padding:0;margin:5px 0 0;background:transparent}
+.d3-fiche .d3-note-edit summary{font-size:13px;color:var(--ctp-accent,#1769e0)}
+.d3-fiche .d3-note-edit form,.d3-fiche .d3-note-add{padding:7px 9px;margin:6px 0}
+.d3-fiche .d3-note-edit label,.d3-fiche .d3-note-add label{margin:3px 0}
+.d3-fiche .d3-note-add textarea,.d3-fiche .d3-note-edit textarea{min-height:64px}
+.d3-fiche .d3-note-add button,.d3-fiche .d3-note-edit button{min-height:36px;padding:6px 9px;font-size:14px}
+.d3-fiche .d3-signal-form{margin-top:5px}
+@media(max-width:700px){.d3-fiche .d3-history-header{align-items:flex-start}.d3-fiche .d3-treatment-bar{gap:5px}.d3-fiche button.d3-treatment-button{white-space:normal;text-align:left}}
