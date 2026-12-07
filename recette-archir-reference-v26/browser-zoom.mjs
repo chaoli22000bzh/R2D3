@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const {chromium} = createRequire(import.meta.url)("playwright");
 
-const url = new URL(process.argv[2] ?? "http://127.0.0.1:8766/recette-archir-reference-v26/?archir=reference-v26");
+const url = new URL(process.argv[2] ?? "http://127.0.0.1:3000/recette-archir-reference-v26/?archir=reference-v26");
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM ?? "/usr/bin/chromium", args:["--no-sandbox"]});
 const sizes = [
  {width:1920,height:1080,theme:"dark"},
@@ -22,10 +22,10 @@ try {
    <style>html{color-scheme:light dark}.park-fields{display:flex;flex-wrap:wrap;gap:8px}main{min-width:0}</style>
    <main id="archir"></main>
    <script type="module">
-    import {professionalScenario} from "../assembly-park-demo/archir-professional-fixture.js";
-    import {internationalScenario} from "../assembly-park-demo/archir-international-fixture.js";
-    import {createAssembly} from "../src/assembly-v1.js";
-    import {mountArchirCore} from "../src/archir-ui-v1.js";
+    import {professionalScenario} from "../recette-archir-v26/assembly-park-demo/archir-professional-fixture.js";
+    import {internationalScenario} from "../recette-archir-v26/assembly-park-demo/archir-international-fixture.js";
+    import {createAssembly} from "../recette-archir-v26/src/assembly-v1.js";
+    import {mountArchirCore} from "./archir-1.0.12/archir-ui-v1.js";
     mountArchirCore({root:document.getElementById("archir"),assembly:createAssembly({scenario:${park === "international" ? "internationalScenario()" : `professionalScenario(${JSON.stringify(park)})`}})});
    </script>`}));
   await page.goto(park === "nova" ? url.href : harness.href);

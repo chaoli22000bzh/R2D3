@@ -27,7 +27,7 @@ Les deux cartes d’import du parc résolvent leurs cibles locales, avec des cl�
 
 Le routeur de Lyon et le commutateur L3 déclarent leurs prochains sauts et préfixes via le transit unique. L’observateur vérifie les deux raccordements L2, les sous-réseaux des SVI, les passerelles, les routes de retour et les règles directionnelles du commutateur. Le DNS central est distribué par le DHCP des agences et par les sessions VPN nomades. Le banc couvre les trajets agence–Lyon et nomade–SRV-INFRA dans les deux sens, la résolution DNS et le rejet d’un trajet si la route de retour manque ou si une règle VLAN bloque la demande.
 
-La correction est distribuée dans les deux miroirs VPN du banc Internet. Les cartes d’import du parc et de Nova sélectionnent les versions avec le paramètre de cache `v26-transit=1`. Recette Node VPN/DNS et Nova après correction : 44 réussites, zéro échec ou test ignoré. Voir la [recette Nova](../recette-archir-reference-v26/recette.md).
+La correction est distribuée dans les deux miroirs VPN du banc Internet. Les cartes d’import du parc et de Nova sélectionnent les versions avec le paramètre de cache `v26-transit=1`. Recette Node VPN/DNS et Nova après correction : 44 réussites, zéro échec ou test ignoré. Voir la [recette Nova](../recette-archir-reference-v26-convergence/recette.md).
 
 ## 5. Recette groupée
 
@@ -44,11 +44,11 @@ Comparer les deux dépôts aux révisions publiées de travail, R2D3 `dd1f55d372
 | Contrôle | Commande ou périmètre | Résultat |
 | --- | --- | --- |
 | Miroirs inter-dépôts et distribution épinglée | `node tests/convergence-a34.mjs lab chemin-vers-C2-Lab` et mode `native` avec la source Identity Access | Deux contrôles passés |
-| VPN, DNS et Nova | `node --test recette-archir-reference-v26/recette.test.mjs tests/*vpn*.test.mjs tests/assembly-network-dns-v1.test.mjs` | 44 réussites |
+| VPN, DNS et Nova | `node --test recette-archir-reference-v26-convergence/recette.test.mjs tests/*vpn*.test.mjs tests/assembly-network-dns-v1.test.mjs` | 44 réussites |
 | Assemblage R2D3 | `tests/assembly*.test.mjs`, hors fichiers VPN/DNS ci-dessus | 191 réussites |
 | Node C2-Lab | Liste de fichiers du workflow `mac-oui-node.yml`, puis reprise ciblée des deux fichiers affectés | 150 cas distincts réussis |
 | Chromium inter-dépôts | `tests/browser-smoke.mjs` et `tests/browser-storage-v2.mjs` | 53 contrôles signalés dans la recette par segments, deux parcours stockage |
-| Chromium Internet, VPN et Nova | `tests/browser-internet-final.mjs`, `tests/browser-multi-vpn.mjs` et `recette-archir-reference-v26/browser.mjs` | Cinq parcours Internet, trois formats VPN et quatre vues Nova |
+| Chromium Internet, VPN et Nova | `tests/browser-internet-final.mjs`, `tests/browser-multi-vpn.mjs` et `recette-archir-reference-v26-convergence/browser.mjs` | Cinq parcours Internet, trois formats VPN et quatre vues Nova |
 | Chromium parc assemblé | `tests/browser-assembly-park.mjs` | Suite terminée avec code 0 et 40 contrôles signalés, thèmes clair et sombre, ordinateur et smartphone |
 
 Pour les commandes navigateur, servir C2-Lab sur `127.0.0.1:8765` et R2D3 sur `127.0.0.1:8766`. Les scripts inter-dépôts recherchent C2-Lab sous `c2-lab` depuis R2D3. Les commandes ont été exécutées localement. Les branches ont été publiées par étapes, sans déclenchement de campagne GitHub Actions.
@@ -56,3 +56,12 @@ Pour les commandes navigateur, servir C2-Lab sur `127.0.0.1:8765` et R2D3 sur `1
 ## Bilan
 
 Les cinq lots de l’étape 2 sont validés sur les branches publiées. La réserve VPN du banc Nova est levée sur le transit unique, avec accès bidirectionnel aux VLAN de Lyon et résolution DNS depuis les agences et les nomades. Le périmètre de livraison couvre AUD-020, la synchronisation C2-Lab, la distribution et la recette décrites ci-dessus. Les caches HTTP relevant d’une publication distante restent hors de la campagne locale. Aucune PR, fusion dans `main` ni consommation de crédit payant.
+
+
+## Préparation de la fusion
+
+Les 39 commits de `main` de R2D3, jusqu’à `cacf7a4d7bca8972f48f82f32dbd57f60e0622a1`, entrent dans `feat/v26-convergence`. C2-Lab `102c18985902dc2bec15ec552779d56078e50283` contient déjà son `main` `494242e4a9d82a933450ea17839a95d784645c28` et garde la révision validée.
+
+Les 57 conflits d’ajout concurrent se répartissent entre Nova (8) et Internet V1 (49). Les arbres de publication de Parc, D3, Users, ArchirCore, Nova et Internet V2 correspondent à ceux de `main`. Le banc Nova publié reste à `recette-archir-reference-v26/`. La [variante Nova de convergence](../recette-archir-reference-v26-convergence/index.html) conserve le transit VPN validé et sa recette. Internet V1 conserve les sources et miroirs V26 à son adresse de recette. Internet V2 apporte la version autonome publiée sur `main`, avec son diagnostic et le service Catalogue.
+
+Les sources canoniques, les tests historiques et le miroir Internet V1 sont identiques à leur état validé. La vérification complémentaire de la nouvelle adresse Nova et des bancs intégrés reste en cours.

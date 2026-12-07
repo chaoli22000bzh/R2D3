@@ -2,19 +2,19 @@ import {buildIdentity} from "./identity.js";
 import {
  createAssetRegistry, installDesktopProfile, installColorMfcProfile,
  installMonochromePrinterProfile, installNetCamProfile
-} from "../src/asset-profiles.js";
-import {createAssembly} from "../src/assembly-v1.js";
-import {createRouter, configureRouterPort} from "../src/router-interfaces-v1.js";
-import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
-import {upsertSiteVpn} from "../src/router-vpn-site-v01.js";
-import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
-import {addSwitchVlan, setSwitchAccessPort, setSwitchTrunkPort} from "../src/vlan-v1.js";
-import {setSwitchInterVlanRouting, setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
-import {setVlanIpHelper} from "../src/ip-helper-v1.js";
-import {configureSwitchManagementStatic} from "../src/switch-management-ip-v01.js";
-import {createWifiAccessPoint, configureWifiAp} from "../src/wifi-ap-v1.js";
-import {staticInternetPlan} from "../src/internet-addressing-v1.js";
-import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
+} from "../recette-archir-v26/src/asset-profiles.js";
+import {createAssembly} from "../recette-archir-v26/src/assembly-v1.js";
+import {createRouter, configureRouterPort} from "../recette-archir-v26/src/router-interfaces-v1.js";
+import {configureRouterDhcp} from "../recette-archir-v26/src/router-dhcp-service-v1.js";
+import {upsertSiteVpn} from "../recette-archir-v26/src/router-vpn-site-v01.js";
+import {configureRemoteVpn} from "../recette-archir-v26/src/router-vpn-remote-v1.js";
+import {addSwitchVlan, setSwitchAccessPort, setSwitchTrunkPort} from "../recette-archir-v26/src/vlan-v1.js";
+import {setSwitchInterVlanRouting, setSwitchVlanInterface} from "../recette-archir-v26/src/inter-vlan-routing-v1.js";
+import {setVlanIpHelper} from "../recette-archir-v26/src/ip-helper-v1.js";
+import {configureSwitchManagementStatic} from "../recette-archir-v26/src/switch-management-ip-v01.js";
+import {createWifiAccessPoint, configureWifiAp} from "../recette-archir-v26/src/wifi-ap-v1.js";
+import {staticInternetPlan} from "../recette-archir-v26/src/internet-addressing-v1.js";
+import * as identityModule from "../recette-archir-v26/vendor/identity-access-v1/identity-access-core.js";
 
 const copper = "ethernet-rj45";
 const dns = "192.168.99.10";
@@ -192,15 +192,9 @@ export function buildReference() {
   access(sw, 1, vlan, port(pc));
   access(sw, 2, vlan, port(print));
   staticHost(print, vlan, 20, []);
-  ok(configureRouterDhcp(registry, branch.host.id, {enabled:true, pools:[{...pool(vlan),portId:branch.inside}]}), label + " DHCP");
+  ok(configureRouterDhcp(registry, branch.host.id, {enabled:true, pools:[{...pool(vlan, []),portId:branch.inside}]}), label + " DHCP");
   dhcp(pc);
  }
- const hubConfig = registry.getAsset(hub.host.id).routerConfig;
- hubConfig.vpnLanRoutes = {[hub.inside]:{nextHop:"10.0.0.2",networks:hub.networks}};
- ok(registry.setAssetRouterConfig(hub.host.id, hubConfig), "Routes VPN de Lyon");
- const coreRouting = registry.getAsset(core.id).routingConfig;
- coreRouting.vpnUplink = {vlan:90,nextHop:"10.0.0.1",networks:[...sites.slice(1).flatMap(site => site.networks),subnet(200)]};
- ok(registry.setAssetRoutingConfig(core.id, coreRouting), "Routes de retour VPN via le transit");
  const terminate = (local, remote) => ok(upsertSiteVpn(registry, local.host.id, {
   wanPortId:local.outside, lanPortIds:[local.inside], peerAddress:remote.address,
   localNetworks:local.networks, remoteNetworks:remote.networks, enabled:true,

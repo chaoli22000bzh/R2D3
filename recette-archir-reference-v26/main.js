@@ -1,12 +1,12 @@
 import {startReference} from "./fixture.js";
-import {mountArchirCore} from "../src/archir-ui-v1.js";
-import {mountParkView} from "../src/assembly-park-ui-v1.js";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js";
-import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js";
-import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js";
-import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
+import {mountArchirCore} from "./archir-1.0.12/archir-ui-v1.js";
+import {mountParkView} from "../recette-archir-v26/src/assembly-park-ui-v1.js";
+import {mountAssemblyAdmin} from "../recette-archir-v26/src/assembly-network-admin-ui-v1.js";
+import {mountAssemblyNetwork} from "../recette-archir-v26/src/assembly-network-ui-v1.js";
+import {mountAssemblyServices} from "../recette-archir-v26/src/assembly-services-ui-v1.js";
+import {mountAssemblyMailInbox} from "../recette-archir-v26/src/assembly-mail-inbox-ui-v1.js";
+import {mountAssemblyCabling} from "../recette-archir-v26/src/assembly-cabling-ui-v1.js";
+import {mountIdentityLogin} from "../recette-archir-v26/vendor/identity-access-v1/identity-login-ui-v1.js";
 
 const element = id => document.getElementById(id);
 const status = element("status");

@@ -1,0 +1,64 @@
+/* R2 V1: scoped styles, native light/dark controls. */
+.parc-ui {
+ color-scheme: light dark;
+ --parc-line: #c5cbd2;
+ --parc-surface: #f5f7fa;
+ --parc-text: #202b38;
+ --parc-accent: #235a96;
+ --parc-active: #e0ecfa;
+ color: var(--parc-text);
+ font: inherit;
+ min-width: 0;
+}
+@media (prefers-color-scheme: dark) {
+ .parc-ui {
+  --parc-line: #4a5664;
+  --parc-surface: #222b35;
+  --parc-text: #e8edf4;
+  --parc-accent: #a4cdfd;
+  --parc-active: #30455f;
+ }
+}
+.parc-ui *, .parc-ui *::before, .parc-ui *::after { box-sizing: border-box; }
+.parc-ui [hidden] { display: none !important; }
+.parc-layout { display: grid; grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.parc-main { min-width: 0; }
+.parc-nav { display: flex; flex-direction: column; gap: .3rem; padding: .6rem; border: 1px solid var(--parc-line); border-radius: .6rem; background: var(--parc-surface); }
+.parc-nav h3 { font-size: .9rem; margin: .8rem 0 .2rem; }
+.parc-nav button { text-align: left; justify-content: flex-start; }
+.parc-ui button, .parc-ui input, .parc-ui select { font: inherit; color: inherit; border: 1px solid var(--parc-line); border-radius: .35rem; padding: .45rem .6rem; max-width: 100%; }
+.parc-ui input, .parc-ui select { background: Canvas; color: CanvasText; min-width: 0; }
+.parc-ui button { background: var(--parc-surface); cursor: pointer; display: inline-flex; gap: .4rem; align-items: center; justify-content: center; min-height: 2.3rem; }
+.parc-ui button:hover:not(:disabled), .parc-ui button[aria-pressed="true"], .parc-ui th[aria-sort="ascending"], .parc-ui th[aria-sort="descending"] { background: var(--parc-active); color: var(--parc-accent); }
+.parc-ui button:disabled, .parc-ui input:disabled, .parc-ui select:disabled { opacity: .7; cursor: default; }
+.parc-ui :focus-visible { outline: 2px solid var(--parc-accent); outline-offset: 2px; }
+.parc-ui h2 { display: flex; gap: .55rem; align-items: center; margin: .2rem 0 .9rem; overflow-wrap: anywhere; }
+.parc-icon { display: inline-block; flex: none; width: 1.4rem; height: 1.4rem; vertical-align: middle; }
+.parc-ui h2 .parc-icon { width: 1.9rem; height: 1.9rem; }
+.parc-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
+.parc-ui label { display: flex; flex-direction: column; gap: .25rem; min-width: 0; font-size: .95em; }
+.parc-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .6rem 1rem; align-items: end; margin: .6rem 0; }
+.parc-fields input[type="checkbox"] { align-self: start; width: 1.2rem; height: 1.2rem; }
+.parc-fields input[type="number"] { max-width: 10rem; appearance: textfield; -moz-appearance: textfield; }
+.parc-fields input::-webkit-inner-spin-button, .parc-fields input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.parc-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--parc-line); border-radius: .5rem; }
+.parc-ui table { width: 100%; border-collapse: collapse; text-align: left; }
+.parc-ui th, .parc-ui td { border-bottom: 1px solid var(--parc-line); padding: .4rem .55rem; vertical-align: middle; }
+.parc-ui th { background: var(--parc-surface); white-space: nowrap; }
+.parc-ui th button { background: transparent; border: 0; font-weight: 600; }
+.parc-ui td:first-child button { justify-content: flex-start; white-space: nowrap; color: var(--parc-accent); }
+.parc-ui td { overflow-wrap: anywhere; }
+.parc-block { margin: .8rem 0; padding: .8rem; border: 1px solid var(--parc-line); border-radius: .6rem; }
+.parc-block h3 { margin: 0 0 .65rem; font-size: 1.1rem; }
+.parc-block > button { margin: .2rem .4rem .2rem 0; }
+.parc-ui [role="status"]:empty { display: none; }
+.parc-ui [role="status"] { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+ .parc-layout { grid-template-columns: minmax(0,1fr); }
+ .parc-nav { flex-direction: row; flex-wrap: wrap; }
+ .parc-nav h3 { flex-basis: 100%; }
+ .parc-fields { grid-template-columns: minmax(0,1fr); }
+ .parc-toolbar > label { flex: 1 1 10rem; }
+ .parc-ui button { min-height: 2.65rem; }
+ .parc-block { padding: .65rem; }
+}

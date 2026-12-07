@@ -1,4 +1,4 @@
-import template from "../vendor/identity-access-v1/cybernet.json" with {type:"json"};
+import template from "../recette-archir-v26/vendor/identity-access-v1/cybernet.json" with {type:"json"};
 
 export function buildIdentity(computers, server, copier) {
  const bindings = new Map([
