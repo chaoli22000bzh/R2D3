@@ -1,6 +1,6 @@
 .c2-editor { min-width: 0; max-width: 100%; }
 .c2-editor .ql-toolbar.ql-snow, .c2-editor .ql-container.ql-snow { border-color: var(--ctp-border, #8392a5); }
-.c2-editor .ql-container { color: inherit; font: inherit; }
+.c2-editor .ql-container { color: inherit; font: inherit; height: auto; }
 .c2-editor .ql-editor { min-height: 6rem; overflow-wrap: anywhere; }
 .c2-editor .ql-editor img { max-width: 100%; height: auto; }
 .c2-editor-readonly .ql-container.ql-snow { border: 0; }

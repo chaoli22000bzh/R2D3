@@ -229,3 +229,30 @@ test("AUD-003/014 : VPN requis sans repli LAN, réseau homonyme isolé non conce
  // Un réseau isolé réutilisant ces préfixes et passerelles ne dépend pas du VPN de A.
  move(src,c.ports[1].id);move(dst,c.ports[2].id);direct();reachable();
 });
+
+test("V26 : retrait du client VPN après refus câblé, sans révocation du second client",()=>{
+ const f=fixture(),router=f.router("RTR","203.0.113.1","192.168.10.1");
+ const client=f.host("EXT1","203.0.113.2","203.0.113.1");
+ const other=f.host("EXT2","203.0.113.3","203.0.113.1");
+ const profile=f.r.createProfile("Switch simple").profile;
+ assert.ok(f.r.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:3}).success);
+ assert.ok(f.r.setProfileNetworkCapability(profile.id,"ethernet-switching",true).success);
+ const sw=f.r.createAsset(profile.id,{name:"SW"}).asset;
+ f.wire(router,0,sw,0);
+ const cable=f.wire(client,0,sw,1);
+ f.wire(other,0,sw,2);
+ const h=createAssembly({scenario:f.scenario()}),{cmd,facade}=commands(h);
+ const cfg={wanPortId:router.ports[0].id,lanPortId:router.ports[1].id,vpnNetwork:"10.10.10.0",vpnPrefix:24,accounts:[{username:"julie",password:"test",enabled:true},{username:"noa",password:"test",enabled:true}],enabled:true};
+ assert.ok(configureRemoteVpn(facade,router.id,cfg).success);
+ for(const device of [client,other]){
+  const result=cmd("network.vpn.remote.connect",device.id,{routerId:router.id,clientPortId:device.ports[0].id,serverAddress:"203.0.113.1",username:device===client?"julie":"noa",password:"test"});
+  assert.equal(result.status,"applied",JSON.stringify(result));
+ }
+ const status=device=>h.query({type:"network.vpn.remote.status",clientId:device.id});
+ assert.equal(cmd("asset.remove",client.id,{}).code,"asset_connected");
+ assert.equal(status(client).connected,true);
+ assert.equal(cmd("cable.detach",cable.id,{end:0}).status,"applied");
+ assert.equal(cmd("asset.remove",client.id,{}).status,"applied");
+ assert.equal(status(client).code,"disconnected");
+ assert.equal(status(other).connected,true);
+});

@@ -4,15 +4,18 @@ const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
 export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate}){
  let selected=null,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
  const ctx=()=>getContext(), name=id=>actors.find(a=>a.id===id)?.label??id??'Non attribué';
- let editors=[],running=false,dirty=false,alert;
- const canLeave=()=>!dirty||window.confirm('Abandonner les modifications non enregistrées ?');
+ let editors=[],running=false,alert,submitting;
+ const drafts=new Set();
+ const canLeave=()=>!drafts.size||window.confirm('Abandonner les modifications non enregistrées ?');
+ const report=e=>{error=e.message;alert.textContent=error;};
  const run=(action,p={})=>{
+  if([...drafts].some(form=>form!==submitting)&&!canLeave())return;
   running=true;
   try {
    const t=core.command(action,p,ctx());
    if(t){selected=t.id;creating=false;}
    error='';render();
-  } catch(e) { error=e.message;alert.textContent=error; }
+  } catch(e) { report(e); }
   finally { running=false; }
  };
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b};
@@ -27,18 +30,23 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
   const box=el('div');box.className='d3-rich';
   if(!readOnly)box.append(el('span',label));
   const target=el('div');box.append(target);parent.append(box);
-  const handle=mountEditor({root:target,value,label,readOnly,onChange:()=>{dirty=true;}});
+  const handle=mountEditor({root:target,value,label,readOnly,onChange:()=>{const form=target.closest('form');if(form)drafts.add(form);}});
   editors.push(handle);
   return ()=>handle.getValue();
  }
  const select=(options,value)=>{const s=el('select');for(const [v,l] of options){const o=el('option',l);o.value=v??'';s.append(o)}s.value=value??'';return s};
- const form=(parent,title,submit)=>{const f=el('form');f.oninput=()=>{dirty=true;};if(title)f.append(el('h3',title));f.onsubmit=e=>{e.preventDefault();submit(f)};parent.append(f);return f};
+ const form=(parent,title,submit)=>{
+  const f=el('form');f.oninput=()=>drafts.add(f);
+  if(title)f.append(el('h3',title));
+  f.onsubmit=e=>{e.preventDefault();submitting=f;try{submit(f);}catch(error){report(error);}finally{submitting=null;}};
+  parent.append(f);return f;
+ };
  const submit=(f,label)=>{const b=el('button',label);b.type='submit';f.append(b)};
  const opt=(items)=>[['','Non renseigné'],...items.map(x=>[x.id,x.label])];
  const showDate=d=>d?new Date(d).toLocaleString('fr-FR'):'';
  const action=(parent,label,a,p={})=>{if(canAct(a,p,ctx()))parent.append(button(label,()=>run(a,p)))};
  function render(){
-  for(const editor of editors)editor.destroy();editors=[];dirty=false;
+  for(const editor of editors)editor.destroy();editors=[];drafts.clear();
   const state=core.observe(), t=state.tickets.find(x=>x.id===selected), who=ctx().actorId;
   root.replaceChildren();root.classList.add('d3');root.classList.toggle('d3-home',!t);root.classList.toggle('d3-fiche',!!t);
   root.append(el('h1','Gestion des incidents'));
@@ -48,18 +56,18 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
   const refLabel=(adapter,id)=>{const x=adapter.get(id);return x?(x.available?x.label:'Référence indisponible ('+x.id+')'):'Non renseigné'};
   if(!t){
    const counters=el('div');counters.className='d3-counters';root.append(counters);
-   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',()=>{filter=value;delete columnFilters.status;render()});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>!value||x.status===value).length)));counters.append(b)}
+   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',()=>{if(canLeave()){filter=value;delete columnFilters.status;render()}});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>!value||x.status===value).length)));counters.append(b)}
    const toolbar=el('div');toolbar.className='d3-toolbar';root.append(toolbar);
    const search=field(toolbar,'Rechercher',input(query));search.oninput=()=>{query=search.value;renderRows()};
    if(canAct('create',{},ctx())){const add=button('＋ Ajouter',()=>{if(canLeave()){creating=!creating;render()}});add.className='d3-add';toolbar.append(add)}
    const toggle=button(filtersOpen?'Masquer les filtres':'Filtres par colonne',()=>{filtersOpen=!filtersOpen;filters.hidden=!filtersOpen;toggle.textContent=filtersOpen?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(filtersOpen))});toggle.setAttribute('aria-expanded',String(filtersOpen));toolbar.append(toggle);
-   toolbar.append(button('Effacer les filtres',()=>{query='';filter='';columnFilters={};render()}));
+   toolbar.append(button('Effacer les filtres',()=>{if(canLeave()){query='';filter='';columnFilters={};render()}}));
    if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc(),source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=rich(f,'Signalement');const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1'))));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
    const columns=[['number','N°',x=>String(x.number),x=>x.number],['title','Titre',x=>x.title],['status','État',x=>x.status],['updatedAt','Dernière modification',x=>showDate(x.updatedAt),x=>x.updatedAt],['createdAt','Date d’ouverture',x=>showDate(x.createdAt),x=>x.createdAt],['priority','Priorité',x=>priorities[x.priority??0],x=>x.priority??0],['requester','Demandeur',x=>refLabel(adapters.users,x.requester)],['assignee','Technicien',x=>name(x.escalation?.n2??x.assignee)],['category','Catégorie',x=>catalogLabel('category',x.category)]];
    const wrap=el('div');wrap.className='d3-table-wrap';root.append(wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
-   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),()=>{direction=sortKey===key?-direction:1;sortKey=key;render()}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
+   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),()=>{if(canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
    const normalize=x=>String(x??'').toLocaleLowerCase('fr');
-   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,()=>{selected=x.id;referenceQueries={requester:'',asset:''};render()});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
+   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,()=>{if(canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
    renderRows();
   }else{
    const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
@@ -125,8 +133,8 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    const bar=el('div');bar.className='d3-treatment-bar';actions.append(bar);const extra=el('div');extra.className='d3-treatment-extra';actions.append(extra);
    let opened=null,activeToggle=null;
    const direct=(label,symbol,kind,a)=>{if(canAct(a,p,ctx()))bar.append(iconButton(label,symbol,kind,()=>run(a,p)))};
-   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,()=>{const was=opened===a;extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
-   const cancel=f=>f.append(button('Annuler',()=>{extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
+   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,()=>{const was=opened===a;const previousForm=extra.querySelector('form');if(previousForm&&drafts.has(previousForm)&&!canLeave())return;drafts.delete(previousForm);extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
+   const cancel=f=>f.append(button('Annuler',()=>{drafts.delete(f);extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
    if(current&&!closed){
     if(t.status==='Nouveau')direct('Prendre en charge','▶','primary','start');
     if(t.status==='En attente')direct('Reprendre','▶','primary','resume');
@@ -151,7 +159,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    }
   }
  }
- const unsubscribe=core.subscribe(()=>{if(!running&&!dirty)render();});
+ const unsubscribe=core.subscribe(()=>{if(!running&&!drafts.size)render();});
  render();
  return {render,canLeave,destroy(){unsubscribe();for(const editor of editors)editor.destroy();root.replaceChildren();root.classList.remove('d3','d3-home','d3-fiche');}};
 }

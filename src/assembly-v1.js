@@ -1002,6 +1002,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   busy=true;
   try{
    const before=registry.exportState(),previousNetwork=network,previousProjection=projection,previousPrint=printState,previousPrintVersion=printVersion,previousStorage=storageState,previousScan=scanState,previousScanVersion=scanVersion;
+   const undoRemoval=c.type==="asset.remove"?registry.checkpointAssetRemoval(before):null;
    let result,changed;
    try{
     result=run();
@@ -1009,7 +1010,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(identityTransaction)smb.rollback();
      if(mailTransaction)mail.rollback();
      if(cloudTransaction)cloud.rollback();
-     if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
+     if(registry.exportState().revision!==before.revision){if(undoRemoval)undoRemoval();else registry=validateRegistry(before);}
      return reject(result.code,result.message);
     }
     const registryChanged=registry.exportState().revision!==before.revision;
@@ -1084,7 +1085,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(outlookCandidate!==undefined)outlookState=outlookCandidate;
     if(cloudTransaction)cloud.commit();
     if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
-   }catch(e){if(cloudTransaction)cloud.rollback();if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
+   }catch(e){if(cloudTransaction)cloud.rollback();if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();if(undoRemoval)undoRemoval();else registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
    if(c.type==="asset.remove"&&vpnRegistry===registry)vpn.invalidateRemoval(target,result.wifiDisconnected);
    applied.add(c.id);
    if(changed){

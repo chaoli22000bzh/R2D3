@@ -1,5 +1,5 @@
 import {makeConvergenceScenario} from "./scenario.js";
-import {createConvergence} from "../src/convergence-v26.js";
+import {createConvergence} from "../src/functional-host-v26.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
 import {mountUsers} from "../src/users-ui-v1.js";
 import {mountD3} from "../src/d3-ui-v1.js";
