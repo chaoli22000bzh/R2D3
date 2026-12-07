@@ -330,7 +330,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse}:{})};
   }
   const direct=observeAssemblyIp(registry,source,target,options);
-  if(!source||!target||publicIpv4(assemblyInterfaceIp(registry,target)?.address))return direct;
+  if(!source||!target)return direct;
   const domain=assemblyLinkLocalDomain(registry,projection);
   if(domain({sourceId:source.objectId,targetId:target.objectId})===true)return direct;
   const tunnel=vpnEngine().reach(source,target,options);

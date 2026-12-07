@@ -581,7 +581,7 @@ test("AUD-003/014 : deux VPN opérationnels, préfixes distants homonymes, aucun
 test("MULTI-VPN V02/V03/V04 : maillage réel, métriques, deux nomades, DNS/applications et restauration",()=>{
  const f=fixture({explicitInternet:true}),r=f.r;
  const sites=[f.router("A"),f.router("B"),f.router("C","ethernet-fibre")];
- const hosts=["A","B","C"].map(n=>f.host("Hôte "+n));
+ const hosts=["A","B","C"].map(n=>f.host("Hôte "+n,"ethernet-rj45",n==="C"?"dns-server":undefined));
  const wan=["93.15.10.44","94.81.10.20","95.15.10.44"],gw=["93.15.10.1","94.81.10.1","95.15.10.1"];
  const nets=[10,20,30].map(i=>({network:"192.168."+i+".0",prefix:24}));
  const pool={network:"10.66.0.0",prefix:29},links=[];
@@ -601,9 +601,12 @@ test("MULTI-VPN V02/V03/V04 : maillage réel, métriques, deux nomades, DNS/appl
  const ab=pair(0,1,[nets[0],pool],[nets[1],nets[2]]);
  const bc=pair(1,2,[nets[0],nets[1],pool],[nets[2]]);
  const ac=pair(0,2,[nets[0],pool],[nets[2]]);
+ yes(r.setAssetDnsServerConfig(hosts[2].id,{assetId:hosts[2].id,enabled:true,zones:[{
+  domain:"multi.test",records:[{name:"srv.multi.test",type:"A",value:"192.168.30.10",ttl:120}]
+ }]}));
  const users=["alice","bob","carol"].map(username=>({username,password:"fictif",enabled:true}));
  yes(configureRemoteVpn(r,sites[0].id,{wanPortId:port(sites[0]),lanPortId:sites[0].ports[1].id,
-  vpnNetwork:pool.network,vpnPrefix:pool.prefix,transport:{protocol:"udp",port:37114},accounts:users,enabled:true}));
+  vpnNetwork:pool.network,vpnPrefix:pool.prefix,dnsServers:["192.168.30.10"],transport:{protocol:"udp",port:37114},accounts:users,enabled:true}));
  const nomads=[f.host("Nomade Alice"),f.host("Nomade Bob")];
  for(let i=0;i<nomads.length;i++){
   f.attach(nomads[i]);f.ip(nomads[i],i?"96.81.10.20":"97.15.10.44",24,i?"96.81.10.1":"97.15.10.1");
@@ -642,6 +645,13 @@ test("MULTI-VPN V02/V03/V04 : maillage réel, métriques, deux nomades, DNS/appl
  assert.equal(connect(nomads[1],"bob").status,"applied");
  const va=status(nomads[0]).session.vpnAddress,vb=status(nomads[1]).session.vpnAddress;
  assert.notEqual(va,vb);
+ service(h,nomads[1]);
+ assert.equal(h.probe(endpoint(hosts[1]),endpoint(nomads[1]),"network.applicationReachability",{service:"http",targetVpnAddress:vb}).status,"reachable");
+ const resolve=()=>h.query("network.dns.resolve",{targetId:nomads[0].id,portId:port(nomads[0]),name:"srv.multi.test"});
+ assert.equal(resolve().address,"192.168.30.10");
+ change(sites[0],ac[0],{enabled:false});
+ assert.equal(resolve().address,"192.168.30.10");
+ change(sites[0],ac[0],{enabled:true});
  for(const n of nomads)for(const host of hosts)check(n,host,true);
  for(const host of hosts){assert.equal(virt(host,va).success,true);assert.equal(virt(host,vb).success,true);}
  assert.equal(virt(nomads[0],vb).success,true);assert.equal(virt(nomads[1],va).success,true);

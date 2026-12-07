@@ -184,6 +184,10 @@ export function createAssemblyVpn(registry){
   // A protected virtual pool is still protected when its session or its
   // configured path is absent. A homonymous pool in an isolated site does
   // not by itself authorize or block this source.
+  if(!registry.listAssets().some(r=>{
+   const c=r.routerConfig?.remoteVpn,n=vpnSelector(c?.vpnNetwork,c?.vpnPrefix);
+   return n&&vpnSelectorIncludes(n,address);
+  }))return null;
   const topology=observeVpnTopology(registry),e=endpoint(source.assetId,source.portId);
   const anchors=vpnLanAnchors(registry,topology,e);
   const entry=sessionEntry(source);if(entry)anchors.push(virtualAnchor(entry));
@@ -191,8 +195,8 @@ export function createAssemblyVpn(registry){
    const c=r.routerConfig.remoteVpn,n=vpnSelector(c?.vpnNetwork,c?.vpnPrefix);
    return n&&vpnSelectorIncludes(n,address);
   });
-  const required=anchors.some(a=>pools.some(r=>r.id===a.routerId||
-   vpnDestinationDeclared(topology,a,address)&&selectVpnPath(topology.declaredEdges,a.routerId,r.id,a.address,address).success));
+  const required=anchors.some(a=>pools.some(r=>r.id===a.routerId)||
+   pools.length>0&&vpnDestinationDeclared(topology,a,address));
   return required?{result:fail("vpn_destination_unknown","Aucune session VPN valide pour cette adresse")}:null;
  }
  function remote(q){
