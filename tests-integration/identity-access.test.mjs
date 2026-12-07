@@ -581,7 +581,7 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  service(assets[2],"smb",true);service(assets[3],"ad-ds",true);service(assets[4],"ad-ds",true);
  service(mail,"smtp",true);service(mail,"imap",true);
  const domain=()=>q({type:"domain.status",sourceMachineId:assets[0].id});
- ok(domain());ok(ping(assets[2]));ok(ping(mail));
+ assert.equal(ok(domain()).data.directoryAvailable,true);ok(ping(assets[2]));ok(ping(mail));
  const session=accepted("session.open",{machineId:assets[0].id,accountId:"account-2",credentialRevision:0}).session;
  const common={shareId:"share-1"};
  const folder=accepted("smb.folderCreate",{...common,folderId:"folder-2",name:"VPN-AUD"},session.id).folder;
@@ -607,7 +607,12 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  const configure=config=>apply("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[config]});
  const refuse=()=>{
   const before=h.exportState();
-  assert.equal(ping(mail).success,false);assert.equal(domain().success,false);assert.equal(read().success,false);assert.equal(messages().success,false);
+  assert.equal(ping(mail).success,false);
+  const unavailable=domain();
+  assert.equal(unavailable.success,true); // La consultation du statut réussit, pas l'accès à l'annuaire.
+  assert.equal(unavailable.data.directoryAvailable,false);
+  assert.equal(unavailable.data.controllerAssetId,null);
+  assert.equal(read().success,false);assert.equal(messages().success,false);
   assert.notEqual(identity("smb.fileUpdate",{...common,fileId:file.id,content:"Refus"},session.id).status,"applied");
   assert.notEqual(outlook("send",{to:email,subject:"Refus VPN",body:"VPN"}).status,"applied");
   assert.deepEqual(h.exportState(),before);
@@ -617,7 +622,7 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  configure(good);apply("cable.detach",cutCable.id,{end:1});refuse();
  const saved=h.exportState();h=build(saved);assert.deepEqual(h.exportState(),saved);refuse();
  apply("cable.attach",cutCable.id,{end:1,portId:wb.id});
- ok(domain());assert.equal(read().data.file.content,"preuve");assert.equal(ok(messages()).messages.length,2);
+ assert.equal(ok(domain()).data.directoryAvailable,true);assert.equal(read().data.file.content,"preuve");assert.equal(ok(messages()).messages.length,2);
  accepted("smb.fileUpdate",{...common,fileId:file.id,content:"Reprise"},session.id);
  mailOk("send",{to:email,subject:"Reprise",body:"VPN"});
  assert.equal(ok(messages()).messages.length,4);assert.equal(read().data.file.content,"Reprise");
