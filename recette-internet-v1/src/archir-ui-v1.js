@@ -6,13 +6,13 @@ import {projectGeography,renderGeography} from "./archir-geography-v1.js";
 import {projectVlans} from "./archir-ethernet-v1.js";
 import {renderVlans} from "./archir-vlan-view-v1.js";
 import {projectIpv4,renderIpv4} from "./archir-ipv4-v1.js";
-export const ARCHIR_UI_VERSION="1.0.10";
+export const ARCHIR_UI_VERSION="1.0.12";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
  const interactive=n=>["asset","group","internet"].includes(n.kind);
  const search=el("input"),zoom=el("input"),summary=el("p"),canvas=el("div"),detail=el("section"),from=el("select"),to=el("select"),result=el("div");
- search.placeholder="Nom, profil ou lieu";search.style.cssText="width:28ch;flex:1 1 220px;max-width:380px";search.setAttribute("aria-label","Rechercher un équipement");zoom.type="range";zoom.min=50;zoom.max=150;zoom.step=5;zoom.value=100;zoom.style.width="140px";zoom.setAttribute("aria-label","Zoom graphique");
+ search.placeholder="Nom, profil ou lieu";search.style.cssText="width:28ch;flex:1 1 220px;max-width:380px";search.setAttribute("aria-label","Rechercher un équipement");zoom.type="range";zoom.min=50;zoom.max=150;zoom.step=1;zoom.value=100;zoom.style.width="140px";zoom.setAttribute("aria-label","Zoom graphique");
  canvas.style.cssText="overflow:auto;max-height:70vh;border:1px solid #8795a5;border-radius:12px;background:Canvas;color:CanvasText";
  const zoomLabel=el("span","100 %");zoomLabel.style.minWidth="55px";const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,zoomLabel,fit);
  const verify=el("button","Vérifier la continuité"),via=el("button","Explorer via les switchs");verify.type=via.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
@@ -23,12 +23,15 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const filters=el("select");
  filters.setAttribute("aria-label","Filtrer les VLAN");
  controls.append(filters);
- const alternate=el("div");
+ const alternate=el("div"),physicalContent=el("div");
+ const closedPlaces=new Set();
+ physicalContent.style.cssText="display:flow-root;width:max-content";
  alternate.className="archir-alternate";
  const css=el("style",`
   .archir-navigation { margin-bottom: 12px; }
   .archir-navigation button[aria-pressed=true] { border-color: #527eab; box-shadow: inset 0 -3px #527eab; }
-  .archir-alternate { padding: 12px; }
+  .archir-alternate { display: flow-root; box-sizing: border-box; padding: 12px; }
+  .archir-geography .archir-zone > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
   .archir-zones { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr));
    align-items: start; gap: 12px; }
   .archir-vlan-links { padding: 0; list-style: none; display: grid; gap: .55rem; }
@@ -40,6 +43,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-vlan-line[data-trunk]::before { border-top: 4px double #527eab; }
   .archir-vlan-line[data-blocked]::before { border-top: 2px dashed #b65b35; }
   .archir-zones > details { grid-column: 1 / -1; }
+  .archir-geography > .archir-zone { grid-column: auto; }
   .archir-zone { min-width: 0; margin: 0; border: 1px solid #8795a5; border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
   .archir-zone > header { font-weight: 600; margin-bottom: 6px; }
   .archir-zone > .archir-zone { margin-top: 8px; border-inline-start-width: 3px; }
@@ -59,6 +63,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   button.type="button";
   button.onclick=()=>{
    if(active===key)return;
+   canvas.after(compactGroups);
    active=key;
    fitRequested=false;
    automaticZoom=true;
@@ -71,39 +76,44 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,viaSwitches=false,graph=null;
  let automaticZoom=true,fitRequested=false;
  const layouts=new Map();
- function fitZoom(){
-  if(active!=="physical"){
-   if(!fitRequested){zoom.value="100";return;}
-   if(active!=="ipv4"){zoom.value="65";return;}
-   const viewBox=alternate.querySelector("svg[viewBox]")?.viewBox.baseVal;
-   if(viewBox){
-    const viewportHeight=(root.ownerDocument.defaultView?.innerHeight??900)*.7-28;
-    const available=Math.min((canvas.clientWidth-40)/viewBox.width,viewportHeight/viewBox.height);
-    zoom.value=String(Math.max(10,Math.min(100,Math.floor(available*20)*5)));
-   }
-   return;
-  }
+ function preferredZoom(){
+  if(active!=="physical"){zoom.value="100";return;}
   const width=canvas.clientWidth||root.clientWidth||580;
   const height=Math.min(root.ownerDocument.defaultView?.innerHeight*0.7||500,700);
   const largest=Math.max(1,...model.groups.map(group=>group.length));
   const cols=Math.ceil(Math.sqrt(largest));
   const rows=Math.max(Math.ceil(largest/cols),Math.ceil(model.nodes.length/Math.max(cols,2)));
   const target=Math.min(width/(cols*250+2),height/(rows*138+2))*100;
-  const preferred=Math.max(60,Math.min(150,Math.floor(target/5)*5));
-  if(!fitRequested){zoom.value=String(preferred);return;}
-  const levels=[["detail",100,150],["intermediate",75,95],["overview",60,70]];
-  for(const [level,min,max] of levels){
-   if(preferred<min)continue;
-   const view=projectSemanticZoom(model,level);
-   const {width:graphWidth,height:graphHeight}=geometryFor(view,level);
-   const fits=Math.floor(20*Math.min((width-1)/graphWidth,(height-1)/graphHeight))*5;
-   if(fits<min&&level!=="overview")continue;
-   zoom.value=String(Math.max(min,Math.min(max,preferred,fits)));
-   return;
+  zoom.value=String(Math.max(60,Math.min(150,Math.floor(target/5)*5)));
+ }
+ function fitContent(content,{reflow=false}={}){
+  const minimum=Number(zoom.min),maximum=Number(zoom.max);
+  const applyScale=value=>{content.style.zoom=String(value/100);};
+  const fits=value=>{
+   applyScale(value);
+   return canvas.scrollWidth<=canvas.clientWidth&&canvas.scrollHeight<=canvas.clientHeight;
+  };
+  let best=minimum;
+  if(reflow){
+   // Une colonne de plus peut déplacer les cartes et changer la hauteur d’une rangée.
+   for(let candidate=maximum;candidate>minimum;candidate--){
+    if(fits(candidate)){best=candidate;break;}
+   }
+  }else{
+   // Les schémas SVG et leurs légendes gardent les mêmes dimensions intrinsèques.
+   let high=maximum;
+   while(best<high){
+    const candidate=Math.ceil((best+high)/2);
+    if(fits(candidate))best=candidate;
+    else high=candidate-1;
+   }
   }
+  zoom.value=String(best);
+  applyScale(best);
+  canvas.scrollTo(0,0);
  }
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
- function zoomLevel(){return active==="physical"&&(search.value.trim()||requested)?"detail":Number(zoom.value)>=100?"detail":Number(zoom.value)>=75?"intermediate":"overview";}
+ function zoomLevel(){return active==="physical"&&(fitRequested||search.value.trim()||requested)?"detail":Number(zoom.value)>=100?"detail":Number(zoom.value)>=75?"intermediate":"overview";}
  const ruler=d.createElement("canvas").getContext("2d");
  if(ruler)ruler.font="600 16px Arial";
  const measure=name=>ruler?.measureText(name).width??[...name].length*9;
@@ -198,22 +208,16 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   return g;
  }
  function drawAlternate(){
-  const level=zoomLevel(),scale=Number(zoom.value)/100;
-  const options={model:alternateModel,level,assetCard,assetName};
-  const expand=id=>{
-   automaticZoom=false;
-   zoom.value="100";
-   draw();
-   const zone=[...alternate.querySelectorAll("[data-place-id]")].find(node=>node.dataset.placeId===(id??""));
-   zone?.scrollIntoView({block:"nearest"});
-   zone?.querySelector("button")?.focus({preventScroll:true});
-  };
-  zoomLabel.textContent=zoom.value+" %"+(active==="geography"?" · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]):"");
-  alternate.style.zoom=active==="ipv4"?"":String(scale);
-  if(active==="geography")renderGeography(alternate,{...options,expand});
+  const scale=Number(zoom.value)/100;
+  const options={model:alternateModel,assetCard,assetName};
+  alternate.style.width=fitRequested&&active==="ipv4"?"max-content":"";
+  alternate.style.zoom=fitRequested||active==="ipv4"?"":String(scale);
+  if(active==="geography")renderGeography(alternate,{...options,closedPlaces});
   else if(active==="vlan")renderVlans(alternate,{...options,filter:filters.value});
-  else renderIpv4(alternate,{...options,svg,drawCard:drawLogicalCard,measure,scale});
+  else renderIpv4(alternate,{...options,svg,drawCard:drawLogicalCard,measure,scale:fitRequested?1:scale});
   if(canvas.firstChild!==alternate)canvas.replaceChildren(alternate);
+  if(fitRequested)fitContent(alternate,{reflow:active!=="ipv4"});
+  zoomLabel.textContent=zoom.value+" %";
  }
  function draw(){
   compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;
@@ -222,7 +226,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
   const view=projectSemanticZoom(model,level);
   const {cards,links,width,height,unrouted,internetBar,internetPlacementWarning}=geometryFor(view,level);
-  const scale=Number(zoom.value)/100;
+  const scale=fitRequested?1:Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
   graph.style.display="block";graph.style.color="CanvasText";
@@ -314,7 +318,15 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    label.textContent=n.name;g.append(label);
    const title=svg("title");title.textContent=n.kind==="group"?[...n.members.map(m=>m.name),n.internalEdges.length+" liaison(s) interne(s)"].join("\n"):[n.name,n.profile,n.place,n.status].filter(Boolean).join(" · ");g.append(title);if(n.kind==="asset"||n.kind==="internet"){if(n.kind==="asset")g.setAttribute("data-asset-id",n.id);g.onclick=()=>{choose(n);draw();};g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(n);draw();}};}if(n.kind==="group"){const expand=()=>{automaticZoom=false;zoom.value=100;draw();const first=Array.from(graph.querySelectorAll("[data-asset-id]")).find(x=>x.getAttribute("data-asset-id")===n.members[0].id);first?.scrollIntoView({block:"nearest",inline:"nearest"});first?.focus();};g.onclick=expand;g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();expand();}};}graph.append(g);
   }
-  canvas.replaceChildren(graph);
+  if(fitRequested){
+   physicalContent.replaceChildren(graph,compactGroups);
+   canvas.replaceChildren(physicalContent);
+   fitContent(physicalContent);
+   zoomLabel.textContent=zoom.value+" % · Détail";
+  }else{
+   canvas.after(compactGroups);
+   canvas.replaceChildren(graph);
+  }
  }
  function refresh(){
   const physical=active==="physical";
@@ -323,7 +335,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   for(const [key,button] of buttons)button.setAttribute("aria-pressed",String(key===active));
   search.hidden=physicalTools.hidden=summary.hidden=!physical;
   filters.hidden=active!=="vlan";
-  zoom.min=active==="ipv4"?10:50;
+  zoom.min=1;
   if(!physical){
    const {profiles}=assembly.getSnapshot().registry;
    const byProfile=new Map(profiles.map(profile=>[profile.id,profile]));
@@ -336,11 +348,11 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
     filters.replaceChildren(new Option("Tous les VLAN",""),...alternateModel.numbers.map(n=>new Option("VLAN "+n,n)));
     filters.value=alternateModel.numbers.includes(Number(value))?value:"";
    }
-   if(automaticZoom)fitZoom();
+   if(automaticZoom&&!fitRequested)preferredZoom();
    draw();
    return;
   }
-  model=projectActivePark(assembly);if(automaticZoom)fitZoom();
+  model=projectActivePark(assembly);if(automaticZoom&&!fitRequested)preferredZoom();
   highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";
   const ports=[...model.allNodes].sort(byAssetName).flatMap(n=>n.ports.filter(p=>!p.radio).map(p=>[
    p.displayLabel??n.name+" / "+p.label,p.id
@@ -355,13 +367,14 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   if(requested&&from.value&&to.value)explore();else{requested=false;draw();}
  }
  function clearExploration(){requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";}
- search.oninput=filters.onchange=draw;
- zoom.oninput=()=>{automaticZoom=false;draw();};
+ search.oninput=()=>{fitRequested=false;draw();};
+ filters.onchange=draw;
+ zoom.oninput=()=>{automaticZoom=false;fitRequested=false;draw();};
  let pan;
  canvas.addEventListener("pointerdown",event=>{
   if(active==="geography"||event.pointerType!=="mouse"||event.button!==0||
    event.target.closest("button,a,summary,[data-node-id],[data-ipv4-node],[data-edge-id],[data-ipv4-edge]"))return;
-  if(event.target!==canvas&&!event.target.matches("svg"))return;
+  if(event.target!==canvas&&!event.target.matches("svg")&&event.target!==physicalContent)return;
   pan={id:event.pointerId,x:event.clientX,y:event.clientY,left:canvas.scrollLeft,top:canvas.scrollTop,dragging:false};
   canvas.setPointerCapture(pan.id);
  });
@@ -388,7 +401,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   wheelDelta+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1);
   if(Math.abs(wheelDelta)<30)return;
   const previous=Number(zoom.value);
-  const next=Math.max(Number(zoom.min),Math.min(Number(zoom.max),previous-Math.sign(wheelDelta)*Number(zoom.step)));
+  const next=Math.max(Number(zoom.min),Math.min(Number(zoom.max),previous-Math.sign(wheelDelta)*5));
   wheelDelta=0;
   if(next===previous)return;
   const bounds=canvas.getBoundingClientRect();
@@ -396,11 +409,17 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const scale=next/previous;
   const left=(canvas.scrollLeft+x)*scale-x,top=(canvas.scrollTop+y)*scale-y;
   automaticZoom=false;
+  fitRequested=false;
   zoom.value=String(next);
   draw();
   canvas.scrollTo(left,top);
  },{passive:false});
- fit.onclick=()=>{automaticZoom=true;fitRequested=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
+ fit.onclick=()=>{
+  automaticZoom=true;fitRequested=true;search.value="";clearExploration();
+  if(active==="geography")closedPlaces.clear();
+  if(active==="vlan")filters.value="";
+  draw();
+ };
  function describePoint(p){const node=model.allNodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
  function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
  function explore(){
@@ -421,12 +440,12 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  from.onchange=to.onchange=()=>{clearExploration();draw();};
  const unsub=assembly.subscribe(refresh);refresh();
  const window=root.ownerDocument.defaultView;
- let observedWidth=canvas.clientWidth,observedHeight=window?.innerHeight;
+ let observedWidth=canvas.offsetWidth,observedHeight=window?.innerHeight;
  function resize(){
-  const width=canvas.clientWidth,height=window?.innerHeight;
+  const width=canvas.offsetWidth,height=window?.innerHeight;
   if(!width||(width===observedWidth&&height===observedHeight))return;
   observedWidth=width;observedHeight=height;
-  if(automaticZoom)fitZoom();draw();
+  if(automaticZoom&&!fitRequested)preferredZoom();draw();
  }
  const observer=typeof ResizeObserver==="function"?new ResizeObserver(resize):null;
  observer?.observe(canvas);window?.addEventListener("resize",resize);

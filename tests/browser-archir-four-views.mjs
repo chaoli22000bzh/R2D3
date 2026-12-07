@@ -116,9 +116,14 @@ try{
      assert.equal(await root.getByText("Sans localisation",{exact:true}).count(),1);
      assert.equal(await root.locator("path[data-edge-id]").count(),0);
      await root.getByRole("button",{name:"Vue complète"}).click();
-     assert.equal(await root.locator("[data-asset-id]").count(),0);
-     await root.getByRole("button",{name:"Voir le détail"}).first().click();
-     assert.equal(await root.getByRole("button",{name:"SW Namur",exact:true}).count(),1);
+     assert.ok(await root.locator(".archir-geography [data-asset-id]").count()>0);
+     const belgium=root.locator(".archir-geography > details").filter({has:page.getByText("Belgique",{exact:true})});
+     const namur=root.getByRole("button",{name:"SW Namur",exact:true});
+     assert.equal(await namur.count(),1);
+     await belgium.locator(":scope > summary").click();
+     await namur.waitFor({state:"hidden"});
+     await belgium.locator(":scope > summary").click();
+     await namur.waitFor({state:"visible"});
      await root.getByRole("button",{name:"SW Namur",exact:true}).click();
      assert.equal(await page.locator("#inventory").getByText("SW Namur",{exact:true}).count()>0,true);
     }

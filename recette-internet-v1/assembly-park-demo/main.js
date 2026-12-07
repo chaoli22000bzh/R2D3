@@ -199,7 +199,7 @@ const resolveSmbCredential=({login,password})=>{
 const professionalKey=new URLSearchParams(location.search).get("archir");
 const reference=professionalKey==="v26"?referenceScenario():null;
 const professional=reference?.scenario??(professionalKey==="international"?internationalScenario():professionalScenario(professionalKey));
-if(professional)document.querySelector("h1").textContent=reference?"Parc de recette ArchirCore 1.0.10":professionalParks[professionalKey]?.label??"Entreprise internationale";
+if(professional)document.querySelector("h1").textContent=reference?"Parc de recette ArchirCore 1.0.12":professionalParks[professionalKey]?.label??"Entreprise internationale";
 const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
