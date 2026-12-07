@@ -33,6 +33,8 @@ La correction est distribuée dans les deux miroirs VPN du banc Internet. Les ca
 
 Le banc VPN applicatif de C2-Lab est publié à la révision `102c18985902dc2bec15ec552779d56078e50283`. Les URL 1.1.1 servent le scénario avec clé fictive et les modules synchronisés. Chromium a confirmé les URL effectivement chargées, l’initialisation site à site et le rechargement. Les deux modules VPN R2D3 ont aussi été servis avec le paramètre de transit attendu sur chacun des trois points d’entrée, avec corps canonique en HTTP 200 puis HTTP 304 sur validation conditionnelle locale.
 
+La suite Node complémentaire d’assemblage a passé 191 contrôles sur 23 fichiers, après exclusion des fichiers VPN/DNS déjà validés. Chromium a validé le stockage Lab, les cinq parcours Internet et INT-C13, les trois formats multi-VPN et les quatre vues Nova. Le parcours inter-dépôts `browser-smoke.mjs` a été mené en trois segments successifs, en reprenant à chaque interruption. Le dernier segment utilise `CLOUD_TEST_TLS=1` pour le seul contexte du banc d’isolation Wi-Fi, dont les modules Pages sont servis via un proxy non reconnu par Chromium dans cet environnement. Les réponses HTTPS de ces ressources ont été vérifiées dans le terminal.
+
 ## Point de reprise
 
-Prochain lot : exécuter la recette globale sur les révisions publiées, en réutilisant les preuves des contrôles déjà réussis et en ciblant les parcours affectés.
+Reste à terminer le contrôle navigateur du parc assemblé et à publier le bilan final.
