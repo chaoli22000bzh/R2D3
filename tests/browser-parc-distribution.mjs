@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {readFile} from "node:fs/promises";
 import {resolve,relative} from "node:path";
-const root=resolve("recette-parc-v1/v1.0.1"),base="http://127.0.0.1:8766/v1.0.1/";
+const root=resolve("recette-parc-v1/v1.0.2"),base="http://127.0.0.1:8766/v1.0.2/";
 const entry=new URL("parc-demo/index.html",base);
 const html=await readFile(resolve(root,"parc-demo/index.html"),"utf8");
 const imports=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
@@ -19,7 +19,7 @@ async function visit(url){
  const re=/(?:\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?|\bimport\s*\(\s*)["']((?:\.{1,2}\/)[^"']+)["']/g;
  for(const m of body.matchAll(re)){const raw=new URL(m[1],u).href;await visit(aliases.get(raw)??raw);}
 }
-for(const m of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)){const u=new URL(m[1],entry).href;await visit(aliases.get(u)??u);}
+for(const m of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)){const u=new URL(m[1].replaceAll("&amp;","&"),entry).href;await visit(aliases.get(u)??u);}
 console.log("Verified transitive resources:",visited.size);
 const browser=await chromium.launch({headless:true});
 try{
