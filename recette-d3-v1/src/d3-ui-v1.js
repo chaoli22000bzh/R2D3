@@ -1,4 +1,4 @@
-import {statuses} from './d3-core-v1.js';
+import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
 export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true}){
@@ -16,7 +16,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
  const action=(parent,label,a,p={})=>{if(canAct(a,p,ctx()))parent.append(button(label,()=>run(a,p)))};
  function render(){
   const state=core.observe(), t=state.tickets.find(x=>x.id===selected), who=ctx().actorId;
-  root.replaceChildren();root.classList.add('d3');root.classList.toggle('d3-home',!t);
+  root.replaceChildren();root.classList.add('d3');root.classList.toggle('d3-home',!t);root.classList.toggle('d3-fiche',!!t);
   root.append(el('h1','Gestion des incidents'));
   const alert=el('p',error);alert.setAttribute('role','alert');root.append(alert);
   const catalogLabel=(kind,id)=>state.catalogs[kind].find(x=>x.id===id)?.label??'Non renseigné';
@@ -37,34 +37,54 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,()=>{selected=x.id;referenceQueries={requester:'',asset:''};render()});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
    renderRows();
   }else{
-   const heading=el('div');heading.className='d3-toolbar';heading.append(button('Retour aux tickets',()=>{selected=null;error='';render()}),el('h2','#'+t.number+' '+t.title),el('span',t.status));root.append(heading);
+   const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
+   const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',()=>{selected=null;error='';render()}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
    const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
    const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=actors.find(a=>a.id===who)?.role==='N1';
    detail.append(el('h3','Historique du ticket'));
    const timeline=el('div');timeline.className='d3-timeline';detail.append(timeline);
    const initial=state.events.find(e=>e.ticketId===t.id&&e.action==='create')?.details;
+   const editable=!closed&&n1&&canAct('qualify',p,ctx());
    const entries=[{at:t.createdAt,order:0,label:'Signalement initial',author:name(t.creator),text:[catalogLabel('source',initial?.source??t.source),initial?.description||initial?.title||t.description||t.title].join(' · ')}];
    const eventLabels={assign:'Affectation',start:'Prise en charge',wait:'Mise en attente',resume:'Reprise',escalate:'Transmission N2',return:'Restitution N1',resolve:'Le problème est réglé',impossible:'Je ne peux pas régler le problème',reject:'La panne persiste',close:'Clôture'};
    for(const e of state.events.filter(e=>e.ticketId===t.id&&eventLabels[e.action]))entries.push({at:e.at,order:e.revision,label:eventLabels[e.action],author:name(e.actor),text:e.action==='assign'?name(e.details?.assignee):e.action==='escalate'?name(e.details?.n2):e.details?.reason??'',provenance:e.provenance});
    for(const n of t.notes){const event=state.events.find(e=>e.action==='note.add'&&e.details?.noteId===n.id);entries.push({at:n.createdAt,order:event?.revision??0,label:'Suivi',author:name(n.author),text:n.text,provenance:n.provenance,note:n})}
-   for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){const article=el('article');article.append(el('strong',item.label),el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')),el('p',item.text));timeline.append(article);const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const f=form(article,'',()=>run('note.edit',{...p,noteId:n.id,text:v.value}));const v=field(f,'Modifier le suivi',input(n.text,true));submit(f,'Enregistrer la modification')}}
+   for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){const article=el('article');article.append(el('strong',item.label),el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')),el('p',item.text));timeline.append(article);if(item.order===0&&item.label==='Signalement initial'){if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc.value}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=field(f,'Description',input(t.description,true));title.required=true;submit(f,'Enregistrer le signalement')}else if(t.description&&t.description!==initial?.description)article.append(el('p',t.description))}const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const f=form(article,'',()=>run('note.edit',{...p,noteId:n.id,text:v.value}));const v=field(f,'Modifier le suivi',input(n.text,true));submit(f,'Enregistrer la modification')}}
    if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,()=>{selected=old.id;render()}))}
-   side.append(el('h3','Qualification et attribution'),el('p','Priorité : '+priorities[t.priority??0]));
-   if(t.escalation)side.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
-   if(closed||!n1||!canAct('qualify',p,ctx())){side.append(el('p','Type : '+(t.type??'Non renseigné')),el('p','Catégorie : '+catalogLabel('category',t.category)),el('p','Urgence : '+(['Non renseignée','Faible','Moyenne','Élevée'][t.urgency??0])),el('p','Impact : '+(['Non renseigné','Limité','Important','Général'][t.impact??0])),el('p','Demandeur : '+refLabel(adapters.users,t.requester)),el('p','Équipement : '+refLabel(adapters.assets,t.asset)))}
-   if(closed||t.escalation||!['Nouveau','En cours','En attente'].includes(t.status)||!canAct('assign',p,ctx()))side.append(el('p','Technicien N1 : '+name(t.assignee)));
-   if(!closed&&n1&&canAct('qualify',p,ctx())){
-    const f=form(side,'Qualification',()=>run('qualify',{...p,title:title.value,description:desc.value,source:source.value||null,type:type.value||null,category:cat.value||null,urgency:urg.value?Number(urg.value):null,impact:imp.value?Number(imp.value):null,requester:refs.requester.value||null,asset:refs.asset.value||null}));
-    const title=field(f,'Titre',input(t.title)),desc=field(f,'Description',input(t.description,true)),source=field(f,'Source',select(opt(state.catalogs.source),t.source)),type=field(f,'Type',select([['','Non renseigné'],['Incident','Incident'],['Demande','Demande']],t.type)),cat=field(f,'Catégorie',select(opt(state.catalogs.category),t.category)),urg=field(f,'Urgence',select([['','Non renseignée'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],t.urgency)),imp=field(f,'Impact',select([['','Non renseigné'],[1,'Limité'],[2,'Important'],[3,'Général']],t.impact));
-    const refs={};let refreshAssets=()=>{};
-    for(const [key,label,adapter] of [['requester','Demandeur',adapters.users],['asset','Équipement',adapters.assets]]){
-     let mode=null;if(key==='asset'){mode=field(f,'Périmètre',select([['all','Ensemble du parc'],['user','Équipements du demandeur']],assetMode));if(!adapter.supportsUserAssets)f.append(el('small','Association au demandeur non disponible dans ce scénario.'))}
-     const q=field(f,'Rechercher '+label.toLowerCase(),input(referenceQueries[key]));const choices=select([]);field(f,label,choices);refs[key]=choices;
-     const refresh=()=>{referenceQueries[key]=q.value;const old=choices.dataset.ready==='yes'?choices.value:t[key];const scoped=key==='asset'&&mode.value==='user';const items=scoped?adapter.searchByUser(refs.requester.value,q.value):adapter.search(q.value);choices.dataset.ready='yes';if(old&&!items.some(x=>x.id===old)){const existing=adapter.get(old);items.push({...existing,label:existing.available?existing.label+' (sélection actuelle, hors résultats)':'Référence indisponible'})}choices.replaceChildren(...Array.from(select(opt(items.map(x=>({...x,label:x.available?x.label+(x.detail?' · '+x.detail:''):'Référence indisponible'}))),old).children));choices.value=old??''};
-     q.oninput=refresh;refresh();if(key==='asset'){refreshAssets=refresh;mode.onchange=()=>{assetMode=mode.value;refresh()}}else choices.onchange=()=>refreshAssets();
-    }submit(f,'Enregistrer');
+   const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
+   const actorsPanel=panel('♟','Acteurs'),assetPanel=panel('▣','Élément du parc'),qualPanel=panel('☷','Qualification');
+   const mayAssign=!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx());
+   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(button("M’attribuer le ticket",()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
+   if(t.escalation)actorsPanel.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
+   const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible':'Non renseigné');
+   // The editable selection is kept in the component; the search text is never an ID.
+   function picker(parent,label,adapter,id,lookup,onPick){
+    const box=el('div');box.className='d3-picker';parent.append(box);const caption=el('span',label);caption.className='d3-picker-label';box.append(caption);
+    const chosen=button(refText(adapter.get(id))+' ▾',()=>{popup.hidden=!popup.hidden;chosen.setAttribute('aria-expanded',String(!popup.hidden));if(!popup.hidden){refresh();q.focus()}});chosen.className='d3-picker-choice';chosen.setAttribute('aria-expanded','false');chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));box.append(chosen);
+    const popup=el('div');popup.className='d3-picker-popup';popup.hidden=true;box.append(popup);
+    const q=input();q.placeholder='Rechercher…';q.setAttribute('aria-label','Rechercher '+label.toLowerCase());const results=el('div');results.className='d3-picker-results';popup.append(q,results);
+    let value=id??null;
+    function refresh(){results.replaceChildren();const items=lookup(q.value);const option=(text,id)=>{const b=button(text,()=>{value=id;chosen.textContent=refText(adapter.get(id))+' ▾';chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));popup.hidden=true;chosen.setAttribute('aria-expanded','false');onPick?.(id);if(chosen.isConnected)chosen.focus()});b.setAttribute('aria-pressed',String(value===id));results.append(b)};option('Non renseigné',null);for(const x of items)option(refText(x),x.id);if(!items.length)results.append(el('small','Aucun résultat'));if(value&&!items.some(x=>x.id===value))results.append(el('small','Sélection actuelle hors résultats'))}
+    q.oninput=refresh;box.onkeydown=e=>{if(e.key==='Escape'){popup.hidden=true;chosen.setAttribute('aria-expanded','false');chosen.focus()}};
+    return {get value(){return value},refresh};
    }
-   if(!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx())){const f=form(side,'Affectation',()=>run('assign',{...p,assignee:a.value||null}));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer')}
+   if(editable){
+    const requester=picker(actorsPanel,'Demandeur',adapters.users,t.requester,q=>adapters.users.search(q),id=>run('qualify',{...p,requester:id}));
+    const mode=field(assetPanel,'Périmètre',select([['user','Éléments du demandeur'],['all','Tous les éléments']],assetMode));
+    if(!adapters.assets.supportsUserAssets)assetPanel.append(el('small','Association au demandeur non disponible dans ce scénario.'));
+    const asset=picker(assetPanel,'Équipement',adapters.assets,t.asset,q=>mode.value==='user'?adapters.assets.searchByUser(requester.value,q):adapters.assets.search(q),id=>run('qualify',{...p,asset:id}));
+    mode.onchange=()=>{assetMode=mode.value;asset.refresh()};
+    const f=form(qualPanel,'',()=>run('qualify',{...p,source:source.value||null,type:type.value||null,category:cat.value||null,urgency:urg.value?Number(urg.value):null,impact:imp.value?Number(imp.value):null}));f.className='d3-qualification-form';
+    const pair=()=>{const row=el('div');row.className='d3-field-pair';f.append(row);return row};
+    const first=pair(),source=field(first,'Source',select(opt(state.catalogs.source),t.source)),type=field(first,'Type',select([['','Non renseigné'],['Incident','Incident'],['Demande','Demande']],t.type)),cat=field(f,'Catégorie',select(opt(state.catalogs.category),t.category));
+    const second=pair(),urg=field(second,'Urgence',select([['','Non renseignée'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],t.urgency)),imp=field(second,'Impact',select([['','Non renseigné'],[1,'Limité'],[2,'Important'],[3,'Général']],t.impact));
+    const pr=el('p');pr.className='d3-priority-display';f.append(pr);const preview=()=>{const value=urg.value&&imp.value?priority(Number(urg.value),Number(imp.value)):0;pr.replaceChildren(document.createTextNode('Priorité calculée : '),chip(priorities[value],'d3-priority-'+value))};urg.onchange=preview;imp.onchange=preview;preview();submit(f,'Enregistrer');
+   }else{
+    actorsPanel.append(el('p','Demandeur : '+refText(adapters.users.get(t.requester))));
+    assetPanel.append(el('p',refText(adapters.assets.get(t.asset))));
+    const row=(parent,items)=>{const box=el('div');box.className='d3-field-pair';for(const [label,value] of items){const p=el('p');p.append(el('strong',label),el('span',value));box.append(p)}parent.append(box)};
+    row(qualPanel,[['Source',catalogLabel('source',t.source)],['Type',t.type??'Non renseigné']]);qualPanel.append(el('p','Catégorie : '+catalogLabel('category',t.category)));row(qualPanel,[['Urgence',['Non renseignée','Faible','Moyenne','Élevée'][t.urgency??0]],['Impact',['Non renseigné','Limité','Important','Général'][t.impact??0]]]);const pr=el('p');pr.append(document.createTextNode('Priorité calculée : '),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));qualPanel.append(pr);
+   }
    const actions=el('div');actions.className='d3-actions';detail.append(actions);
    if(current&&!closed){
     if(t.status==='Nouveau')action(actions,'Prendre en charge','start',p);
