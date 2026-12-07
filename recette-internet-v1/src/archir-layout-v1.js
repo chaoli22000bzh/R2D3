@@ -711,7 +711,28 @@ function orthogonalCost(layout){
  return {count,bends,length};
 }
 
-export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name].length*9}={}){
+// Mesures de recette sur les candidats existants, sans modification de leur géométrie.
+export function internetPlacementMetrics(view,layout){
+ const ids=new Set(view.nodes.filter(n=>n.kind==="internet").map(n=>n.id));
+ const cloud=ids.size===1?layout.cards.get([...ids][0]):null;
+ const others=[...layout.cards].filter(([id])=>!ids.has(id)).map(([,card])=>card);
+ const fullWidthTop=!!cloud&&others.length>0&&others.every(card=>
+  cloud.x<=card.x+EPS&&cloud.x+cloud.width>=card.x+card.width-EPS&&
+  cloud.y+cloud.height<=card.y+EPS);
+ let vertical=0,centered=0;
+ for(const {edge,points} of layout.links){
+  const flags=edge.ends.map(end=>ids.has(end.node));
+  if(flags[0]===flags[1])continue;
+  const peer=flags[0]?1:0,card=layout.cards.get(edge.ends[peer].node);
+  const [x,y]=peer?points.at(-1):points[0];
+  if(points.length===2&&Math.abs(points[0][0]-points[1][0])<EPS)vertical++;
+  const horizontalSide=Math.abs(y-card.y)<EPS||Math.abs(y-card.y-card.height)<EPS;
+  if(horizontalSide?Math.abs(x-card.x-card.width/2)<EPS:Math.abs(y-card.y-card.height/2)<EPS)centered++;
+ }
+ return {fullWidthTop,vertical,centered};
+}
+
+export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name].length*9,preferInternetBand=false}={}){
  const graph=topology(view),sizes=minimumSizes(graph,measure),candidates=[];
  const inputs=new Map(view.edges.map(edge=>[edge.id,edge]));
  const refine=graph.edges.length<=REFINEMENT_LIMIT;
@@ -735,7 +756,14 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
   }
  }
  if(candidates.length){
-  const costs=new Map(candidates.map(candidate=>[candidate,totalCost(candidate)]));
+  const costs=new Map(candidates.map(candidate=>{
+   const cost=totalCost(candidate);
+   if(strategy!=="cloud-top"||!preferInternetBand)return [candidate,cost];
+   const {fullWidthTop,vertical,centered}=internetPlacementMetrics(view,candidate);
+   // Uniquement pour le sixième mode : bandeau, croisements, coudes,
+   // puis verticalité WAN et centrage côté équipement, avant le coût habituel.
+   return [candidate,[Number(!fullWidthTop),cost[0],cost[1],-vertical,-centered,...cost.slice(2)]];
+  }));
   candidates.sort((a,b)=>compareCosts(costs.get(a),costs.get(b)));
   const best=refine&&strategy==="auto"?compactChoice(candidates[0],placementVariants(graph,candidates)):candidates[0];
   return orientLayout(best,inputs);
