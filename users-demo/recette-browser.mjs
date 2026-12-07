@@ -24,7 +24,7 @@ try{
   const file=page.getByLabel("Importer ou remplacer la photo"),preview=page.getByRole("img",{name:"Aperçu de la photo"});
   await page.getByRole("img",{name:"Sans photo"}).waitFor();
   await file.setInputFiles({name:"portrait.png",mimeType:"image/png",buffer:await portrait("red")});
-  await preview.waitFor();
+  try{await preview.waitFor({timeout:5000})}catch(e){console.log("PHOTO DIAGNOSTIC",await page.locator(".users-photo").innerText());console.log(await page.evaluate(()=>{const c=document.createElement("canvas");c.width=256;c.height=192;c.getContext("2d").fillRect(0,0,256,192);return c.toDataURL("image/webp",.85).slice(0,250)}));throw e}
   const first=await preview.getAttribute("src");assert.ok(first.startsWith("data:image/webp;base64,"));
   assert.ok(Buffer.from(first.split(",")[1],"base64").length<=30720);
   assert.deepEqual(await preview.evaluate(async img=>{await img.decode();return [img.naturalWidth,img.naturalHeight]}),[256,192]);
