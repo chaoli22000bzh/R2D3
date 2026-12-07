@@ -1,3 +1,4 @@
+import {verifyUsersPhotoDecode} from "../src/users-photo-v1.js";
 import {createUsers} from "../src/users-core-v1.js";
 import {createUsersAdapters} from "../src/users-adapters-v1.js";
 import {mountUsers} from "../src/users-ui-v1.js";
@@ -25,5 +26,5 @@ seed.addUser({firstName:"Alex",lastName:"Bernard",serviceIds:[s.id,t.id],assetId
 const engine=createUsers({adapters,initialState:seed.exportState()}),ui=mountUsers({root:document.querySelector("#users"),engine});
 const status=document.querySelector("#status");
 document.querySelector("#export").onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(engine.exportState(),null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="users-tp.json";a.click();URL.revokeObjectURL(url)};
-document.querySelector("#restore").onchange=async e=>{try{if(!e.target.files[0])return;engine.restore(JSON.parse(await e.target.files[0].text()));ui.refresh();status.textContent="Population restaurée."}catch(err){status.textContent="Restauration refusée : "+err.message}finally{e.target.value=""}};
+document.querySelector("#restore").onchange=async e=>{try{if(!e.target.files[0])return;const raw=JSON.parse(await e.target.files[0].text());for(const u of raw.users??[])await verifyUsersPhotoDecode(u.photo);engine.restore(raw);ui.refresh();status.textContent="Population restaurée."}catch(err){status.textContent="Restauration refusée : "+err.message}finally{e.target.value=""}};
 document.querySelector("#reset").onclick=()=>{if(confirm("Réinitialiser la population initiale du TP ?")){engine.reset();ui.refresh();status.textContent="Population réinitialisée."}};
