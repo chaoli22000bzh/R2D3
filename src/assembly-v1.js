@@ -371,7 +371,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function dnsEngine(){
   return restoreEngine(projection.scenario,network,{resolveVpnEndpoint:({sourceId,address})=>{
     const source=projection.mapping.find(m=>m.objectId===sourceId),virtual=virtualEndpoint(source,address);
-    if(!virtual)return null;
+    if(!virtual){
+     const targets=projection.mapping.filter(m=>assemblyInterfaceIp(registry,m)?.address===address);
+     if(targets.length<2)return null;
+     const resolved=resolveAddressTarget(source,address);
+     return resolved.target?{targetId:resolved.target.objectId}:{failure:resolved.failure};
+    }
     const target=virtual.target&&projection.mapping.find(m=>m.assetId===virtual.target.assetId&&m.portId===virtual.target.portId);
     return target?{targetId:target.objectId}:{failure:virtual.result};
    },observeIpReachability:({sourceId,targetId,targetAddress})=>{
@@ -398,7 +403,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   const local=assemblyLinkLocalDomain(registry,projection);
   const candidates=targets.filter(m=>local({sourceId:source.objectId,targetId:m.objectId})===true);
   if(candidates.length>1)return failed("ok","Conflit d'adresse IPv4 sur le réseau local",true);
-  const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:null;
+  const declared=candidates.length===0&&targets.length>1?targets.filter(m=>vpnEngine().declaredDestination(source,m,address)):[];
+  if(declared.length>1)return failed("ok","Plusieurs destinations VPN déclarées pour cette IPv4",true);
+  const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:declared.length===1?declared[0]:null;
   return target?{target}:failed("unavailable","Destination IPv4 non déterminée");
  }
  function query(q){

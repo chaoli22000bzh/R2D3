@@ -4,18 +4,21 @@ export function createSmtpScanClient({mailEngine,networkEngine,sourceId,targetId
  const fail=(code,message)=>({success:false,code,message});
  function send(config,to,document){
   if(!config||typeof config.host!=="string"||!hostNames.some(h=>h.toLowerCase()===config.host.trim().toLowerCase()))return fail("smtp_invalid_config","Configuration SMTP incorrecte.");
+  const service=networkEngine.query({type:"network.applicationService",targetId,service:"smtp"});
+  if(service.status!=="available")return fail("smtp_unavailable","Service SMTP indisponible.");
   let targetAddress;
   if(requireDns){
    const target=networkEngine.getSnapshot?.().objectsById?.[targetId]?.config?.ipv4?.address;
    const answer=networkEngine.query({type:"dns.resolve",sourceId,name:config.host.trim().toLowerCase(),recordType:"A"});
    if(answer.status!=="ok"||!answer.found||!answer.address||
-    !(typeof verifyResolvedAddress==="function"?verifyResolvedAddress(answer.address):target===answer.address))
-    return fail("smtp_dns_failed","Résolution DNS SMTP impossible ou adresse incorrecte.");
+    !(typeof verifyResolvedAddress==="function"?verifyResolvedAddress(answer.address):target===answer.address)){
+    const base=networkEngine.query({type:"network.applicationReachability",sourceId,targetId,service:"smtp"});
+    return base.status!=="reachable"?fail("smtp_unreachable","Serveur SMTP inaccessible."):
+     fail("smtp_dns_failed","Résolution DNS SMTP impossible ou adresse incorrecte.");
+   }
    targetAddress=answer.address;
   }
   const reach=networkEngine.query({type:"network.applicationReachability",sourceId,targetId,service:"smtp",...(targetAddress===undefined?{}:{targetAddress})});
-  const service=networkEngine.query({type:"network.applicationService",targetId,service:"smtp"});
-  if(service.status!=="available")return fail("smtp_unavailable","Service SMTP indisponible.");
   if(reach.status!=="reachable")return fail("smtp_unreachable","Serveur SMTP inaccessible.");
   const r=mailEngine.sendSmtp(config,{from:config.email,to,subject:"Document numérisé",body:"Veuillez trouver le document numérisé en pièce jointe.",attachments:[{name:document,type:"application/pdf"}]});
   if(r.success)return r;

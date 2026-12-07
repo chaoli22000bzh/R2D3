@@ -169,6 +169,19 @@ export function createAssemblyVpn(registry){
    target:{assetId:target.assetId,portId:target.portId,address:b.address,
    ...(b.kind==="nomade"?{sessionId:targetEntry.session.sessionId}:{})}}:result;
  }
+ // Select an addressed physical endpoint using declared paths, not by
+ // probing duplicate addresses until one happens to reply. Transport failures
+ // must not change the selected identity.
+ function declaredDestination(source,target,address){
+  if(!source||!target)return false;
+  const topology=observeVpnTopology(registry);
+  const a=endpoint(source.assetId,source.portId),b=endpoint(target.assetId,target.portId);
+  const sourceEntry=sessionEntry(source);
+  const sources=sourceEntry?[virtualAnchor(sourceEntry)]:vpnLanAnchors(registry,topology,a);
+  const targets=vpnLanAnchors(registry,topology,b);
+  return sources.some(x=>targets.some(y=>y.address===address&&x.routerId!==y.routerId&&
+   selectVpnPath(topology.declaredEdges,x.routerId,y.routerId,x.address,y.address).success));
+ }
  function resolveVirtualAddress(source,address){
   const candidates=[];
   for(const [clientId,entry] of sessions){
@@ -309,5 +322,5 @@ export function createAssemblyVpn(registry){
   }
   return logical;
  }
- return {connect,disconnect,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress,sessionInfo};
+ return {connect,disconnect,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress,sessionInfo,declaredDestination};
 }

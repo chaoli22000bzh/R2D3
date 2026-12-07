@@ -54,6 +54,8 @@ function transportTo(registry,a,b){
 function pairState(registry,a,b){
  for(const e of [a,b]){const status=endpointValid(e);if(!status.success)return status;}
  if(!a.tunnel.enabled||!b.tunnel.enabled)return fail("tunnel_off","Tunnel VPN désactivé");
+ if(a.tunnel.transport&&b.tunnel.transport&&a.tunnel.transport.protocol!==b.tunnel.transport.protocol)
+  return fail("transport_invalid","Protocoles VPN incompatibles");
  const direct=!a.tunnel.publishedAddress&&!b.tunnel.publishedAddress&&observeAssemblyLayer2(registry,end(a).portId,end(b).portId).success;
  if((!direct||!a.tunnel.legacy||!b.tunnel.legacy||a.tunnel.sharedKey!==undefined||b.tunnel.sharedKey!==undefined)&&
     (!a.tunnel.sharedKey||a.tunnel.sharedKey!==b.tunnel.sharedKey))
@@ -99,7 +101,19 @@ export function observeVpnTopology(registry){
    if(state.success)edges.push(edge);
   }
  }
- return {routers,entries,edges,declaredEdges,observations};
+ const topology={routers,entries,edges,declaredEdges,observations};
+ // Preserve the transport graph for conflict diagnosis; do not make a
+ // conflicting domain appear valid by removing its edges before validation.
+ const checked=new Map();
+ for(const o of observations.filter(o=>o.active)){
+  if(!checked.has(o.sourceId)){
+   const domain=validateVpnDomain(registry,topology,o.sourceId);
+   for(const id of component(topology,o.sourceId))checked.set(id,domain);
+  }
+  const domain=checked.get(o.sourceId);
+  if(!domain.success){o.active=false;o.state=domain.code;o.reason=domain.reason;}
+ }
+ return topology;
 }
 // Dijkstra with positive integral costs, then hop count and stable tunnel IDs.
 // Equal costs may use either explicitly configured valid route to the same real
