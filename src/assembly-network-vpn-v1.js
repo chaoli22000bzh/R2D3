@@ -106,6 +106,12 @@ export function createAssemblyVpn(registry){
   if(!route.success||route.wanIp.address!==entry.session.serverAddress)return fail("network_down","Accès VPN interrompu");
   return {success:true,entry,e,cfg,route};
  }
+ function sessionInfo(clientId){
+  const entry=sessions.get(clientId);
+  if(!entry)return null;
+  if(!validateRemoteVpnSession(view,entry.session).success){disconnect(clientId);return null;}
+  return {...entry.session,serverAddress:entry.connection.serverAddress,dnsServers:[...entry.session.dnsServers]};
+ }
  function status(clientId){
   const c=current(clientId);
   return c.success?{success:true,connected:true,session:{...c.entry.session,serverAddress:c.entry.connection.serverAddress,dnsServers:[...c.entry.session.dnsServers]}}:{...c,connected:false};
@@ -176,7 +182,7 @@ export function createAssemblyVpn(registry){
   const entry=sessions.get(q.clientId),targetEntry=sessions.get(q.targetId);
   if(entry){
    const routed=routedReach({assetId:q.clientId,portId:entry.portId},{assetId:q.targetId,portId:q.targetPortId},
-    {targetVpnAddress:q.targetVpnAddress??(targetEntry?.portId===q.targetPortId?targetEntry.session.vpnAddress:undefined)});
+    {targetVpnAddress:q.targetVpnAddress??(targetEntry&&targetEntry.portId===q.targetPortId?targetEntry.session.vpnAddress:undefined)});
    if(routed)return routed;
   }
   const c=current(q.clientId),t=endpoint(q.targetId,q.targetPortId);
@@ -277,5 +283,5 @@ export function createAssemblyVpn(registry){
   }
   return logical;
  }
- return {connect,disconnect,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress};
+ return {connect,disconnect,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress,sessionInfo};
 }
