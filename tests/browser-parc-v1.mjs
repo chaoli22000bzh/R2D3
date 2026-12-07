@@ -65,7 +65,7 @@ try{
   assert.match(await ports.innerText(),/Ethernet RJ45/);assert.match(await ports.innerText(),/Wi-Fi/);assert.match(await ports.innerText(),/Réseau mobile \(5G\)/);
   assert.match(await ports.innerText(),/Sans objet/);assert.doesNotMatch(await ports.innerText(),/port-\d+/);
   const macs=await ports.locator("tbody tr td:last-child").allTextContents();assert.equal(macs.filter(m=>/^(?:[0-9a-f]{2}-){5}[0-9a-f]{2}$/i.test(m)).length,2);
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"débordement global smartphone");
+  const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll("body *")].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+2&&!e.closest(".parc-scroll");}).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:e.getBoundingClientRect().right})).slice(0,20)}));assert.ok(overflow.scrollWidth<=overflow.width+2,"débordement global smartphone "+JSON.stringify(overflow));
   await page.getByRole("button",{name:"Matériels réseau",exact:true}).click();
   await main.getByRole("link",{name:"SW01",exact:true}).click();
   assert.equal(await main.getByRole("heading",{name:"Caractéristiques",exact:true}).count(),0);

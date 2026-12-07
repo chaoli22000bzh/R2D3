@@ -163,3 +163,21 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
  .parc-nav-items{grid-template-columns:repeat(2,minmax(0,1fr))}
  .parc-nav-section:not([open]) .parc-nav-items{display:none}
 }
+
+/* Keep the shell and all grid tracks within the viewport, including the breadcrumb. */
+.parc-topbar{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+#parc-breadcrumb{min-width:0;max-width:100%}
+#parc-breadcrumb span{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.parc-actor,.parc-actor-text{min-width:0}
+.parc-actor-text{overflow-wrap:anywhere}
+.parc-nav-section,.parc-nav-items{min-width:0;max-width:100%;width:100%}
+.parc-nav .parc-nav-items button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.parc-layout .parc-main,.parc-detail,.parc-block,.parc-block .parc-fields,.parc-scroll{min-width:0;max-width:100%}
+.parc-scroll{width:100%}
+@media(max-width:720px){
+ #parc-breadcrumb{flex:0 1 100%;width:100%;box-sizing:border-box}
+ .parc-actor{flex:1 1 0}
+ .parc-nav-items{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .parc-nav-section>summary{min-width:0}
+ .parc-fields label,.parc-fields select{min-width:0;max-width:100%}
+}
