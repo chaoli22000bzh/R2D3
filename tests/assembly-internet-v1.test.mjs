@@ -536,3 +536,42 @@ test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
  assert.deepEqual(counts(),[2,2,2]);yes(login("demo-julie"));
 });
+
+test("AUD-003/014 : deux VPN opérationnels, préfixes distants homonymes, aucun repli sur l'autre passerelle",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r;
+ const [a,b,c,d]=["A","B","C","D"].map(name=>f.router("RTR-"+name));
+ const [x,z,y,w]=["Client A","Client C","Serveur B","Serveur D"].map(name=>f.host(name));
+ const routers=[a,b,c,d],wan=["93.15.10.44","94.81.10.20","95.15.10.44","96.81.10.20"];
+ const gateways=["93.15.10.1","94.81.10.1","95.15.10.1","96.81.10.1"];
+ const lan=["192.168.10.1","192.168.20.1","192.168.10.254","192.168.20.1"];
+ const links=routers.map((rt,i)=>{
+  f.routerIp(rt,0,"wan",wan[i],24,gateways[i]);f.routerIp(rt,1,"lan",lan[i],24);
+  return f.attach(rt);
+ });
+ assert.equal(new Set(links.map(l=>l.point.id)).size,4);
+ const p=yes(r.createProfile("Switch commun")).profile;
+ yes(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ yes(r.setProfileNetworkCapability(p.id,"ethernet-switching",true));
+ const sw=yes(r.createAsset(p.id,{name:"SW-AC"})).asset;
+ for(const [i,id] of [a.ports[1].id,c.ports[1].id,port(x),port(z)].entries())f.wire(id,sw.ports[i].id);
+ f.wire(port(y),b.ports[1].id);f.wire(port(w),d.ports[1].id);
+ f.ip(x,"192.168.10.10",24,lan[0]);f.ip(z,"192.168.10.11",24,lan[2]);
+ f.ip(y,"192.168.20.10",24,lan[1]);f.ip(w,"192.168.20.10",24,lan[3]);
+ for(const [i,rt] of routers.entries())yes(configureSiteVpn(r,rt.id,{wanPortId:port(rt),lanPortId:rt.ports[1].id,peerAddress:wan[i^1],remoteNetwork:i%2?"192.168.10.0":"192.168.20.0",remotePrefix:24,sharedKey:i<2?"tunnel-ab":"tunnel-cd",enabled:true}));
+ const h=f.assemble(),ping=(s,t)=>h.probe(endpoint(s),endpoint(t));
+ const app=(s,t)=>h.probe(endpoint(s),endpoint(t),"network.applicationReachability",{service:"http"});
+ for(const srv of [y,w])service(h,srv);
+ const check=(s,t,expected)=>{assert.equal(ping(s,t).success,expected,JSON.stringify(ping(s,t)));assert.equal(app(s,t).status==="reachable",expected,JSON.stringify(app(s,t)));};
+ assert.equal(h.probe(endpoint(y),endpoint(w),"network.layer2").success,false);
+ check(x,y,true);check(z,w,true);check(x,w,false);check(z,y,false);
+ const cfg=r.getAsset(b.id).routerConfig;
+ const configure=config=>h.act("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[config]});
+ configure({...cfg,siteVpn:{...cfg.siteVpn,enabled:false}});check(x,y,false);check(x,w,false);check(z,w,true);
+ configure(cfg);check(x,y,true);
+ h.act("cable.detach",links[0].cable.id,{end:1});check(x,y,false);check(x,w,false);check(z,w,true);
+ h.restore();check(x,y,false);check(z,w,true);
+ h.act("cable.attach",links[0].cable.id,{end:1,portId:links[0].point.id});check(x,y,true);check(z,w,true);
+ // Une modification explicite de la passerelle, et elle seule, sélectionne l'autre tunnel.
+ h.act("network.ipv4.set",x.id,{portId:port(x),configuration:{mode:"static",status:"connected",address:"192.168.10.10",prefix:24,gateway:lan[2],dns:[]}});
+ check(x,w,true);check(x,y,false);
+});

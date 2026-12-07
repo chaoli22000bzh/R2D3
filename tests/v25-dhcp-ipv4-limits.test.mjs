@@ -163,3 +163,116 @@ test("V25 DHCP-04 : Core autonome refuse deux autorités sans modifier un bail v
  assert.equal(cmd("dhcp.request","pc-dhcp").status,"applied");
  assert.deepEqual(e.getSnapshot().objectsById["pc-dhcp"].config,initial);
 });
+
+import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
+import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
+import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
+
+test("AUD-022 : deux clients reprennent un bail à expiration, puis autorités concurrentes",()=>{
+ const r=createAssetRegistry(),pcp=ok(r.createProfile("PC")).profile,sp=ok(r.createProfile("DHCP")).profile,wp=ok(r.createProfile("Switch simple")).profile;
+ for(const p of [pcp,sp])ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(r.setProfileNetworkCapability(sp.id,"dhcp-server",true));
+ ok(r.addPortGroup(wp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:5}));
+ ok(r.setProfileNetworkCapability(wp.id,"ethernet-switching",true));
+ const clients=[0,1].map(i=>ok(r.createAsset(pcp.id,{name:"PC"+i})).asset);
+ const servers=[0,1,2].map(i=>ok(r.createAsset(sp.id,{name:"DHCP"+i})).asset);
+ const sw=ok(r.createAsset(wp.id,{name:"SW"})).asset,port=a=>a.ports[0].id;
+ for(const [i,a] of [...clients,...servers].entries())ok(r.connectNewCable(port(a),sw.ports[i].id,["rj45-male","rj45-male"]));
+ const pools=[100,150,200].map(n=>({id:"lan",start:"192.168.10."+n,end:"192.168.10."+(n+10),prefix:24,leaseSeconds:60}));
+ const config=(i,enabled)=>({assetId:servers[i].id,enabled,pools:[pools[i]]});
+ for(const [i,s] of servers.entries()){
+  ok(r.setAssetInterfaceIpv4(s.id,port(s),ip("192.168.10."+(2+i))));
+  ok(r.setAssetDhcpServerConfig(s.id,config(i,i===0)));
+ }
+ for(const pc of clients)ok(r.setAssetInterfaceIpv4(pc.id,port(pc),blank));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"audit-expiry",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),seq=0;
+ const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:"expiry-"+(++seq),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const req=pc=>cmd("network.dhcp.request",pc.id,{portId:port(pc)});
+ const enable=(i,enabled)=>cmd("network.dhcp.configure",servers[i].id,{configuration:config(i,enabled)});
+ const time=seconds=>cmd("simulation.advanceTime","simulation-clock",{seconds});
+ const read=pc=>h.exportState().modules.network.objectsById[pc.id+"/interface/"+port(pc)].config.ipv4;
+ const runtime=pc=>h.exportState().modules.network.runtime[pc.id+"/interface/"+port(pc)];
+ assert.deepEqual(clients.map(pc=>req(pc).configuration.address),["192.168.10.100","192.168.10.101"]);
+ const initial=clients.map(read);
+ enable(0,false);enable(1,true);time(59);
+ assert.deepEqual(clients.map(read),initial);
+ for(const pc of clients)assert.equal(runtime(pc).dhcpLeasePhase,"t2-failed");
+ const before=h.exportState();h=createAssembly({scenario,savedState:before});assert.deepEqual(h.exportState(),before);
+ time(1);
+ assert.deepEqual(clients.map(pc=>read(pc).address),["192.168.10.150","192.168.10.151"]);
+ for(const pc of clients){
+  assert.equal(read(pc).lease.start,60);assert.equal(read(pc).lease.expires,120);
+  assert.equal(read(pc).lease.serverId,servers[1].id+"/dhcp-service");
+  assert.equal(runtime(pc).dhcpLeasePhase,"reacquired-expiry");
+ }
+ const resumed=h.exportState();h=createAssembly({scenario,savedState:resumed});assert.deepEqual(h.exportState(),resumed);
+ time(30);for(const pc of clients)assert.equal(read(pc).lease.start,90);
+ h=createAssembly({scenario,savedState:before});enable(2,true);time(1);
+ for(const pc of clients){
+  assert.equal(read(pc).lease,null);assert.match(read(pc).address,/^169\.254\./);
+  assert.match(runtime(pc).error,/indéterminée/);
+ }
+ assert.equal(new Set(clients.map(pc=>read(pc).address)).size,2);
+ enable(2,false);
+ assert.deepEqual(clients.map(pc=>req(pc).configuration.address),["192.168.10.150","192.168.10.151"]);
+});
+
+test("AUD-022 : Core autonome, serveur de remplacement à expiration",()=>{
+ const s=fixture(),first=s.objects.find(o=>o.id==="srv-dhcp"),sw=s.objects.find(o=>o.id==="sw-dhcp");
+ first.config.dhcpPool.leaseSeconds=60;
+ const second=structuredClone(first);second.id="srv-second";second.name="DHCP secours";
+ second.config.ipv4.address="192.168.10.3";second.config.macAddress="02-00-03-AA-BB-DD";second.config.dhcpEnabled=false;
+ sw.ports.push({id:"3",type:"rj45"});s.objects.push(second);
+ s.links.push({id:"second-dhcp",kind:"ethernet-cable",connected:true,endpoints:[{objectId:second.id,portId:"eth0"},{objectId:sw.id,portId:"3"}]});
+ const e=createEngine(s);let seq=0;
+ const cmd=(type,targetId,params={})=>assert.equal(e.dispatch({commandVersion:1,id:"expiry-core-"+(++seq),type,targetId,params}).status,"applied");
+ cmd("dhcp.request","pc-dhcp");
+ cmd("dhcp.setServerEnabled",first.id,{enabled:false});cmd("dhcp.setServerEnabled",second.id,{enabled:true});
+ cmd("simulation.advanceTime","simulation-clock",{seconds:61});
+ const lease=e.getSnapshot().objectsById["pc-dhcp"].config.ipv4.lease;
+ assert.equal(lease.serverId,second.id);assert.equal(lease.start,60);assert.equal(lease.expires,120);
+ assert.equal(e.getSnapshot().runtime["pc-dhcp"].dhcpLeasePhase,"reacquired-expiry");
+});
+
+for(const kind of ["router","switch"])test("AUD-022 : exclusion de plus de huit millions d'IPv4 sur "+kind+", sans expansion",()=>{
+ const r=createAssetRegistry(),p=ok(r.createProfile("PC")).profile;
+ ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const pc=ok(r.createAsset(p.id,{name:"PC"})).asset,port=pc.ports[0].id;
+ ok(r.setAssetInterfaceIpv4(pc.id,port,blank));
+ let device,lan;
+ if(kind==="router"){
+  device=ok(createRouter(r)).asset;lan=device.ports[1].id;
+  ok(configureRouterPort(r,device.id,lan,{role:"lan",mode:"static",address:"10.0.0.1",prefix:8}));
+ }else{
+  const sp=ok(r.createProfile("L3")).profile;
+  ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
+  for(const cap of ["ethernet-switching","vlan","inter-vlan-routing","dhcp-server"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+  device=ok(r.createAsset(sp.id,{name:"L3"})).asset;lan=device.ports[0].id;
+  ok(setSwitchVlanInterface(r,device.id,1,"10.0.0.1",8,true));
+ }
+ const configure=kind==="router"?configureRouterDhcp:configureSwitchDhcp;
+ const range="10.0.0.2-10.127.255.255";
+ const pool={id:"large",start:"10.0.0.2",end:"10.255.255.254",prefix:8,leaseSeconds:60,exclusions:[range],...(kind==="router"?{portId:lan}:{vlanNumber:1})};
+ ok(configure(r,device.id,{enabled:true,pools:[pool]}));
+ assert.deepEqual(r.getAsset(device.id).dhcpServerConfig.pools[0].exclusions,[range]);
+ const before=r.exportState();
+ for(const invalid of [{...pool,exclusions:[range,"10.0.0.3"]},{...pool,exclusions:["9.0.0.1-10.0.0.2"]},{...pool,reservations:[{mac:"02-00-03-AA-BB-CC",address:"10.0.0.3"}]}]){
+  assert.equal(configure(r,device.id,{enabled:true,pools:[invalid]}).success,false);
+  assert.deepEqual(r.exportState(),before);
+ }
+ assert.deepEqual(restoreAssetRegistry(before).exportState(),before);
+ ok(r.connectNewCable(port,lan,["rj45-male","rj45-male"]));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"audit-exclusions-"+kind,scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),seq=0;
+ const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:"exclusions-"+(++seq),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const req=()=>cmd("network.dhcp.request",pc.id,{portId:port});
+ const read=()=>h.exportState().modules.network.objectsById[pc.id+"/interface/"+port].config.ipv4;
+ assert.equal(req().configuration.address,"10.128.0.0");
+ cmd("network.dhcp.configure",device.id,{configuration:{assetId:device.id,enabled:true,pools:[{...pool,exclusions:[range,"10.128.0.0"]}]}});
+ cmd("simulation.advanceTime","simulation-clock",{seconds:59});
+ assert.equal(read().address,"10.128.0.0");
+ cmd("simulation.advanceTime","simulation-clock",{seconds:1});
+ assert.equal(read().address,"10.128.0.1");assert.equal(read().lease.start,60);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+});
