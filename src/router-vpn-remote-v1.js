@@ -52,7 +52,7 @@ export function configureRemoteVpn(registry,routerId,{wanPortId,lanPortId,vpnNet
  if(!r)return fail("router_missing","Routeur introuvable");
  const wan=iface(r,wanPortId),lan=iface(r,lanPortId);
  if(!wan||wan.role!=="wan"||wan.mode!=="static"||ipNum(wan.address)===null)
-  return fail("wan_invalid","Choisir un WAN avec une adresse IPv4");
+  return fail("wan_invalid","Choisir un WAN avec une adresse IPv4 statique");
  if(!lan||lan.role!=="lan"||lan.mode!=="static"||ipNum(lan.address)===null||lanPortId===wanPortId)
   return fail("lan_invalid","Choisir un LAN avec une adresse IPv4");
  const pool=subnet(vpnNetwork,vpnPrefix),lanNet=subnet(lan.address,lan.prefix),wanNet=subnet(wan.address,wan.prefix);
@@ -75,6 +75,15 @@ export function configureRemoteVpn(registry,routerId,{wanPortId,lanPortId,vpnNet
  const updated=clone(r.routerConfig);updated.remoteVpn=settings;
  const done=registry.setAssetRouterConfig(routerId,updated);
  return done.success?{success:true,config:clone(settings)}:fail("config_rejected",done.message||"Configuration refusée");
+}
+export function setRemoteVpnAccounts(registry,routerId,accounts){
+ const r=router(registry,routerId),config=configOf(r);
+ if(!config)return fail("vpn_missing","VPN non configuré");
+ if(!Array.isArray(accounts)||accounts.some(u=>!u||typeof u.username!=="string"||!u.username.trim()||typeof u.password!=="string"||!u.password||typeof u.enabled!=="boolean")||new Set(accounts.map(u=>u.username.trim().toLowerCase())).size!==accounts.length)return fail("credentials_invalid","Liste de comptes incorrecte");
+ const updated=clone(r.routerConfig);updated.remoteVpn.accounts=accounts.map(u=>({username:u.username.trim(),password:u.password,enabled:u.enabled}));
+ delete updated.remoteVpn.username;delete updated.remoteVpn.password;
+ const done=registry.setAssetRouterConfig(routerId,updated);
+ return done.success?{success:true}:fail("config_rejected",done.message||"Modification refusée");
 }
 export function setRemoteVpnEnabled(registry,routerId,enabled){
  const r=router(registry,routerId),config=configOf(r);

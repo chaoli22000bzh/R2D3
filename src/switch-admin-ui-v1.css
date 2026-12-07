@@ -912,3 +912,11 @@ input[name="network-vpn-port"]::-webkit-outer-spin-button{-webkit-appearance:non
 .switch-admin.v4 .pat-admin .admin-table{table-layout:auto}
 .switch-admin.v4 .pat-admin .admin-table :is(th,td){white-space:nowrap;overflow:visible;text-overflow:clip}
 .switch-admin.v4 .pat-admin .pat-state{min-width:9ch}
+
+/* Multi-VPN: explicit fields, no fixed-width legacy columns. */
+form[data-form="site-vpn"].site-vpn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;box-sizing:border-box}
+form[data-form="site-vpn"].site-vpn-grid label{min-width:0;width:auto}
+form[data-form="site-vpn"].site-vpn-grid input:not([type="checkbox"]),form[data-form="site-vpn"].site-vpn-grid select,form[data-form="site-vpn"].site-vpn-grid textarea{width:100%;min-width:0;box-sizing:border-box;color:inherit}
+form[data-form="site-vpn"].site-vpn-grid textarea{background:transparent;font:inherit}
+form[data-form="site-vpn"].site-vpn-grid input[type="checkbox"]{width:auto;min-height:auto}
+@media(max-width:720px){form[data-form="site-vpn"].site-vpn-grid{grid-template-columns:minmax(0,1fr)}}

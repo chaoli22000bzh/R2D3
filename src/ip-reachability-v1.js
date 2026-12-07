@@ -131,5 +131,5 @@ export function createIpReachability({registry}={}){
    }
   };
  }
- return {observe,connect,disconnect,coreOptions,getSession(id){const s=sessionFor(id);return s?{...s,dnsServers:[...s.dnsServers]}:null;}};
+ return {observe,connect,disconnect,coreOptions,getStatus:id=>assembled.status(id),getSession(id){const s=sessionFor(id);return s?{...s,dnsServers:[...s.dnsServers]}:null;}};
 }

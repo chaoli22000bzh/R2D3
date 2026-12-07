@@ -4,7 +4,7 @@ import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
  * Aucun état réseau dupliqué hors registre R2.
  */
 import {getRouterConfig,configureRouterPort,configureRouterWanPing} from "./router-interfaces-v1.js";
-import {configureRemoteVpn,getRemoteVpnConfig} from "./router-vpn-remote-v1.js";
+import {configureRemoteVpn,getRemoteVpnConfig,setRemoteVpnAccounts} from "./router-vpn-remote-v1.js";
 import {listSiteVpnConfigs,upsertSiteVpn,removeSiteVpn} from "./router-vpn-site-v01.js";
 import {getRouterDhcpConfig,configureRouterDhcp} from "./router-dhcp-service-v1.js";
 import {getAssetIpHelperConfig,setInterfaceIpHelper} from "./ip-helper-v1.js";
@@ -50,13 +50,14 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<div class="router-ping" style="margin-top:15px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:8px"><input style="width:auto;min-height:auto" type="checkbox" name="respondToPing"'+(v.respondToPing?' checked':'')+(v.role==="wan"?'':' disabled')+'> Répondre au ping sur ce WAN</label>'+(v.role==="wan"?'<button class="primary" type="button" data-action="ping">Appliquer</button>':'<span>Option disponible uniquement sur les ports WAN</span>')+'</div>'+
    '</section>';
   const vpn=cfg.remoteVpn||{},ifs=cfg.interfaces;
-  const wanPorts=a.ports.filter(p=>ifs[p.id].role==="wan");
-  const lanPorts=a.ports.filter(p=>ifs[p.id].role==="lan");
+  const wanPorts=a.ports.filter(p=>ifs[p.id]?.role==="wan");
+  const lanPorts=a.ports.filter(p=>ifs[p.id]?.role==="lan");
   const accounts=vpn.accounts??(vpn.username?[{username:vpn.username,password:vpn.password,enabled:true}]:[]);
+  const nomades=page==="vpn"?(registry.listVpnTunnels?.()??[]).filter(t=>t.kind==="nomade"&&t.targetId===id):[];
   const vpnPanel='<section class="admin-panel"><h3>Serveur VPN nomade</h3>'+
    '<form data-form="vpn" class="form-grid remote-vpn-grid">'+
-   '<label class="remote-vpn-port">Port WAN<select name="wanPortId">'+wanPorts.map(p=>opt(p.id,p.name,vpn.wanPortId)).join("")+'</select></label>'+
-   '<label class="remote-vpn-port">Port LAN<select name="lanPortId">'+lanPorts.map(p=>opt(p.id,p.name,vpn.lanPortId)).join("")+'</select></label>'+
+   '<label class="remote-vpn-port">Port WAN<select name="wanPortId">'+(vpn.wanPortId&&!wanPorts.some(p=>p.id===vpn.wanPortId)?opt(vpn.wanPortId,"Interface référencée incompatible",vpn.wanPortId):"")+wanPorts.map(p=>opt(p.id,p.name,vpn.wanPortId)).join("")+'</select></label>'+
+   '<label class="remote-vpn-port">Port LAN<select name="lanPortId">'+(vpn.lanPortId&&!lanPorts.some(p=>p.id===vpn.lanPortId)?opt(vpn.lanPortId,"Interface référencée incompatible",vpn.lanPortId):"")+lanPorts.map(p=>opt(p.id,p.name,vpn.lanPortId)).join("")+'</select></label>'+
    '<label class="remote-vpn-ip">Réseau VPN<input name="vpnNetwork" value="'+esc(vpn.vpnNetwork||"10.8.0.0")+'" inputmode="decimal"></label>'+
    '<label class="remote-vpn-prefix">Préfixe VPN<input name="vpnPrefix" type="number" inputmode="numeric" min="1" max="30" value="'+esc(vpn.vpnPrefix??24)+'"></label>'+
    '<label class="remote-vpn-ip">DNS 1<input name="dns1" inputmode="decimal" placeholder="192.168.10.10" value="'+esc((vpn.dnsServers??[vpn.dnsServer||""])[0]||"")+'"></label>'+
@@ -70,7 +71,8 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
     '<strong style="flex:1;min-width:100px">'+esc(u.username)+'</strong>'+
     '<span>'+ (u.enabled?"Autorisé":"Bloqué") +'</span>'+
     '<button type="button" data-vpn-user-action="toggle" data-vpn-user-index="'+i+'">'+(u.enabled?"Bloquer":"Autoriser")+'</button>'+
-    '<button type="button" data-vpn-user-action="remove" data-vpn-user-index="'+i+'">Supprimer</button></div>').join("")+'</div>'+
+    '<button type="button" data-vpn-user-action="remove" data-vpn-user-index="'+i+'">Supprimer</button><form data-form="vpn-password" data-vpn-user-index="'+i+'" style="display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%"><label>Nouveau mot de passe<input name="password" type="password" autocomplete="new-password" required></label><button type="submit">Modifier</button></form></div>').join("")+'</div>'+
+   '<h4>Sessions VPN</h4><ul>'+nomades.map(t=>'<li>'+esc(t.vpnAddress)+' : '+esc(t.active?"Connectée":t.reason||"Interrompue")+'</li>').join("")+'</ul>'+
    '<form data-form="vpn-add" class="form-grid" style="max-width:530px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px">'+
    '<label>Nouvel identifiant<input name="username" autocomplete="off" required></label>'+
    '<label>Mot de passe fictif<input name="password" type="password" autocomplete="new-password" required></label>'+
@@ -205,14 +207,14 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   if(button.dataset.port){selectedPort=button.dataset.port;page="ports";feedback="";render();}
   if(button.dataset.action==="ping"){const v=root.querySelector('[name="respondToPing"]');report(configureRouterWanPing(registry,id,selectedPort,v.checked));}
   if(button.dataset.vpnUserAction){
-   const old=getRemoteVpnConfig(registry,id)||{},accounts=(old.accounts??[]).map(u=>({...u}));
+   const old=getRemoteVpnConfig(registry,id)||{},accounts=(old.accounts??(old.username?[{username:old.username,password:old.password,enabled:true}]:[])).map(u=>({...u}));
    const i=Number(button.dataset.vpnUserIndex);
    if(i<0||i>=accounts.length)return;
    if(button.dataset.vpnUserAction==="remove"){
     
     accounts.splice(i,1);
    }else accounts[i].enabled=!accounts[i].enabled;
-   const r=saveVpn({accounts});
+   const r=setRemoteVpnAccounts(registry,id,accounts);
    reportVpn({...r,message:r.success?"Liste mise à jour":r.message});
   }
 
@@ -294,10 +296,17 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    e.preventDefault();const result=saveVpn();
    reportVpn({...result,message:result.success?"VPN enregistré":result.message});return;
   }
+  if(e.target.matches('form[data-form="vpn-password"]')){
+   e.preventDefault();const old=getRemoteVpnConfig(registry,id)||{},accounts=(old.accounts??(old.username?[{username:old.username,password:old.password,enabled:true}]:[])).map(u=>({...u}));
+   const i=Number(e.target.dataset.vpnUserIndex);if(!accounts[i])return;
+   accounts[i].password=e.target.elements.password.value;
+   const r=setRemoteVpnAccounts(registry,id,accounts);reportVpn({...r,message:r.success?"Mot de passe modifié":r.message});return;
+  }
   if(e.target.matches('form[data-form="vpn-add"]')){
    e.preventDefault();const f=e.target.elements,old=getRemoteVpnConfig(registry,id)||{};
    const accounts=old.accounts??(old.username?[{username:old.username,password:old.password,enabled:true}]:[]);
-   const result=saveVpn({accounts:[...accounts,{username:f.username.value.trim(),password:f.password.value,enabled:true}]});
+   const next=[...accounts,{username:f.username.value.trim(),password:f.password.value,enabled:true}];
+   const result=old.wanPortId?setRemoteVpnAccounts(registry,id,next):saveVpn({accounts:next});
    reportVpn({...result,message:result.success?"Nomade ajouté":result.message});return;
   }
   if(!e.target.matches('form[data-form="router-port"]'))return;e.preventDefault();const f=e.target.elements;
