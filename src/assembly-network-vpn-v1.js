@@ -218,14 +218,15 @@ export function createAssemblyVpn(registry){
  }
  function remote(q){
   const entry=sessions.get(q.clientId),targetEntry=sessions.get(q.targetId);
+  const virtual=q.targetVpnAddress??(targetEntry&&targetEntry.portId===q.targetPortId?targetEntry.session.vpnAddress:undefined);
   if(entry){
    const routed=routedReach({assetId:q.clientId,portId:entry.portId},{assetId:q.targetId,portId:q.targetPortId},
-    {targetVpnAddress:q.targetVpnAddress??(targetEntry&&targetEntry.portId===q.targetPortId?targetEntry.session.vpnAddress:undefined)});
+    {targetVpnAddress:virtual});
    if(routed)return routed;
   }
   const c=current(q.clientId),t=endpoint(q.targetId,q.targetPortId);
   if(!c.success)return c;
-  if(q.targetVpnAddress!==undefined)return fail("vpn_destination_unknown","Adresse VPN distante non attribuée à cette interface");
+  if(virtual!==undefined)return fail("vpn_destination_unknown","Adresse VPN distante non attribuée à cette interface");
   if(!t||t.assetId===q.clientId)return fail("target_missing","Interface distante absente");
   select(c.e,t);
   if(conflict(t,...routerEnds(c.entry.session.routerId,c.cfg)))return fail("ip_conflict","Conflit IPv4");

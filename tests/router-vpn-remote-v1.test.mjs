@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createEngine} from "../src/r2d3-core.js";
 import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
-import {configureRemoteVpn,getRemoteVpnConfig,setRemoteVpnEnabled,connectRemoteVpn,disconnectRemoteVpn,observeRemoteVpnPing,observeRemoteVpnPingName,validateRemoteVpnSession} from "../src/router-vpn-remote-v1.js";
+import {configureRemoteVpn,getRemoteVpnConfig,setRemoteVpnAccounts,setRemoteVpnEnabled,connectRemoteVpn,disconnectRemoteVpn,observeRemoteVpnPing,observeRemoteVpnPingName,validateRemoteVpnSession} from "../src/router-vpn-remote-v1.js";
 
 function fixture(){
  const registry=createAssetRegistry(),router=createRouter(registry,{name:"RTR-01"}).asset;
@@ -232,4 +232,31 @@ test("MULTI-VPN A04 : DNS à la prochaine connexion, port et protocole invalidan
  const next=f.connect().session;
  assert.equal(next.vpnAddress,old.vpnAddress);
  assert.equal(validateRemoteVpnSession(f.registry,next).success,true);
+});
+
+test("MULTI-VPN A04/A06 : refus de remplacement, compte modifié, rôle LAN et WAN non statique",()=>{
+ const f=fixture(),{registry,router,wan,lan,settings}=f;
+ assert.equal(f.configure().success,true);
+ const initial=f.connect().session;
+ assert.equal(f.connect({...f.credentials,password:"incorrect"}).code,"wrong_credentials");
+ assert.equal(validateRemoteVpnSession(registry,initial).success,true);
+ const users=[{username:"eleve",password:"nouveau",enabled:true},{username:"autre",password:"demo2",enabled:true}];
+ assert.equal(setRemoteVpnAccounts(registry,router.id,users).success,true);
+ assert.equal(validateRemoteVpnSession(registry,initial).success,false);
+ const second=f.connect({...f.credentials,password:"nouveau"}).session;
+ assert.ok(second);
+ assert.equal(configureRouterPort(registry,router.id,lan,{role:"dmz",mode:"static",address:"192.168.10.1",prefix:24}).success,true);
+ assert.equal(validateRemoteVpnSession(registry,second).code,"lan_invalid");
+ assert.equal(configureRouterPort(registry,router.id,lan,{role:"lan",mode:"static",address:"192.168.10.1",prefix:24}).success,true);
+ assert.equal(validateRemoteVpnSession(registry,second).success,false);
+ const third=f.connect({...f.credentials,password:"nouveau"}).session;assert.ok(third);
+ assert.equal(configureRouterPort(registry,router.id,wan,{role:"wan",mode:"dhcp"}).success,true);
+ assert.equal(validateRemoteVpnSession(registry,third).code,"wan_static_required");
+ assert.equal(setRemoteVpnAccounts(registry,router.id,[]).success,true);
+ const cfg=getRemoteVpnConfig(registry,router.id);
+ assert.deepEqual(cfg.accounts,[]);assert.equal(cfg.vpnNetwork,settings.vpnNetwork);
+ assert.equal(configureRouterPort(registry,router.id,wan,{role:"wan",mode:"static",address:"203.0.113.10",prefix:24}).success,true);
+ assert.equal(setRemoteVpnAccounts(registry,router.id,users).success,true);
+ assert.equal(validateRemoteVpnSession(registry,third).success,false);
+ assert.equal(f.connect({...f.credentials,password:"nouveau"}).success,true);
 });

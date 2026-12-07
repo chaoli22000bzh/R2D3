@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createAssetRegistry,restoreAssetRegistry} from "../src/asset-profiles.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {upsertSiteVpn,removeSiteVpn,listSiteVpnConfigs} from "../src/router-vpn-site-v01.js";
+import {observeVpnTopology} from "../src/assembly-network-vpn-routes-v1.js";
 const ok=r=>{assert.equal(r.success,true,JSON.stringify(r));return r;};
 function fixture(){
  const registry=createAssetRegistry(),router=ok(createRouter(registry,{name:"Central"})).asset;
@@ -47,4 +48,22 @@ test("MULTI-VPN V01 : import ancien sans clé et migration sans invention",()=>{
  ok(upsertSiteVpn(restored,router.id,config(30)));
  assert.equal(restored.getAsset(router.id).routerConfig.siteVpn,undefined);
  assert.deepEqual(listSiteVpnConfigs(restored,router.id)[0],legacy);
+});
+
+test("MULTI-VPN A08 : changement de rôle et référence absente importée, sans effacement de tunnel",()=>{
+ const {registry,router,wan,lan,config}=fixture();
+ const a=ok(upsertSiteVpn(registry,router.id,config(20))).config;
+ const b=ok(upsertSiteVpn(registry,router.id,config(30))).config;
+ ok(configureRouterPort(registry,router.id,wan,{role:"wan",mode:"dhcp"}));
+ assert.deepEqual(listSiteVpnConfigs(registry,router.id),[a,b]);
+ assert.equal(observeVpnTopology(registry).observations.filter(o=>o.sourceId===router.id&&o.state==="wan_static_required").length,2);
+ ok(configureRouterPort(registry,router.id,wan,{role:"wan",mode:"static",address:"203.0.113.1",prefix:24}));
+ ok(configureRouterPort(registry,router.id,lan,{role:"dmz",mode:"static",address:"192.168.10.1",prefix:24}));
+ assert.equal(observeVpnTopology(registry).observations.filter(o=>o.sourceId===router.id&&o.state==="lan_invalid").length,2);
+ const snapshot=registry.exportState(),cfg=snapshot.assets.find(x=>x.id===router.id).routerConfig;
+ cfg.siteVpns[0].wanPortId="interface-absente";
+ const restored=restoreAssetRegistry(snapshot);
+ assert.equal(listSiteVpnConfigs(restored,router.id)[0].wanPortId,"interface-absente");
+ assert.equal(observeVpnTopology(restored).observations.find(o=>o.tunnelId===a.id).state,"wan_static_required");
+ assert.equal(listSiteVpnConfigs(restored,router.id)[1].id,b.id);
 });
