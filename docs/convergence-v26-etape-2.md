@@ -29,6 +29,10 @@ Le routeur de Lyon et le commutateur L3 déclarent leurs prochains sauts et pré
 
 La correction est distribuée dans les deux miroirs VPN du banc Internet. Les cartes d’import du parc et de Nova sélectionnent les versions avec le paramètre de cache `v26-transit=1`. Recette Node VPN/DNS et Nova après correction : 44 réussites, zéro échec ou test ignoré. Voir la [recette Nova](../recette-archir-reference-v26/recette.md).
 
+## 5. Recette groupée en cours
+
+Le banc VPN applicatif de C2-Lab est publié à la révision `102c18985902dc2bec15ec552779d56078e50283`. Les URL 1.1.1 servent le scénario avec clé fictive et les modules synchronisés. Chromium a confirmé les URL effectivement chargées, l’initialisation site à site et le rechargement. Les deux modules VPN R2D3 ont aussi été servis avec le paramètre de transit attendu sur chacun des trois points d’entrée, avec corps canonique en HTTP 200 puis HTTP 304 sur validation conditionnelle locale.
+
 ## Point de reprise
 
 Prochain lot : exécuter la recette globale sur les révisions publiées, en réutilisant les preuves des contrôles déjà réussis et en ciblant les parcours affectés.
