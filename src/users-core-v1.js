@@ -32,7 +32,7 @@ export function createUsers({initialState,savedState,adapters={}}={}){
  const patch=(u,p)=>{
   for(const field of ["lastName","firstName","email","phone","mobile","serviceIds","assetIds","accountRefs"])if(Object.hasOwn(p,field))u[field]=copy(p[field]);
  };
- const update=(s,u,p)=>{const old=copy(u);patch(u,p);checkNew(old.assetIds,u.assetIds,assets(),x=>x);checkNew(old.accountRefs,u.accountRefs,accounts(),key);return u};
+ const update=(s,u,p)=>{const old=copy(u);patch(u,p);if(Object.hasOwn(p,"assetIds"))checkNew(old.assetIds,u.assetIds,assets(),x=>x);if(Object.hasOwn(p,"accountRefs"))checkNew(old.accountRefs,u.accountRefs,accounts(),key);return u};
  const normalize=x=>String(x).normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
  return {
   exportState:()=>copy(state),restore(raw){state=validate(raw??blank());},reset(){state=copy(initial)},
@@ -41,8 +41,8 @@ export function createUsers({initialState,savedState,adapters={}}={}){
   renameService(id,name){return change(s=>{const v=s.services.find(x=>x.id===id);if(!v)throw Error("Service inconnu");v.name=name;return v})},
   removeService(id){return change(s=>{if(s.users.some(u=>u.serviceIds.includes(id)))throw Error("Service encore utilisé");if(!s.services.some(x=>x.id===id))throw Error("Service inconnu");s.services=s.services.filter(x=>x.id!==id)})},
   addUser(p){return change(s=>{const u={id:"user-"+s.nextId++,active:true,lastName:"",firstName:"",email:"",phone:"",mobile:"",serviceIds:[],assetIds:[],accountRefs:[]};update(s,u,p);s.users.push(u);return u.id})},
-  updateUser(id,p){change(s=>update(s,find(s,id),p));return this.getUser(id)},
-  setActive(id,active){change(s=>{find(s,id).active=active});return this.getUser(id)},
+  updateUser(id,p){change(s=>update(s,find(s,id),p));return copy(find(state,id))},
+  setActive(id,active){change(s=>{find(s,id).active=active});return copy(find(state,id))},
   getUser:id=>copy(find(state,id)),
   listUsers({search="",status="all"}={}){
    if(!["all","active","inactive"].includes(status))throw Error("Filtre invalide");
