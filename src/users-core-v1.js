@@ -32,7 +32,7 @@ export function createUsers({initialState,savedState,adapters={}}={}){
  const patch=(u,p)=>{
   for(const field of ["lastName","firstName","email","phone","mobile","serviceIds","assetIds","accountRefs"])if(Object.hasOwn(p,field))u[field]=copy(p[field]);
  };
- const update=(s,u,p)=>{const old=copy(u);patch(u,p);if(Object.hasOwn(p,"assetIds"))checkNew(old.assetIds,u.assetIds,assets(),x=>x);if(Object.hasOwn(p,"accountRefs"))checkNew(old.accountRefs,u.accountRefs,accounts(),key);return u};
+ const update=(s,u,p)=>{const old=copy(u);patch(u,p);if(Object.hasOwn(p,"assetIds"))checkNew(old.assetIds,u.assetIds,assets().map(a=>a.id),x=>x);if(Object.hasOwn(p,"accountRefs"))checkNew(old.accountRefs,u.accountRefs,accounts(),key);return u};
  const normalize=x=>String(x).normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
  return {
   exportState:()=>copy(state),restore(raw){state=validate(raw??blank());},reset(){state=copy(initial)},
