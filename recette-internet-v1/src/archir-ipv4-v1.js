@@ -158,7 +158,8 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   const drawingNodes=nodes.map(n=>n.kind==="network"?{
    ...n,profile:[n.role,n.vlans.length?"VLAN "+n.vlans.join(", "):"",n.observed?"":"Déclaré"].filter(Boolean).join(" · "),
   }:n);
-  const widths=new Map(drawingNodes.map(n=>[n.name,Math.max(measure(n.name)+35,measure(n.profile??"")*.8)]));
+  const widths=new Map();
+  for(const n of drawingNodes)widths.set(n.name,Math.max(widths.get(n.name)??0,measure(n.name)+35,measure(n.profile??"")*.8));
   const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups},{measure:name=>widths.get(name)});
   cached={drawingNodes,geometry,byId:new Map(drawingNodes.map(n=>[n.id,n]))};
   layouts.set(model,cached);
@@ -193,5 +194,17 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   list.append(row);
  }
  notes.append(title,list);
- container.replaceChildren(graph,notes);
+ const legend=d.createElement("div");
+ if(edges.some(e=>e.kind==="vpn")){
+  legend.className="park-fields";
+  legend.style.margin="0";
+  for(const [text,pattern] of [["VPN opérationnel","9 4"],["VPN configuré, désactivé ou interrompu","2 5"]]){
+   const line=svg("svg",{width:28,height:10,"aria-hidden":"true"});
+   line.append(svg("path",{d:"M 1 5 L 27 5",stroke:"#a855f7","stroke-width":3,"stroke-dasharray":pattern}));
+   const item=d.createElement("span");
+   item.append(line," "+text);
+   legend.append(item);
+  }
+  container.replaceChildren(legend,graph,notes);
+ }else container.replaceChildren(graph,notes);
 }

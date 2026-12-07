@@ -29,8 +29,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-navigation { margin-bottom: 12px; }
   .archir-navigation button[aria-pressed=true] { border-color: #527eab; box-shadow: inset 0 -3px #527eab; }
   .archir-alternate { padding: 12px; }
-  .archir-zones { display: grid; gap: 12px; }
-  .archir-zone { min-width: 0; border: 1px solid #8795a5; border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
+  .archir-zones { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr));
+   align-items: start; gap: 12px; }
+  .archir-zones > details { grid-column: 1 / -1; }
+  .archir-zone { min-width: 0; margin: 0; border: 1px solid #8795a5; border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
   .archir-zone > header { font-weight: 600; margin-bottom: 6px; }
   .archir-zone > .archir-zone { margin-top: 8px; border-inline-start-width: 3px; }
   .archir-cards { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -63,8 +65,14 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const layouts=new Map();
  function fitZoom(){
   if(active!=="physical"){
-   if(active==="geography")zoom.value=fitRequested?"65":"100";
-   else zoom.value=active==="ipv4"&&fitRequested?"50":"100";
+   if(!fitRequested){zoom.value="100";return;}
+   if(active!=="ipv4"){zoom.value="65";return;}
+   const viewBox=alternate.querySelector("svg[viewBox]")?.viewBox.baseVal;
+   if(viewBox){
+    const viewportHeight=(root.ownerDocument.defaultView?.innerHeight??900)*.7-28;
+    const available=Math.min((canvas.clientWidth-40)/viewBox.width,viewportHeight/viewBox.height);
+    zoom.value=String(Math.max(10,Math.min(100,Math.floor(available*20)*5)));
+   }
    return;
   }
   const width=canvas.clientWidth||root.clientWidth||580;
@@ -307,6 +315,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   for(const [key,button] of buttons)button.setAttribute("aria-pressed",String(key===active));
   search.hidden=physicalTools.hidden=summary.hidden=!physical;
   filters.hidden=active!=="vlan";
+  zoom.min=active==="ipv4"?10:50;
   if(!physical){
    const {profiles}=assembly.getSnapshot().registry;
    const byProfile=new Map(profiles.map(profile=>[profile.id,profile]));
