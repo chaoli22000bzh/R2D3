@@ -18,13 +18,20 @@ export function parcIcon(kind){
 }
 const categoryIcons=["computer","phone","switch","printer","camera","panel","device","group"];
 const external=new Set(["Équipements passifs","Câbles","Architecture","Tickets","Utilisateurs","Lieux","Bibliothèque de profils"]);
-export function mountParcNavigation({root,onSelect,initial="Parc"}){
- root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map();
- function choose(value){active=value;for(const [k,b] of buttons)b.setAttribute("aria-pressed",String(k===active));}
- function add(title,icon){const b=button(title,()=>{choose(title);onSelect(title);});b.prepend(parcIcon(icon??"device"));buttons.set(title,b);root.append(b);}
- root.replaceChildren();root.append(el("h3","Parc"));add("Parc","group");categories.forEach((c,i)=>add(c,categoryIcons[i]));
- root.append(el("h3","Assistance"));add("Tickets","device");root.append(el("h3","Administration"));["Utilisateurs","Lieux","Bibliothèque de profils"].forEach((c,i)=>add(c,["group","panel","device"][i]));choose(active);
- return {select:choose,destroy:()=>root.replaceChildren()};
+export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[]}){
+ root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map(),sections=new Map();
+ root.setAttribute("aria-label","Navigation principale");
+ function choose(value){active=value;for(const [k,b] of buttons){const selected=k===active;b.setAttribute("aria-pressed",String(selected));if(selected){b.setAttribute("aria-current","page");const section=sections.get(k);if(section)section.open=true;}else b.removeAttribute("aria-current");}}
+ function section(title,icon,items){
+  const details=el("details"),summary=el("summary",title),list=el("div");details.className="parc-nav-section";details.open=true;summary.prepend(parcIcon(icon));list.className="parc-nav-items";details.append(summary,list);
+  for(const [name,kind] of items){const b=button(name,()=>{choose(name);onSelect(name);});b.prepend(parcIcon(kind));buttons.set(name,b);sections.set(name,details);list.append(b);}
+  root.append(details);
+ }
+ root.replaceChildren();
+ section("Parc","group",[["Parc","group"],...categories.map((c,i)=>[c,categoryIcons[i]])]);
+ section("Assistance","device",[["Tickets","device"]]);
+ section("Administration","group",[["Utilisateurs","group"],["Lieux","panel"],["Bibliothèque de profils","device"],...extraAdministration.map(name=>[name,"device"])]);
+ choose(active);return {select:choose,destroy:()=>root.replaceChildren()};
 }
 const baseKeys=["name","type","status","manufacturer","model","serialNumber","place","users"];
 // Les colonnes spécialisées ne sont ajoutées que si les profils les déclarent.
@@ -202,13 +209,13 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  build();const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});
  return {canLeave,refresh:()=>{if(!dirty())build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();technicalHandle?.destroy?.();root.replaceChildren();}};
 }
-export function mountParcView({root,parc,views={},administration,users,technical}){
+export function mountParcView({root,parc,views={},administration,users,technical,onNavigate,extraAdministration=[]}){
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current="Parc";
  const release=()=>{handle?.destroy?.();main.replaceChildren();};
- function show(id){if(handle?.canLeave?.()===false)return;release();handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});}
- function choose(name,confirmed=false){if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return;}current=name;release();navigation.select(name);
- if(external.has(name)){const mount=views[name];if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
+ function show(id){if(handle?.canLeave?.()===false)return;release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});}
+ function choose(name,confirmed=false){if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return;}current=name;release();navigation.select(name);const section=name==="Tickets"?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
+ if(external.has(name)||extraAdministration.includes(name)){const mount=views[name];if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
  else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,category:name==="Parc"?null:name,onOpen:show});}}
- const navigation=mountParcNavigation({root:nav,onSelect:choose});choose("Parc");
+ const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration});choose("Parc");
  return {open:show,select:choose,destroy(){release();navigation.destroy();root.replaceChildren();}};
 }

@@ -126,3 +126,40 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
  .parc-ui h2{font-size:1.25rem}
 }
 @media(max-width:380px){.parc-fields,.parc-block .parc-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* V1.0.4: shell C2, navigation type GLPI. */
+.parc-topbar{display:flex;align-items:center;gap:.8rem;min-height:48px;padding:.3rem .8rem;border-bottom:1px solid var(--ctp-line);background:var(--ctp-panel);color:var(--ctp-text)}
+.parc-topbar .ctp-appbrand{display:flex;align-items:center;flex:none;text-decoration:none}
+.parc-topbar .ctp-logo{width:53px;height:29px;display:block}
+.ctp-logo-c{fill:var(--ctp-logo-c,#172033)}
+.ctp-logo-square{fill:none;stroke:var(--ctp-logo-square,#1769e0);stroke-width:14;stroke-linejoin:miter}
+#parc-breadcrumb{display:flex;align-items:center;flex:1;min-width:0;gap:.45rem;flex-wrap:wrap;font-size:.88rem;color:var(--ctp-muted)}
+#parc-breadcrumb span{overflow-wrap:anywhere}
+#parc-breadcrumb span+span::before{content:"/";margin-inline-end:.45rem;color:var(--ctp-muted)}
+#parc-breadcrumb [aria-current="page"]{color:var(--ctp-text);font-weight:700}
+.parc-actor{display:flex;align-items:center;gap:.5rem;flex:none}
+.parc-actor .ctp-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--ctp-panel2);border:1px solid var(--ctp-line);color:var(--ctp-accent);font-weight:700}
+.parc-actor-text{display:flex;flex-direction:column;font-size:.82rem;line-height:1.2}
+.parc-actor-text small,.parc-version{color:var(--ctp-muted);font-size:.72rem}
+.parc-version{white-space:nowrap;flex:none}
+.parc-nav{border:0;border-radius:.5rem;padding:.3rem;background:var(--parc-surface);gap:.1rem}
+.parc-nav-section{min-width:0;margin:0;border-bottom:1px solid var(--parc-line);padding:.25rem 0}
+.parc-nav-section:last-child{border-bottom:0}
+.parc-nav-section>summary{list-style:none;display:flex;align-items:center;gap:.55rem;font-weight:700;padding:.45rem .45rem;cursor:pointer;font-size:.86rem}
+.parc-nav-section>summary::-webkit-details-marker{display:none}
+.parc-nav-section>summary::after{content:"›";margin-left:auto;transform:rotate(0);color:var(--parc-muted)}
+.parc-nav-section[open]>summary::after{transform:rotate(90deg)}
+.parc-nav-items{display:grid;gap:.12rem;padding:.1rem 0 .2rem .55rem}
+.parc-nav .parc-nav-items button{border:0;border-radius:.3rem;justify-content:flex-start;min-height:2rem;padding:.35rem .5rem;font-size:.86rem}
+.parc-nav .parc-nav-items button[aria-current="page"]{background:var(--parc-active);color:var(--parc-accent);box-shadow:inset 3px 0 var(--parc-accent);font-weight:700}
+@media(max-width:720px){
+ .parc-topbar{gap:.4rem;padding:.3rem .5rem;flex-wrap:wrap}
+ .parc-topbar .ctp-logo{width:42px;height:25px}
+ .parc-actor-text{font-size:.73rem}
+ .parc-actor-text small{font-size:.66rem}
+ .parc-actor .ctp-avatar{width:27px;height:27px}
+ #parc-breadcrumb{order:4;flex-basis:100%;font-size:.78rem}
+ .parc-nav{display:flex}
+ .parc-nav-items{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .parc-nav-section:not([open]) .parc-nav-items{display:none}
+}
