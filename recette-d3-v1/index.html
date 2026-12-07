@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gestion des incidents - Démonstration</title><link rel="stylesheet" href="./src/d3-ui-v1.css?v=1.0.1-ergonomie"></head>
-<body style="margin:0;color-scheme:light dark;font-family:system-ui"><header style="padding:1rem"><h1>Banc de recette D3 1.0.1</h1><p>Données fictives, aucune connexion à un registre réel.</p><label>Acteur <select id="actor"></select></label> <label>Thème <select id="theme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label> <button id="save">Exporter JSON</button> <label>Restaurer JSON <input id="load" type="file" accept=".json,application/json"></label> <button id="reset">Réinitialiser</button><p id="message" role="status"></p></header><main id="app"></main>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gestion des incidents - Démonstration</title><link rel="stylesheet" href="./d3-demo-assets/ctp-tp-common.css?v=1.0.2"><link rel="stylesheet" href="./src/d3-ui-v1.css?v=1.0.2"></head>
+<body style="margin:0;color-scheme:light dark;font-family:Arial,sans-serif;background:var(--ctp-page,#f5f7fa);color:var(--ctp-text,#182230)"><header style="padding:var(--ctp-tp-gutter,18px);background:var(--ctp-panel,#fff);border-bottom:1px solid var(--ctp-line,#e7eaf0)"><h1>Banc de recette D3 1.0.2</h1><p>Données fictives, aucune connexion à un registre réel.</p><label>Acteur <select id="actor"></select></label> <label>Thème <select id="theme"><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label> <button id="save">Exporter JSON</button> <label>Restaurer JSON <input id="load" type="file" accept=".json,application/json"></label> <button id="reset">Réinitialiser</button><p id="message" role="status"></p></header><main id="app"></main>
 <script type="module">
-import {createD3} from './src/d3-core-v1.js?v=1.0.1-ergonomie';
-import {createD3Adapters} from './src/d3-adapters-v1.js?v=1.0.1-ergonomie';
-import {mountD3} from './src/d3-ui-v1.js?v=1.0.1-ergonomie';
+import {createD3} from './src/d3-core-v1.js?v=1.0.2';
+import {createD3Adapters} from './src/d3-adapters-v1.js?v=1.0.2';
+import {mountD3} from './src/d3-ui-v1.js?v=1.0.2';
 const actors=[{id:'secretariat',label:'Secrétariat',role:'creator'},{id:'n1a',label:'Camille (N1)',role:'N1'},{id:'n1b',label:'Alex (N1)',role:'N1'},{id:'n2a',label:'Morgan (N2 interne)',role:'N2'},{id:'n2b',label:'Charlie (N2 externe)',role:'N2'},{id:'supervision',label:'Supervision',role:'creator'},{id:'client',label:'Demandeur simulé',role:'requester'}];
 const users=[{id:'u1',label:'Martin Bernard',detail:'Comptabilité'},{id:'u2',label:'Martin Bernard',detail:'Atelier'}],assets=[{id:'pc1',label:'PC-01',detail:'Comptabilité'},{id:'pc2',label:'PC-02',detail:'Atelier'},{id:'sw1',label:'SW-01',detail:'Baie réseau'},{id:'pr1',label:'IMPR-01',detail:'Accueil'}];
 const provider=items=>({get:id=>items.find(x=>x.id===id),search:q=>items.filter(x=>Object.values(x).join(' ').toLowerCase().includes(q.toLowerCase()))});
@@ -15,7 +15,7 @@ const core=createD3({actors,authorize,prioritySort:true,allowImpossible:true,ini
 const get=id=>document.getElementById(id),actor=get('actor'),app=get('app'),message=get('message');
 for(const a of actors){const o=document.createElement('option');o.value=a.id;o.textContent=a.label;actor.append(o)}actor.value='n1a';
 const ui=mountD3(app,{core,actors,adapters,getContext:()=>({actorId:actor.value,provenance:actor.value==='n1a'?'student':'simulated'}),canAct:authorize,prioritySort:true,allowImpossible:true});
-actor.onchange=()=>ui.render();get('theme').onchange=e=>app.dataset.theme=e.target.value;
+actor.onchange=()=>ui.render();const media=matchMedia('(prefers-color-scheme: dark)');const syncTheme=()=>{const v=get('theme').value;app.dataset.theme=v;const dark=v==='dark'||(!v&&media.matches);document.documentElement.dataset.ctpTheme=dark?'dark':'pure';document.documentElement.style.colorScheme=dark?'dark':'light'};get('theme').onchange=syncTheme;media.addEventListener('change',syncTheme);syncTheme();
 get('save').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(core.export(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='d3-recette.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 get('load').onchange=async e=>{try{if(e.target.files[0]){core.restore(await e.target.files[0].text());message.textContent='Sauvegarde restaurée'}}catch(err){message.textContent=err.message}finally{e.target.value=''}};
 get('reset').onclick=()=>{if(confirm('Réinitialiser le banc ?')){core.reset();message.textContent='Banc réinitialisé'}};
