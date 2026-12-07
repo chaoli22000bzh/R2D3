@@ -181,3 +181,6 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
  .parc-nav-section>summary{min-width:0}
  .parc-fields label,.parc-fields select{min-width:0;max-width:100%}
 }
+
+/* The root layout itself must include its host padding in its declared width. */
+.parc-layout{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
