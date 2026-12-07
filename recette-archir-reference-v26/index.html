@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Nova Services · Recette ArchirCore V26</title>
+ <link rel="stylesheet" href="../recette-archir-v26/assembly-park-demo/shared/cabling-frontpanel.css">
+ <link rel="stylesheet" href="../recette-archir-v26/src/switch-admin-ui-v1.css">
+ <link rel="stylesheet" href="../recette-archir-v26/src/wifi-admin-ui-v1.css">
+ <link rel="stylesheet" href="../recette-archir-v26/src/inter-vlan-policy-ui-v1.css">
+ <link rel="stylesheet" href="../recette-archir-v26/src/box-admin-ui-v1.css">
+ <link rel="stylesheet" href="../recette-archir-v26/src/printer-admin-ui-v1.css">
+ <link rel="stylesheet" href="../recette-archir-v26/src/mfc-admin-ui-v1.css">
+ <style>
+  html { color-scheme: light dark; }
+  body { margin: 24px auto; padding: 0 16px; max-width: 1560px; font: 16px/1.45 system-ui, sans-serif; color: CanvasText; background: Canvas; }
+  h1 { margin-bottom: 12px; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 16px; }
+  article { padding: 16px; border: 1px solid #8795a5; border-radius: 12px; min-width: 0; }
+  #archir, #cabling { grid-column: 1 / -1; }
+  .park-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  button, select, input { font: inherit; }
+ </style>
+</head>
+<body>
+ <h1>Nova Services · Recette ArchirCore V26</h1>
+ <div class="park-fields">
+  <button id="reset" type="button">Rétablir le parc de référence</button>
+  <a href="./recette.md">Rapport de recette</a>
+ </div>
+ <p id="status" role="status">Chargement du parc…</p>
+ <main>
+  <article id="archir"></article>
+  <article id="inventory"></article>
+  <article id="places"></article>
+  <article id="admin"></article>
+  <article id="network"></article>
+  <article id="services"></article>
+  <article id="mail"></article>
+  <article id="cabling"></article>
+ </main>
+ <script type="module" src="./main.js"></script>
+</body>
+</html>
