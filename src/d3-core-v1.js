@@ -77,14 +77,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
   const ids=new Set(),occupied=new Set();
   for(const t of s.tickets){if(ids.has(t.id)||!statuses.includes(t.status)||typeof t.title!=='string'||!Array.isArray(t.notes)||!Array.isArray(t.escalations)||t.priority!==priority(level(t.urgency),level(t.impact)))fail('Ticket invalide');ids.add(t.id);if(t.status==='En cours'){const a=active(t);if(!actor(a)||occupied.has(a))fail('Occupation invalide');occupied.add(a)}}
   const allIds=new Set();let max=0;
-  const unique=(v,prefix)=>{if(typeof v!=='string'||!new RegExp('^'+prefix+'[1-9][0-9]*(const entry of initialTickets)command('create',entry.payload,entry.context);
- const initial=copy(state);
- return {command,observe:()=>copy(state),export:()=>copy(state),restore,reset:()=>{state=copy(initial);emit()},subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},isBusy:id=>busy(state,id),list:({sort='newest',status=null,assignee=null,query=''}={})=>{
- if(sort==='priority'&&!prioritySort)fail('Tri indisponible');
- return copy(state.tickets.filter(t=>(!status||t.status===status)&&(!assignee||t.assignee===assignee)&&(''+t.number+' '+t.title+' '+t.description).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='priority'?(b.priority??0)-(a.priority??0)||a.createdAt.localeCompare(b.createdAt)||a.number-b.number:sort==='oldest'?a.createdAt.localeCompare(b.createdAt)||a.number-b.number:b.createdAt.localeCompare(a.createdAt)||b.number-a.number));
- }};
-}
-).test(v)||allIds.has(v))fail('Identifiant invalide');allIds.add(v);max=Math.max(max,Number(v.slice(1)))};
+  const unique=(v,prefix)=>{if(typeof v!=='string'||v[0]!==prefix||!Number.isSafeInteger(Number(v.slice(1)))||Number(v.slice(1))<1||String(Number(v.slice(1)))!==v.slice(1)||allIds.has(v))fail('Identifiant invalide');allIds.add(v);max=Math.max(max,Number(v.slice(1)))};
   for(const kind of ['source','category']){const seen=new Set();for(const x of s.catalogs[kind]){if(typeof x.id!=='string'||seen.has(x.id)||!required(x.label))fail('Catalogue invalide');seen.add(x.id);if(x.id.startsWith('c'))unique(x.id,'c');}}
   const nums=new Set();
   for(const t of s.tickets){unique(t.id,'T');if(!Number.isSafeInteger(t.number)||t.number<1||nums.has(t.number)||!actor(t.creator)||!required(t.title))fail('Ticket invalide');nums.add(t.number);
