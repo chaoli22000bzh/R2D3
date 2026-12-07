@@ -1,0 +1,34 @@
+name: Users publication HTTP
+on:
+  push:
+    branches: [recette/users-publication-http]
+permissions:
+  contents: read
+jobs:
+  http:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier les fichiers publics et leur identité
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://chaoli22000bzh.github.io/R2D3/recette-users-v1
+          tmp=$(mktemp)
+          curl -fsSL --retry 4 "$base/users-demo/" -o "$tmp"
+          cmp "$tmp" recette-users-v1/users-demo/index.html
+          while IFS= read -r file; do
+            path=${file#recette-users-v1/}
+            mime=$(curl -fsSL --retry 3 -o "$tmp" -w '%{content_type}' "$base/$path")
+            cmp "$tmp" "$file"
+            case "$path" in
+              *.js) [[ "$mime" == *javascript* ]] ;;
+              *.css) [[ "$mime" == text/css* ]] ;;
+              *.json) [[ "$mime" == application/json* ]] ;;
+              *.html) [[ "$mime" == text/html* ]] ;;
+            esac
+            echo "OK $path ($mime)"
+          done < <(find recette-users-v1 -type f ! -name '*.md' | sort)
+          curl -fsSL "$base/src/r2d3-core.js?v=1.3.0" -o "$tmp"
+          cmp "$tmp" recette-users-v1/src/r2d3-core.js
+          echo "OK import versionné"
