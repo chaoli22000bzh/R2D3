@@ -37,6 +37,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,()=>{selected=x.id;referenceQueries={requester:'',asset:''};render()});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
    renderRows();
   }else{
+   const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
    const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
    const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',()=>{selected=null;error='';render()}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
    const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
@@ -45,16 +46,26 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    const timeline=el('div');timeline.className='d3-timeline';detail.append(timeline);
    const initial=state.events.find(e=>e.ticketId===t.id&&e.action==='create')?.details;
    const editable=!closed&&n1&&canAct('qualify',p,ctx());
-   const entries=[{at:t.createdAt,order:0,label:'Signalement initial',author:name(t.creator),text:[catalogLabel('source',initial?.source??t.source),initial?.description||initial?.title||t.description||t.title].join(' · ')}];
+   const entries=[{at:t.createdAt,order:0,label:'Signalement initial',author:name(t.creator),text:catalogLabel('source',initial?.source??t.source),initial:true}];
    const eventLabels={assign:'Affectation',start:'Prise en charge',wait:'Mise en attente',resume:'Reprise',escalate:'Transmission N2',return:'Restitution N1',resolve:'Le problème est réglé',impossible:'Je ne peux pas régler le problème',reject:'La panne persiste',close:'Clôture'};
    for(const e of state.events.filter(e=>e.ticketId===t.id&&eventLabels[e.action]))entries.push({at:e.at,order:e.revision,label:eventLabels[e.action],author:name(e.actor),text:e.action==='assign'?name(e.details?.assignee):e.action==='escalate'?name(e.details?.n2):e.details?.reason??'',provenance:e.provenance});
    for(const n of t.notes){const event=state.events.find(e=>e.action==='note.add'&&e.details?.noteId===n.id);entries.push({at:n.createdAt,order:event?.revision??0,label:'Suivi',author:name(n.author),text:n.text,provenance:n.provenance,note:n})}
-   for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){const article=el('article');article.append(el('strong',item.label),el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')),el('p',item.text));timeline.append(article);if(item.order===0&&item.label==='Signalement initial'){if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc.value}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=field(f,'Description',input(t.description,true));title.required=true;submit(f,'Enregistrer le signalement')}else if(t.description&&t.description!==initial?.description)article.append(el('p',t.description))}const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const f=form(article,'',()=>run('note.edit',{...p,noteId:n.id,text:v.value}));const v=field(f,'Modifier le suivi',input(n.text,true));submit(f,'Enregistrer la modification')}}
+   for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){
+    const article=el('article');article.className='d3-history-item'+(item.initial?' d3-history-initial':item.note?' d3-history-note':' d3-history-event');
+    const header=el('div');header.className='d3-history-header';const label=el('strong'),mark=el('span',item.initial?'▤':item.note?'✎':'•');mark.setAttribute('aria-hidden','true');label.append(mark,document.createTextNode(item.label));header.append(label,el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')));article.append(header);
+    if(item.text)article.append(el('p',item.text));timeline.append(article);
+    if(item.initial){
+     if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc.value}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=field(f,'Description',input(t.description,true));title.required=true;submit(f,'Enregistrer le signalement')}
+     else if(t.description)article.append(el('p',t.description));
+    }
+    const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));
+    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v.value}));const v=field(f,'Suivi',input(n.text,true));v.required=true;submit(f,'Enregistrer la modification')}
+   }
    if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,()=>{selected=old.id;render()}))}
    const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
    const actorsPanel=panel('♟','Acteurs'),assetPanel=panel('▣','Élément du parc'),qualPanel=panel('☷','Qualification');
    const mayAssign=!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx());
-   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(button("M’attribuer le ticket",()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
+   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(iconButton("M’attribuer le ticket",'＋','primary',()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
    if(t.escalation)actorsPanel.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
    const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible':'Non renseigné');
    // The editable selection is kept in the component; the search text is never an ID.
@@ -85,20 +96,26 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
     const row=(parent,items)=>{const box=el('div');box.className='d3-field-pair';for(const [label,value] of items){const p=el('p');p.append(el('strong',label),el('span',value));box.append(p)}parent.append(box)};
     row(qualPanel,[['Source',catalogLabel('source',t.source)],['Type',t.type??'Non renseigné']]);qualPanel.append(el('p','Catégorie : '+catalogLabel('category',t.category)));row(qualPanel,[['Urgence',['Non renseignée','Faible','Moyenne','Élevée'][t.urgency??0]],['Impact',['Non renseigné','Limité','Important','Général'][t.impact??0]]]);const pr=el('p');pr.append(document.createTextNode('Priorité calculée : '),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));qualPanel.append(pr);
    }
-   const actions=el('div');actions.className='d3-actions';detail.append(actions);
+   const actions=el('div');actions.className='d3-actions d3-treatment';detail.append(actions);
+   const bar=el('div');bar.className='d3-treatment-bar';actions.append(bar);const extra=el('div');extra.className='d3-treatment-extra';actions.append(extra);
+   let opened=null,activeToggle=null;
+   const direct=(label,symbol,kind,a)=>{if(canAct(a,p,ctx()))bar.append(iconButton(label,symbol,kind,()=>run(a,p)))};
+   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,()=>{const was=opened===a;extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
+   const cancel=f=>f.append(button('Annuler',()=>{extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
    if(current&&!closed){
-    if(t.status==='Nouveau')action(actions,'Prendre en charge','start',p);
-    if(t.status==='En attente')action(actions,'Reprendre','resume',p);
+    if(t.status==='Nouveau')direct('Prendre en charge','▶','primary','start');
+    if(t.status==='En attente')direct('Reprendre','▶','primary','resume');
     if(t.status==='En cours'){
-     if(canAct('wait',p,ctx())){const f=form(actions,'Interrompre',()=>run('wait',{...p,reason:reason.value}));const reason=field(f,'Motif',input());reason.required=true;submit(f,'Mettre en attente')}
-     if(n1&&!t.escalation&&canAct('escalate',p,ctx())){const f=form(actions,'Escalade',()=>run('escalate',{...p,n2:n2.value}));const n2=field(f,'Technicien N2',select(opt(actors.filter(a=>a.role==='N2'))));submit(f,'Transmettre')}
-     if(n1||allowN2Finish){action(actions,'Le problème est réglé','resolve',p);if(allowImpossible&&canAct('impossible',p,ctx())){const f=form(actions,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème')}}
+     reveal('Mettre en attente','Ⅱ','warning','wait',parent=>{const f=form(parent,'Interrompre',()=>run('wait',{...p,reason:reason.value}));const reason=field(f,'Motif',input());reason.required=true;submit(f,'Mettre en attente');cancel(f)});
+     if(n1&&!t.escalation)reveal('Escalade','↑','accent','escalate',parent=>{const f=form(parent,'Escalade',()=>run('escalate',{...p,n2:n2.value}));const n2=field(f,'Technicien N2',select(opt(actors.filter(a=>a.role==='N2'))));n2.required=true;submit(f,'Transmettre');cancel(f)});
+     if(n1||allowN2Finish){direct('Le problème est réglé','✓','success','resolve');if(allowImpossible)reveal('Je ne peux pas régler le problème','!','danger','impossible',parent=>{const f=form(parent,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème');cancel(f)})}
     }
-    if(t.escalation&&['En cours','En attente','Résolu'].includes(t.status))action(actions,'Restituer au N1','return',p);
-    if((n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))action(actions,'Clôturer','close',p);
+    if(t.escalation&&['En cours','En attente','Résolu'].includes(t.status))direct('Restituer au N1','↩','accent','return');
+    if((n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))direct('Clôturer','■','neutral','close');
    }
-   if(t.status==='Résolu')action(actions,'La panne persiste','reject',p);
-   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v.value}));const v=field(f,'Suivi',input('',true));v.required=true;submit(f,'Ajouter un suivi')}
+   if(t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
+   if(!bar.children.length)actions.remove();
+   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v.value}));f.className='d3-note-add';const v=field(f,'Suivi',input('',true));v.required=true;submit(f,'Ajouter un suivi')}
 
   }
   if(!t&&['catalog.add','catalog.rename','catalog.remove','catalog.move'].some(a=>canAct(a,{},ctx()))){const catalogs=el('details');catalogs.className='d3-catalogs';catalogs.open=catalogsOpen;catalogs.ontoggle=()=>{catalogsOpen=catalogs.open};catalogs.append(el('summary','Catalogues'));root.append(catalogs);
