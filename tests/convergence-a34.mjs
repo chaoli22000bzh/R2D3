@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync,existsSync} from "node:fs";
 import {resolve} from "node:path";
 import {createHash} from "node:crypto";
 // Les octets de distribution sont contrôlés, pas uniquement leur sémantique.
@@ -19,6 +19,29 @@ for(const [name,path,sha] of vendors){
  if(mode==="lab"||name==="identity-access-core.js"||name==="cybernet.json")equalBytes(local,readFileSync(resolve(root,"identity-access-v1",path)),name);
 }
 if(mode==="lab"){
+ // Registre : identité binaire obligatoire après convergence INT-C13.
+ // Ne pas assouplir le contrôle pour accepter une divergence provisoire.
+ const labPath=name=>resolve(root,"r2d3-v1",name);
+ const stripCache=text=>text.replace(/(from "\.\/[^"\n?]+\.js)\?v=1\.3\.0"/g,'$1"');
+ const cacheVariants=new Set(["inter-vlan-routing-v01.js","router-routing-v01.js","vlan-v01.js","vlan-v1.js"]);
+ const switchVariant=name=>{
+  const source=readFileSync("src/"+name,"utf8");
+  const rules=[
+   ['export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){','export function mountSwitchAdmin({root,registry,assetId}){'],
+   ['   response=d.get("mode")==="dhcp"?(requestManagementDhcp&&a.managementConfig.mode==="dhcp"?{success:true}:configureSwitchManagementDhcp(registry,a.id)):','   response=d.get("mode")==="dhcp"?configureSwitchManagementDhcp(registry,a.id):'],
+   ['   if(response?.success&&d.get("mode")==="dhcp"&&requestManagementDhcp)response=requestManagementDhcp(a.id);\n','']
+  ];
+  let out=source;
+  for(const [from,to] of rules){assert.equal(out.split(from).length,2,"Adaptation switch à réexaminer");out=out.replace(from,to);}
+  assert.equal(out,readFileSync(labPath(name),"utf8"),"Divergence variante switch autonome");
+ };
+ for(const name of readdirSync("src").filter(n=>/\.(js|css)$/.test(n)&&existsSync(labPath(n)))){
+  if(cacheVariants.has(name)){
+   assert.equal(stripCache(readFileSync("src/"+name,"utf8")),readFileSync(labPath(name),"utf8"),"Divergence hors anti-cache : "+name);
+  }else if(name==="switch-admin-ui-v1.js")switchVariant(name);
+  else equalBytes(readFileSync("src/"+name),readFileSync(labPath(name)),name);
+ }
+ // Maintenir les obligations explicites historiques (un fichier absent échoue).
  for(const name of ["identity-access-host.js","smb-scan-client-v1.js","scan-service-v1.js","scan-progress-ui-v1.js","mfc-admin-ui-v1.js","mfc-admin-ui-v1.css","storage-core-v1.js","storage-explorer-adapter-v2.js","device-journal-v1.js","asset-profiles.js","r2d3-core.js","mac-address-v1.js","mac-oui-registry-v1.js"]){
   equalBytes(readFileSync("src/"+name),readFileSync(resolve(root,"r2d3-v1",name)),name);
  }
