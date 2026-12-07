@@ -1,3 +1,5 @@
+import {observeVpnTopology,vpnLanAnchors,vpnDestinationDeclared,observeVpnRoute} from "./assembly-network-vpn-routes-v1.js";
+import {vpnSelector} from "./vpn-site-config-v1.js";
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
  */
@@ -19,6 +21,17 @@ const unknownRelay=reason=>({status:"unavailable",reason});
 // Uniquement le LAN du VPN site à site existant. Pas de route de secours
 // pour une interface locale déjà candidate, ni de diffusion DHCP sur le WAN.
 function observeVpnRelay(registry,authority,clientPortId,server,serverPort,serverDomain){
+ if(registry.listAssets().some(a=>Array.isArray(a.routerConfig?.siteVpns))){
+  const topology=observeVpnTopology(registry),iface=authority.routerConfig?.interfaces?.[clientPortId];
+  const source={routerId:authority.id,address:iface?.address,network:vpnSelector(iface?.address,iface?.prefix),kind:"lan"};
+  if(vpnDestinationDeclared(topology,source,serverPort.ipv4.address)){
+   const targets=vpnLanAnchors(registry,topology,{assetId:server.id,portId:serverPort.id,layer2:serverPort.id,ip:serverPort.ipv4});
+   if(targets.length!==1||!source.network||targets[0].routerId===authority.id)return noResponse("relay_path_down");
+   const result=observeVpnRoute(registry,topology,source,targets[0]);
+   return result.success?{status:"ok",enabled:true}:noResponse(result.code);
+  }
+  if(Array.isArray(authority.routerConfig?.siteVpns))return noResponse("relay_path_down");
+ }
  const local=authority.routerConfig?.siteVpn;
  if(!local||!local.enabled||clientPortId!==local.lanPortId)return noResponse("relay_path_down");
  if(subnet(serverPort.ipv4.address,local.remotePrefix)!==subnet(local.remoteNetwork,local.remotePrefix))return noResponse("relay_path_down");
@@ -71,11 +84,12 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
   if(domain.storm)return noResponse("broadcast_storm");
   if(domain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
   const ports=authority.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)&&domain.sourcePorts.includes(p.id));
-  if(!ports.length){
+  const protectedVpn=Array.isArray(authority.routerConfig?.siteVpns)&&vpnDestinationDeclared(observeVpnTopology(registry),{routerId:authority.id},helper.serverAddress);
+  if(!ports.length||protectedVpn){
    // Une destination appartenant à un LAN local ne doit jamais basculer
    // artificiellement vers le VPN après une coupure de câble.
    const localDestination=Object.values(authority.routerConfig.interfaces).some(i=>["lan","dmz"].includes(i.role)&&i.mode==="static"&&subnet(i.address,i.prefix)!==null&&subnet(helper.serverAddress,i.prefix)===subnet(i.address,i.prefix));
-   if(localDestination)return noResponse("relay_path_down");
+   if(localDestination&&!protectedVpn)return noResponse("relay_path_down");
    const path=observeVpnRelay(registry,authority,clientInterface.id,asset,port,domain);
    if(!path.enabled)return path;
    viaVpn=true;

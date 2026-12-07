@@ -325,12 +325,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function commonReach(source,target,options){
+  if(options?.targetVpnAddress!==undefined&&source&&target){
+   const tunnel=vpnEngine().reach(source,target,options);
+   return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse}:{})};
+  }
   const direct=observeAssemblyIp(registry,source,target,options);
   if(!source||!target||publicIpv4(assemblyInterfaceIp(registry,target)?.address))return direct;
   const domain=assemblyLinkLocalDomain(registry,projection);
   if(domain({sourceId:source.objectId,targetId:target.objectId})===true)return direct;
-  const tunnel=vpnEngine().reach(source,target);
-  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message}:direct;
+  const tunnel=vpnEngine().reach(source,target,options);
+  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse}:{})}:direct;
  }
  function dnsEngine(){
   return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
@@ -449,6 +453,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
    case "network.vpn.links":return {status:"ok",links:vpnEngine().links()};
+   case "network.vpn.tunnels":return {status:"ok",tunnels:vpnEngine().tunnels()};
    case "network.vpn.remote.status":return vpnEngine().status(q.clientId);
    case "network.vpn.remote.ping":return vpnEngine().remote(q);
    case "network.vpn.site.ping":return vpnEngine().site(q);
@@ -492,6 +497,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "network.pingAddress":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const virtual=source?vpnEngine().resolveVirtualAddress(source,q.address):null;
+    if(virtual){
+     const physical=resolveAddressTarget(source,q.address);
+     if(physical.target)return {status:"ok",success:false,reason:"Adresse IPv4 physique et VPN ambiguë"};
+     return virtual.result;
+    }
     const resolved=resolveAddressTarget(source,q.address);
     if(!resolved.target)return resolved.failure;
     const target=resolved.target;
@@ -501,7 +512,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    return commonReach(source,target);
+    return commonReach(source,target,q.targetVpnAddress===undefined?undefined:{targetVpnAddress:q.targetVpnAddress});
    }
    case "network.dns.cache":
    case "network.dns.lastResult":{

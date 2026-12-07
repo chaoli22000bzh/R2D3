@@ -11,6 +11,7 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 const sessionOwners=new WeakMap();
 // Volatile reservations scoped to the canonical registry, never exported.
 const reservations=new WeakMap();
+const sessionSequence=new WeakMap();
 const identity=registry=>registry.vpnSessionRegistry??registry;
 function activeReservations(registry){
  const key=identity(registry);
@@ -121,9 +122,10 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  let assigned=start;
  while(used.has(assigned))assigned=assigned===last?first:assigned+1;
  const dnsServers=cfg.dnsServers??(cfg.dnsServer?[cfg.dnsServer]:[]);
- const session={routerId,clientId,username,serverAddress,vpnAddress:ipText(assigned),
+ const owner=identity(registry),sequence=(sessionSequence.get(owner)??0)+1;
+ sessionSequence.set(owner,sequence);
+ const session={sessionId:"vpn-session-"+sequence,routerId,clientId,username,serverAddress,vpnAddress:ipText(assigned),
   dnsServer:dnsServers[0]||"",dnsServers:[...dnsServers],connected:true};
- const owner=identity(registry);
  sessionOwners.set(session,{registry:owner,routerEpoch:owner.getVpnEpoch?.(routerId),clientEpoch:owner.getVpnEpoch?.(clientId),accountEpoch:owner.getVpnAccountEpoch?.(routerId,username)});
  entries.add(session);
  return {success:true,session};

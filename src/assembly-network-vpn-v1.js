@@ -1,3 +1,5 @@
+import {observeVpnTopology,vpnLanAnchors,vpnDestinationDeclared,observeVpnRoute} from "./assembly-network-vpn-routes-v1.js";
+import {vpnSelector,vpnSelectorIncludes} from "./vpn-site-config-v1.js";
 /* Le registre et le Core démontrent les trajets ; les moteurs VPN gèrent les tunnels. */
 import {connectRemoteVpn,validateRemoteVpnSession,disconnectRemoteVpn,observeRemoteVpnPing} from "./router-vpn-remote-v1.js";
 import {observeSiteVpnPing,validateSiteVpnPair} from "./router-vpn-site-v01.js";
@@ -51,7 +53,8 @@ export function createAssemblyVpn(registry){
   const ownAddress=wanIp.address===q.serverAddress;
   const transport=cfg.transport;
   // Les scénarios historiques sans port de service utilisent leur segment WAN direct.
-  if(ownAddress&&ethernet({type:e.medium})&&view.explorePhysicalPath(e.portId,wan.portId).connected){
+  if(ownAddress&&view.explorePhysicalPath(e.portId,wan.portId).connected){
+   if(!validBoxInternetLanClient(e.ip,wanIp))return fail("network_down","Adresse IP ou passerelle incorrecte");
    if(transport&&(transport.protocol!==q.protocol||transport.port!==Number(q.port)))
     return fail("transport_invalid","Protocole ou port VPN incorrect");
    return {success:true,kind:"direct",wanIp};
@@ -76,7 +79,7 @@ export function createAssemblyVpn(registry){
   if(conflict(e,...routerEnds(q.routerId,cfg)))return fail("ip_conflict","Conflit IPv4");
   const route=remotePath(e,q);
   if(!route.success)return route;
-  if(route.kind!=="direct")view.observeRemoteVpnWan=()=>route;
+  view.observeRemoteVpnWan=()=>route;
   let result;
   try{result=connectRemoteVpn(view,q.routerId,q.clientId,addresses(e),{...q,serverAddress:route.wanIp.address});}
   finally{delete view.observeRemoteVpnWan;}
@@ -107,7 +110,75 @@ export function createAssemblyVpn(registry){
   const c=current(clientId);
   return c.success?{success:true,connected:true,session:{...c.entry.session,serverAddress:c.entry.connection.serverAddress,dnsServers:[...c.entry.session.dnsServers]}}:{...c,connected:false};
  }
+ function sessionEntry(e){
+  const entry=e&&sessions.get(e.assetId);
+  return entry&&entry.portId===e.portId?entry:null;
+ }
+ const anyMulti=()=>registry.listAssets().some(a=>Array.isArray(a.routerConfig?.siteVpns));
+ function virtualAnchor(entry){
+  const cfg=registry.getAsset(entry.session.routerId)?.routerConfig?.remoteVpn;
+  return {routerId:entry.session.routerId,address:entry.session.vpnAddress,
+   network:vpnSelector(cfg?.vpnNetwork,cfg?.vpnPrefix),kind:"nomade"};
+ }
+ function onRouterLan(routerId,address){
+  const a=registry.getAsset(routerId);
+  return Object.values(a?.routerConfig?.interfaces??{}).some(i=>i.role==="lan"&&i.mode==="static"&&
+   vpnSelectorIncludes(vpnSelector(i.address,i.prefix)??{},address));
+ }
+ // Virtual destination must be explicitly identified by its assigned IPv4.
+ function routedReach(source,target,{targetVpnAddress,routerAId,routerBId}={}){
+  if(!source||!target)return null;
+  const topology=observeVpnTopology(registry),sourceEntry=sessionEntry(source),targetEntry=sessionEntry(target);
+  const targetVirtual=targetVpnAddress!==undefined;
+  if(targetVirtual&&targetEntry?.session.vpnAddress!==targetVpnAddress)return null;
+  const s=endpoint(source.assetId,source.portId),t=endpoint(target.assetId,target.portId);
+  const targetIp=targetVirtual?targetVpnAddress:assemblyInterfaceIp(registry,target)?.address;
+  const targets=targetVirtual?[virtualAnchor(targetEntry)]:vpnLanAnchors(registry,topology,t);
+  let sources=vpnLanAnchors(registry,topology,s).filter(a=>vpnDestinationDeclared(topology,a,targetIp)||
+   targetVirtual&&a.routerId===targetEntry.session.routerId);
+  if(sourceEntry){
+   const a=virtualAnchor(sourceEntry),local=targetVirtual?targetEntry.session.routerId===a.routerId:onRouterLan(a.routerId,targetIp);
+   if(local||vpnDestinationDeclared(topology,a,targetIp)){
+    const c=current(source.assetId);
+    if(!c.success)return c;
+    sources=[a];
+   }
+  }
+  if(routerAId)sources=sources.filter(a=>a.routerId===routerAId);
+  if(!sources.length)return null;
+  if(sources.length!==1)return fail("ambiguous","Plusieurs terminaisons VPN sources");
+  const a=sources[0];
+  const destinations=targets.filter(b=>(!routerBId||b.routerId===routerBId)&&
+   (a.kind==="nomade"||b.kind==="nomade"||a.routerId!==b.routerId));
+  if(destinations.length!==1)return fail("vpn_destination_unknown","Réseau ou session VPN distant non déterminé");
+  const b=destinations[0];
+  if(targetVirtual){const c=current(target.assetId);if(!c.success)return c;}
+  return observeVpnRoute(registry,topology,a,b);
+ }
+ function resolveVirtualAddress(source,address){
+  const candidates=[];
+  for(const [clientId,entry] of sessions){
+   if(entry.session.vpnAddress!==address)continue;
+   if(!validateRemoteVpnSession(view,entry.session).success)continue;
+   if(clientId===source.assetId&&entry.portId===source.portId){
+    const c=current(clientId);candidates.push({target:{assetId:clientId,portId:entry.portId},
+     result:c.success?{status:"ok",success:true,reason:"Adresse IPv4 VPN locale"}:c});
+    continue;
+   }
+   const target={assetId:clientId,portId:entry.portId};
+   const result=routedReach(source,target,{targetVpnAddress:address});
+   if(result)candidates.push({target,result});
+  }
+  if(candidates.length>1)return {result:fail("ambiguous","Adresse IPv4 VPN ambiguë")};
+  return candidates[0]??null;
+ }
  function remote(q){
+  const entry=sessions.get(q.clientId),targetEntry=sessions.get(q.targetId);
+  if(entry){
+   const routed=routedReach({assetId:q.clientId,portId:entry.portId},{assetId:q.targetId,portId:q.targetPortId},
+    {targetVpnAddress:q.targetVpnAddress??(targetEntry?.portId===q.targetPortId?targetEntry.session.vpnAddress:undefined)});
+   if(routed)return routed;
+  }
   const c=current(q.clientId),t=endpoint(q.targetId,q.targetPortId);
   if(!c.success)return c;
   if(!t||t.assetId===q.clientId)return fail("target_missing","Interface distante absente");
@@ -122,6 +193,13 @@ export function createAssemblyVpn(registry){
   finally{delete view.observeRemoteVpnLan;}
  }
  function site(q){
+  if(anyMulti()){
+   const routed=routedReach({assetId:q.sourceId,portId:q.sourcePortId},{assetId:q.targetId,portId:q.targetPortId},
+    {routerAId:q.routerAId,routerBId:q.routerBId});
+   if(routed)return routed;
+   if(Array.isArray(registry.getAsset(q.routerAId)?.routerConfig?.siteVpns)||Array.isArray(registry.getAsset(q.routerBId)?.routerConfig?.siteVpns))
+    return fail("vpn_route_down","Aucun chemin VPN configuré");
+  }
   const s=endpoint(q.sourceId,q.sourcePortId),t=endpoint(q.targetId,q.targetPortId);
   const a=registry.getAsset(q.routerAId)?.routerConfig?.siteVpn,b=registry.getAsset(q.routerBId)?.routerConfig?.siteVpn;
   if(!s||!t||!a||!b)return fail("vpn_missing","Interfaces ou tunnels absents");
@@ -129,7 +207,12 @@ export function createAssemblyVpn(registry){
   if(conflict(s,t,...routerEnds(q.routerAId,a),...routerEnds(q.routerBId,b)))return fail("ip_conflict","Conflit IPv4");
   return observeSiteVpnPing(view,q.routerAId,q.routerBId,s.assetId,t.assetId,addresses(s,t));
  }
- function reach(source,target){
+ function reach(source,target,options={}){
+  if(anyMulti()||sessionEntry(source)||options.targetVpnAddress!==undefined){
+   const routed=routedReach(source,target,options);
+   if(routed)return routed;
+   if(options.targetVpnAddress!==undefined)return fail("vpn_route_down","Adresse IPv4 VPN inaccessible");
+  }
   const entry=sessions.get(source.assetId);
   const sip=assemblyInterfaceIp(registry,source),tip=assemblyInterfaceIp(registry,target);
   if(entry?.portId===source.portId){
@@ -160,11 +243,30 @@ export function createAssemblyVpn(registry){
   if(!entry||entry.portId!==source.portId||!current(source.assetId).success)return configured;
   return [...entry.session.dnsServers];
  }
+ function tunnels(){
+  const logical=observeVpnTopology(registry).observations;
+  for(const [clientId,entry] of sessions){
+   if(!validateRemoteVpnSession(view,entry.session).success)continue;
+   const c=current(clientId);
+   logical.push({kind:"nomade",sourceId:clientId,targetId:entry.session.routerId,
+    sessionId:entry.session.sessionId,vpnAddress:entry.session.vpnAddress,clientPortId:entry.portId,
+    active:c.success,state:c.success?"operational":c.code,reason:c.success?"Session VPN opérationnelle":c.reason});
+  }
+  return logical;
+ }
  function links(){
   const logical=[];
   for(const [clientId] of sessions){
    const c=current(clientId);
    if(c.success)logical.push({kind:"nomade",sourceId:clientId,targetId:c.entry.session.routerId});
+  }
+  if(anyMulti()){
+   const seen=new Set();
+   for(const e of observeVpnTopology(registry).observations.filter(e=>e.active)){
+    const key=JSON.stringify([[e.sourceId,e.tunnelId],[e.targetId,e.peerTunnelId]].map(x=>JSON.stringify(x)).sort());
+    if(!seen.has(key)){seen.add(key);logical.push(e);}
+   }
+   return logical;
   }
   const routers=registry.listAssets().filter(a=>a.routerConfig?.siteVpn?.enabled);
   for(const [i,a] of routers.entries())for(const b of routers.slice(i+1)){
@@ -175,5 +277,5 @@ export function createAssemblyVpn(registry){
   }
   return logical;
  }
- return {connect,disconnect,status,remote,site,reach,effectiveDns,links};
+ return {connect,disconnect,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress};
 }
