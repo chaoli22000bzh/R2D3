@@ -5,9 +5,9 @@ const sources = ['Téléphone','Courriel','Chat','En personne','Supervision','Po
 const fail = m => { throw new Error(m); };
 const required = x => typeof x === 'string' && x.trim() ? x.trim() : fail('Texte obligatoire');
 const level = x => x == null ? null : [1,2,3].includes(x) ? x : fail('Niveau invalide');
-export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize=()=>false,allowImpossible=false,allowN2Finish=false,canClose=()=>true,guard=()=>true,prioritySort=false,initialTickets=[]}={}) {
+export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize=()=>false,allowImpossible=false,allowN2Finish=false,canClose=()=>true,guard=()=>true,prioritySort=false,initialTickets=[],scope=null}={}) {
  const people=copy(actors), actor=id=>people.find(a=>a.id===id);
- const blank={version:1,next:1,revision:0,catalogs:{source:sources.map((label,i)=>({id:'s'+(i+1),label})),category:[]},tickets:[],events:[]};
+ const blank={version:1,scope:copy(scope),next:1,revision:0,catalogs:{source:sources.map((label,i)=>({id:'s'+(i+1),label})),category:[]},tickets:[],events:[]};
  let state=copy(blank); const listeners=new Set();
  const emit=()=>{for(const f of listeners)try{f(copy(state));}catch{}};
  const active=t=>t.escalation?.n2 ?? t.assignee;
@@ -17,7 +17,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
   const who=actor(ctx.actorId); if(!who)fail('Acteur inconnu');
   if(!authorize(action,copy(p),copy(ctx)))fail('Action non autorisée');
   if(!guard(action,copy(p),copy(ctx),copy(state)))fail('Condition du TP non remplie');
-  const s=copy(state), now=clock(), id=()=>String(s.next++);
+  const s=copy(state), now=String(clock()), id=()=>String(s.next++);
   let t=s.tickets.find(t=>t.id===p.ticketId);
   const ref=(kind,v)=>{if(v==null||v==='')return null;if(!s.catalogs[kind].some(x=>x.id===v))fail('Référence de catalogue inconnue');return v};
   const assign=v=>v==null?null:tech(v,'N1');
@@ -61,7 +61,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
     case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:required(p.text),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
     case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');n.text=required(p.text);n.modifiedAt=now;}break;
     case 'resolve':status('En cours');finish();t.issue='fixed';change('Résolu');break;
-    case 'impossible':status('En cours');finish();if(!allowImpossible)fail('Issue indisponible');t.issue='impossible';t.waitReason=p.reason?required(p.reason):null;change('En attente');break;
+    case 'impossible':status('En cours');finish();if(!allowImpossible)fail('Issue indisponible');t.issue='impossible';if(p.reason){t.waitReason=required(p.reason);change('En attente');}else{t.waitReason=null;change('En attente');}break;
     case 'reject':status('Résolu');available(active(t));t.issue=null;change('En cours');break;
     case 'close':finish();if(t.status!=='Résolu'&&!(t.issue==='impossible'&&['En cours','En attente'].includes(t.status)))fail('Issue requise');if(!canClose(copy(t),copy(ctx)))fail('Clôture non autorisée par le TP');if(t.escalation){t.escalations.push({...t.escalation,closedAt:now});t.escalation=null;}change('Clôturé');break;
     default:fail('Action inconnue');
@@ -73,7 +73,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
  }
  function restore(raw){
   const s=copy(typeof raw==='string'?JSON.parse(raw):raw);
-  if(s.version!==1||!Number.isSafeInteger(s.next)||s.next<1||!Array.isArray(s.tickets)||!Array.isArray(s.events)||!Number.isSafeInteger(s.revision)||!Array.isArray(s.catalogs?.source)||!Array.isArray(s.catalogs?.category))fail('Sauvegarde invalide');
+  if(s.version!==1||JSON.stringify(s.scope??null)!==JSON.stringify(scope)||!Number.isSafeInteger(s.next)||s.next<1||!Array.isArray(s.tickets)||!Array.isArray(s.events)||!Number.isSafeInteger(s.revision)||!Array.isArray(s.catalogs?.source)||!Array.isArray(s.catalogs?.category))fail('Sauvegarde invalide');
   const ids=new Set(),occupied=new Set();
   for(const t of s.tickets){if(ids.has(t.id)||!statuses.includes(t.status)||typeof t.title!=='string'||!Array.isArray(t.notes)||!Array.isArray(t.escalations)||t.priority!==priority(level(t.urgency),level(t.impact)))fail('Ticket invalide');ids.add(t.id);if(t.status==='En cours'){const a=active(t);if(!actor(a)||occupied.has(a))fail('Occupation invalide');occupied.add(a)}}
   const allIds=new Set();let max=0;
