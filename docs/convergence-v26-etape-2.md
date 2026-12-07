@@ -35,6 +35,8 @@ Le banc VPN applicatif de C2-Lab est publié à la révision `102c18985902dc2bec
 
 La suite Node complémentaire d’assemblage a passé 191 contrôles sur 23 fichiers, après exclusion des fichiers VPN/DNS déjà validés. Chromium a validé le stockage Lab, les cinq parcours Internet et INT-C13, les trois formats multi-VPN et les quatre vues Nova. Le parcours inter-dépôts `browser-smoke.mjs` a été mené en trois segments successifs, en reprenant à chaque interruption. Le dernier segment utilise `CLOUD_TEST_TLS=1` pour le seul contexte du banc d’isolation Wi-Fi, dont les modules Pages sont servis via un proxy non reconnu par Chromium dans cet environnement. Les réponses HTTPS de ces ressources ont été vérifiées dans le terminal.
 
+Le parcours du parc assemblé a révélé deux URL pour le même module d’icônes ArchirCore. Les trois cartes d’import convergent sur `archir-icons-v1.js?v=1.0.10`. Chromium a vérifié l’URL unique réellement chargée sur les trois points d’entrée. Le contrôle de version impose maintenant une version par dépendance et vérifie les URL exactes des icônes et des deux modules VPN. Les assertions d’adressage lisent les valeurs saisies ou attribuées par le moteur.
+
 ## Point de reprise
 
 Reste à terminer le contrôle navigateur du parc assemblé et à publier le bilan final.

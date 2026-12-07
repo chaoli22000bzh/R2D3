@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {chromium} from "playwright";
+import {ARCHIR_UI_VERSION} from "../src/archir-ui-v1.js";
 const browser=await chromium.launch();
 try{
  for(const colorScheme of ["light","dark"]){
@@ -9,7 +10,7 @@ try{
   const inventory=page.locator("#inventory"),places=page.locator("#places");
   await inventory.getByRole("button",{name:"PC01 · En service",exact:true}).click();
   const archir=page.locator("#archir");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.4 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore "+ARCHIR_UI_VERSION+" • Vue physique",exact:true}).waitFor();
   const zoom=archir.getByLabel("Zoom graphique",{exact:true});
   const setZoom=async value=>{await zoom.evaluate((e,v)=>{e.value=String(v);e.dispatchEvent(new Event("input",{bubbles:true}));},value);};
   await setZoom(50);await archir.locator("svg[data-zoom-level=overview]").waitFor();
@@ -115,11 +116,15 @@ try{
   await network.locator("[name=network-mode]").selectOption("static");
   await network.locator("[name=network-address]").fill("192.168.10.10");await network.locator("[name=network-prefix]").fill("24");
   await network.getByRole("button",{name:"Enregistrer IPv4",exact:true}).click();
-  await network.getByText("Configuration enregistrée : 192.168.10.10/24").waitFor();
+  await network.locator('[role="status"][data-success="true"]').waitFor();
+  assert.equal(await network.locator('[name="network-address"]').inputValue(),"192.168.10.10");
+  assert.equal(await network.locator('[name="network-prefix"]').inputValue(),"24");
   await network.locator("[name=network-port]").selectOption({label:"WIFI1 (Wi-Fi)"});
   await network.locator("[name=network-mode]").selectOption("dhcp");
   await network.getByRole("button",{name:"Enregistrer IPv4",exact:true}).click();
-  await network.getByText("Configuration enregistrée : DHCP (sans adresse)",{exact:true}).waitFor();
+  await network.locator('[role="status"][data-success="true"]').waitFor();
+  assert.equal(await network.locator('[name="network-mode"]').inputValue(),"dhcp");
+  assert.equal(await network.locator('[name="network-address"]').inputValue(),"");
   const cableDownload=page.waitForEvent("download");await page.locator("#save").click();
   const cableSaved=await readFile(await (await cableDownload).path());
   assert.equal(JSON.parse(cableSaved).modules.registry.cables.length,1);
@@ -142,7 +147,7 @@ try{
   await network.locator("[name=network-mode]").selectOption("dhcp");
   await network.getByRole("button",{name:"Enregistrer IPv4",exact:true}).click();
   await network.getByRole("button",{name:"Demander / renouveler le bail",exact:true}).click();
-  await network.getByText(/Configuration enregistrée : DHCP : 169\.254\./).waitFor();
+  await network.getByText(/^DHCP : 169\.254\./).waitFor();
   const pcPort=visual.locator(".cv-device").filter({hasText:"PC01"}).getByRole("button",{name:"LAN1",exact:true});
   const recipeDownload=page.waitForEvent("download");await page.locator("#save").click();
   const recipe=JSON.parse(await readFile(await (await recipeDownload).path()));
@@ -152,7 +157,7 @@ try{
   const routerPort=visual.locator(".cv-device").filter({hasText:"RTR-DHCP"}).getByRole("button",{name:poolPort.name,exact:true});
   await pcPort.click();await routerPort.click();
   await network.getByRole("button",{name:"Demander / renouveler le bail",exact:true}).click();
-  await network.getByText("Configuration enregistrée : DHCP : 192.168.10.100/24",{exact:true}).waitFor();
+  await network.getByText(/^DHCP : 192\.168\.10\.100 \(lease\)$/).waitFor();
   await services.locator("[name=service-dhcp-server]").selectOption({label:"RTR-DHCP"});
   await services.getByRole("button",{name:"Arrêter DHCP",exact:true}).click();
   await services.locator("[name=service-seconds]").fill("300");
@@ -199,7 +204,8 @@ try{
   await admin.getByRole("button",{name:"IPv4 de gestion",exact:true}).click();
   await admin.locator('[data-form="management"] [name="mode"]').selectOption("dhcp");
   await admin.locator('[data-form="management"] button[type="submit"]').click();
-  await admin.getByText(/^169\.254\./).first().waitFor();
+  await admin.getByRole("status").filter({hasText:"APIPA attribuée"}).waitFor();
+  assert.match(await admin.locator('[data-form="management"] [name="address"]').inputValue(),/^169\.254\./);
   await admin.locator("[name=admin-asset]").selectOption({label:"RTR-DHCP"});
   await admin.getByRole("button",{name:"Ports et IPv4",exact:true}).waitFor();
   await admin.getByRole("button",{name:"PAT entrant",exact:true}).click();
@@ -209,7 +215,8 @@ try{
   await admin.locator("[data-tab=networks]").waitFor();
   await admin.locator("[data-tab=lan]").click();
   await admin.locator("[data-dhcp-renew]").click();
-  await admin.locator(".wifi-admin-ip-status").filter({hasText:"169.254."}).waitFor();
+  await admin.getByRole("status").filter({hasText:"APIPA attribuée"}).waitFor();
+  assert.match(await admin.locator('[data-lan-field="address"]').inputValue(),/^169\.254\./);
   console.log("PASS commandes DHCP de gestion switch et borne, thème "+colorScheme);
   await page.goto("http://127.0.0.1:8766/assembly-park-demo/?v=1.4.14&box=1");
    await admin.locator("[name=admin-asset]").selectOption({label:"BOX01"});
@@ -232,7 +239,11 @@ try{
    console.log("PASS administration Box routeur/bridge, thème "+colorScheme);
    const localModules=moduleRequests.map(u=>new URL(u)).filter(u=>u.pathname.endsWith(".js")&&u.hostname==="127.0.0.1");
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
-  assert.deepEqual(localModules.filter(u=>u.searchParams.get("v")!=="1.4.14").map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  assert.deepEqual(localModules.filter(u=>!u.searchParams.get("v")).map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
+  const urlsFor = name => [...new Set(localModules.filter(u=>u.pathname.endsWith("/"+name)).map(u=>u.search))];
+  assert.deepEqual(urlsFor("archir-icons-v1.js"),["?v=1.0.10"]);
+  for(const name of ["assembly-network-vpn-v1.js","assembly-network-vpn-routes-v1.js"])
+   assert.deepEqual(urlsFor(name),["?v=1.0.10&v26-transit=1"]);
   // A2.6.6 : export/import de la configuration administrative dans le même parc.
   const finalDownload=page.waitForEvent("download");await page.locator("#save").click();
   const finalSaved=await readFile(await (await finalDownload).path());
@@ -627,7 +638,7 @@ try{
   assert.ok(boxes.every(b=>b.scroll<=b.w+1),"Pas de débordement horizontal du bureau");
   assert.ok(mobile?boxes[1].y>boxes[0].y:boxes[1].x>boxes[0].x);
   assert.deepEqual(errors,[]);assert.ok(requests.every(u=>u.startsWith("http://127.0.0.1:8766/")||u.startsWith("blob:")||u.startsWith("data:")));
-  assert.deepEqual(modules.filter(u=>u.pathname.includes("/src/")&&u.searchParams.get("v")!=="1.4.14").map(u=>u.href),[]);
+  assert.deepEqual(modules.filter(u=>u.pathname.includes("/src/")&&!u.searchParams.get("v")).map(u=>u.href),[]);
 
   // A4.2 : poursuivre sur le même parc restauré, sans nouvelle campagne ni nouvelle page.
   const login=async(p,id,secret)=>{await p.locator('[name="identity-account"]').selectOption(id);await p.locator('[name="credential-revision"]').fill(secret);await p.getByRole("button",{name:"Ouvrir la session",exact:true}).click();};
