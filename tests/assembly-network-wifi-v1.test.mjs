@@ -428,3 +428,5 @@ for(const kind of ["router","box"])test("AUD-008 : borne autonome RJ45 directeme
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
  cmd("cable.detach",cable.id,{end:1});cmd("cable.attach",cable.id,{end:1,portId:wanId});assert.equal(domain().success,false);
 });
+
+// Recette groupée AUD-008 sur la branche V25 indépendante.
