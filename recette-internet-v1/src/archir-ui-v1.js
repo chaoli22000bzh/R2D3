@@ -11,8 +11,28 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  search.placeholder="Nom, profil ou lieu";search.style.cssText="width:28ch;flex:1 1 220px;max-width:380px";search.setAttribute("aria-label","Rechercher un équipement");zoom.type="range";zoom.min=50;zoom.max=150;zoom.step=5;zoom.value=100;zoom.style.width="140px";zoom.setAttribute("aria-label","Zoom graphique");
  canvas.style.cssText="overflow:auto;max-height:70vh;border:1px solid #8795a5;border-radius:12px;background:Canvas;color:CanvasText";
  const zoomLabel=el("span","100 %");zoomLabel.style.minWidth="55px";const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,zoomLabel,fit);
+ // Comparaison expérimentale : uniquement dans le banc de recette.
+ const strategyNames=new Map([
+  ["auto","Automatique"],["cloud-top","Internet en haut"],["cloud-center","Internet au centre"],
+  ["hierarchical","Hiérarchique"],["radial","Radial"]
+ ]);
+ const strategySelect=el("select"),strategyLabel=el("label","Stratégie de placement : "),strategyInfo=el("small");
+ strategySelect.setAttribute("aria-label","Stratégie de placement");
+ for(const [value,name] of strategyNames)strategySelect.append(new Option(name,value));
+ strategySelect.value="auto";
+ strategyLabel.append(strategySelect);
+ strategyInfo.setAttribute("aria-live","polite");
+ strategyInfo.style.overflowWrap="anywhere";
+ controls.append(strategyLabel,strategyInfo);
+ const actualNames=new Map([...strategyNames,["tracks","Voies réservées"],["branches","Branches"],["unrouted","Tracé indisponible"]]);
+ function reportStrategy(actual){
+  const fallback=["tracks","branches","unrouted"].includes(actual);
+  const name=actualNames.get(actual)??actual??"Non renseignée";
+  const message="Stratégie utilisée : "+name+(actual?" ("+actual+")":"")+(fallback?" · "+(actual==="unrouted"?"aucun tracé disponible":"placement de secours"):"");
+  if(strategyInfo.textContent!==message)strategyInfo.textContent=message;
+ }
  const verify=el("button","Vérifier la continuité"),via=el("button","Explorer via les switchs");verify.type=via.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
- root.replaceChildren(el("h2","ArchirCore "+ARCHIR_UI_VERSION+" • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,via,result);
+ root.replaceChildren(el("h2","ArchirCore "+ARCHIR_UI_VERSION+" • Vue physique • Recette des placements"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,via,result);
  const logicalButton=el("button","Afficher les VPN"),logical=el("section");
  logicalButton.type="button";logicalButton.setAttribute("aria-expanded","false");
  logical.hidden=true;controls.append(logicalButton);controls.after(logical);
@@ -83,7 +103,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    return rect&&measure(n.name)+(n.switchLevel!=null?86:66)>rect.width;
   });
   if(cached?.topology!==topology||overflows){
-   cached={topology,geometry:layoutPhysicalPark(view,{measure})};
+   cached={topology,geometry:layoutPhysicalPark(view,{measure,strategy:strategySelect.value})};
    layouts.set(level,cached);
   }
   return cached.geometry;
@@ -94,7 +114,8 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const level=zoomLevel();
   zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
   const view=projectSemanticZoom(model,level);
-  const {cards,links,width,height,unrouted}=geometryFor(view,level);
+  const {cards,links,width,height,unrouted,strategy:actualStrategy}=geometryFor(view,level);
+  reportStrategy(actualStrategy);
   const scale=Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
@@ -208,6 +229,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   if(requested&&from.value&&to.value)explore();else{requested=false;draw();}
  }
  function clearExploration(){requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";}
+ strategySelect.onchange=()=>{layouts.clear();draw();};
  search.oninput=draw;
  zoom.oninput=()=>{automaticZoom=false;draw();};
  fit.onclick=()=>{automaticZoom=true;fitRequested=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
