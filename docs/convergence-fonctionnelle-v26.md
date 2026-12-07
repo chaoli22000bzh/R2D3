@@ -52,3 +52,7 @@ Le [banc V26 en ligne](https://c2-banc-convergence-fonctionnelle-v26.russetlake6
 Le 7 décembre 2026, le contrôle HTTPS authentifié a retourné HTTP 200 pour l'entrée du banc, le fichier de révision et les deux ressources Quill. Les empreintes des ressources hébergées correspondent aux fichiers de C2. Chromium a ouvert l'inventaire, la fiche du ticket initial et l'éditeur depuis le Site. La recette groupée a été rejouée sur la distribution statique exacte avant clôture. Le contrôle HTTPS a vérifié le certificat avec le client système. Le Chromium de recette du Site a utilisé une exception locale de vérification du certificat de l'environnement Cloud.
 
 Les développements ont été publiés par lots sur `feat/v26-parc-users-d3` (`6a19a77`, `9d99df2`, `bf8dfaa`). Les commits intermédiaires `2ddd024` et `12f2987` ont été repris dans la convergence. Aucune PR, aucune fusion dans `main`, aucun crédit payant engagé.
+
+## V1.0.1 : ergonomie Quill
+
+Suite à la recette humaine V1.0.0 terminée, correction exclusivement graphique : pictogrammes 15 px, boutons 25 × 26 px (30 × 32 px sur pointeur tactile), groupes compacts et contrôles harmonisés avec les variables de thème C2. Barre repliable sur plusieurs lignes, aucun outil retiré. Version affichée et CSS versionné. Aucun moteur ni bibliothèque Quill modifié. Recette visuelle de cette correction non exécutée.
