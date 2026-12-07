@@ -18,6 +18,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
   if(!authorize(action,copy(p),copy(ctx)))fail('Action non autorisée');
   if(!guard(action,copy(p),copy(ctx),copy(state)))fail('Condition du TP non remplie');
   const s=copy(state), now=String(clock()), id=()=>String(s.next++);
+  if(!Number.isFinite(Date.parse(now)))fail('Horloge invalide');
   let t=s.tickets.find(t=>t.id===p.ticketId);
   const ref=(kind,v)=>{if(v==null||v==='')return null;if(!s.catalogs[kind].some(x=>x.id===v))fail('Référence de catalogue inconnue');return v};
   const assign=v=>v==null?null:tech(v,'N1');
@@ -31,7 +32,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
    if(k==='category'||k==='source')v=ref(k,v);
    if(k==='urgency'||k==='impact')v=level(v);
    if(k==='title')v=required(v);
-   if(['requester','asset'].includes(k)&&v!=null&&typeof v!=='string')fail('Référence invalide');
+   if(['requester','asset'].includes(k)&&v!=null&&(typeof v!=='string'||!v.trim()))fail('Référence invalide');
    if(k==='description'&&typeof v!=='string')fail('Description invalide');
    t[k]=v;
   }t.priority=priority(t.urgency,t.impact)};
@@ -75,6 +76,10 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
   const s=copy(typeof raw==='string'?JSON.parse(raw):raw);
   if(s.version!==1||JSON.stringify(s.scope??null)!==JSON.stringify(instanceScope)||!Number.isSafeInteger(s.next)||s.next<1||!Array.isArray(s.tickets)||!Array.isArray(s.events)||!Number.isSafeInteger(s.revision)||!Array.isArray(s.catalogs?.source)||!Array.isArray(s.catalogs?.category))fail('Sauvegarde invalide');
   const ids=new Set(),occupied=new Set();
+  const date=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+  const optionalDate=v=>v===null||date(v);
+  const refId=v=>v===null||typeof v==='string'&&v.trim().length>0;
+  const provenance=v=>['actor','student','simulated','system'].includes(v);
   for(const t of s.tickets){if(ids.has(t.id)||!statuses.includes(t.status)||typeof t.title!=='string'||!Array.isArray(t.notes)||!Array.isArray(t.escalations)||t.priority!==priority(level(t.urgency),level(t.impact)))fail('Ticket invalide');ids.add(t.id);if(t.status==='En cours'){const a=active(t);if(!actor(a)||occupied.has(a))fail('Occupation invalide');occupied.add(a)}}
   const allIds=new Set();let max=0;
   const unique=(v,prefix)=>{if(typeof v!=='string'||v[0]!==prefix||!Number.isSafeInteger(Number(v.slice(1)))||Number(v.slice(1))<1||String(Number(v.slice(1)))!==v.slice(1)||allIds.has(v))fail('Identifiant invalide');allIds.add(v);max=Math.max(max,Number(v.slice(1)))};
@@ -82,13 +87,15 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
   const nums=new Set();
   for(const t of s.tickets){unique(t.id,'T');if(!Number.isSafeInteger(t.number)||t.number<1||nums.has(t.number)||!actor(t.creator)||!required(t.title))fail('Ticket invalide');nums.add(t.number);
    if(t.assignee!=null)tech(t.assignee,'N1');
+   if(!date(t.createdAt)||!date(t.updatedAt)||!optionalDate(t.assignedAt)||!optionalDate(t.startedAt)||!refId(t.requester)||!refId(t.asset)||typeof t.description!=='string'||![null,'Incident','Demande'].includes(t.type)||!(t.waitReason===null||typeof t.waitReason==='string'))fail('Champs du ticket invalides');
    for(const k of ['source','category'])if(t[k]!=null&&!s.catalogs[k].some(x=>x.id===t[k]))fail('Catalogue référencé absent');
    if(t.previous!=null&&!s.tickets.some(x=>x.id===t.previous&&x.id!==t.id&&x.status==='Clôturé'))fail('Lien invalide');
    if(t.escalation){tech(t.escalation.n2,'N2');if(t.escalation.n1!==t.assignee||t.status==='Clôturé')fail('Escalade invalide')}
-   for(const n of t.notes){unique(n.id,'N');if(!actor(n.author)||!required(n.text))fail('Suivi invalide')}
+   for(const n of t.notes){unique(n.id,'N');if(!actor(n.author)||!required(n.text)||!date(n.createdAt)||!optionalDate(n.modifiedAt)||!provenance(n.provenance))fail('Suivi invalide')}
    if(![null,'fixed','impossible'].includes(t.issue)||t.status==='Résolu'&&t.issue!=='fixed'||t.status==='Clôturé'&&!t.issue)fail('Issue invalide');
   }
-  if(s.next<=max||s.revision!==s.events.length||s.events.some((e,i)=>e.revision!==i+1))fail('Révision invalide');
+  const actions=['create','qualify','assign','start','wait','resume','escalate','return','note.add','note.edit','resolve','impossible','reject','close','catalog.add','catalog.rename','catalog.remove','catalog.move'];
+  if(s.next<=max||s.revision!==s.events.length||s.events.some((e,i)=>e.revision!==i+1||!actions.includes(e.action)||!actor(e.actor)||!provenance(e.provenance)||!date(e.at)||e.ticketId!==null&&!ids.has(e.ticketId)))fail('Révision invalide');
   state=s;emit();
  }
  for(const entry of initialTickets)command('create',entry.payload,entry.context);
