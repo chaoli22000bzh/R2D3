@@ -25,7 +25,7 @@ try {
     import {professionalScenario} from "../recette-archir-v26/assembly-park-demo/archir-professional-fixture.js";
     import {internationalScenario} from "../recette-archir-v26/assembly-park-demo/archir-international-fixture.js";
     import {createAssembly} from "../recette-archir-v26/src/assembly-v1.js";
-    import {mountArchirCore} from "./archir-1.0.11/archir-ui-v1.js";
+    import {mountArchirCore} from "./archir-1.0.12/archir-ui-v1.js";
     mountArchirCore({root:document.getElementById("archir"),assembly:createAssembly({scenario:${park === "international" ? "internationalScenario()" : `professionalScenario(${JSON.stringify(park)})`}})});
    </script>`}));
   await page.goto(park === "nova" ? url.href : harness.href);
@@ -34,7 +34,7 @@ try {
   const slider = root.getByRole("slider",{name:"Zoom graphique"});
   const fit = root.getByRole("button",{name:"Vue complète",exact:true});
   await nav.waitFor();
-  assert.match(await root.getByRole("heading",{level:2}).textContent(),/1\.0\.11/);
+  assert.match(await root.getByRole("heading",{level:2}).textContent(),/1\.0\.12/);
   const measured = [];
   for (const {width,height,theme} of sizes) {
    await page.setViewportSize({width,height});
@@ -66,6 +66,40 @@ try {
     if (frames.scale < 1.5) assert.equal(frames.larger,false,label+" doit maximiser le zoom");
     results.push(Math.round(100*frames.scale));
     if (view === "Géographique") {
+     if (park === "nova") {
+      const countries = root.locator(".archir-geography > details");
+      const geography = async () => root.locator(".archir-geography").evaluate(grid => {
+       const zones = [...grid.children];
+       const position = (element, axis) => element.getBoundingClientRect()[axis];
+       const france = zones.find(zone => zone.firstElementChild.textContent.startsWith("France"));
+       const lyon = [...france.children].find(zone => zone.matches("details") &&
+        zone.firstElementChild.textContent.startsWith("Lyon"));
+       return {
+        beside:zones.some(zone => Math.abs(position(zone,"top")-position(zones[0],"top"))<1 &&
+         position(zone,"left")>position(zones[0],"left")+1),
+        nested:[...lyon.querySelectorAll(":scope > details")].map(room => room.firstElementChild.querySelector("strong").textContent).sort(),
+        cards:[...grid.querySelectorAll("[data-asset-id]")].filter(card => card.checkVisibility()).map(card => card.dataset.assetId).sort()
+       };
+      });
+      const full = await geography();
+      assert.equal(full.cards.length,30);
+      assert.deepEqual(full.nested,["Baie réseau","Bureau Commercial","Bureau Comptabilité","Salle serveurs"]);
+      assert.equal(full.beside,true,"Vue complète place les pays côte à côte");
+      for (const zoom of [55,95,100,150]) {
+       await slider.fill(String(zoom));
+       const result = await geography();
+       assert.deepEqual(result.cards,full.cards,"Équipements visibles à "+zoom+" %");
+       assert.deepEqual(result.nested,full.nested,"Imbrication à "+zoom+" %");
+       if(width>=1024) assert.equal(result.beside,true,"Pays côte à côte à "+zoom+" % / "+width+" px");
+      }
+      const first = countries.first();
+      await first.locator(":scope > summary").click();
+      await slider.fill("95");
+      assert.equal(await first.getAttribute("open"),null);
+      assert.ok((await geography()).cards.length<30);
+      await fit.click();
+      assert.deepEqual((await geography()).cards,full.cards);
+     }
      assert.equal(await root.locator("details[data-place-id]:not([open])").count(),0);
      const place = root.locator("details[data-place-id]").first();
      const value = await slider.inputValue();

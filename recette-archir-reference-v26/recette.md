@@ -54,3 +54,9 @@ Sur l’exécution locale de référence (Chromium, 1440 × 1000), le premier af
 **Vue complète** mesure la largeur et la hauteur du contenu placé dans le cadre. Le zoom retenu est le plus grand pour lequel le cadre tient, par pas de 1 %. Le bouton affiche les équipements en détail dans la vue physique, rouvre les lieux en géographie et réinitialise le filtre VLAN.
 
 En géographie, chaque lieu possède son propre contrôle de repli. Utiliser le curseur ou la molette conserve l’état des lieux. Le test Chromium groupé `node browser-zoom.mjs` couvre Nova Services, Petite entreprise et Entreprise internationale à quatre résolutions en thèmes clair et sombre. Il vérifie l’absence de débordement et le débordement au point de zoom suivant, sauf au maximum du curseur.
+
+## ArchirCore 1.0.12 · géographie
+
+La grille adaptative de la 1.0.10 place de nouveau les pays côte à côte quand la largeur au zoom choisi le permet. Les sites et les salles reprennent leur présentation imbriquée. Le zoom conserve les équipements des lieux ouverts, et **Vue complète** rouvre toute l’arborescence avant le calcul du cadrage.
+
+La recette groupée `node browser-zoom.mjs` vérifie les 30 équipements de Nova Services à 55 %, 95 %, 100 % et 150 %, l’imbrication des salles à Lyon, la disposition des pays, la persistance du repli et le cadrage complet. Le même script exécute les contrôles de non-régression des quatre vues.

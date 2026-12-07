@@ -6,7 +6,7 @@ import {projectGeography,renderGeography} from "./archir-geography-v1.js";
 import {projectVlans} from "../../recette-archir-v26/src/archir-ethernet-v1.js";
 import {renderVlans} from "../../recette-archir-v26/src/archir-vlan-view-v1.js";
 import {projectIpv4,renderIpv4} from "../../recette-archir-v26/src/archir-ipv4-v1.js";
-export const ARCHIR_UI_VERSION="1.0.11";
+export const ARCHIR_UI_VERSION="1.0.12";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -31,8 +31,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-navigation { margin-bottom: 12px; }
   .archir-navigation button[aria-pressed=true] { border-color: #527eab; box-shadow: inset 0 -3px #527eab; }
   .archir-alternate { display: flow-root; box-sizing: border-box; padding: 12px; }
-  details.archir-zone > summary { cursor: pointer; }
-  .archir-place-children { display: grid; gap: 8px; margin-top: 8px; }
+  .archir-geography .archir-zone > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
   .archir-zones { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr));
    align-items: start; gap: 12px; }
   .archir-vlan-links { padding: 0; list-style: none; display: grid; gap: .55rem; }
@@ -44,6 +43,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-vlan-line[data-trunk]::before { border-top: 4px double #527eab; }
   .archir-vlan-line[data-blocked]::before { border-top: 2px dashed #b65b35; }
   .archir-zones > details { grid-column: 1 / -1; }
+  .archir-geography > .archir-zone { grid-column: auto; }
   .archir-zone { min-width: 0; margin: 0; border: 1px solid #8795a5; border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
   .archir-zone > header { font-weight: 600; margin-bottom: 6px; }
   .archir-zone > .archir-zone { margin-top: 8px; border-inline-start-width: 3px; }

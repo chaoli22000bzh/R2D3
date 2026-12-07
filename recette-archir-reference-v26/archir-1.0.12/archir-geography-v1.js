@@ -28,7 +28,7 @@ export function projectGeography(assembly){
 export function renderGeography(container,{model,assetCard,closedPlaces}){
  const d=container.ownerDocument;
  const zones=d.createElement("div");
- zones.className="archir-zones";
+ zones.className="archir-zones archir-geography";
  function render(zone,parent){
   const key=zone.id??"";
   const section=d.createElement("details"),title=d.createElement("summary");
@@ -51,12 +51,7 @@ export function renderGeography(container,{model,assetCard,closedPlaces}){
    for(const asset of zone.assets)cards.append(assetCard(asset.id));
    section.append(cards);
   }
-  if(zone.children.length){
-   const children=d.createElement("div");
-   children.className="archir-place-children";
-   for(const child of zone.children)render(child,children);
-   section.append(children);
-  }
+  for(const child of zone.children)render(child,section);
   parent.append(section);
  }
  for(const zone of model.zones)render(zone,zones);
