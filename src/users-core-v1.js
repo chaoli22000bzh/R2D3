@@ -52,6 +52,26 @@ export function createUsers({initialState,savedState,adapters={}}={}){
    return copy(state.users.filter(u=>(status==="all"||u.active===(status==="active"))&&normalize([u.firstName,u.lastName,...u.accountRefs.map(r=>catalog.get(key(r))??"")].join(" ")).includes(q)));
   },
   usersForAsset:id=>copy(state.users.filter(u=>u.assetIds.includes(id))),
+  setForAsset(assetId,userIds){
+   if(!assets().some(a=>a.id===assetId))throw Error("Équipement indisponible");
+   return change(s=>{
+    const ids=new Set(unique(userIds,required));
+    for(const id of ids)find(s,id);
+    for(const u of s.users){
+     const linked=u.assetIds.includes(assetId);
+     if(!linked&&ids.has(u.id))u.assetIds.push(assetId);
+     else if(linked&&!ids.has(u.id))u.assetIds=u.assetIds.filter(id=>id!==assetId);
+    }
+   });
+  },
+  removeAssetWith(assetId,remove){
+   const next=copy(state);
+   for(const u of next.users)u.assetIds=u.assetIds.filter(id=>id!==assetId);
+   const validated=validate(next);
+   const result=remove();
+   if(result.status==="applied")state=validated;
+   return result;
+  },
   openAgdlp(r){const a=accounts().find(a=>key(a)===key(ref(r)));if(!a||a.engine!=="identity-access"||!adapters.openAgdlp)throw Error("Consultation AGDLP indisponible");return adapters.openAgdlp(ref(a))},
   canOpenAgdlp:r=>r.engine==="identity-access"&&typeof adapters.openAgdlp==="function"
  };

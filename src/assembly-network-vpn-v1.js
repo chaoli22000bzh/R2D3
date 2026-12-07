@@ -96,6 +96,12 @@ export function createAssemblyVpn(registry){
   if(entry)disconnectRemoteVpn(entry.session);
   sessions.delete(clientId);return {success:true};
  }
+ function invalidateRemoval(assetId,wifiDisconnected){
+  for(const [clientId,entry] of sessions){
+   if(clientId===assetId||entry.session.routerId===assetId||
+      wifiDisconnected.some(port=>port.assetId===clientId&&port.portId===entry.portId))disconnect(clientId);
+  }
+ }
  function current(clientId){
   const entry=sessions.get(clientId);
   if(!entry)return fail("disconnected","VPN déconnecté");
@@ -326,5 +332,5 @@ export function createAssemblyVpn(registry){
   }
   return logical;
  }
- return {connect,disconnect,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress,sessionInfo,declaredDestination};
+ return {connect,disconnect,invalidateRemoval,status,remote,site,reach,effectiveDns,links,tunnels,resolveVirtualAddress,sessionInfo,declaredDestination};
 }

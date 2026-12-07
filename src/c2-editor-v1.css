@@ -1,0 +1,16 @@
+.c2-editor { min-width: 0; max-width: 100%; }
+.c2-editor .ql-toolbar.ql-snow, .c2-editor .ql-container.ql-snow { border-color: var(--ctp-border, #8392a5); }
+.c2-editor .ql-container { color: inherit; font: inherit; }
+.c2-editor .ql-editor { min-height: 6rem; overflow-wrap: anywhere; }
+.c2-editor .ql-editor img { max-width: 100%; height: auto; }
+.c2-editor-readonly .ql-container.ql-snow { border: 0; }
+.c2-editor-readonly .ql-editor { min-height: 0; padding: 0; }
+.c2-editor .ql-snow .ql-stroke { stroke: currentColor; }
+.c2-editor .ql-snow .ql-fill, .c2-editor .ql-snow .ql-stroke.ql-fill { fill: currentColor; }
+.c2-editor .ql-snow .ql-picker { color: inherit; }
+.c2-editor .ql-toolbar .ql-picker-options { background: var(--ctp-card, Canvas); color: var(--ctp-text, CanvasText); }
+.c2-editor .ql-toolbar button { color: inherit; }
+.c2-editor .ql-toolbar :is(button,.ql-picker-label):focus-visible { outline: 2px solid currentColor; }
+.c2-editor .ql-toolbar :is(button,.ql-picker-label):hover,
+.c2-editor .ql-toolbar .ql-active { color: var(--ctp-primary, #337ad3); }
+.c2-editor .ql-editor a { color: var(--ctp-primary, #337ad3); }

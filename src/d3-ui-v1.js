@@ -1,35 +1,60 @@
 import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
-export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true}){
+export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate}){
  let selected=null,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
  const ctx=()=>getContext(), name=id=>actors.find(a=>a.id===id)?.label??id??'Non attribué';
- const run=(action,p={})=>{try{const t=core.command(action,p,ctx());if(t){selected=t.id;creating=false;}error='';}catch(e){error=e.message}render()};
+ let editors=[],running=false,dirty=false,alert;
+ const canLeave=()=>!dirty||window.confirm('Abandonner les modifications non enregistrées ?');
+ const run=(action,p={})=>{
+  running=true;
+  try {
+   const t=core.command(action,p,ctx());
+   if(t){selected=t.id;creating=false;}
+   error='';render();
+  } catch(e) { error=e.message;alert.textContent=error; }
+  finally { running=false; }
+ };
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b};
  const field=(parent,label,input)=>{const l=el('label');l.append(el('span',label),input);parent.append(l);return input};
  const input=(value='',multiline=false)=>{const n=el(multiline?'textarea':'input');n.value=value??'';return n};
+ function rich(parent,label,value='',readOnly=false){
+  if(!mountEditor){
+   const text=typeof value==='string'?value:value.ops.map(op=>typeof op.insert==='string'?op.insert:'[Image]').join('');
+   if(readOnly){parent.append(el('p',text));return;}
+   const ctrl=field(parent,label,input(text,true));return ()=>ctrl.value;
+  }
+  const box=el('div');box.className='d3-rich';
+  if(!readOnly)box.append(el('span',label));
+  const target=el('div');box.append(target);parent.append(box);
+  const handle=mountEditor({root:target,value,label,readOnly,onChange:()=>{dirty=true;}});
+  editors.push(handle);
+  return ()=>handle.getValue();
+ }
  const select=(options,value)=>{const s=el('select');for(const [v,l] of options){const o=el('option',l);o.value=v??'';s.append(o)}s.value=value??'';return s};
- const form=(parent,title,submit)=>{const f=el('form');if(title)f.append(el('h3',title));f.onsubmit=e=>{e.preventDefault();submit(f)};parent.append(f);return f};
+ const form=(parent,title,submit)=>{const f=el('form');f.oninput=()=>{dirty=true;};if(title)f.append(el('h3',title));f.onsubmit=e=>{e.preventDefault();submit(f)};parent.append(f);return f};
  const submit=(f,label)=>{const b=el('button',label);b.type='submit';f.append(b)};
  const opt=(items)=>[['','Non renseigné'],...items.map(x=>[x.id,x.label])];
  const showDate=d=>d?new Date(d).toLocaleString('fr-FR'):'';
  const action=(parent,label,a,p={})=>{if(canAct(a,p,ctx()))parent.append(button(label,()=>run(a,p)))};
  function render(){
+  for(const editor of editors)editor.destroy();editors=[];dirty=false;
   const state=core.observe(), t=state.tickets.find(x=>x.id===selected), who=ctx().actorId;
   root.replaceChildren();root.classList.add('d3');root.classList.toggle('d3-home',!t);root.classList.toggle('d3-fiche',!!t);
   root.append(el('h1','Gestion des incidents'));
-  const alert=el('p',error);alert.setAttribute('role','alert');root.append(alert);
+  onNavigate?.(t?'#'+t.number+' '+t.title:null);
+  alert=el('p',error);alert.setAttribute('role','alert');root.append(alert);
   const catalogLabel=(kind,id)=>state.catalogs[kind].find(x=>x.id===id)?.label??'Non renseigné';
-  const refLabel=(adapter,id)=>{const x=adapter.get(id);return x?(x.available?x.label:'Référence indisponible'):'Non renseigné'};
+  const refLabel=(adapter,id)=>{const x=adapter.get(id);return x?(x.available?x.label:'Référence indisponible ('+x.id+')'):'Non renseigné'};
   if(!t){
    const counters=el('div');counters.className='d3-counters';root.append(counters);
    for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',()=>{filter=value;delete columnFilters.status;render()});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>!value||x.status===value).length)));counters.append(b)}
    const toolbar=el('div');toolbar.className='d3-toolbar';root.append(toolbar);
    const search=field(toolbar,'Rechercher',input(query));search.oninput=()=>{query=search.value;renderRows()};
-   if(canAct('create',{},ctx())){const add=button('＋ Ajouter',()=>{creating=!creating;render()});add.className='d3-add';toolbar.append(add)}
+   if(canAct('create',{},ctx())){const add=button('＋ Ajouter',()=>{if(canLeave()){creating=!creating;render()}});add.className='d3-add';toolbar.append(add)}
    const toggle=button(filtersOpen?'Masquer les filtres':'Filtres par colonne',()=>{filtersOpen=!filtersOpen;filters.hidden=!filtersOpen;toggle.textContent=filtersOpen?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(filtersOpen))});toggle.setAttribute('aria-expanded',String(filtersOpen));toolbar.append(toggle);
    toolbar.append(button('Effacer les filtres',()=>{query='';filter='';columnFilters={};render()}));
-   if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc.value,source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=field(f,'Signalement',input('',true));const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1'))));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
+   if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc(),source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=rich(f,'Signalement');const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1'))));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
    const columns=[['number','N°',x=>String(x.number),x=>x.number],['title','Titre',x=>x.title],['status','État',x=>x.status],['updatedAt','Dernière modification',x=>showDate(x.updatedAt),x=>x.updatedAt],['createdAt','Date d’ouverture',x=>showDate(x.createdAt),x=>x.createdAt],['priority','Priorité',x=>priorities[x.priority??0],x=>x.priority??0],['requester','Demandeur',x=>refLabel(adapters.users,x.requester)],['assignee','Technicien',x=>name(x.escalation?.n2??x.assignee)],['category','Catégorie',x=>catalogLabel('category',x.category)]];
    const wrap=el('div');wrap.className='d3-table-wrap';root.append(wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
    for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),()=>{direction=sortKey===key?-direction:1;sortKey=key;render()}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
@@ -39,7 +64,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
   }else{
    const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
    const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
-   const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',()=>{selected=null;error='';render()}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
+   const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',()=>{if(canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
    const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
    const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=actors.find(a=>a.id===who)?.role==='N1';
    detail.append(el('h3','Historique du ticket'));
@@ -53,21 +78,21 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){
     const article=el('article');article.className='d3-history-item'+(item.initial?' d3-history-initial':item.note?' d3-history-note':' d3-history-event');
     const header=el('div');header.className='d3-history-header';const label=el('strong'),mark=el('span',item.initial?'▤':item.note?'✎':'•');mark.setAttribute('aria-hidden','true');label.append(mark,document.createTextNode(item.label));header.append(label,el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')));article.append(header);
-    if(item.text)article.append(el('p',item.text));timeline.append(article);
+    if(item.text)rich(article,'Suivi',item.text,true);timeline.append(article);
     if(item.initial){
-     if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc.value}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=field(f,'Description',input(t.description,true));title.required=true;submit(f,'Enregistrer le signalement')}
-     else if(t.description)article.append(el('p',t.description));
+     if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc()}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=rich(f,'Description',t.description);title.required=true;submit(f,'Enregistrer le signalement')}
+     else if(t.description)rich(article,'Description',t.description,true);
     }
     const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));
-    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v.value}));const v=field(f,'Suivi',input(n.text,true));v.required=true;submit(f,'Enregistrer la modification')}
+    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const v=rich(f,'Suivi',n.text);submit(f,'Enregistrer la modification')}
    }
-   if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,()=>{selected=old.id;render()}))}
+   if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,()=>{if(canLeave()){selected=old.id;render()}}))}
    const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
    const actorsPanel=panel('♟','Acteurs'),assetPanel=panel('▣','Élément du parc'),qualPanel=panel('☷','Qualification');
    const mayAssign=!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx());
    if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(iconButton("M’attribuer le ticket",'＋','primary',()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
    if(t.escalation)actorsPanel.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
-   const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible':'Non renseigné');
+   const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible ('+x.id+')':'Non renseigné');
    // The editable selection is kept in the component; the search text is never an ID.
    function picker(parent,label,adapter,id,lookup,onPick){
     const box=el('div');box.className='d3-picker';parent.append(box);const caption=el('span',label);caption.className='d3-picker-label';box.append(caption);
@@ -115,7 +140,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    }
    if(t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
    if(!bar.children.length)actions.remove();
-   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v.value}));f.className='d3-note-add';const v=field(f,'Suivi',input('',true));v.required=true;submit(f,'Ajouter un suivi')}
+   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v()}));f.className='d3-note-add';const v=rich(f,'Suivi');submit(f,'Ajouter un suivi')}
 
   }
   if(!t&&['catalog.add','catalog.rename','catalog.remove','catalog.move'].some(a=>canAct(a,{},ctx()))){const catalogs=el('details');catalogs.className='d3-catalogs';catalogs.open=catalogsOpen;catalogs.ontoggle=()=>{catalogsOpen=catalogs.open};catalogs.append(el('summary','Catalogues'));root.append(catalogs);
@@ -126,5 +151,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    }
   }
  }
- const unsubscribe=core.subscribe(render);render();return {render,destroy(){unsubscribe();root.replaceChildren()}};
+ const unsubscribe=core.subscribe(()=>{if(!running&&!dirty)render();});
+ render();
+ return {render,canLeave,destroy(){unsubscribe();for(const editor of editors)editor.destroy();root.replaceChildren();root.classList.remove('d3','d3-home','d3-fiche');}};
 }

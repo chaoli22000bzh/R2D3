@@ -1897,22 +1897,28 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   const asset=s.assets[index];
   if(s.raids.some(g=>g.assetId===id))return result(false,"raid_in_use","Dissoudre les grappes RAID avant de supprimer cet équipement.");
   const ports=new Set(asset.ports.map(p=>p.id));
-  if(asset.boxConfig){
-   if(s.cables.some(c=>!c.internalBoxId&&c.ends.some(end=>end&&ports.has(end.portId))))
-    return result(false,"asset_connected","Débrancher les câbles externes avant de supprimer la box.");
-   s.cables=s.cables.filter(c=>c.internalBoxId!==id);
-   s.assets.splice(index,1);s.revision++;
-   return result(true,"asset_removed","Box composite supprimée.",{assetId:id});
+  const connected=s.cables.some(c=>c.internalBoxId!==id&&c.ends.some(e=>e&&ports.has(e.portId)));
+  if(connected)return result(false,"asset_connected",asset.boxConfig
+   ?"Débrancher les câbles externes avant de supprimer la box."
+   :"Débrancher tous les câbles des ports de cet équipement avant de le supprimer.");
+  const wifiDisconnected=[];
+  for(const client of s.assets){
+   if(client.id===id)continue;
+   for(const [portId,config] of Object.entries(client.clientWifi??{})){
+    if(config.association?.apId!==id)continue;
+    delete config.association;
+    bumpVpnPort(client.id,portId);
+    wifiDisconnected.push({assetId:client.id,portId});
+   }
   }
-  // Les câbles sont la source de vérité. Une ancienne copie de
-  // connectedCableIds ne doit pas permettre une suppression dangereuse.
-  if(s.cables.some(c=>c.ends.some(e=>e&&ports.has(e.portId))))
-   return result(false,"asset_connected","Débrancher tous les câbles des ports de cet équipement avant de le supprimer.");
   bumpVpn(id);
-  clearReaders(x=>x.assetId===id);
-  s.detachedDisks.push(...(asset.disks??[]));
+  if(asset.boxConfig)s.cables=s.cables.filter(c=>c.internalBoxId!==id);
+  else{
+   clearReaders(x=>x.assetId===id);
+   s.detachedDisks.push(...(asset.disks??[]));
+  }
   s.assets.splice(index,1);s.revision++;
-  return result(true,"asset_removed","Équipement supprimé. Les câbles et disques restent dans l’inventaire.",{assetId:id});
+  return result(true,"asset_removed",asset.boxConfig?"Box composite supprimée.":"Équipement supprimé. Les câbles et disques restent dans l’inventaire.",{assetId:id,wifiDisconnected});
  }
 
  // Création atomique de la structure d'une box : un actif, deux câbles internes

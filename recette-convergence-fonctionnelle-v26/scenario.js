@@ -30,3 +30,42 @@ export function makeParcScenario(){
  return {format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"convergence-fonctionnelle-v26",scenarioVersion:"1.0.0",registry:r.exportState()};
 }
 export function makeParcAssembly(scenario=makeParcScenario(),savedState){return createAssembly({scenario,savedState});}
+
+export function makeConvergenceScenario(identityTemplate) {
+ const base = makeParcScenario();
+ const registry = createAssetRegistry(base.registry);
+ const required = result => {
+  if (!result.success) throw Error(result.message);
+  return result;
+ };
+ const pc = registry.listAssets().find(a => a.name === "PC01");
+ const sw = registry.listAssets().find(a => a.name === "SW01");
+ const extension = required(registry.addExtension(sw.id,{type:"ethernet-rj45",prefix:"PORT",start:1,count:4})).ports;
+ const hosts = [
+  ["asset-pc01", pc],
+  ...[["asset-pc02","PC02"],["asset-files","SRV-FICHIERS"],["asset-dc01","DC01"],["asset-dc02","DC02"]]
+   .map(([original,name])=>[original,required(registry.createAsset(pc.profileId,{name})).asset])
+ ];
+ for (const [index,[,host]] of hosts.entries()) {
+  const port = host.ports[0];
+  if (index >= 2) required(registry.setAssetField(host.id,"type_ordinateur","Serveur"));
+  required(registry.setAssetInterfaceIpv4(host.id,port.id,{
+   mode:"static",status:"connected",address:"192.168.10."+(20+index),prefix:24,gateway:null,dns:[]
+  }));
+  if (index > 0) {
+   const cable = required(registry.createCable()).cable;
+   required(registry.connectCableEnd(cable.id,0,port.id));
+   required(registry.connectCableEnd(cable.id,1,extension[index-1].id));
+  }
+ }
+ const ids = new Map(hosts.map(([original,host])=>[original,host.id]));
+ const identityScenario = JSON.parse(JSON.stringify(identityTemplate),(_key,value)=>ids.get(value)??value);
+ return {
+  ...base, registry:registry.exportState(),storage:{spaces:[]},
+  identity:{
+   scenario:identityScenario,
+   machines:hosts.map(([,a],index)=>({assetId:a.id,portId:a.ports[0].id,kind:index<2?"computer":"server"})),
+   servers:{"SRV-FICHIERS":ids.get("asset-files")},scanPaths:{}
+  }
+ };
+}

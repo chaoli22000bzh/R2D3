@@ -1085,6 +1085,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(cloudTransaction)cloud.commit();
     if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
    }catch(e){if(cloudTransaction)cloud.rollback();if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
+   if(c.type==="asset.remove"&&vpnRegistry===registry)vpn.invalidateRemoval(target,result.wifiDisconnected);
    applied.add(c.id);
    if(changed){
     revision++;
