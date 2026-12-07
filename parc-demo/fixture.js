@@ -17,6 +17,9 @@ export function makeParcScenario(){
  const pc=must(r.createAsset(desktop.id,{name:"PC01",manufacturer:"Dell",serialNumber:"DEMO-001"})).asset;
  const phone=must(r.createAsset(desktop.id,{name:"MOBILE01"})).asset;
  must(r.setAssetField(phone.id,"type_ordinateur","Smartphone"));
+ const wifi=must(r.addExtension(phone.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1})).ports[0];
+ const mobile=must(r.addExtension(phone.id,{type:"cellular",prefix:"SIM",start:1,count:1,digits:1})).ports[0];
+ must(r.setAssetCellular(phone.id,mobile.id,{sim:"5G",active:true}));
  must(r.setAssetField(pc.id,"type_ordinateur","PC fixe"));
  const network=must(r.createAsset(sw.id,{name:"SW01",manufacturer:"Cisco"})).asset;
  must(r.createAsset(printer.id,{name:"IMP01",manufacturer:"Brother"}));
@@ -24,6 +27,6 @@ export function makeParcScenario(){
  must(r.moveAssetToPlace(pc.id,office.id));
  const cable=must(r.createCable()).cable;
  must(r.connectCableEnd(cable.id,0,pc.ports[0].id));must(r.connectCableEnd(cable.id,1,network.ports[0].id));
- return {format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"parc-v1-recette",scenarioVersion:"1.0.0",registry:r.exportState()};
+ return {format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"parc-v1-recette",scenarioVersion:"1.0.3",registry:r.exportState()};
 }
 export function makeParcAssembly(scenario=makeParcScenario(),savedState){return createAssembly({scenario,savedState});}
