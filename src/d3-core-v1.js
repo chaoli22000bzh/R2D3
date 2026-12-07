@@ -6,15 +6,15 @@ const fail = m => { throw new Error(m); };
 const required = x => typeof x === 'string' && x.trim() ? x.trim() : fail('Texte obligatoire');
 const level = x => x == null ? null : [1,2,3].includes(x) ? x : fail('Niveau invalide');
 export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize=()=>false,allowImpossible=false,allowN2Finish=false,canClose=()=>true,guard=()=>true,prioritySort=false,initialTickets=[],scope=null}={}) {
- const people=copy(actors), actor=id=>people.find(a=>a.id===id);
- const blank={version:1,scope:copy(scope),next:1,revision:0,catalogs:{source:sources.map((label,i)=>({id:'s'+(i+1),label})),category:[]},tickets:[],events:[]};
+ const instanceScope=copy(scope), people=copy(actors), actor=id=>people.find(a=>a.id===id);
+ const blank={version:1,scope:copy(instanceScope),next:1,revision:0,catalogs:{source:sources.map((label,i)=>({id:'s'+(i+1),label})),category:[]},tickets:[],events:[]};
  let state=copy(blank); const listeners=new Set();
  const emit=()=>{for(const f of listeners)try{f(copy(state));}catch{}};
  const active=t=>t.escalation?.n2 ?? t.assignee;
  const busy=(s,id,except)=>s.tickets.some(t=>t.id!==except && t.status==='En cours' && active(t)===id);
  const tech=(id,role)=>{if(!actor(id)||actor(id).role!==role)fail('Technicien invalide');return id};
  function command(action,p={},ctx={}) {
-  const who=actor(ctx.actorId); if(!who)fail('Acteur inconnu');
+  const who=actor(ctx.actorId); if(!who)fail('Acteur inconnu'); if(!['actor','student','simulated','system'].includes(ctx.provenance??'actor'))fail('Provenance invalide');
   if(!authorize(action,copy(p),copy(ctx)))fail('Action non autorisée');
   if(!guard(action,copy(p),copy(ctx),copy(state)))fail('Condition du TP non remplie');
   const s=copy(state), now=String(clock()), id=()=>String(s.next++);
@@ -52,7 +52,7 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
    if(!t||t.status==='Clôturé')fail('Ticket absent ou clôturé');
    switch(action){
     case 'qualify':if(who.role!=='N1')fail('Qualification réservée au N1');qualify();break;
-    case 'assign':if(t.escalation)fail('Escalade active');{const a=assign(p.assignee);if(t.status==='En cours')available(a);t.assignee=a;t.assignedAt=now;}break;
+    case 'assign':status('Nouveau','En cours','En attente');if(t.escalation)fail('Escalade active');{const a=assign(p.assignee);if(t.status==='En cours')available(a);if(t.status==='En attente'&&!a)fail('Affectation requise pour reprendre');t.assignee=a;t.assignedAt=now;}break;
     case 'start':status('Nouveau');current();available(who.id);t.startedAt=now;change('En cours');break;
     case 'wait':status('En cours');current();t.waitReason=required(p.reason);change('En attente');break;
     case 'resume':status('En attente');current();available(who.id);t.waitReason=null;t.issue=null;change('En cours');break;
@@ -61,19 +61,19 @@ export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize
     case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:required(p.text),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
     case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');n.text=required(p.text);n.modifiedAt=now;}break;
     case 'resolve':status('En cours');finish();t.issue='fixed';change('Résolu');break;
-    case 'impossible':status('En cours');finish();if(!allowImpossible)fail('Issue indisponible');t.issue='impossible';if(p.reason){t.waitReason=required(p.reason);change('En attente');}else{t.waitReason=null;change('En attente');}break;
+    case 'impossible':status('En cours');finish();if(!allowImpossible)fail('Issue indisponible');t.issue='impossible';if(p.reason){t.waitReason=required(p.reason);change('En attente');}else{t.waitReason=null;}break;
     case 'reject':status('Résolu');available(active(t));t.issue=null;change('En cours');break;
     case 'close':finish();if(t.status!=='Résolu'&&!(t.issue==='impossible'&&['En cours','En attente'].includes(t.status)))fail('Issue requise');if(!canClose(copy(t),copy(ctx)))fail('Clôture non autorisée par le TP');if(t.escalation){t.escalations.push({...t.escalation,closedAt:now});t.escalation=null;}change('Clôturé');break;
     default:fail('Action inconnue');
    }
    t.updatedAt=now;
   }
-  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?null:copy(p)});
+  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?{noteId:action==='note.add'?t.notes.at(-1).id:p.noteId}:copy(p)});
   state=s;emit();return t?copy(t):null;
  }
  function restore(raw){
   const s=copy(typeof raw==='string'?JSON.parse(raw):raw);
-  if(s.version!==1||JSON.stringify(s.scope??null)!==JSON.stringify(scope)||!Number.isSafeInteger(s.next)||s.next<1||!Array.isArray(s.tickets)||!Array.isArray(s.events)||!Number.isSafeInteger(s.revision)||!Array.isArray(s.catalogs?.source)||!Array.isArray(s.catalogs?.category))fail('Sauvegarde invalide');
+  if(s.version!==1||JSON.stringify(s.scope??null)!==JSON.stringify(instanceScope)||!Number.isSafeInteger(s.next)||s.next<1||!Array.isArray(s.tickets)||!Array.isArray(s.events)||!Number.isSafeInteger(s.revision)||!Array.isArray(s.catalogs?.source)||!Array.isArray(s.catalogs?.category))fail('Sauvegarde invalide');
   const ids=new Set(),occupied=new Set();
   for(const t of s.tickets){if(ids.has(t.id)||!statuses.includes(t.status)||typeof t.title!=='string'||!Array.isArray(t.notes)||!Array.isArray(t.escalations)||t.priority!==priority(level(t.urgency),level(t.impact)))fail('Ticket invalide');ids.add(t.id);if(t.status==='En cours'){const a=active(t);if(!actor(a)||occupied.has(a))fail('Occupation invalide');occupied.add(a)}}
   const allIds=new Set();let max=0;
