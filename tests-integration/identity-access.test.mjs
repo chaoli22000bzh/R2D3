@@ -511,9 +511,11 @@ for(const [medium,pcMedium,mfcMedium] of mediaCases)test("A4.3 : dossiers et fic
 });
 
 import {configureRouterPort} from "../src/router-interfaces-v1.js";
-import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
+import {configureSiteVpn,upsertSiteVpn} from "../src/router-vpn-site-v01.js";
+import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
 
-test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services et reprise",()=>{
+for(const mode of ["historique","transit","nomades"])test("AUD-023 / R-VPN-09 : SMB, AD et Outlook natifs · "+mode,()=>{
+ const transit=mode!=="historique",nomade=mode==="nomades",pool={network:"10.78.0.0",prefix:29};
  const registry=createAssetRegistry(undefined,{explicitInternet:true});
  const ok=r=>{assert.equal(r.success,true,JSON.stringify(r));return r;};
  const profile=ok(registry.createProfile("Ordinateur")).profile;
@@ -547,8 +549,13 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  wire(a.ports[1],sa.ports[0]);wire(b.ports[1],sb.ports[0]);
  const remote=[...assets.slice(2),mail,dns];
  for(const [i,x] of assets.slice(0,2).entries()){
-  wire(port(x),sa.ports[i+1]);
-  ok(registry.setAssetInterfaceIpv4(x.id,port(x).id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:"192.168.10.1",dns:["192.168.20.53"]}));
+  if(nomade){
+   wire(port(x),ok(registry.addInternetPort("ethernet-rj45")).port);
+   ok(registry.setAssetInterfaceIpv4(x.id,port(x).id,{mode:"static",status:"connected",address:i?"96.81.10.20":"97.15.10.44",prefix:24,gateway:i?"96.81.10.1":"97.15.10.1",dns:[]}));
+  }else{
+   wire(port(x),sa.ports[i+1]);
+   ok(registry.setAssetInterfaceIpv4(x.id,port(x).id,{mode:"static",status:"connected",address:"192.168.10."+(20+i),prefix:24,gateway:"192.168.10.1",dns:["192.168.20.53"]}));
+  }
  }
  for(const [i,x] of remote.entries()){
   wire(port(x),sb.ports[i+1]);
@@ -556,18 +563,34 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  }
  const wa=ok(registry.addInternetPort("ethernet-rj45")).port,wb=ok(registry.addInternetPort("ethernet-fibre")).port;
  wire(port(a),wa);const cutCable=wire(port(b),wb);
- for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])
-  ok(configureSiteVpn(registry,router.id,{wanPortId:port(router).id,lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"audit-vpn",enabled:true}));
+ if(!transit){
+  for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])
+   ok(configureSiteVpn(registry,router.id,{wanPortId:port(router).id,lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"audit-vpn",enabled:true}));
+ }else{
+  const c=routerOf("RTR-TRANSIT","ethernet-rj45","95.15.10.44","95.15.10.1","192.168.30.1");
+  wire(port(c),ok(registry.addInternetPort("ethernet-rj45")).port);
+  const local=[{network:"192.168.10.0",prefix:24},...(nomade?[pool]:[])],remote=[{network:"192.168.20.0",prefix:24}];
+  const put=(router,peerAddress,localNetworks,remoteNetworks)=>ok(upsertSiteVpn(registry,router.id,{
+   wanPortId:port(router).id,lanPortIds:[router.ports[1].id],peerAddress,localNetworks,remoteNetworks,sharedKey:"audit-vpn-transit",enabled:true
+  }));
+  put(a,"95.15.10.44",local,remote);put(c,"93.15.10.44",remote,local);
+  put(c,"94.81.10.20",local,remote);put(b,"95.15.10.44",remote,local);
+  if(nomade)ok(configureRemoteVpn(registry,a.id,{wanPortId:port(a).id,lanPortId:a.ports[1].id,
+   vpnNetwork:pool.network,vpnPrefix:pool.prefix,dnsServers:["192.168.20.53"],transport:{protocol:"udp",port:37114},
+   accounts:["alice","bob"].map(username=>({username,password:"demo",enabled:true})),enabled:true}));
+ }
  const email="julie@atelier.test",host="mail.atelier.test";
  const account={id:"audit-mail",email,type:"imap",incomingHost:host,incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"demo-mail",outgoingHost:host,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"demo-mail"};
- const {id:ignoreId,email:ignoreEmail,type:ignoreType,...settings}=account;
+ const pop={...account,id:"audit-pop",email:"pop@atelier.test",type:"pop3",incomingPort:"995",incomingUsername:"pop@atelier.test",outgoingUsername:"pop@atelier.test"};
+ const m365={id:"audit-m365",email:"m365@atelier.test",type:"m365",username:"m365@atelier.test",password:"demo-365"};
+ const mailAccounts=[account,pop,m365].map(({id,email,type,...settings})=>({email,type,settings}));
  ok(registry.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:host,type:"A",value:"192.168.20.50",ttl:120}]}]}));
  let raw=JSON.stringify(identityTemplate);
  for(let i=0;i<templateIds.length;i++)raw=raw.replaceAll('"'+templateIds[i]+'"','"'+assets[i].id+'"');
  const native=JSON.parse(raw);
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"audit-app-vpn",scenarioVersion:"1",registry:registry.exportState(),storage:{spaces:[]},
   identity:{scenario:native,machines:assets.map((x,i)=>({assetId:x.id,portId:port(x).id,kind:i<2?"computer":"server"})),servers:{"SRV-FICHIERS":assets[2].id},scanPaths:{}},
-  mail:{outlook:true,servers:[{assetId:mail.id,portId:port(mail).id,hostNames:[host],scenario:{accounts:[{email,type:"imap",settings}],messages:[]}}],sources:[],smtpConfig:{},receivers:[{assetId:assets[0].id,portId:port(assets[0]).id,serverId:mail.id,email}]}};
+  mail:{outlook:true,servers:[{assetId:mail.id,portId:port(mail).id,hostNames:[host],scenario:{accounts:mailAccounts,messages:[]}}],sources:[],smtpConfig:{},receivers:[{assetId:assets[0].id,portId:port(assets[0]).id,serverId:mail.id,email}]}};
  const build=savedState=>createAssembly({scenario,identityModule,resolveSmbCredential:()=>null,savedState});
  let h=build(),seq=0;
  const dispatch=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"audit-vpn-"+(++seq),type,targetId,params});
@@ -577,9 +600,18 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  const q=request=>h.query({type:"identity.query",request});
  const service=(x,service,enabled)=>apply("network.setApplicationService",x.id,{portId:port(x).id,service,enabled});
  const ping=x=>h.query({type:"network.ping",sourceId:assets[0].id,sourcePortId:port(assets[0]).id,targetId:x.id,targetPortId:port(x).id});
+ const vpnStatus=x=>h.query({type:"network.vpn.remote.status",clientId:x.id});
+ const join=()=>{
+  if(!nomade)return;
+  for(const [i,username] of ["alice","bob"].entries())apply("network.vpn.remote.connect",assets[i].id,{
+   clientPortId:port(assets[i]).id,routerId:a.id,serverAddress:"93.15.10.44",protocol:"udp",port:37114,username,password:"demo"
+  });
+  assert.notEqual(vpnStatus(assets[0]).session.vpnAddress,vpnStatus(assets[1]).session.vpnAddress);
+ };
+ join();
  assert.equal(h.query({type:"network.layer2",sourceId:a.id,sourcePortId:port(a).id,targetId:b.id,targetPortId:port(b).id}).success,false);
  service(assets[2],"smb",true);service(assets[3],"ad-ds",true);service(assets[4],"ad-ds",true);
- service(mail,"smtp",true);service(mail,"imap",true);
+ service(mail,"smtp",true);service(mail,"imap",true);service(mail,"pop3",true);service(mail,"m365",true);
  const domain=()=>q({type:"domain.status",sourceMachineId:assets[0].id});
  assert.equal(ok(domain()).data.directoryAvailable,true);ok(ping(assets[2]));ok(ping(mail));
  const session=accepted("session.open",{machineId:assets[0].id,accountId:"account-2",credentialRevision:0}).session;
@@ -603,6 +635,11 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
  service(mail,"smtp",false);ok(ping(mail));assert.notEqual(outlook("send",{to:email,subject:"Refus SMTP",body:"VPN"}).status,"applied");ok(messages());service(mail,"smtp",true);
  service(mail,"imap",false);ok(ping(mail));assert.equal(messages().success,false);service(mail,"imap",true);
  assert.deepEqual(savedMail(),initialMail);
+ if(nomade){
+  const check=ping(assets[2]);assert.equal(check.source.sessionId,vpnStatus(assets[0]).session.sessionId);
+  const inverse=h.query({type:"network.pingAddress",sourceId:assets[2].id,sourcePortId:port(assets[2]).id,address:vpnStatus(assets[0]).session.vpnAddress});
+  assert.equal(inverse.success,true);assert.equal(inverse.target.assetId,assets[0].id);
+ }
  const good=registry.getAsset(b.id).routerConfig;
  const configure=config=>apply("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[config]});
  const refuse=()=>{
@@ -617,14 +654,24 @@ test("AUD-023 : SMB, AD et Outlook natifs via VPN Internet cuivre/LC, services e
   assert.notEqual(outlook("send",{to:email,subject:"Refus VPN",body:"VPN"}).status,"applied");
   assert.deepEqual(h.exportState(),before);
  };
- configure({...good,siteVpn:{...good.siteVpn,enabled:false}});refuse();
- configure({...good,siteVpn:{...good.siteVpn,sharedKey:"incorrecte"}});refuse();
+ const tunnelChange=patch=>transit?{...good,siteVpns:good.siteVpns.map(t=>({...t,...patch}))}:{...good,siteVpn:{...good.siteVpn,...patch}};
+ configure(tunnelChange({enabled:false}));refuse();
+ configure(tunnelChange({sharedKey:"incorrecte"}));refuse();
  configure(good);apply("cable.detach",cutCable.id,{end:1});refuse();
  const saved=h.exportState();h=build(saved);assert.deepEqual(h.exportState(),saved);refuse();
- apply("cable.attach",cutCable.id,{end:1,portId:wb.id});
+ apply("cable.attach",cutCable.id,{end:1,portId:wb.id});join();
  assert.equal(ok(domain()).data.directoryAvailable,true);assert.equal(read().data.file.content,"preuve");assert.equal(ok(messages()).messages.length,2);
  accepted("smb.fileUpdate",{...common,fileId:file.id,content:"Reprise"},session.id);
  mailOk("send",{to:email,subject:"Reprise",body:"VPN"});
  assert.equal(ok(messages()).messages.length,4);assert.equal(read().data.file.content,"Reprise");
- const final=h.exportState();h=build(final);assert.deepEqual(h.exportState(),final);assert.equal(read().data.file.content,"Reprise");assert.equal(ok(messages()).messages.length,4);
+ const final=h.exportState();h=build(final);assert.deepEqual(h.exportState(),final);join();assert.equal(read().data.file.content,"Reprise");assert.equal(ok(messages()).messages.length,4);
+ for(const cfg of [pop,m365]){
+  mailOk("validate",{},cfg);mailOk("send",{to:cfg.email,subject:cfg.type,body:"VPN"},cfg);
+  const list=()=>h.query({type:"outlook.messages",targetId:assets[0].id,sessionId:session.id,email:cfg.email});
+  assert.equal(ok(list()).messages.length,2);
+  service(mail,cfg.type,false);assert.equal(list().success,false);service(mail,cfg.type,true);
+  const before=structuredClone(savedMail());configure(tunnelChange({enabled:false}));
+  assert.equal(list().success,false);assert.notEqual(outlook("send",{to:cfg.email,subject:"Refus",body:"VPN"},cfg).status,"applied");
+  assert.deepEqual(savedMail(),before);configure(good);assert.equal(ok(list()).messages.length,2);
+ }
 });
