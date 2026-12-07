@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+const browser=await chromium.launch();
+try{
+for(const [colorScheme,viewport] of [["light",{width:1366,height:900}],["dark",{width:390,height:844}]]){
+ const page=await browser.newPage({colorScheme,viewport});
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto("http://127.0.0.1:8766/assembly-park-demo/");
+ await page.locator("#inventory [name=asset-name]").waitFor({state:"attached"});
+ await page.evaluate(async()=>{
+  const load=n=>import("/src/"+n+".js?v=1.4.14");
+  const {createAssetRegistry}=await load("asset-profiles");
+  const {mountSwitchAdmin}=await load("switch-admin-ui-v1");
+  const {mountBoxAdmin}=await load("box-admin-ui-v1");
+  const {mountWifiAdmin}=await load("wifi-admin-ui-v1");
+  const {createWifiAccessPoint}=await load("wifi-ap-v1");
+  const {addSwitchVlan}=await load("vlan-v1");
+  const {createRouter}=await load("router-interfaces-v1");
+  const {mountRouterAdmin}=await load("router-admin-ui-v1");
+  const {getSwitchDhcpConfig}=await load("switch-dhcp-service-v1");
+  const {getRouterDhcpConfig}=await load("router-dhcp-service-v1");
+  const ok=r=>{if(!r.success)throw Error(JSON.stringify(r));return r;};
+  const r=createAssetRegistry(),p=ok(r.createProfile("Switch L3")).profile;
+  ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:4}));
+  for(const c of ["ethernet-switching","vlan","inter-vlan-routing","dhcp-server"])ok(r.setProfileNetworkCapability(p.id,c,true));
+  const sw=ok(r.createAsset(p.id,{name:"SW-L3"})).asset;ok(addSwitchVlan(r,sw.id,10,"Compta"));
+  const box=ok(r.createBoxComposite("BOX-01")).asset,ap=ok(createWifiAccessPoint(r)).asset,rt=ok(createRouter(r)).asset;
+  document.body.innerHTML='<main style="display:block"><article id="switch"></article><article id="box"></article><article id="router"></article><article id="wifi"></article></main>';
+  mountSwitchAdmin({root:document.querySelector("#switch"),registry:r,assetId:sw.id});
+  mountBoxAdmin({root:document.querySelector("#box"),registry:r,assetId:box.id});
+  mountRouterAdmin({root:document.querySelector("#router"),registry:r,assetId:rt.id});
+  mountWifiAdmin({root:document.querySelector("#wifi"),registry:r,assetId:ap.id,managementDhcp:false});
+  window.readAudit=()=>({sw:getSwitchDhcpConfig(r,sw.id),router:getRouterDhcpConfig(r,rt.id),lan:r.getAsset(box.id).boxConfig.lan,boxSsids:r.getAsset(box.id).boxConfig.wifi.ssids.length,apSsids:r.getAsset(ap.id).wifiConfig.ssids.length});
+ });
+ const read=()=>page.evaluate(()=>window.readAudit());
+ const sw=page.locator("#switch"),box=page.locator("#box"),rt=page.locator("#router"),wifi=page.locator("#wifi");
+ await sw.locator('[data-page="dhcp"]').click();
+ const state=sw.locator('form[data-form="dhcp-service"]');
+ await state.locator('[name="enabled"]').check();await state.locator('button[type="submit"]').click();
+ assert.equal((await read()).sw.enabled,true);assert.equal((await read()).sw.pools.length,0);
+ await sw.locator('[data-dhcp-new]').click();
+ const pool=sw.locator('form[data-form="dhcp-pool"]');
+ await pool.locator('[name="vlanNumber"]').selectOption("10");
+ await pool.locator('[name="start"]').fill("192.168.10.100");
+ await pool.locator('[name="end"]').fill("192.168.10.120");
+ await pool.locator('[name="gateway"]').fill("");await pool.locator('[name="dns1"]').fill("");await pool.locator('[name="dns2"]').fill("");
+ await pool.locator('[value="save"]').click();
+ assert.equal((await read()).sw.pools[0]?.gateway,null);assert.deepEqual((await read()).sw.pools[0]?.dns,[]);
+ page.on("dialog",d=>d.accept());
+ await pool.locator('[value="delete"]').click();
+ assert.equal((await read()).sw.pools.length,0);assert.equal((await read()).sw.enabled,true);
+ await box.locator('[data-page="lan"]').click();
+ const lan=box.locator('form[data-form="box-lan"]');
+ for(const key of ["gateway","dns1","dns2"])await lan.locator('[name="'+key+'"]').fill("");
+ await lan.locator('button[type="submit"]').click();
+ assert.equal((await read()).lan.pools[0]?.gateway,null);assert.deepEqual((await read()).lan.pools[0]?.dns,[]);
+ for(const key of ["start","end"])await lan.locator('[name="'+key+'"]').fill("");
+ await lan.locator('button[type="submit"]').click();assert.equal((await read()).lan.pools.length,0);assert.equal((await read()).lan.dhcpEnabled,true);
+ await rt.locator('[data-page="dhcp"]').click();
+ const rs=rt.locator('form[data-form="router-dhcp-state"]');
+ await rs.locator('[name="enabled"]').check();await rs.locator('button[type="submit"]').click();
+ assert.equal((await read()).router.enabled,true);assert.equal((await read()).router.pools.length,0);
+ await box.locator('[data-page="wifi"]').click();
+ for(let i=(await read()).boxSsids;i<17;i++)await box.locator('[data-action="ssid-add"]').click();
+ assert.equal((await read()).boxSsids,17);
+ const tab=wifi.locator('[data-tab="wifi"]');
+ if(await tab.count())await tab.click();
+ const add=wifi.locator('[data-add-ssid]');
+ if(!await add.isVisible()){const tabs=wifi.locator('[data-tab]');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();if(await add.isVisible())break;}}
+ for(let i=(await read()).apSsids;i<17;i++)await add.click();
+ await wifi.locator('[data-save]').click();assert.equal((await read()).apSsids,17);
+ assert.deepEqual(errors,[]);
+ console.log("V25 DHCP/SSID Chromium OK:",colorScheme,viewport.width);
+ await page.close();
+}
+}finally{await browser.close();}
