@@ -48,3 +48,40 @@
 .d3-home .d3-catalog-row input{width:24ch;max-width:100%;min-height:34px;padding:5px 8px}
 .d3-home .d3-catalog-row button{min-height:34px;font-size:13px;margin:0;padding:5px 8px;white-space:nowrap}
 @media(max-width:700px){.d3.d3-home{padding:var(--ctp-tp-gutter,12px)}.d3-home .d3-counter{min-height:72px;padding:7px}.d3-home .d3-counter>span{font-size:12px;gap:4px}.d3-home .d3-counter-icon{width:20px;height:20px;font-size:14px}.d3-home .d3-toolbar label{flex-basis:100%}.d3-home .d3-catalog-row input{flex:0 1 auto}}
+
+/* D3 1.0.3: fiche uniquement, identité C2. */
+.d3.d3-fiche{--d3-bg:var(--ctp-panel,#fff);--d3-fg:var(--ctp-text,#182230);--d3-border:var(--ctp-line,#e7eaf0);--d3-panel:var(--ctp-panel2,#fafbfc);--d3-accent:var(--ctp-accent,#1769e0);background:var(--ctp-page,#f5f7fa);font:15px/1.45 Arial,sans-serif;padding:var(--ctp-tp-gutter,18px)}
+.d3-fiche .d3-ticket-heading{align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--d3-border);border-radius:9px;background:var(--d3-bg)}
+.d3-fiche .d3-ticket-heading h2{flex:1 1 14rem;margin:0;font-size:19px}
+.d3-fiche .d3-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--chip);border-radius:7px;padding:3px 6px;font-size:12px;font-weight:700;line-height:1.3;background:color-mix(in srgb,var(--chip) 10%,var(--ctp-panel,#fff));color:var(--ctp-text,#182230)}
+.d3-fiche .d3-chip:before{content:'';width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--chip)}
+.d3-fiche .d3-detail-layout{gap:12px}
+.d3-fiche .d3-detail-layout>section{background:var(--d3-bg)}
+.d3-fiche .d3-detail-layout>aside{display:grid;gap:10px;border:0;padding:0}
+.d3-fiche .d3-side-panel{margin:0;padding:10px 12px;background:var(--d3-bg);border-radius:9px}
+.d3-fiche .d3-side-panel h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding-bottom:7px;border-bottom:1px solid var(--d3-border)}
+.d3-fiche .d3-panel-icon{display:inline-grid;place-items:center;width:25px;height:25px;border:1px solid var(--d3-border);border-radius:6px;color:var(--d3-accent);font-size:17px}
+.d3-fiche .d3-side-panel form,.d3-fiche .d3-signal-form{border:0;background:transparent;padding:0;margin:0}
+.d3-fiche .d3-side-panel label,.d3-fiche .d3-signal-form label{margin:5px 0}
+.d3-fiche .d3-side-panel input,.d3-fiche .d3-side-panel select,.d3-fiche .d3-side-panel button,.d3-fiche .d3-signal-form input,.d3-fiche .d3-signal-form button{min-height:36px;padding:6px 8px;font-size:14px}
+.d3-fiche .d3-side-panel input,.d3-fiche .d3-side-panel select,.d3-fiche .d3-signal-form input,.d3-fiche .d3-signal-form textarea{background:var(--ctp-field-bg,#fff);color:var(--ctp-field-text,#172033);border-color:var(--ctp-field-border,#d7dce5)}
+.d3-fiche .d3-side-panel select{width:auto;max-width:100%}
+.d3-fiche .d3-field-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.d3-fiche .d3-field-pair label,.d3-fiche .d3-field-pair p{min-width:0}
+.d3-fiche .d3-field-pair p span{display:block}
+.d3-fiche .d3-field-pair select{width:100%}
+.d3-fiche .d3-inline-form{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
+.d3-fiche .d3-inline-form label{flex:1 1 10rem}
+.d3-fiche .d3-inline-form select{width:100%}
+.d3-fiche .d3-side-panel p{margin:6px 0}
+.d3-fiche .d3-picker{position:relative;margin:7px 0}
+.d3-fiche .d3-picker-label{display:block;font-weight:600}
+.d3-fiche .d3-picker-choice{width:100%;text-align:left;margin:3px 0;background:var(--ctp-choice-bg,#fff);color:var(--ctp-choice-text,#172033)}
+.d3-fiche .d3-picker-popup{border:1px solid var(--ctp-field-border,#d7dce5);border-radius:7px;padding:6px;background:var(--d3-bg)}
+.d3-fiche .d3-picker-popup[hidden]{display:none}
+.d3-fiche .d3-picker-results{max-height:190px;overflow:auto;display:grid;gap:3px;margin-top:5px}
+.d3-fiche .d3-picker-results button{width:100%;text-align:left;margin:0}
+.d3-fiche .d3-picker-results small{padding:4px;color:var(--ctp-muted,#6b7280)}
+.d3-fiche .d3-priority-display{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.d3-fiche .d3-signal-form textarea{min-height:70px}
+@media(max-width:700px){.d3.d3-fiche{padding:var(--ctp-tp-gutter,12px)}.d3-fiche .d3-ticket-heading h2{flex-basis:100%}}
