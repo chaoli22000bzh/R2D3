@@ -1,0 +1,30 @@
+name: Recette Chromium groupée V25
+on:
+  push:
+    branches: [recette/v25-chromium-grouped]
+    paths:
+      - '.github/workflows/recette-v25-grouped-temp.yml'
+      - 'tests/browser-v25-*.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory . > /tmp/v25-http.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8766/assembly-park-demo/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: ARP, Wi-Fi et impression
+        run: node tests/browser-v25-audit.mjs
+      - name: DHCP et SSID
+        if: always()
+        run: node tests/browser-v25-dhcp-limits.mjs
