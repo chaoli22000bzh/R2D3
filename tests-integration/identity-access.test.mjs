@@ -627,6 +627,10 @@ for(const mode of ["historique","transit","nomades"])test("AUD-023 / R-VPN-09 : 
  assert.notEqual(outlook("validate",{}, {...account,incomingPassword:"incorrect"}).status,"applied");
  mailOk("validate");mailOk("send",{to:email,subject:"Initial",body:"VPN"});
  assert.equal(ok(messages()).messages.length,2);
+ const localProfile=()=>ok(h.query({type:"outlook.profile",targetId:assets[0].id,sessionId:session.id})).projection;
+ const cache=ok(messages()).messages;
+ apply("outlook.profile.save",assets[0].id,{sessionId:session.id,projection:{...localProfile(),cache}});
+ assert.deepEqual(localProfile().cache,cache);
  const initialMail=structuredClone(savedMail());
  service(assets[2],"smb",false);ok(ping(assets[2]));assert.equal(read().code,"service_unavailable");service(assets[2],"smb",true);
  service(assets[3],"ad-ds",false);assert.equal(domain().data.controllerAssetId,assets[4].id);
@@ -650,6 +654,7 @@ for(const mode of ["historique","transit","nomades"])test("AUD-023 / R-VPN-09 : 
   assert.equal(unavailable.data.directoryAvailable,false);
   assert.equal(unavailable.data.controllerAssetId,null);
   assert.equal(read().success,false);assert.equal(messages().success,false);
+  assert.deepEqual(localProfile().cache,cache);
   assert.notEqual(identity("smb.fileUpdate",{...common,fileId:file.id,content:"Refus"},session.id).status,"applied");
   assert.notEqual(outlook("send",{to:email,subject:"Refus VPN",body:"VPN"}).status,"applied");
   assert.deepEqual(h.exportState(),before);

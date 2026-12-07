@@ -55,7 +55,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
   e.preventDefault();const f=e.target.elements;
   const credentials={serverAddress:f.serverAddress.value.trim(),username:f.username.value.trim(),password:f.password.value};
   const result=ipHost?ipHost.connect({routerId,clientId,credentials}):connectRemoteVpn(registry,routerId,clientId,addresses(),credentials);
-  if(result.success)session=result.session;
+  if(result.success){if(!ipHost&&session)disconnectRemoteVpn(session);session=result.session;}
   message=result.success?"VPN connecté":result.message;error=!result.success;render({clearPassword:result.success});
  };
  const doPing=e=>{

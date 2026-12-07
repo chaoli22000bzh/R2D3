@@ -1,4 +1,4 @@
-import {observeVpnTopology,vpnLanAnchors,vpnDestinationDeclared,observeVpnRoute} from "./assembly-network-vpn-routes-v1.js";
+import {observeVpnTopology,vpnLanAnchors,vpnDestinationDeclared,observeVpnRoute,selectVpnPath} from "./assembly-network-vpn-routes-v1.js";
 import {vpnSelector} from "./vpn-site-config-v1.js";
 /* A2.3.1 : observation des chemins DHCP directs déjà modélisés.
  * Aucun calcul de bail, aucun pont entre interfaces, aucune APIPA fictive.
@@ -60,8 +60,26 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
     servers.push({asset:a,port:p});
   }
  }
- if(servers.length!==1)return unknownRelay("relay_server_not_determined");
- const {asset,port}=servers[0];
+ let selected=servers;
+ // Choose the declared destination before checking availability, never
+ // the first answering server among otherwise homonymous networks.
+ if(servers.length>1&&typeof clientInterface!=="number"&&iface&&Array.isArray(authority.routerConfig?.siteVpns)){
+  const topology=observeVpnTopology(registry);
+  if(vpnDestinationDeclared(topology,{routerId:authority.id},helper.serverAddress)){
+   selected=servers.filter(({asset,port})=>vpnLanAnchors(registry,topology,{
+    assetId:asset.id,portId:port.id,layer2:port.id,ip:port.ipv4
+   }).some(target=>target.routerId!==authority.id&&selectVpnPath(topology.declaredEdges,authority.id,target.routerId,iface.address,port.ipv4.address).success));
+  }else{
+   selected=servers.filter(({port})=>{
+    const domain=observeAssemblyLayer2(registry,port.id,port.id);
+    return authority.ports.some(p=>domain.sourcePorts.includes(p.id)&&
+     ["lan","dmz"].includes(authority.routerConfig.interfaces[p.id]?.role)&&
+     subnet(helper.serverAddress,authority.routerConfig.interfaces[p.id].prefix)===subnet(authority.routerConfig.interfaces[p.id].address,authority.routerConfig.interfaces[p.id].prefix));
+   });
+  }
+ }
+ if(selected.length!==1)return unknownRelay("relay_server_not_determined");
+ const {asset,port}=selected[0];
  if(asset.status!=="En service")return noResponse("offline");
  const isVlan=typeof clientInterface==="number";
  let viaVpn=false;
