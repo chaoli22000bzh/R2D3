@@ -17,6 +17,12 @@ Publié sur `fix/v25-lab-convergence` au commit `c1918ae83bef58b9d450de96751e0c8
 
 Campagne Node 24.22.3 : 141 cas réussis au premier passage. Quatre parcours VPN site à site demandaient la mise à jour de la configuration du banc. Le fichier d’intégration Identity Access cherchait le dépôt R2D3 sous le nom de dossier prévu par le workflow. Après ces corrections, la reprise ciblée des deux fichiers a donné 12 réussites, zéro échec et zéro test ignoré.
 
+## 3. Sources, miroirs, versions et caches
+
+Comparaison binaire avec les sources canoniques : 159 fichiers du banc Internet (137 modules, 14 scénarios, un adaptateur et sept fichiers distribués), et dix copies réseau C2-Lab, dont la commutation MFC. Les variantes spécialisées documentées dans le suivi C2-Lab conservent leurs adaptations. A3.4 a validé C2-Lab au commit synchronisé et la distribution native Identity Access depuis la révision épinglée `6bbe295aa67fcf4bd782447029153c490821aee8`.
+
+Les deux cartes d’import du parc résolvent leurs cibles locales, avec des clés uniques et des URL ArchirCore UI et géographie versionnées en 1.0.12. Le banc Nova charge son point d’entrée avec `v=1.0.12` et importe les modules canoniques. Le contrôle porte sur les URL et les fichiers du dépôt. Les caches HTTP d’une éventuelle publication distante restent hors de cette vérification.
+
 ## Point de reprise
 
-Prochain lot : vérifier les sources canoniques, miroirs, versions et caches. Suivront le traitement de la réserve VPN (VLAN de Lyon et DNS central) et la recette globale.
+Prochain lot : traiter la réserve VPN, VLAN de Lyon et DNS central. La recette globale intégrera ensuite les contrôles affectés par la correction.
