@@ -9,10 +9,10 @@ const names=["PC01","PC02","SRV-FICHIERS","DC01","DC02"],ids=["asset-pc01","asse
 const profile=registry.createProfile("Ordinateur").profile;
 const machines=new Map();
 for(let i=0;i<names.length;i++){const a=registry.createAsset(profile.id,{name:names[i]}).asset;machines.set(a.id,{id:a.id,kind:i<2?"computer":"server",name:names[i]});scenario.state=JSON.parse(JSON.stringify(scenario.state).replaceAll(JSON.stringify(ids[i]),JSON.stringify(a.id)))}
-const host={lookupMachine:id=>({ok:machines.has(id),machine:machines.get(id)}),applicationService:()=>({status:"unknown"}),applicationReachability:()=>({status:"unknown"})};
+const host={getMachine:id=>machines.has(id)?{status:"ok",machine:machines.get(id)}:{status:"not_found"},getServiceStatus:()=>({status:"unknown"}),getReachability:()=>({status:"unknown"}),getSimulationTime:()=>({status:"ok",value:0})};
 const identity=createIdentityAccessEngine({scenario,host});
 const adapters=createUsersAdapters({registry,identity,openAgdlp:r=>{
- const result=identity.query({type:"identity.groups",params:{accountId:r.id,machineId:machines.keys().next().value}});
+ const result=identity.query({type:"identity.groups",accountId:r.id,machineId:r.context.startsWith("asset-")?r.context:machines.keys().next().value});
  const groupIds=result.data?.groupIds??[],groups=identity.query({type:"group.list"}).data?.items??[];
  document.querySelector("#permissions").textContent="Consultation Identity Access : "+(groups.filter(g=>groupIds.includes(g.id)).map(g=>g.name).join(", ")||"Aucun groupe retourné");
 }});
