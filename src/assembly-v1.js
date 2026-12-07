@@ -345,6 +345,29 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(localPhysical)return {result:{status:"ok",success:false,reason:"Adresse IPv4 locale et VPN ambiguë"}};
   return virtual;
  }
+ // Addressed requests must prove the real endpoint, not silently use its
+ // physical address or a different session with the same virtual IPv4.
+ function addressedReach(source,target,address,options={}){
+  if(!source||!target)return {status:"unavailable",success:false,reason:"Interface introuvable"};
+  const physical=assemblyInterfaceIp(registry,target)?.address;
+  const virtual=virtualEndpoint(source,address);
+  if(virtual){
+   if(!virtual.target||virtual.target.assetId!==target.assetId||virtual.target.portId!==target.portId)
+    return {status:"ok",success:false,reason:virtual.result?.reason??"Adresse VPN non attribuée à cette destination"};
+   return commonReach(source,target,{...options,targetVpnAddress:address});
+  }
+  if(physical!==address)return {status:"ok",success:false,reason:"Adresse IPv4 non attribuée à cette destination"};
+  const resolved=resolveAddressTarget(source,address);
+  if(!resolved.target||resolved.target.assetId!==target.assetId||resolved.target.portId!==target.portId)
+   return resolved.failure??{status:"ok",success:false,reason:"Identité IPv4 distante incorrecte"};
+  return commonReach(source,target,options);
+ }
+ function serviceAddress(source,target){
+  const session=vpnEngine().sessionInfo(target.assetId);
+  if(!session)return undefined;
+  const virtual=virtualEndpoint(source,session.vpnAddress);
+  return virtual?.target?.assetId===target.assetId&&virtual.target.portId===target.portId?session.vpnAddress:undefined;
+ }
  function dnsEngine(){
   return restoreEngine(projection.scenario,network,{resolveVpnEndpoint:({sourceId,address})=>{
     const source=projection.mapping.find(m=>m.objectId===sourceId),virtual=virtualEndpoint(source,address);
@@ -357,14 +380,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
-     const physical=assemblyInterfaceIp(registry,y)?.address;
-     if(targetAddress!==undefined&&targetAddress!==physical){
-      const virtual=virtualEndpoint(x,targetAddress);
-      if(!virtual?.target||virtual.target.assetId!==y.assetId||virtual.target.portId!==y.portId)
-       return {status:"ok",success:false,reason:virtual?.result?.reason??"Adresse VPN non attribuée à cette destination"};
-      return commonReach(x,y,{icmp:false,targetVpnAddress:targetAddress});
-     }
-     return commonReach(x,y,{icmp:false});
+     return targetAddress!==undefined?addressedReach(x,y,targetAddress,{icmp:false}):commonReach(x,y,{icmp:false});
     },effectiveDnsServers:({sourceId,configured})=>{
      const source=projection.mapping.find(m=>m.objectId===sourceId);
      return source?vpnEngine().effectiveDns(source,configured):configured;
@@ -539,7 +555,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    return commonReach(source,target,q.targetVpnAddress===undefined?undefined:{targetVpnAddress:q.targetVpnAddress});
+    if(q.targetVpnAddress!==undefined)return commonReach(source,target,{targetVpnAddress:q.targetVpnAddress});
+    if(q.targetAddress!==undefined)return addressedReach(source,target,q.targetAddress);
+    return commonReach(source,target);
    }
    case "network.dns.cache":
    case "network.dns.lastResult":{
@@ -694,14 +712,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!own(printState,target))break;
     if(c.type==="print.submit"){
      if(!id(p.sourceAssetId)||p.sourceAssetId===target||!id(p.sourcePortId)||!id(p.targetPortId)||
-      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred)||
+      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium)&&!m.configurationDeferred)||
       !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred))break;
     }else if(c.type==="print.setEnabled"&&typeof p.enabled!=="boolean")break;
     else if(c.type==="print.release"&&(!id(p.jobId)||typeof p.pin!=="string"))break;
     else if(c.type==="print.retry"&&!id(p.jobId))break;
     else if(c.type==="print.advance"&&Object.keys(p).length)break;
     run=()=>{
-     const spool=printEngine(target,printState[target],()=>query({type:"network.ping",sourceId:p.sourceAssetId,sourcePortId:p.sourcePortId,targetId:target,targetPortId:p.targetPortId}));
+     const spool=printEngine(target,printState[target],()=>{
+      const source=projection.mapping.find(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId);
+      const dest=projection.mapping.find(m=>m.assetId===target&&m.portId===p.targetPortId);
+      if(!source||!dest)return {status:"unavailable",success:false,reason:"Interface d'impression indisponible"};
+      const address=p.targetVpnAddress??p.targetAddress??serviceAddress(source,dest);
+      return address===undefined?commonReach(source,dest):addressedReach(source,dest,address);
+     });
      const native=c.type==="print.submit"?spool.submit(p):c.type==="print.release"?spool.release(p.jobId,p.pin):c.type==="print.retry"?spool.retry(p.jobId):c.type==="print.setEnabled"?spool.setEnabled(p.enabled):spool.advance();
      printCandidate={...printState,[target]:spool.exportState()};
      return publicPrintResult(native);
