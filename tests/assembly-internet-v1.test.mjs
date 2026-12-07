@@ -7,7 +7,7 @@ import {mountRouterAdmin} from "../src/router-admin-ui-v1.js";
 import {projectActivePark} from "../src/archir-core-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
-import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
+import {configureSiteVpn,upsertSiteVpn} from "../src/router-vpn-site-v01.js";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
 import {addBoxPatRule} from "../src/box-pat-v1.js";
 import {addRouterPatRule} from "../src/router-pat-v1.js";
@@ -574,4 +574,148 @@ test("AUD-003/014 : deux VPN opérationnels, préfixes distants homonymes, aucun
  // Une modification explicite de la passerelle, et elle seule, sélectionne l'autre tunnel.
  h.act("network.ipv4.set",x.id,{portId:port(x),configuration:{mode:"static",status:"connected",address:"192.168.10.10",prefix:24,gateway:lan[2],dns:[]}});
  check(x,w,true);check(x,y,false);
+});
+
+/* Actual assembled mesh: configured selectors explicitly carry transit networks.
+ * No synthetic connectivity result or stubbed WAN observer. */
+test("MULTI-VPN V02/V03/V04 : maillage réel, métriques, deux nomades, DNS/applications et restauration",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r;
+ const sites=[f.router("A"),f.router("B"),f.router("C","ethernet-fibre")];
+ const hosts=["A","B","C"].map(n=>f.host("Hôte "+n));
+ const wan=["93.15.10.44","94.81.10.20","95.15.10.44"],gw=["93.15.10.1","94.81.10.1","95.15.10.1"];
+ const nets=[10,20,30].map(i=>({network:"192.168."+i+".0",prefix:24}));
+ const pool={network:"10.66.0.0",prefix:29},links=[];
+ for(let i=0;i<sites.length;i++){
+  const a=sites[i],n=[10,20,30][i],media=i===2?"ethernet-fibre":"ethernet-rj45";
+  f.routerIp(a,0,"wan",wan[i],24,gw[i]);f.routerIp(a,1,"lan","192.168."+n+".1",24);
+  links.push(f.attach(a,media));f.wire(a.ports[1].id,port(hosts[i]));
+  f.ip(hosts[i],"192.168."+n+".10",24,"192.168."+n+".1");
+ }
+ function pair(i,j,left,right,metric=1){
+  const put=(from,to,localNetworks,remoteNetworks)=>yes(upsertSiteVpn(r,sites[from].id,{
+   wanPortId:port(sites[from]),lanPortIds:[sites[from].ports[1].id],peerAddress:wan[to],
+   localNetworks,remoteNetworks,metric,sharedKey:"exercice-"+i+"-"+j,enabled:true
+  })).config;
+  return [put(i,j,left,right),put(j,i,right,left)];
+ }
+ const ab=pair(0,1,[nets[0],pool],[nets[1],nets[2]]);
+ const bc=pair(1,2,[nets[0],nets[1],pool],[nets[2]]);
+ const ac=pair(0,2,[nets[0],pool],[nets[2]]);
+ const users=["alice","bob","carol"].map(username=>({username,password:"fictif",enabled:true}));
+ yes(configureRemoteVpn(r,sites[0].id,{wanPortId:port(sites[0]),lanPortId:sites[0].ports[1].id,
+  vpnNetwork:pool.network,vpnPrefix:pool.prefix,transport:{protocol:"udp",port:37114},accounts:users,enabled:true}));
+ const nomads=[f.host("Nomade Alice"),f.host("Nomade Bob")];
+ for(let i=0;i<nomads.length;i++){
+  f.attach(nomads[i]);f.ip(nomads[i],i?"96.81.10.20":"97.15.10.44",24,i?"96.81.10.1":"97.15.10.1");
+ }
+ const h=f.assemble(),ping=(s,t)=>h.probe(endpoint(s),endpoint(t));
+ const virt=(s,address)=>h.query("network.pingAddress",{sourceId:s.id,sourcePortId:port(s),address});
+ const current=(a)=>h.state().modules.registry.assets.find(x=>x.id===a.id).routerConfig;
+ const change=(a,t,patch)=>{
+  const cfg=current(a);
+  h.act("network.admin.configure",a.id,{operation:"setAssetRouterConfig",args:[{
+   ...cfg,siteVpns:cfg.siteVpns.map(x=>x.id===t.id?{...x,...patch}:x)
+  }]});
+ };
+ const path=(s,t)=>yes(ping(s,t)).forward.path.map(x=>x.tunnelId);
+ const check=(s,t,expected)=>assert.equal(ping(s,t).success,expected,JSON.stringify(ping(s,t)));
+ for(const host of hosts)service(h,host);
+ for(const [i,j] of [[0,1],[0,2],[1,2],[2,0],[1,0],[2,1]])check(hosts[i],hosts[j],true);
+ assert.deepEqual(path(hosts[0],hosts[2]),[ac[0].id]);
+ assert.equal(h.probe(endpoint(hosts[0]),endpoint(hosts[2]),"network.applicationReachability",{service:"http"}).status,"reachable");
+ change(sites[0],ac[0],{metric:9});
+ assert.deepEqual(path(hosts[0],hosts[2]),[ab[0].id,bc[0].id]);
+ change(sites[0],ac[0],{metric:1});
+ assert.deepEqual(path(hosts[0],hosts[2]),[ac[0].id]);
+ change(sites[0],ac[0],{enabled:false});
+ assert.deepEqual(path(hosts[0],hosts[2]),[ab[0].id,bc[0].id]);
+ check(hosts[0],hosts[1],true);check(hosts[2],hosts[0],true);
+ change(sites[0],ac[0],{enabled:true});
+ assert.deepEqual(path(hosts[0],hosts[2]),[ac[0].id]);
+ const connect=(n,username)=>h.dispatch("network.vpn.remote.connect",n.id,{
+  clientPortId:port(n),routerId:sites[0].id,serverAddress:wan[0],port:37114,protocol:"udp",username,password:"fictif"
+ });
+ const status=n=>h.query("network.vpn.remote.status",{clientId:n.id});
+ assert.equal(connect(nomads[0],"alice").status,"applied");
+ assert.equal(connect(nomads[1],"alice").status,"rejected");
+ assert.equal(status(nomads[0]).connected,true);
+ assert.equal(connect(nomads[1],"bob").status,"applied");
+ const va=status(nomads[0]).session.vpnAddress,vb=status(nomads[1]).session.vpnAddress;
+ assert.notEqual(va,vb);
+ for(const n of nomads)for(const host of hosts)check(n,host,true);
+ for(const host of hosts){assert.equal(virt(host,va).success,true);assert.equal(virt(host,vb).success,true);}
+ assert.equal(virt(nomads[0],vb).success,true);assert.equal(virt(nomads[1],va).success,true);
+ assert.equal(h.probe(endpoint(nomads[0]),endpoint(hosts[2]),"network.applicationReachability",{service:"http"}).status,"reachable");
+ change(sites[0],ab[0],{enabled:false});
+ check(nomads[0],hosts[1],false);check(nomads[0],hosts[2],true);
+ assert.equal(virt(hosts[1],va).success,false);assert.equal(virt(hosts[2],va).success,true);
+ assert.equal(status(nomads[0]).connected,true);assert.equal(status(nomads[1]).connected,true);
+ change(sites[0],ab[0],{enabled:true});check(nomads[0],hosts[1],true);
+ const observations=h.query("network.vpn.tunnels",{}).tunnels;
+ assert.equal(observations.filter(x=>x.kind==="site à site"&&x.sourceId===sites[0].id).length,2);
+ assert.equal(observations.filter(x=>x.kind==="nomade"&&x.active).length,2);
+ assert.equal(JSON.stringify(observations).includes("sharedKey"),false);
+ // A common WAN outage disables every associated site tunnel, but a temporary
+ // interruption must not release the reserved IPv4 or permanently revoke either session.
+ h.act("cable.detach",links[0].cable.id,{end:1});
+ check(hosts[0],hosts[2],false);assert.equal(status(nomads[0]).connected,false);
+ h.act("cable.attach",links[0].cable.id,{end:1,portId:links[0].point.id});
+ assert.equal(status(nomads[0]).session.vpnAddress,va);assert.equal(status(nomads[1]).session.vpnAddress,vb);
+ assert.deepEqual(path(hosts[0],hosts[2]),[ac[0].id]);
+ const cfg=current(sites[0]);
+ h.act("network.admin.configure",sites[0].id,{operation:"setAssetRouterConfig",args:[{
+  ...cfg,remoteVpn:{...cfg.remoteVpn,accounts:cfg.remoteVpn.accounts.filter(x=>x.username!=="alice")}
+ }]});
+ assert.equal(status(nomads[0]).connected,false);assert.equal(status(nomads[1]).connected,true);
+ assert.equal(connect(nomads[0],"carol").status,"applied");
+ assert.notEqual(status(nomads[0]).session.vpnAddress,vb);
+ const snapshot=h.state();h.restore(snapshot);
+ assert.equal(status(nomads[0]).connected,false);assert.equal(status(nomads[1]).connected,false);
+ check(hosts[0],hosts[2],true);
+ assert.equal(h.query("network.vpn.tunnels",{}).tunnels.filter(x=>x.kind==="nomade").length,0);
+});
+
+for(const kind of ["box","routeur"])test("MULTI-VPN A07 : terminaison site à site publiée par PAT "+kind+", transport réel et refus",()=>{
+ const f=fixture(),r=f.r,a=f.router("Site A"),b=f.router("Site B privé"),x=f.host("PC A"),y=f.host("PC B");
+ const gateway=kind==="box"?yes(r.createBoxComposite("Box B")).asset:f.router("Passerelle B");
+ const wanA="93.15.10.44",outside=kind==="box"?r.getBoxWanEffective(gateway.id).address:"94.81.10.20";
+ const inside=kind==="box"?"192.168.1.80":"192.168.44.80",gw=kind==="box"?"192.168.1.1":"192.168.44.1";
+ if(kind==="routeur"){
+  f.routerIp(gateway,0,"wan",outside,24,"94.81.10.1");f.routerIp(gateway,1,"lan",gw,24);f.attach(gateway);
+ }
+ f.routerIp(a,0,"wan",wanA,24,"93.15.10.1");f.routerIp(a,1,"lan","192.168.10.1",24);f.attach(a);
+ f.routerIp(b,0,"wan",inside,24,gw);f.routerIp(b,1,"lan","192.168.20.1",24);
+ f.wire(kind==="box"?gateway.boxConfig.ports.lanPortIds[0]:gateway.ports[1].id,port(b));
+ f.wire(a.ports[1].id,port(x));f.wire(b.ports[1].id,port(y));
+ f.ip(x,"192.168.10.10",24,"192.168.10.1");f.ip(y,"192.168.20.10",24,"192.168.20.1");
+ const na={network:"192.168.10.0",prefix:24},nb={network:"192.168.20.0",prefix:24};
+ const common={sharedKey:"exercice-pat",enabled:true,transport:{protocol:"udp",port:37114}};
+ yes(upsertSiteVpn(r,a.id,{...common,wanPortId:port(a),lanPortIds:[a.ports[1].id],peerAddress:outside,
+  localNetworks:[na],remoteNetworks:[nb],peerPort:37115}));
+ yes(upsertSiteVpn(r,b.id,{...common,wanPortId:port(b),lanPortIds:[b.ports[1].id],peerAddress:wanA,
+  localNetworks:[nb],remoteNetworks:[na],publishedAddress:outside,publishedPort:37115}));
+ const opts={protocol:"udp",externalPort:37115,internalAddress:inside,internalPort:37114};
+ if(kind==="box")yes(addBoxPatRule(r,gateway.id,opts));
+ else yes(addRouterPatRule(r,gateway.id,{...opts,wanPortId:port(gateway)}));
+ const h=f.assemble(),check=expected=>{
+  assert.equal(h.probe(endpoint(x),endpoint(y)).success,expected);
+  assert.equal(h.probe(endpoint(y),endpoint(x)).success,expected);
+ };
+ check(true);
+ const state=()=>h.state().modules.registry.assets.find(t=>t.id===gateway.id);
+ const old=kind==="box"?state().boxConfig.patRules:state().routerConfig;
+ if(kind==="box")h.act("network.admin.configure",gateway.id,{operation:"setBoxPatRules",args:[old.map(rule=>({...rule,enabled:false}))]});
+ else h.act("network.admin.configure",gateway.id,{operation:"setAssetRouterConfig",args:[{...old,patRules:old.patRules.map(rule=>({...rule,enabled:false}))}]});
+ check(false);
+ if(kind==="box")h.act("network.admin.configure",gateway.id,{operation:"setBoxPatRules",args:[old]});
+ else h.act("network.admin.configure",gateway.id,{operation:"setAssetRouterConfig",args:[old]});
+ check(true);
+ const bCfg=h.state().modules.registry.assets.find(t=>t.id===b.id).routerConfig;
+ h.act("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[{
+  ...bCfg,interfaces:{...bCfg.interfaces,[port(b)]:{role:"wan",mode:"dhcp",address:"",prefix:null,gateway:"",respondToPing:false}}
+ }]});
+ check(false);
+ assert.equal(h.query("network.vpn.tunnels",{}).tunnels.find(t=>t.sourceId===b.id).state,"wan_static_required");
+ h.act("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[bCfg]});
+ check(true);
 });
