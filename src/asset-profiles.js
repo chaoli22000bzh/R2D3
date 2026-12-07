@@ -1,5 +1,5 @@
 import {allocateInternetDomain,internetAddressPlan,internetPool,validInternetDomain} from "./internet-addressing-v1.js";
-import {createEngine,validDnsConfig} from "./r2d3-core.js";
+import {createEngine,validDnsConfig,validDhcpExclusions,dhcpExcluded} from "./r2d3-core.js";
 import {defaultWifiRadios,validWifiRadios} from "./wifi-radio-config-v1.js";
 import {capacityMB,analyzeLayout,changeLayout,diskSupports,validateDiskLayout} from "./storage-layout-v2.js";
 import {inspectAssetRaid} from "./raid-r2d3-adapter.js";
@@ -267,12 +267,11 @@ function validAssetDhcpServer(asset,conf){
    (p.gateway!=null&&(!validIPv4(p.gateway)||!sameNet(p.start,p.gateway,p.prefix)))||
    !Array.isArray(p.dns??[])||(p.dns??[]).length>2||(p.dns??[]).some(x=>!validIPv4(x))||
    !Number.isInteger(p.leaseSeconds)||p.leaseSeconds<60||p.leaseSeconds>2592000||
-   (p.exclusions!==undefined&&(!Array.isArray(p.exclusions)||new Set(p.exclusions).size!==p.exclusions.length||
-    p.exclusions.some(x=>val(x)===null||val(x)<val(p.start)||val(x)>val(p.end))))||
+   !validDhcpExclusions(p.exclusions,p.start,p.end)||
    (p.reservations!==undefined&&(!Array.isArray(p.reservations)||
      p.reservations.some(r=>!r||typeof r.mac!=="string"||!/^([0-9A-F]{2}-){5}[0-9A-F]{2}$/i.test(r.mac)||
       val(r.address)===null||val(r.address)<val(p.start)||val(r.address)>val(p.end)||
-      p.exclusions?.includes(r.address))||
+      dhcpExcluded(p.exclusions,r.address))||
      new Set(p.reservations.map(r=>r.mac.toUpperCase())).size!==p.reservations.length||
      new Set(p.reservations.map(r=>r.address)).size!==p.reservations.length)))
    return false;

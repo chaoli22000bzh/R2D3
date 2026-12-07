@@ -270,10 +270,12 @@ export function assemblyLinkLocalDomain(registry,projection){
  };
 }
 export function assemblyDhcpTransport(registry,projection){
- return {observeLinkLocalDomain:assemblyLinkLocalDomain(registry,projection),observeDhcpReachability:({clientId,serverId,poolId})=>{
+ const observe=({clientId})=>{
   const m=projection.mapping.find(x=>x.objectId===clientId);
-  if(!m)return false;
-  const o=observeDirectDhcp(registry,m.assetId,m.portId);
+  return m?observeDirectDhcp(registry,m.assetId,m.portId):{status:"unavailable",reason:"interface_missing"};
+ };
+ return {observeLinkLocalDomain:assemblyLinkLocalDomain(registry,projection),observeDhcpAcquisition:observe,observeDhcpReachability:({clientId,serverId,poolId})=>{
+  const o=observe({clientId});
   return o.status==="ok"&&o.enabled===true&&o.serverId===serverId&&o.poolId===poolId;
  }};
 }
