@@ -1,3 +1,4 @@
+import {observeArchirIpv4} from "./archir-ipv4-v1.js";
 import {observeArchirEthernet} from "./archir-ethernet-v1.js";
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
@@ -16,7 +17,7 @@ import {observeCellularInternet,assemblyInterfaceIp} from "./assembly-internet-t
 import {publicIpv4} from "./internet-addressing-v1.js";
 import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
 import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
-import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
+import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=archir-four-views";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
 import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.12";
@@ -433,6 +434,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const {domains,links,wifi,ssids}=observeArchirEthernet(registry);
     return {status:"ok",domains,links,wifi,ssids};
    }
+   case "archir.ipv4":return {status:"ok",...observeArchirIpv4(registry,vpnEngine().links({includeInactive:true}))};
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
    case "network.notifications":return observeWindowsConflictNotice(registry,q.targetId);

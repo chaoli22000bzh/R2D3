@@ -157,11 +157,12 @@ export function createAssemblyVpn(registry){
   if(!entry||entry.portId!==source.portId||!current(source.assetId).success)return configured;
   return [...entry.session.dnsServers];
  }
- function links(){
+ function links({includeInactive=false}={}){
   const logical=[];
-  for(const [clientId] of sessions){
+  for(const [clientId,entry] of sessions){
    const c=current(clientId);
-   if(c.success)logical.push({kind:"nomade",sourceId:clientId,targetId:c.entry.session.routerId});
+   if(c.success||includeInactive)logical.push({kind:"nomade",sourceId:clientId,targetId:entry.session.routerId,
+    ...(includeInactive?{active:c.success}:{})});
   }
   const routers=registry.listAssets().filter(a=>a.routerConfig?.siteVpn?.enabled);
   for(const [i,a] of routers.entries())for(const b of routers.slice(i+1)){
