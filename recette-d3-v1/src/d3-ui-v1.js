@@ -22,20 +22,20 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
   const layout=el('div');layout.className='d3-layout';root.append(layout);
   const list=el('section'),detail=el('section');layout.append(list,detail);
   list.append(el('h2','Tickets'));
-  const search=field(list,'Rechercher',input(query));search.onchange=()=>{query=search.value;render()};
+  const search=field(list,'Rechercher',input(query));search.oninput=()=>{query=search.value;renderTickets()};
   const ordering=field(list,'Trier',select([['newest','Plus récents'],['oldest','Plus anciens'],...(prioritySort?[['priority','Priorité']]:[])],sort));ordering.onchange=()=>{sort=ordering.value;render()};
   const sf=field(list,'État',select([['','Tous'],...statuses.map(s=>[s,s])],filter));sf.onchange=()=>{filter=sf.value;render()};
   const af=field(list,'Technicien',select([['','Tous'],...actors.filter(a=>a.role==='N1').map(a=>[a.id,a.label])],assigned));af.onchange=()=>{assigned=af.value;render()};
-  for(const x of core.list({sort,status:filter,assignee:assigned,query})){
+  const results=el('div');list.append(results);function renderTickets(){results.replaceChildren();for(const x of core.list({sort,status:filter,assignee:assigned,query})){
    const b=button('#'+x.number+' '+x.title,()=>{selected=x.id;referenceQueries={requester:'',asset:''};render()});b.className='d3-ticket';b.setAttribute('aria-pressed',String(x.id===selected));
-   b.append(el('small',priorities[x.priority??0]+' | '+showDate(x.createdAt)),el('small',name(x.escalation?.n2??x.assignee)+' | '+x.status));list.append(b);
-  }
+   b.append(el('small',priorities[x.priority??0]+' | '+showDate(x.createdAt)),el('small',name(x.escalation?.n2??x.assignee)+' | '+x.status));results.append(b);
+  }}renderTickets();
   if(canAct('create',{},ctx())){const f=form(list,'Nouveau ticket',()=>run('create',{title:title.value,source:source.value||null,previous:previous.value||null}));const title=field(f,'Titre',input());title.required=true;const source=field(f,'Source',select(opt(state.catalogs.source)));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer')}
   if(!t){detail.append(el('p','Sélectionnez un ticket.'));}else{
    const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=actors.find(a=>a.id===who)?.role==='N1';
    detail.append(el('h2','#'+t.number+' '+t.title),el('p',t.status+' | Priorité : '+priorities[t.priority??0]),el('p','Créé par '+name(t.creator)+' le '+showDate(t.createdAt)),el('p','Source : '+(state.catalogs.source.find(x=>x.id===t.source)?.label??'Non renseignée')),el('p','Technicien N1 : '+name(t.assignee)));
    if(t.escalation)detail.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
-   if(t.description)detail.append(el('p',t.description));
+   detail.append(el('p','Type : '+(t.type??'Non renseigné')+' | Catégorie : '+(state.catalogs.category.find(x=>x.id===t.category)?.label??'Non renseignée')),el('p','Urgence : '+(['Non renseignée','Faible','Moyenne','Élevée'][t.urgency??0])+' | Impact : '+(['Non renseigné','Limité','Important','Général'][t.impact??0])));if(t.description)detail.append(el('p',t.description));
    if(t.previous)detail.append(el('p','Ticket précédent : '+t.previous));
    if(t.waitReason)detail.append(el('p','Motif : '+t.waitReason));
    if(t.issue)detail.append(el('p',t.issue==='fixed'?'Le problème est réglé':'Je ne peux pas régler le problème'));
@@ -62,7 +62,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
      if(n1&&!t.escalation&&canAct('escalate',p,ctx())){const f=form(actions,'Escalade',()=>run('escalate',{...p,n2:n2.value}));const n2=field(f,'Technicien N2',select(opt(actors.filter(a=>a.role==='N2'))));submit(f,'Transmettre')}
      if(n1||allowN2Finish){action(actions,'Le problème est réglé','resolve',p);if(allowImpossible&&canAct('impossible',p,ctx())){const f=form(actions,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème')}}
     }
-    if(t.escalation)action(actions,'Restituer au N1','return',p);
+    if(t.escalation&&['En cours','En attente','Résolu'].includes(t.status))action(actions,'Restituer au N1','return',p);
     if((n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))action(actions,'Clôturer','close',p);
    }
    if(t.status==='Résolu')action(actions,'La panne persiste','reject',p);
