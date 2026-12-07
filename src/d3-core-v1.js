@@ -1,0 +1,86 @@
+const copy = x => JSON.parse(JSON.stringify(x));
+export const priority = (u,i) => u == null || i == null ? null : Math.ceil((u+i)/2);
+export const statuses = ['Nouveau','En cours','En attente','Résolu','Clôturé'];
+const sources = ['Téléphone','Courriel','Chat','En personne','Supervision','Portail de support'];
+const fail = m => { throw new Error(m); };
+const required = x => typeof x === 'string' && x.trim() ? x.trim() : fail('Texte obligatoire');
+const level = x => x == null ? null : [1,2,3].includes(x) ? x : fail('Niveau invalide');
+export function createD3({actors=[],clock=()=>new Date().toISOString(),authorize=()=>false,allowImpossible=false,allowN2Finish=false,canClose=()=>true,guard=()=>true,prioritySort=false,initialTickets=[]}={}) {
+ const people=copy(actors), actor=id=>people.find(a=>a.id===id);
+ const blank={version:1,next:1,revision:0,catalogs:{source:sources.map((label,i)=>({id:'s'+(i+1),label})),category:[]},tickets:[],events:[]};
+ let state=copy(blank); const listeners=new Set();
+ const emit=()=>{for(const f of listeners)try{f(copy(state));}catch{}};
+ const active=t=>t.escalation?.n2 ?? t.assignee;
+ const busy=(s,id,except)=>s.tickets.some(t=>t.id!==except && t.status==='En cours' && active(t)===id);
+ const tech=(id,role)=>{if(!actor(id)||actor(id).role!==role)fail('Technicien invalide');return id};
+ function command(action,p={},ctx={}) {
+  const who=actor(ctx.actorId); if(!who)fail('Acteur inconnu');
+  if(!authorize(action,copy(p),copy(ctx)))fail('Action non autorisée');
+  if(!guard(action,copy(p),copy(ctx),copy(state)))fail('Condition du TP non remplie');
+  const s=copy(state), now=clock(), id=()=>String(s.next++);
+  let t=s.tickets.find(t=>t.id===p.ticketId);
+  const ref=(kind,v)=>{if(v==null||v==='')return null;if(!s.catalogs[kind].some(x=>x.id===v))fail('Référence de catalogue inconnue');return v};
+  const assign=v=>v==null?null:tech(v,'N1');
+  const current=()=>{if(active(t)!==who.id)fail('Technicien non chargé du ticket')};
+  const available=v=>{if(!v||busy(s,v,t.id))fail('Technicien indisponible')};
+  const status=(...allowed)=>{if(!allowed.includes(t.status))fail('Transition interdite')};
+  const finish=()=>{current();if(who.role==='N2'&&!allowN2Finish)fail('Fin réservée au N1')};
+  const change=v=>{t.status=v;t.updatedAt=now};
+  const qualify=()=>{for(const k of ['type','category','urgency','impact','source','requester','asset','description','title'])if(Object.hasOwn(p,k)){
+   let v=p[k]; if(k==='type'&&v!=null&&!['Incident','Demande'].includes(v))fail('Type invalide');
+   if(k==='category'||k==='source')v=ref(k,v);
+   if(k==='urgency'||k==='impact')v=level(v);
+   if(k==='title')v=required(v);
+   if(['requester','asset'].includes(k)&&v!=null&&typeof v!=='string')fail('Référence invalide');
+   if(k==='description'&&typeof v!=='string')fail('Description invalide');
+   t[k]=v;
+  }t.priority=priority(t.urgency,t.impact)};
+  if(action.startsWith('catalog.')){
+   const list=s.catalogs[p.kind];if(!list)fail('Catalogue inconnu');
+   const item=list.find(x=>x.id===p.id);
+   if(action==='catalog.add')list.push({id:'c'+id(),label:required(p.label)});
+   else if(!item)fail('Entrée inconnue');
+   else if(action==='catalog.rename')item.label=required(p.label);
+   else if(action==='catalog.remove'){if(s.tickets.some(t=>t[p.kind]===item.id))fail('Entrée utilisée');list.splice(list.indexOf(item),1)}
+   else fail('Action inconnue');
+  }else if(action==='create'){
+   const n=id();t={id:'T'+n,number:Number(n),title:required(p.title),description:'',source:null,creator:who.id,requester:null,asset:null,type:null,category:null,urgency:null,impact:null,priority:null,assignee:assign(p.assignee),status:'Nouveau',createdAt:now,updatedAt:now,assignedAt:p.assignee?now:null,startedAt:null,issue:null,previous:p.previous??null,notes:[],escalations:[],escalation:null,waitReason:null};
+   if(t.previous&&!s.tickets.some(x=>x.id===t.previous&&x.status==='Clôturé'))fail('Ticket précédent non clôturé');
+   qualify();s.tickets.push(t);
+  }else{
+   if(!t||t.status==='Clôturé')fail('Ticket absent ou clôturé');
+   switch(action){
+    case 'qualify':if(who.role!=='N1')fail('Qualification réservée au N1');qualify();break;
+    case 'assign':if(t.escalation)fail('Escalade active');{const a=assign(p.assignee);if(t.status==='En cours')available(a);t.assignee=a;t.assignedAt=now;}break;
+    case 'start':status('Nouveau');current();available(who.id);t.startedAt=now;change('En cours');break;
+    case 'wait':status('En cours');current();t.waitReason=required(p.reason);change('En attente');break;
+    case 'resume':status('En attente');current();available(who.id);t.waitReason=null;t.issue=null;change('En cours');break;
+    case 'escalate':status('En cours');current();if(who.role!=='N1'||t.escalation)fail('Escalade interdite');{const n2=tech(p.n2,'N2');available(n2);t.escalation={n1:who.id,n2,at:now,returnedAt:null};}break;
+    case 'return':status('En cours');current();if(!t.escalation)fail('Aucune escalade');available(t.escalation.n1);t.escalations.push({...t.escalation,returnedAt:now});t.escalation=null;break;
+    case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:required(p.text),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
+    case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');n.text=required(p.text);n.modifiedAt=now;}break;
+    case 'resolve':status('En cours');finish();t.issue='fixed';change('Résolu');break;
+    case 'impossible':status('En cours');finish();if(!allowImpossible)fail('Issue indisponible');t.issue='impossible';if(p.reason){t.waitReason=required(p.reason);change('En attente');}break;
+    case 'reject':status('Résolu');available(active(t));t.issue=null;change('En cours');break;
+    case 'close':finish();if(t.status!=='Résolu'&&!(t.issue==='impossible'&&['En cours','En attente'].includes(t.status)))fail('Issue requise');if(!canClose(copy(t),copy(ctx)))fail('Clôture non autorisée par le TP');change('Clôturé');break;
+    default:fail('Action inconnue');
+   }
+   t.updatedAt=now;
+  }
+  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?null:copy(p)});
+  state=s;emit();return t?copy(t):null;
+ }
+ function restore(raw){
+  const s=copy(typeof raw==='string'?JSON.parse(raw):raw);
+  if(s.version!==1||!Number.isSafeInteger(s.next)||s.next<1||!Array.isArray(s.tickets)||!Array.isArray(s.events)||!Number.isSafeInteger(s.revision)||!Array.isArray(s.catalogs?.source)||!Array.isArray(s.catalogs?.category))fail('Sauvegarde invalide');
+  const ids=new Set(),occupied=new Set();
+  for(const t of s.tickets){if(ids.has(t.id)||!statuses.includes(t.status)||typeof t.title!=='string'||!Array.isArray(t.notes)||!Array.isArray(t.escalations)||t.priority!==priority(level(t.urgency),level(t.impact)))fail('Ticket invalide');ids.add(t.id);if(t.status==='En cours'){const a=active(t);if(!actor(a)||occupied.has(a))fail('Occupation invalide');occupied.add(a)}}
+  state=s;emit();
+ }
+ for(const entry of initialTickets)command('create',entry.payload,entry.context);
+ const initial=copy(state);
+ return {command,observe:()=>copy(state),export:()=>copy(state),restore,reset:()=>{state=copy(initial);emit()},subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},isBusy:id=>busy(state,id),list:({sort='newest',status=null,assignee=null,query=''}={})=>{
+ if(sort==='priority'&&!prioritySort)fail('Tri indisponible');
+ return copy(state.tickets.filter(t=>(!status||t.status===status)&&(!assignee||t.assignee===assignee)&&(''+t.number+' '+t.title+' '+t.description).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='priority'?(b.priority??0)-(a.priority??0)||a.createdAt.localeCompare(b.createdAt)||a.number-b.number:sort==='oldest'?a.createdAt.localeCompare(b.createdAt)||a.number-b.number:b.createdAt.localeCompare(a.createdAt)||b.number-a.number));
+ }};
+}
