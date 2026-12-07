@@ -1,3 +1,4 @@
+import {observeArchirEthernet} from "./archir-ethernet-v1.js";
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
@@ -428,6 +429,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
    case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
+   case "archir.ethernet":{
+    const {domains,links,wifi,ssids}=observeArchirEthernet(registry);
+    return {status:"ok",domains,links,wifi,ssids};
+   }
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
    case "network.notifications":return observeWindowsConflictNotice(registry,q.targetId);
