@@ -1,5 +1,5 @@
 import {startReference} from "./fixture.js";
-import {mountArchirCore} from "../recette-archir-v26/src/archir-ui-v1.js";
+import {mountArchirCore} from "./archir-1.0.11/archir-ui-v1.js";
 import {mountParkView} from "../recette-archir-v26/src/assembly-park-ui-v1.js";
 import {mountAssemblyAdmin} from "../recette-archir-v26/src/assembly-network-admin-ui-v1.js";
 import {mountAssemblyNetwork} from "../recette-archir-v26/src/assembly-network-ui-v1.js";

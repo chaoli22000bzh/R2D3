@@ -48,3 +48,9 @@ Le cahier du 7 décembre signale environ dix minutes de chargement ainsi que des
 Depuis ce répertoire, exécuter `node --test recette.test.mjs`. Pour la vérification des quatre vues, servir la racine du dépôt avec `python -m http.server 3000` et exécuter `node browser.mjs` depuis ce répertoire avec Playwright et Chromium installés. Le script accepte l’URL complète du banc en argument. La variable `CHROMIUM` permet de choisir le binaire.
 
 Sur l’exécution locale de référence (Chromium, 1440 × 1000), le premier affichage complet a pris environ 6,5 s. Les bascules géographique, VLAN et IPv4 ont pris environ 90 ms, 144 ms et 1,1 s respectivement, interactions du navigateur comprises.
+
+## ArchirCore 1.0.11 · zoom
+
+**Vue complète** mesure la largeur et la hauteur du contenu placé dans le cadre. Le zoom retenu est le plus grand pour lequel le cadre tient, par pas de 1 %. Le bouton affiche les équipements en détail dans la vue physique, rouvre les lieux en géographie et réinitialise le filtre VLAN.
+
+En géographie, chaque lieu possède son propre contrôle de repli. Utiliser le curseur ou la molette conserve l’état des lieux. Le test Chromium groupé `node browser-zoom.mjs` couvre Nova Services, Petite entreprise et Entreprise internationale à quatre résolutions en thèmes clair et sombre. Il vérifie l’absence de débordement et le débordement au point de zoom suivant, sauf au maximum du curseur.
