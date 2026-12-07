@@ -276,8 +276,8 @@ export function startReference() {
 
 export function restoreReference(scenario, savedState) {
  return createAssembly({scenario, savedState, identityModule, resolveSmbCredential:({login, password}) => {
-  if (login === "NOVA\\julie" && password === "nova-smb-fictif") {
-   return {accountId:"account-2", credentialRevision:0};
+  if (login === "SRV-SERVICES\\recette" && password === "nova-smb-fictif") {
+   return {accountId:"account-5", credentialRevision:0};
   }
   return null;
  }});

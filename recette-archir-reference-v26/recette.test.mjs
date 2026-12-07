@@ -111,6 +111,13 @@ test("Nova Services · recette native, VPN et réserves du transit", {timeout:18
   sourceAssetId:id("PC-CPT-01"),sourcePortId:port("PC-CPT-01"),targetPortId:port("MFC-CPT"),document:"recette.pdf",pages:1
  });
  apply("scan.submit","MFC-CPT",{destination:"smtp",to:"commercial@nova.test",document:"recette.pdf"});
+ apply("scan.smb.authenticate","MFC-CPT",{
+  server:"SRV-SERVICES", login:String.raw`SRV-SERVICES\recette`, password:"nova-smb-fictif"
+ });
+ const [path] = query("scan.smb.config",{targetId:id("MFC-CPT")}).paths;
+ const smb = assembly.dispatch({commandVersion:1,id:"test-smb-deposit",type:"scan.submit",targetId:id("MFC-CPT"),
+  params:{destination:"smb",path,document:"recette-smb.pdf"}});
+ assert.equal(smb.result?.success,true,JSON.stringify(smb));
  const saved = assembly.exportState();
  assert.deepEqual(restoreReference(scenario,saved).exportState(),saved);
 });

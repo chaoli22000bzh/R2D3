@@ -30,12 +30,14 @@ Les routeurs VPN utilisent des adresses statiques simulées acceptées par `stat
 | Transport VPN site à site | 12 terminaisons opérationnelles côté transport. Ping bidirectionnel pour les 3 paires d’agences, y compris via le bridge Bilbao. |
 | VPN nomade | Deux sessions simultanées, 192.168.200.10 et 192.168.200.11. Le DNS 192.168.99.10 est transmis aux deux clients. |
 | Joignabilité des VLAN de Lyon par VPN | Échec agence ↔ Lyon et nomade ↔ SRV-INFRA. DNS central indisponible sur ces parcours. Le DNS central n’est pas distribué par le DHCP des agences. |
-| Services | Disponibilité réseau AD DS, SMB, SMTP et IMAP depuis la Comptabilité, réponse de l’annuaire natif et partage configuré. Travail d’impression accepté par le MFC. Numérisation SMTP envoyée à la boîte commerciale par le moteur natif. |
+| Services | Disponibilité réseau AD DS, SMB, SMTP et IMAP depuis la Comptabilité, réponse de l’annuaire natif, dépôt SMB validé sur le partage Comptabilite avec le compte local dédié. Travail d’impression accepté par le MFC. Numérisation SMTP envoyée à la boîte commerciale par le moteur natif. |
 | Quatre vues | Physique, Géographique, VLAN et IPv4 vérifiées dans Chromium. Les liaisons VPN sont absentes de la vue physique. |
 
 ## Dépendance de routage à arbitrer avec V26
 
 `vpnLanAnchors` dans `assembly-network-vpn-routes-v1.js` exige une interface LAN du routeur VPN dans le même domaine Ethernet et le même sous-réseau que le terminal. Les LAN de Lyon sont derrière les SVI, tandis que le seul LAN de RTR-LYON est le /30 de transit. Les sélecteurs VPN transportent les annonces mais ne créent pas de route vers ce saut suivant. Le moteur de switch expose les SVI et le routage entre VLAN directement raccordés. Le modèle V26 ne fournit pas de commande de route statique permettant d’établir l’aller et le retour via le transit, y compris pour le pool nomade. Le contrôle `network.vpn.remote.ping` retourne `network_down` et « LAN distant inaccessible » vers SRV-INFRA. Le réseau conserve le transit unique prévu.
+
+L’autorisation SMB avec un compte du domaine vérifie l’accès AD DS depuis l’hôte du partage. Lorsque ce serveur est aussi l’unique contrôleur de domaine, cette vérification sur lui-même échoue dans le moteur natif. Le test de dépôt emploie le compte local fictif `SRV-SERVICES\recette`, doté de droits d’écriture sur le partage et le dossier Comptabilite.
 
 ## Anomalie distincte · grand parc
 

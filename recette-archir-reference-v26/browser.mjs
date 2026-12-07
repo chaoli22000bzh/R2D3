@@ -6,7 +6,7 @@ const {chromium} = require("playwright");
 const url = process.argv[2] ?? "http://127.0.0.1:3000/recette-archir-reference-v26/?archir=reference-v26";
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM ?? "/usr/bin/chromium", args:["--no-sandbox"]});
 try {
- const page = await browser.newPage({viewport:{width:1440,height:1000}});
+ const page = await browser.newPage({viewport:{width:1440,height:1000}, ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === "1"});
  page.setDefaultTimeout(45000);
  const errors = [];
  page.on("pageerror", error => errors.push(error.message));
