@@ -551,6 +551,9 @@ function makeEngine(scenario, existing, options={}) {
       if(observed&&(!observed.enabled||observed.serverId!==server.id))continue;
       for(const pool of dhcpPools(server.config)){
         if(observed&&observed.poolId!==pool.id)continue;
+        // Sans observation de domaine/plage, le transport physique autonome
+        // ne distingue pas les VLAN. Conserver le sous-réseau du bail expiré.
+        if(!observed&&!sameSubnet(client.config.ipv4.address,pool.start,pool.prefix))continue;
         if(dhcpPath(client.id,server.id,server.config.dhcpPools?pool.id:undefined))candidates.push({server,pool});
       }
     }
