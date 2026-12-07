@@ -16,6 +16,8 @@ const axisAligned=([x,y],[u,v])=>Math.abs(x-u)<EPS||Math.abs(y-v)<EPS;
 function topology(view){
  const nodes=new Map(view.nodes.map(node=>[node.id,node]));
  const keys=new Map(view.nodes.map(n=>[n.id,JSON.stringify([n.name??n.id,n.place??"",n.profile??""])]));
+ const internet=view.nodes.find(n=>n.kind==="internet"&&
+  new Set(view.edges.flatMap(({ends:[a,b]})=>a.node===n.id&&b.node!==n.id?[b.node]:b.node===n.id&&a.node!==n.id?[a.node]:[])).size>=3)?.id;
  const byNode=(a,b)=>compare(keys.get(a),keys.get(b))||compare(a,b);
  const endOrder=(a,b)=>byNode(a.node,b.node)||compare(a.label??"",b.label??"")||compare(a.port??"",b.port??"");
  const sockets=new Map(view.nodes.map(n=>[n.id,new Map()]));
@@ -36,8 +38,8 @@ function topology(view){
   if(a.node!==b.node){adjacent.get(a.node).add(b.node);adjacent.get(b.node).add(a.node);}
  }
  const groups=view.groups.map(group=>[...group].sort(byNode))
-  .sort((a,b)=>b.length-a.length||byNode(a[0],b[0]));
- return {nodes,adjacent,degrees,edges,groups,byNode,byEdge,bySocket};
+  .sort((a,b)=>Number(b.includes(internet))-Number(a.includes(internet))||b.length-a.length||byNode(a[0],b[0]));
+ return {nodes,adjacent,degrees,edges,groups,byNode,byEdge,bySocket,internet};
 }
 
 function minimumSizes(graph,measure){
@@ -112,7 +114,10 @@ function spanningTree(group,graph,strategy,orderMode){
    tree.set(id,node);order.push(node);parent.children.push(node);
   }
  }
- for(const node of order)node.children=arrangeSiblings(node.children,adjacent,byNode);
+ for(const node of order){
+  const byPlace=(a,b)=>compare(nodes.get(a).placeId??"",nodes.get(b).placeId??"")||byNode(a,b);
+  node.children=arrangeSiblings(node.children,adjacent,orderMode==="places"?byPlace:byNode);
+ }
  if(orderMode==="affinity")orderAcrossBranches(order[0],adjacent);
  const arranged=[order[0]];
  for(const node of arranged)arranged.push(...node.children);
@@ -179,7 +184,7 @@ function radial({root,order},cards,large,rotation){
  }
 }
 
-function place(graph,sizes,strategy,orderMode,rotation){
+function place(graph,sizes,strategy,orderMode,rotation,bar=false){
  const cards=new Map(),parents=new Map(),layered=strategy==="hierarchical"||strategy==="cloud-top";
  let x=PADDING,y=PADDING,bandHeight=0,width=0;
  let maxRow=Math.max(650,Math.sqrt(graph.nodes.size)*170);
@@ -196,8 +201,15 @@ function place(graph,sizes,strategy,orderMode,rotation){
   if(x+w+PADDING>maxRow&&x>PADDING){x=PADDING;y+=bandHeight+shelfGap;bandHeight=0;}
   for(const [id,r] of component)cards.set(id,{...r,x:x+r.x-l,y:y+r.y-t});
   x+=w+shelfGap;bandHeight=Math.max(bandHeight,h);width=Math.max(width,x-shelfGap+PADDING);
+  if(bar&&group.includes(graph.internet)&&graph.groups.length>1){
+   x=PADDING;y+=bandHeight+shelfGap;bandHeight=0;
+  }
  }
- return {cards,parents,layered,width:Math.max(260,width),height:Math.max(150,y+bandHeight+PADDING)};
+ if(bar){
+  const cloud=cards.get(graph.internet);
+  cloud.width=Math.max(cloud.width,width-2*PADDING);
+ }
+ return {cards,parents,layered,internet:bar?graph.internet:null,width:Math.max(260,width),height:Math.max(150,y+bandHeight+PADDING)};
 }
 
 function sidePoint(r,side,value){
@@ -230,13 +242,13 @@ function preferredAnchors(graph,placement,classic){
    if(card===peer)return null;
    const [px,py]=center(peer),[x,y]=center(card);
    const point=dock(card,[px,py]);
-   const side=layered&&Math.abs(py-y)>40?(py<y?"top":"bottom"):
+   const side=node===placement.internet?"bottom":edge.ends[1-i].node===placement.internet?"top":layered&&Math.abs(py-y)>40?(py<y?"top":"bottom"):
     Math.abs(point[0]-card.x)<EPS?"left":Math.abs(point[0]-card.x-card.width)<EPS?"right":
      Math.abs(point[1]-card.y)<EPS?"top":"bottom";
    const horizontal=side==="top"||side==="bottom";
    const key=JSON.stringify([node,side]);
    if(!bySide.has(key))bySide.set(key,{card,side,horizontal,items:[]});
-   const item={target:horizontal?px:py,point:null};
+   const item={target:horizontal?px:py,node,peer:edge.ends[1-i].node,point:null};
    bySide.get(key).items.push(item);
    return item;
   });
@@ -246,7 +258,8 @@ function preferredAnchors(graph,placement,classic){
   items.sort((a,b)=>a.target-b.target);
   const low=(horizontal?card.x:card.y)+PORT_MARGIN;
   const max=(horizontal?card.x+card.width:card.y+card.height)-PORT_MARGIN;
-  if(classic){
+  if(items[0].node===placement.internet)continue;
+  if(classic&&!items.every(item=>item.peer===placement.internet)){
    const spacing=Math.min(ANCHOR_SPACE,(max-low)/Math.max(1,items.length-1));
    let next=low;
    for(const [i,item] of items.entries()){
@@ -259,6 +272,13 @@ function preferredAnchors(graph,placement,classic){
   const spacing=Math.min(2*ANCHOR_SPACE,(max-low)/Math.max(1,items.length-1));
   const first=(low+max-(items.length-1)*spacing)/2;
   for(const [i,item] of items.entries())item.point=sidePoint(card,side,first+i*spacing);
+ }
+ if(placement.internet){
+  const cloud=cards.get(placement.internet);
+  for(const pair of anchors.values()){
+   const end=pair.findIndex(item=>item?.node===placement.internet);
+   if(end!==-1)pair[end].point=sidePoint(cloud,"bottom",pair[1-end].point[0]);
+  }
  }
  return anchors;
 }
@@ -422,13 +442,14 @@ function naturalLinks(graph,placement,{classic=false}={}){
  const preferred=preferredAnchors(graph,placement,classic);
  const treeEdge=({ends:[a,b]})=>parents.get(a.node)===b.node||parents.get(b.node)===a.node;
  const score=({ends:[a,b]})=>distance(center(cards.get(a.node)),center(cards.get(b.node)));
- const edges=[...graph.edges].sort((a,b)=>Number(treeEdge(b))-Number(treeEdge(a))||score(a)-score(b)||graph.byEdge(a,b));
+ const internetEdge=edge=>edge.ends.some(end=>end.node===placement.internet);
+ const edges=[...graph.edges].sort((a,b)=>Number(internetEdge(b))-Number(internetEdge(a))||Number(treeEdge(b))-Number(treeEdge(a))||score(a)-score(b)||graph.byEdge(a,b));
  const links=[],occupied=[],anchors=new Map();
  for(const edge of edges){
   const context={rectangles:cards,edge,occupied,anchors};
   const proposed=preferred.get(edge.id),points=proposed?.every(Boolean)?proposed.map(anchor=>anchor.point):null;
   const treeRoute=placement.layered&&treeEdge(edge)&&points?measureCandidate(points,context,0):null;
-  const route=(classic?treeRoute:null)??searchRoute(context,proposed,2,classic);
+  const route=(classic||internetEdge(edge)?treeRoute:null)??searchRoute(context,proposed,2,classic);
   if(!route)return null;
   occupied.push(...route.segments);
   links.push(route);
@@ -715,10 +736,22 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  const graph=topology(view),sizes=minimumSizes(graph,measure),candidates=[];
  const inputs=new Map(view.edges.map(edge=>[edge.id,edge]));
  const refine=graph.edges.length<=REFINEMENT_LIMIT;
+ if(graph.internet&&["auto","cloud-top"].includes(strategy)){
+  for(const mode of ["places","ports","affinity","name"]){
+   const position=place(graph,sizes,"cloud-top",mode,0,true);
+   const links=naturalLinks(graph,position);
+   if(!links)continue;
+   const candidate=decorate(fitCanvas({...position,links,strategy:"cloud-top",internetBar:graph.internet}));
+   if(candidate)return orientLayout(candidate,inputs);
+  }
+  const fallback=layoutPhysicalPark(view,{strategy:"radial",measure});
+  return {...fallback,internetPlacementWarning:true};
+ }
  for(const name of STRATEGIES){
   if(strategy!=="auto"&&strategy!==name)continue;
   const layered=name==="hierarchical"||name==="cloud-top";
   const arrangements=layered?[["name",0],["affinity",0]]:[["name",-Math.PI/2]];
+  if(layered&&view.nodes.some(n=>n.placeId))arrangements.push(["places",0]);
   if(refine)arrangements.push(...(layered?[["ports",0]]:[["ports",-Math.PI/2],["ports",0],["affinity",-Math.PI/2]]));
   for(const [orderMode,rotation] of arrangements){
    const placed=place(graph,sizes,name,orderMode,rotation);

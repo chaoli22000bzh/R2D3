@@ -26,7 +26,7 @@ export function projectPhysicalPark(assembly){
     !a.ports.some(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type));
    return {id:a.id,name:a.name,kind:"asset",icon,usbOnly,switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
     boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profile),
-    profile,status:a.status,place:placeById.get(a.placeId)??"",ports:ports(a)};
+    profile,status:a.status,placeId:a.placeId,place:placeById.get(a.placeId)??"",ports:ports(a)};
   }),
   ...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:placeById.get(a.placeId)??"",ports:ports(a)})),
   ...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:ports(a)})),
@@ -144,7 +144,9 @@ export function projectSemanticZoom(model,level){
  if(level==="detail")return model;
  const byId=new Map(model.nodes.map(n=>[n.id,n])),adj=new Map(model.nodes.map(n=>[n.id,new Set()]));
  for(const e of model.edges){const [a,b]=e.ends.map(p=>p.node);if(a!==b){adj.get(a).add(b);adj.get(b).add(a);}}
- const infrastructure=n=>n.kind==="internet"||n.boundary||n.switchLevel!=null||n.accessPoint;
+ const internet=new Set(model.nodes.filter(n=>n.kind==="internet").map(n=>n.id));
+ const direct=new Set(model.edges.filter(e=>e.ends.some(p=>internet.has(p.node))).flatMap(e=>e.ends.map(p=>p.node).filter(id=>!internet.has(id))));
+ const infrastructure=n=>direct.size>=3&&direct.has(n.id)||n.kind==="internet"||n.boundary||n.switchLevel!=null||n.accessPoint;
  const preserve=infrastructure;
  const buckets=[],seen=new Set();
  const degree=new Map(model.nodes.map(n=>[n.id,0]));

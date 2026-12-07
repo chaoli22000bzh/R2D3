@@ -1,8 +1,8 @@
 import {byAssetName} from "./asset-name-order.js";
 import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-import {glyphs} from "./archir-icons-v1.js?v=1.0.8";
-import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.8";
-export const ARCHIR_UI_VERSION="1.0.8";
+import {glyphs} from "./archir-icons-v1.js?v=1.0.9";
+import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.9";
+export const ARCHIR_UI_VERSION="1.0.9";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -74,7 +74,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
 
  function geometryFor(view,level){
   const topology=JSON.stringify([
-   view.nodes.map(n=>n.id).sort(),
+   view.nodes.map(n=>[n.id,n.placeId]).sort(),
    view.edges.map(e=>[e.id,e.ends.map(p=>[p.node,p.port])]).sort(),
   ]);
   let cached=layouts.get(level);
@@ -94,7 +94,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const level=zoomLevel();
   zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
   const view=projectSemanticZoom(model,level);
-  const {cards,links,width,height,unrouted}=geometryFor(view,level);
+  const {cards,links,width,height,unrouted,internetBar,internetPlacementWarning}=geometryFor(view,level);
   const scale=Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
@@ -114,6 +114,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const linkedNodes=new Set(view.edges.flatMap(e=>e.ends.map(end=>end.node)));
   const byId=new Map(view.nodes.map(n=>[n.id,n]));
   const byEdge=new Map(view.edges.map(e=>[e.id,e]));
+  if(internetPlacementWarning){
+   compactGroups.append(el("p","La barre Internet n’a pas pu être placée en conservant des tracés lisibles."));
+   compactGroups.hidden=false;
+  }
   if(unrouted?.length){
    const section=el("section"),list=el("ul");
    section.append(el("p","Le calcul n’a pas trouvé de tracés lisibles pour ce parc. Consultez les raccordements ci-dessous."),list);
@@ -173,6 +177,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    const linked=linkedNodes.has(n.id), category=n.kind==="asset"?n.icon:n.kind;
    const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",
     stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});
+   if(n.id===internetBar)g.setAttribute("data-internet-bar","");
    g.append(rect);
    const iconWidth=category==="switch"?42:24;
    const start=(w-iconWidth-12-measure(n.name))/2;
@@ -210,6 +215,25 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  function clearExploration(){requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";}
  search.oninput=draw;
  zoom.oninput=()=>{automaticZoom=false;draw();};
+ let wheelDelta=0;
+ canvas.addEventListener("wheel",event=>{
+  if(event.ctrlKey||event.metaKey||!event.deltaY)return;
+  event.preventDefault();
+  wheelDelta+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1);
+  if(Math.abs(wheelDelta)<30)return;
+  const previous=Number(zoom.value);
+  const next=Math.max(Number(zoom.min),Math.min(Number(zoom.max),previous-Math.sign(wheelDelta)*Number(zoom.step)));
+  wheelDelta=0;
+  if(next===previous)return;
+  const bounds=canvas.getBoundingClientRect();
+  const x=event.clientX-bounds.left,y=event.clientY-bounds.top;
+  const scale=next/previous;
+  const left=(canvas.scrollLeft+x)*scale-x,top=(canvas.scrollTop+y)*scale-y;
+  automaticZoom=false;
+  zoom.value=String(next);
+  draw();
+  canvas.scrollTo(left,top);
+ },{passive:false});
  fit.onclick=()=>{automaticZoom=true;fitRequested=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
  function describePoint(p){const node=model.allNodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
  function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
