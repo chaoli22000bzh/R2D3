@@ -12,9 +12,11 @@ for(let i=0;i<names.length;i++){const a=registry.createAsset(profile.id,{name:na
 const host={getMachine:id=>machines.has(id)?{status:"ok",machine:machines.get(id)}:{status:"not_found"},getServiceStatus:()=>({status:"unknown"}),getReachability:()=>({status:"unknown"}),getSimulationTime:()=>({status:"ok",value:0})};
 const identity=createIdentityAccessEngine({scenario,host});
 const adapters=createUsersAdapters({registry,identity,openAgdlp:r=>{
- const result=identity.query({type:"identity.groups",accountId:r.id,machineId:r.context.startsWith("asset-")?r.context:machines.keys().next().value});
+ const result=identity.query({type:"identity.groups",accountId:r.id,machineId:machines.has(r.context)?r.context:machines.keys().next().value});
  const groupIds=result.data?.groupIds??[],groups=identity.query({type:"group.list"}).data?.items??[];
- document.querySelector("#permissions").textContent="Consultation Identity Access : "+(groups.filter(g=>groupIds.includes(g.id)).map(g=>g.name).join(", ")||"Aucun groupe retourné");
+ const folders=identity.query({type:"folder.list"}).data?.items??[];
+ const permissions=folders.map(f=>{const p=identity.query({type:"ntfs.effectivePermission",accountId:r.id,folderId:f.id});return (f.path??f.name??f.id)+" : "+(p.data?.level??"indisponible")});
+ document.querySelector("#permissions").textContent="Consultation Identity Access (groupes sur le poste de référence et droits NTFS calculés par le Core) :\n"+(groups.filter(g=>groupIds.includes(g.id)).map(g=>g.name).join(", ")||"Aucun groupe retourné")+"\n"+permissions.join("\n");
 }});
 const seed=createUsers({adapters}),s=seed.addService("Comptabilité"),t=seed.addService("Support");
 const accounts=adapters.listAccounts(),assets=adapters.listAssets();
