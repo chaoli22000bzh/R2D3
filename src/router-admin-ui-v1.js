@@ -5,7 +5,7 @@ import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
  */
 import {getRouterConfig,configureRouterPort,configureRouterWanPing} from "./router-interfaces-v1.js";
 import {configureRemoteVpn,getRemoteVpnConfig} from "./router-vpn-remote-v1.js";
-import {configureSiteVpn,getSiteVpnConfig} from "./router-vpn-site-v01.js";
+import {listSiteVpnConfigs,upsertSiteVpn,removeSiteVpn} from "./router-vpn-site-v01.js";
 import {getRouterDhcpConfig,configureRouterDhcp} from "./router-dhcp-service-v1.js";
 import {getAssetIpHelperConfig,setInterfaceIpHelper} from "./ip-helper-v1.js";
 import {renderPatAdmin,submitPatAdmin,actionPatAdmin} from "./pat-admin-ui-v1.js";
@@ -13,7 +13,7 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const opt=(id,text,selected)=>'<option value="'+esc(id)+'"'+(String(id)===String(selected)?" selected":"")+'>'+esc(text)+'</option>';
 export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanServices=true}){
  if(!root||!registry?.getAsset)throw Error("Registre ou interface manquante");
- let id=assetId,page="overview",selectedPort=null,selectedDhcpPool=null,newDhcpPool=false,selectedHelperPort=null,editingPatId=null,feedback="",error=false;
+ let id=assetId,page="overview",selectedPort=null,selectedDhcpPool=null,newDhcpPool=false,selectedHelperPort=null,editingPatId=null,editingVpnId=null,newVpn=false,feedback="",error=false;
  const get=()=>{const a=registry.getAsset(id);if(!a?.networkCapabilities.includes("ipv4-router"))throw Error("Routeur indisponible");return a;};
  const report=r=>{feedback=r.message||"Opération refusée";error=!r.success;render();};
  const reportVpn=r=>{report(r);if(r.success)onVpnChange?.();};
@@ -76,19 +76,46 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label>Mot de passe fictif<input name="password" type="password" autocomplete="new-password" required></label>'+
    '<div class="form-actions"><button type="submit" class="primary">Ajouter un nomade</button></div></form>'+
    '<p>Un compte peut se connecter depuis un PC nomade. Les mots de passe sont fictifs.</p></section>';
-  const site=getSiteVpnConfig(registry,id)||{};
-  const sitePanel='<section class="admin-panel"><h3>VPN site à site</h3>'+
-   '<p class="site-vpn-note">Les DNS se configurent sur les PC et serveurs.</p>'+
-   '<form data-form="site-vpn" class="form-grid site-vpn-grid">'+
-   '<label class="site-vpn-port">Interface WAN<select name="wanPortId" required>'+wanPorts.map(p=>opt(p.id,p.name,site.wanPortId)).join("")+'</select></label>'+
-   '<label class="site-vpn-port">Interface LAN<select name="lanPortId" required>'+lanPorts.map(p=>opt(p.id,p.name,site.lanPortId)).join("")+'</select></label>'+
-   '<label class="site-vpn-ip">Adresse du routeur distant<input name="peerAddress" inputmode="decimal" placeholder="203.0.113.2" value="'+esc(site.peerAddress||"")+'" required></label>'+
-   '<label class="site-vpn-ip">Réseau distant<input name="remoteNetwork" inputmode="decimal" placeholder="192.168.20.0" value="'+esc(site.remoteNetwork||"")+'" required></label>'+
-   '<label>Clé partagée fictive<input name="sharedKey" type="password" autocomplete="off" value="'+esc(site.sharedKey??"")+'"></label>'+
-   '<label class="site-vpn-prefix">Préfixe<input name="remotePrefix" type="number" inputmode="numeric" min="1" max="30" value="'+esc(site.remotePrefix??24)+'" required></label>'+
-   '<label style="display:flex;align-items:center;gap:8px"><input name="enabled" type="checkbox" style="width:auto;min-height:auto"'+(site.enabled?' checked':'')+'> Activer le VPN</label>'+
-   '<div class="form-actions"><button class="primary" type="submit">Enregistrer</button></div></form>'+
-   '<p class="site-vpn-note">Le routeur distant doit avoir une configuration compatible.</p></section>';
+  const sites=listSiteVpnConfigs(registry,id);
+  if(editingVpnId&&!sites.some(t=>t.id===editingVpnId))editingVpnId=null;
+  const site=newVpn?{}:sites.find(t=>t.id===editingVpnId)??{};
+  const cidrs=items=>(items??[]).map(n=>n.network+"/"+n.prefix).join("\n");
+  const invalidWan=t=>cfg.interfaces[t.wanPortId]?.mode!=="static"||cfg.interfaces[t.wanPortId]?.role!=="wan";
+  const invalidLan=t=>t.lanPortIds.some(p=>cfg.interfaces[p]?.mode!=="static"||cfg.interfaces[p]?.role!=="lan");
+  const observed=page==="site-vpn"?(registry.listVpnTunnels?.()??[]):[];
+  const state=t=>observed.find(o=>o.sourceId===id&&o.tunnelId===t.id)?.reason??
+   (!t.enabled?"Désactivé":invalidWan(t)?"WAN non statique ou absent":invalidLan(t)?"LAN incompatible":"Activé (état déclaré)");
+  const sitePanel='<section class="admin-panel"><h3>VPN site à site ('+sites.length+')</h3>'+
+   '<button type="button" class="primary" data-site-vpn-action="new">Ajouter un tunnel</button>'+
+   '<div style="display:grid;gap:8px;margin:12px 0">'+sites.map(t=>'<div style="border:1px solid #9aafb966;border-radius:6px;padding:8px;display:grid;gap:4px">'+
+    '<strong>'+esc(t.id)+' · '+esc(t.peerAddress)+'</strong><span>'+esc(t.remoteNetworks.map(n=>n.network+"/"+n.prefix).join(", "))+'</span>'+
+    '<span>'+esc(state(t))+' · Métrique '+esc(t.metric)+'</span>'+
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">'+
+    '<button type="button" data-site-vpn-action="edit" data-tunnel-id="'+esc(t.id)+'">Modifier</button>'+
+    '<button type="button" data-site-vpn-action="toggle" data-tunnel-id="'+esc(t.id)+'">'+(t.enabled?"Désactiver":"Activer")+'</button>'+
+    '<button type="button" data-site-vpn-action="delete" data-tunnel-id="'+esc(t.id)+'">Supprimer</button></div></div>').join("")+'</div>'+
+   (newVpn||editingVpnId?'<h3>'+esc(site.id?"Modifier "+site.id:"Nouveau tunnel")+'</h3>'+
+   '<form data-form="site-vpn" class="form-grid site-vpn-grid" style="max-width:640px">'+
+   '<label>Interface WAN statique<select name="wanPortId" required>'+
+    (site.wanPortId&&!wanPorts.some(p=>p.id===site.wanPortId)?opt(site.wanPortId,"Interface référencée incompatible",site.wanPortId):"")+
+    wanPorts.map(p=>opt(p.id,p.name,site.wanPortId)).join("")+'</select></label>'+
+   '<label>Adresse du pair<input name="peerAddress" inputmode="decimal" value="'+esc(site.peerAddress??"")+'" required></label>'+
+   '<fieldset style="grid-column:1/-1;min-width:0"><legend>Interfaces LAN locales</legend>'+
+    [...new Set([...(site.lanPortIds??[]),...lanPorts.map(p=>p.id)])].map(portId=>'<label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="lanPortIds" style="width:auto" value="'+esc(portId)+'"'+(site.lanPortIds?.includes(portId)?" checked":"")+'>'+esc(lanPorts.find(p=>p.id===portId)?.name??"Interface référencée incompatible")+'</label>').join("")+'</fieldset>'+
+   '<label style="grid-column:1/-1">Réseaux locaux annoncés (CIDR, un par ligne)<textarea name="localNetworks" rows="3" required style="width:100%;font:inherit">'+esc(cidrs(site.localNetworks))+'</textarea></label>'+
+   '<label style="grid-column:1/-1">Réseaux distants (CIDR, un par ligne)<textarea name="remoteNetworks" rows="3" required style="width:100%;font:inherit">'+esc(cidrs(site.remoteNetworks))+'</textarea></label>'+
+   '<label style="grid-column:1/-1">Clé partagée fictive<span style="display:flex;gap:6px;align-items:center"><input name="sharedKey" type="password" autocomplete="off" style="min-width:0;flex:1" value="'+esc(site.sharedKey??"")+'"'+(site.legacy&&!site.sharedKey?"":" required")+'><button type="button" data-site-vpn-action="eye" aria-label="Afficher la clé" aria-pressed="false" title="Afficher la clé"><svg width="20" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>'+
+   '<label>Métrique<input name="metric" type="number" min="1" step="1" value="'+esc(site.metric??1)+'" required></label>'+
+   '<label style="display:flex;align-items:center;gap:6px"><input name="enabled" type="checkbox" style="width:auto"'+(site.enabled?' checked':'')+'> Activer</label>'+
+   '<details style="grid-column:1/-1"><summary>Transport et PAT (si nécessaire)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px">'+
+   '<label>Protocole<select name="transportProtocol">'+opt("udp","UDP",site.transport?.protocol??"udp")+opt("tcp","TCP",site.transport?.protocol)+'</select></label>'+
+   '<label>Port VPN local<input name="transportPort" type="number" min="1" max="65535" value="'+esc(site.transport?.port??"")+'"></label>'+
+   '<label>IPv4 publique publiée<input name="publishedAddress" inputmode="decimal" value="'+esc(site.publishedAddress??"")+'"></label>'+
+   '<label>Port externe publié<input name="publishedPort" type="number" min="1" max="65535" value="'+esc(site.publishedPort??"")+'"></label>'+
+   '<label>Port externe du pair<input name="peerPort" type="number" min="1" max="65535" value="'+esc(site.peerPort??"")+'"></label>'+
+   '<label>ID du tunnel pair (si ambigu)<input name="peerTunnelId" value="'+esc(site.peerTunnelId??"")+'"></label></div></details>'+
+   '<div class="form-actions"><button type="submit" class="primary">Enregistrer</button><button type="button" data-site-vpn-action="cancel">Annuler</button></div><p data-site-vpn-feedback role="status" style="grid-column:1/-1"></p></form>':'')+
+   '<p class="site-vpn-note">Les routes de transit et les pools nomades doivent être annoncés explicitement aux deux extrémités. Les DNS restent configurés sur les clients et serveurs.</p></section>';
   const eligiblePorts=a.ports.filter(p=>["lan","dmz"].includes(ifs[p.id]?.role)&&ifs[p.id]?.mode==="static");
   const confDhcp=getRouterDhcpConfig(registry,id);
   const allPools=confDhcp?.pools??[];
@@ -146,8 +173,27 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
 
  }
  const click=e=>{
-  const button=e.target.closest("[data-port],[data-page],[data-action],[data-vpn-user-action],[data-router-dhcp-new],[data-router-dhcp-edit],[data-pat-action]");
+  const button=e.target.closest("[data-port],[data-page],[data-action],[data-vpn-user-action],[data-router-dhcp-new],[data-router-dhcp-edit],[data-pat-action],[data-site-vpn-action]");
   if(!button||!root.contains(button))return;
+  if(button.dataset.siteVpnAction){
+   const action=button.dataset.siteVpnAction;
+   if(action==="eye"){
+    const input=button.closest("form").elements.sharedKey;
+    input.type=input.type==="password"?"text":"password";
+    const visible=input.type==="text",label=visible?"Masquer la clé":"Afficher la clé";
+    button.setAttribute("aria-label",label);button.setAttribute("title",label);button.setAttribute("aria-pressed",String(visible));
+    return;
+   }
+   if(action==="new"||action==="cancel"||action==="edit"){
+    newVpn=action==="new";editingVpnId=action==="edit"?button.dataset.tunnelId:null;feedback="";render();return;
+   }
+   const tunnel=listSiteVpnConfigs(registry,id).find(t=>t.id===button.dataset.tunnelId);
+   if(!tunnel)return;
+   const result=action==="delete"?removeSiteVpn(registry,id,tunnel.id):
+    upsertSiteVpn(registry,id,{...tunnel,enabled:!tunnel.enabled});
+   if(result.success&&action==="delete"&&editingVpnId===tunnel.id)editingVpnId=null;
+   reportVpn({...result,message:result.success?"Tunnel mis à jour":result.message});return;
+  }
   if(button.dataset.patAction){
    const result=actionPatAdmin({registry,assetId:id,kind:"router",action:button.dataset.patAction,ruleId:button.dataset.patId});
    if(result.success)editingPatId=result.editingRuleId??null;
@@ -228,13 +274,21 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   }
   if(e.target.matches('form[data-form="site-vpn"]')){
    e.preventDefault();
-   const f=e.target.elements;
-   const result=configureSiteVpn(registry,id,{
-    wanPortId:f.wanPortId.value,lanPortId:f.lanPortId.value,
-    peerAddress:f.peerAddress.value.trim(),remoteNetwork:f.remoteNetwork.value.trim(),
-    remotePrefix:Number(f.remotePrefix.value),sharedKey:f.sharedKey?.value||undefined,enabled:f.enabled.checked
+   const f=e.target.elements,parse=value=>value.trim().split(/\s+/).filter(Boolean).map(item=>{
+    const parts=item.split("/");return {network:parts[0],prefix:parts.length===2&&/^\d+$/.test(parts[1])?Number(parts[1]):NaN};
    });
-   report({...result,message:result.success?"VPN site à site enregistré":result.message});return;
+   const result=upsertSiteVpn(registry,id,{
+    ...(editingVpnId?{id:editingVpnId}:{}),wanPortId:f.wanPortId.value,
+    lanPortIds:[...e.target.querySelectorAll('input[name="lanPortIds"]:checked')].map(p=>p.value),
+    peerAddress:f.peerAddress.value.trim(),localNetworks:parse(f.localNetworks.value),remoteNetworks:parse(f.remoteNetworks.value),
+    sharedKey:f.sharedKey.value||undefined,metric:Number(f.metric.value),enabled:f.enabled.checked,
+    transport:f.transportPort.value?{protocol:f.transportProtocol.value,port:Number(f.transportPort.value)}:undefined,
+    publishedAddress:f.publishedAddress.value.trim()||undefined,
+    publishedPort:f.publishedPort.value?Number(f.publishedPort.value):undefined,
+    peerPort:f.peerPort.value?Number(f.peerPort.value):undefined,peerTunnelId:f.peerTunnelId.value.trim()||undefined
+   });
+   if(!result.success){e.target.querySelector("[data-site-vpn-feedback]").textContent=result.message;return;}
+   editingVpnId=result.config.id;newVpn=false;reportVpn({...result,message:"VPN site à site enregistré"});return;
   }
   if(e.target.matches('form[data-form="vpn"]')){
    e.preventDefault();const result=saveVpn();
@@ -251,5 +305,5 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
  };
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
+ return {refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;editingVpnId=null;newVpn=false;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }

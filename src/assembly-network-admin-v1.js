@@ -21,6 +21,7 @@ export function createAssemblyAdminRegistry({assembly,commandId}){
    }));
   },
   listAssets:()=>query("asset.list").assets,
+  listVpnTunnels:()=>query("network.vpn.tunnels").tunnels??[],
   listCables:()=>query("cable.list").cables,
   explorePhysicalPath:(fromPortId,toPortId)=>query("cable.path",{fromPortId,toPortId}),
   requestManagementDhcp:id=>{
