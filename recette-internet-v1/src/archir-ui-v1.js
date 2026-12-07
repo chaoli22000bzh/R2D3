@@ -1,7 +1,7 @@
 import {byAssetName} from "./asset-name-order.js";
 import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
 import {glyphs} from "./archir-icons-v1.js?v=1.0.8";
-import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.8";
+import {layoutPhysicalPark,internetPlacementMetrics} from "./archir-layout-v1.js?v=1.0.8";
 export const ARCHIR_UI_VERSION="1.0.8";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -14,21 +14,40 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  // Comparaison expérimentale : uniquement dans le banc de recette.
  const strategyNames=new Map([
   ["auto","Automatique"],["cloud-top","Internet en haut"],["cloud-center","Internet au centre"],
-  ["hierarchical","Hiérarchique"],["radial","Radial"]
+  ["hierarchical","Hiérarchique"],["radial","Radial"],
+  ["internet-3","Automatique avec règle Internet ≥ 3"]
  ]);
  const strategySelect=el("select"),strategyLabel=el("label","Stratégie de placement : "),strategyInfo=el("small");
  strategySelect.setAttribute("aria-label","Stratégie de placement");
  for(const [value,name] of strategyNames)strategySelect.append(new Option(name,value));
- strategySelect.value="auto";
+ strategySelect.value=new URLSearchParams(d.defaultView?.location.search).get("placement")==="internet-3"?"internet-3":"auto";
  strategyLabel.append(strategySelect);
  strategyInfo.setAttribute("aria-live","polite");
  strategyInfo.style.overflowWrap="anywhere";
  controls.append(strategyLabel,strategyInfo);
  const actualNames=new Map([...strategyNames,["tracks","Voies réservées"],["branches","Branches"],["unrouted","Tracé indisponible"]]);
- function reportStrategy(actual){
+ let internetPeerCount=0;
+ function countInternetPeers(model){
+  const kinds=new Map(model.nodes.map(node=>[node.id,node.kind])),peers=new Set();
+  for(const {ends:[a,b]} of model.edges){
+   if(kinds.get(a.node)==="internet"&&kinds.get(b.node)==="asset")peers.add(b.node);
+   if(kinds.get(b.node)==="internet"&&kinds.get(a.node)==="asset")peers.add(a.node);
+  }
+  return peers.size;
+ }
+ const ruleActive=()=>strategySelect.value==="internet-3"&&internetPeerCount>=3;
+ const requestedStrategy=()=>strategySelect.value==="internet-3"?(ruleActive()?"cloud-top":"auto"):strategySelect.value;
+ function reportStrategy(geometry,view){
+  const actual=geometry.strategy,requested=requestedStrategy();
   const fallback=["tracks","branches","unrouted"].includes(actual);
   const name=actualNames.get(actual)??actual??"Non renseignée";
-  const message="Stratégie utilisée : "+name+(actual?" ("+actual+")":"")+(fallback?" · "+(actual==="unrouted"?"aucun tracé disponible":"placement de secours"):"");
+  let message="Équipements distincts raccordés directement à Internet : "+internetPeerCount+
+   " · Stratégie demandée au moteur : "+requested+" · Stratégie utilisée : "+name+(actual?" ("+actual+")":"");
+  if(fallback)message+=" · Placement de secours"+(actual==="unrouted"?" : aucun tracé disponible":"");
+  if(ruleActive()){
+   const {fullWidthTop}=internetPlacementMetrics(view,geometry);
+   message+=" · "+(actual!=="unrouted"&&fullWidthTop?"Bandeau intégral en haut obtenu":"Bandeau intégral en haut non obtenu");
+  }
   if(strategyInfo.textContent!==message)strategyInfo.textContent=message;
  }
  const verify=el("button","Vérifier la continuité"),via=el("button","Explorer via les switchs");verify.type=via.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
@@ -94,6 +113,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
 
  function geometryFor(view,level){
   const topology=JSON.stringify([
+   requestedStrategy(),ruleActive(),
    view.nodes.map(n=>n.id).sort(),
    view.edges.map(e=>[e.id,e.ends.map(p=>[p.node,p.port])]).sort(),
   ]);
@@ -103,7 +123,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    return rect&&measure(n.name)+(n.switchLevel!=null?86:66)>rect.width;
   });
   if(cached?.topology!==topology||overflows){
-   cached={topology,geometry:layoutPhysicalPark(view,{measure,strategy:strategySelect.value})};
+   cached={topology,geometry:layoutPhysicalPark(view,{measure,strategy:requestedStrategy(),preferInternetBand:ruleActive()})};
    layouts.set(level,cached);
   }
   return cached.geometry;
@@ -114,8 +134,9 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const level=zoomLevel();
   zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
   const view=projectSemanticZoom(model,level);
-  const {cards,links,width,height,unrouted,strategy:actualStrategy}=geometryFor(view,level);
-  reportStrategy(actualStrategy);
+  const geometry=geometryFor(view,level);
+  const {cards,links,width,height,unrouted}=geometry;
+  reportStrategy(geometry,view);
   const scale=Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
@@ -214,7 +235,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   canvas.replaceChildren(graph);
  }
  function refresh(){
-  drawLogical();model=projectActivePark(assembly);if(automaticZoom)fitZoom();
+  drawLogical();model=projectActivePark(assembly);internetPeerCount=countInternetPeers(model);if(automaticZoom)fitZoom();
   highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";
   const ports=[...model.allNodes].sort(byAssetName).flatMap(n=>n.ports.filter(p=>!p.radio).map(p=>[
    p.displayLabel??n.name+" / "+p.label,p.id
