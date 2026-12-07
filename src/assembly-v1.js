@@ -327,14 +327,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function commonReach(source,target,options){
   if(options?.targetVpnAddress!==undefined&&source&&target){
    const tunnel=vpnEngine().reach(source,target,options);
-   return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse}:{})};
+   return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})};
   }
   const direct=observeAssemblyIp(registry,source,target,options);
   if(!source||!target)return direct;
   const domain=assemblyLinkLocalDomain(registry,projection);
   if(domain({sourceId:source.objectId,targetId:target.objectId})===true)return direct;
   const tunnel=vpnEngine().reach(source,target,options);
-  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse}:{})}:direct;
+  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})}:direct;
  }
  function virtualEndpoint(source,address){
   const virtual=source?vpnEngine().resolveVirtualAddress(source,address):null;

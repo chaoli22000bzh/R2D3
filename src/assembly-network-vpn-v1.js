@@ -102,7 +102,7 @@ export function createAssemblyVpn(registry){
   const valid=validateRemoteVpnSession(view,entry.session);
   if(!valid.success){disconnect(clientId);return valid;}
   const e=endpoint(clientId,entry.portId),cfg=registry.getAsset(entry.session.routerId)?.routerConfig?.remoteVpn;
-  if(!e||!cfg||e.ip.address!==entry.sourceIp||conflict(e,...routerEnds(entry.session.routerId,cfg)))return fail("network_down","Accès VPN interrompu");
+  if(!e||!cfg||conflict(e,...routerEnds(entry.session.routerId,cfg)))return fail("network_down","Accès VPN interrompu");
   select(e);
   const route=remotePath(e,entry.connection);
   if(!route.success||route.wanIp.address!==entry.session.serverAddress)return fail("network_down","Accès VPN interrompu");
@@ -163,7 +163,11 @@ export function createAssemblyVpn(registry){
   if(resolveIdentity&&a.routerId!==b.routerId&&
      !selectVpnPath(topology.declaredEdges,a.routerId,b.routerId,a.address,b.address).success)return null;
   if(targetVirtual){const c=current(target.assetId);if(!c.success)return c;}
-  return observeVpnRoute(registry,topology,a,b);
+  const result=observeVpnRoute(registry,topology,a,b);
+  return result.success?{...result,source:{assetId:source.assetId,portId:source.portId,address:a.address,
+   ...(a.kind==="nomade"?{sessionId:sourceEntry.session.sessionId}:{})},
+   target:{assetId:target.assetId,portId:target.portId,address:b.address,
+   ...(b.kind==="nomade"?{sessionId:targetEntry.session.sessionId}:{})}}:result;
  }
  function resolveVirtualAddress(source,address){
   const candidates=[];
@@ -208,6 +212,7 @@ export function createAssemblyVpn(registry){
   }
   const c=current(q.clientId),t=endpoint(q.targetId,q.targetPortId);
   if(!c.success)return c;
+  if(q.targetVpnAddress!==undefined)return fail("vpn_destination_unknown","Adresse VPN distante non attribuée à cette interface");
   if(!t||t.assetId===q.clientId)return fail("target_missing","Interface distante absente");
   select(c.e,t);
   if(conflict(t,...routerEnds(c.entry.session.routerId,c.cfg)))return fail("ip_conflict","Conflit IPv4");

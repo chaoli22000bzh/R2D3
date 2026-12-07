@@ -85,7 +85,7 @@ export function setRemoteVpnEnabled(registry,routerId,enabled){
  return done.success?{success:true}:fail("config_rejected",done.message||"Modification refusée");
 }
 /* session : résultat courant, possédé par le client et jamais par le moteur réseau. */
-export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAddress,username,password}={}){
+export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAddress,username,password,clientPortId}={}){
  const r=router(registry,routerId),client=registry?.getAsset?.(clientId),cfg=configOf(r);
  if(!r||!client||!cfg)return fail("vpn_missing","VPN ou PC introuvable");
  if(r.status!=="En service"||client.status!=="En service")return fail("device_down","PC ou routeur arrêté");
@@ -94,6 +94,11 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  if(!wan||wan.role!=="wan"||wan.mode!=="static"||ipNum(wan.address)===null)
   return fail("wan_static_required","Le WAN de la terminaison VPN doit être statique");
  if(wan.address!==serverAddress)return fail("wrong_server","Adresse du serveur VPN incorrecte");
+ const lan=iface(r,cfg.lanPortId);
+ if(!r.ports.some(p=>p.id===cfg.lanPortId)||lan?.role!=="lan"||lan.mode!=="static")
+  return fail("lan_invalid","Interface LAN du VPN absente ou incompatible");
+ if(clientPortId!==undefined&&!client.ports.some(p=>p.id===clientPortId&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type)))
+  return fail("client_interface_invalid","Interface cliente VPN absente ou incompatible");
  const users=cfg.accounts??[{username:cfg.username,password:cfg.password,enabled:true}];
  const index=users.findIndex(u=>u.username===username&&u.password===password&&u.enabled!==false);
  if(index<0)return fail("wrong_credentials","Identifiant ou mot de passe incorrect");
@@ -122,11 +127,14 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  let assigned=start;
  while(used.has(assigned))assigned=assigned===last?first:assigned+1;
  const dnsServers=cfg.dnsServers??(cfg.dnsServer?[cfg.dnsServer]:[]);
+ const selectedPort=clientPortId??(client.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)).length===1?
+  client.ports.find(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)).id:undefined);
  const owner=identity(registry),sequence=(sessionSequence.get(owner)??0)+1;
  sessionSequence.set(owner,sequence);
  const session={sessionId:"vpn-session-"+sequence,routerId,clientId,username,serverAddress,vpnAddress:ipText(assigned),
   dnsServer:dnsServers[0]||"",dnsServers:[...dnsServers],connected:true};
- sessionOwners.set(session,{registry:owner,routerEpoch:owner.getVpnEpoch?.(routerId),clientEpoch:owner.getVpnEpoch?.(clientId),accountEpoch:owner.getVpnAccountEpoch?.(routerId,username)});
+ sessionOwners.set(session,{registry:owner,routerEpoch:owner.getVpnEpoch?.(routerId),clientEpoch:owner.getVpnEpoch?.(clientId),accountEpoch:owner.getVpnAccountEpoch?.(routerId,username),
+  clientPortId:selectedPort,portEpoch:selectedPort===undefined?undefined:owner.getVpnPortEpoch?.(clientId,selectedPort)});
  entries.add(session);
  return {success:true,session};
 }
@@ -147,7 +155,12 @@ export function validateRemoteVpnSession(registry,session){
  const wan=iface(r,cfg.wanPortId);
  if(!wan||wan.role!=="wan"||wan.mode!=="static"||wan.address!==session.serverAddress)
   return fail("wan_static_required","WAN VPN modifié ou non statique");
+ const lan=iface(r,cfg.lanPortId);
+ if(!r.ports.some(p=>p.id===cfg.lanPortId)||lan?.role!=="lan"||lan.mode!=="static")
+  return fail("lan_invalid","Interface LAN du VPN absente ou incompatible");
  const owner=sessionOwners.get(session),key=identity(registry);
+ if(owner?.clientPortId!==undefined&&(!key.getAsset(session.clientId)?.ports.some(p=>p.id===owner.clientPortId)||
+   owner.portEpoch!==key.getVpnPortEpoch?.(session.clientId,owner.clientPortId)))return fail("session_expired","Interface cliente VPN supprimée");
  if(!owner||owner.registry!==key||owner.routerEpoch!==key.getVpnEpoch?.(session.routerId)||owner.clientEpoch!==key.getVpnEpoch?.(session.clientId)||owner.accountEpoch!==key.getVpnAccountEpoch?.(session.routerId,session.username))return fail("session_expired","Session VPN expirée. Reconnexion nécessaire.");
  return {success:true};
 }

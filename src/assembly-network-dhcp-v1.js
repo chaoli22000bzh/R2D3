@@ -23,10 +23,12 @@ const unknownRelay=reason=>({status:"unavailable",reason});
 function observeVpnRelay(registry,authority,clientPortId,server,serverPort,serverDomain){
  if(registry.listAssets().some(a=>Array.isArray(a.routerConfig?.siteVpns))){
   const topology=observeVpnTopology(registry),iface=authority.routerConfig?.interfaces?.[clientPortId];
-  const source={routerId:authority.id,address:iface?.address,network:vpnSelector(iface?.address,iface?.prefix),kind:"lan"};
+  const source={routerId:authority.id,address:iface?.address,network:vpnSelector(iface?.address,iface?.prefix),kind:"lan",
+   conflict:checkAssemblyConflicts(registry,[{assetId:authority.id,portId:clientPortId}])};
   if(vpnDestinationDeclared(topology,source,serverPort.ipv4.address)){
    const targets=vpnLanAnchors(registry,topology,{assetId:server.id,portId:serverPort.id,layer2:serverPort.id,ip:serverPort.ipv4});
-   if(targets.length!==1||!source.network||targets[0].routerId===authority.id)return noResponse("relay_path_down");
+   if(targets.length!==1||!source.network||authority.status!=="En service"||iface.role!=="lan"||iface.mode!=="static"||
+      targets[0].routerId===authority.id)return noResponse("relay_path_down");
    const result=observeVpnRoute(registry,topology,source,targets[0]);
    return result.success?{status:"ok",enabled:true}:noResponse(result.code);
   }
