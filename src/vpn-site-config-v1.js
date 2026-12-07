@@ -88,6 +88,7 @@ export function validSiteVpnMutation(before,after){
   return !!previous&&t.legacy===true&&previous.wanPortId===t.wanPortId&&
    previous.peerAddress===t.peerAddress&&JSON.stringify(previous.lanPortIds)===JSON.stringify(t.lanPortIds)&&
    JSON.stringify(previous.remoteNetworks)===JSON.stringify(t.remoteNetworks)&&
+   (!Array.isArray(after.siteVpns)||JSON.stringify(previous.localNetworks)===JSON.stringify(t.localNetworks))&&
    t.publishedAddress===undefined&&t.peerPort===undefined&&t.transport===undefined;
  });
 }

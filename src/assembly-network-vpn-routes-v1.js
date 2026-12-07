@@ -75,7 +75,7 @@ export function observeVpnTopology(registry){
  const routers=registry.listAssets().filter(a=>a.routerConfig&&a.networkCapabilities?.includes("ipv4-router"));
  const entries=routers.flatMap(router=>siteVpnTunnels(router.routerConfig).map(tunnel=>({router,tunnel})));
  const peers=new Map(entries.map(a=>[key(a),entries.filter(b=>reciprocal(a,b))]));
- const edges=[],observations=[],states=new Map();
+ const edges=[],declaredEdges=[],observations=[],states=new Map();
  for(const a of entries){
   const candidates=peers.get(key(a));
   const b=candidates.length===1&&peers.get(key(candidates[0])).length===1?candidates[0]:null;
@@ -92,10 +92,14 @@ export function observeVpnTopology(registry){
    lanPortIds:[...a.tunnel.lanPortIds],peerAddress:a.tunnel.peerAddress,localNetworks:a.tunnel.localNetworks,
    remoteNetworks:a.tunnel.remoteNetworks,metric:a.tunnel.metric,enabled:a.tunnel.enabled,
    active:state.success,state:state.code,reason:state.reason});
-  if(state.success&&b)edges.push({from:a.router.id,to:b.router.id,tunnelId:a.tunnel.id,peerTunnelId:b.tunnel.id,
-   metric:a.tunnel.metric,localNetworks:a.tunnel.localNetworks,remoteNetworks:a.tunnel.remoteNetworks});
+  if(b){
+   const edge={from:a.router.id,to:b.router.id,tunnelId:a.tunnel.id,peerTunnelId:b.tunnel.id,
+    metric:a.tunnel.metric,localNetworks:a.tunnel.localNetworks,remoteNetworks:a.tunnel.remoteNetworks};
+   declaredEdges.push(edge);
+   if(state.success)edges.push(edge);
+  }
  }
- return {routers,entries,edges,observations};
+ return {routers,entries,edges,declaredEdges,observations};
 }
 // Dijkstra with positive integral costs, then hop count and stable tunnel IDs.
 // Equal costs may use either explicitly configured valid route to the same real
@@ -133,9 +137,9 @@ export function vpnLanAnchors(registry,topology,endpoint){
   for(const id of new Set(configured)){
    const i=a.routerConfig.interfaces?.[id];
    if(i?.role!=="lan"||i.mode!=="static"||!validBoxInternetLanClient(endpoint.ip,i))continue;
-   if(!observeAssemblyLayer2(registry,endpoint.layer2,id).success||
-      checkAssemblyConflicts(registry,[{assetId:endpoint.assetId,portId:endpoint.portId},{assetId:a.id,portId:id}]))continue;
-   result.push({routerId:a.id,address:endpoint.ip.address,network:vpnSelector(i.address,i.prefix),portId:id,kind:"lan"});
+   if(!observeAssemblyLayer2(registry,endpoint.layer2,id).success)continue;
+   const conflict=checkAssemblyConflicts(registry,[{assetId:endpoint.assetId,portId:endpoint.portId},{assetId:a.id,portId:id}]);
+   result.push({routerId:a.id,address:endpoint.ip.address,network:vpnSelector(i.address,i.prefix),portId:id,kind:"lan",conflict});
   }
  }
  return result;
@@ -166,9 +170,14 @@ function overlappingDomains(registry,topology,from){
  }
  return false;
 }
+export function validateVpnDomain(registry,topology,routerId){
+ return overlappingDomains(registry,topology,routerId)?fail("network_overlap","Réseaux IPv4 distincts interconnectés chevauchants"):{success:true};
+}
 export function observeVpnRoute(registry,topology,source,target){
  if(!source||!target)return fail("vpn_destination_unknown","Terminaison VPN ou LAN distant non déterminé");
- if(overlappingDomains(registry,topology,source.routerId))return fail("network_overlap","Réseaux IPv4 distincts interconnectés chevauchants");
+ if(source.conflict||target.conflict)return fail("ip_conflict","Conflit IPv4 sur une interface du chemin VPN");
+ const domain=validateVpnDomain(registry,topology,source.routerId);
+ if(!domain.success)return domain;
  const forward=selectVpnPath(topology.edges,source.routerId,target.routerId,source.address,target.address);
  if(!forward.success)return forward;
  const reverse=selectVpnPath(topology.edges,target.routerId,source.routerId,target.address,source.address);

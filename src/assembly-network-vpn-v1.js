@@ -1,4 +1,4 @@
-import {observeVpnTopology,vpnLanAnchors,vpnDestinationDeclared,observeVpnRoute} from "./assembly-network-vpn-routes-v1.js";
+import {observeVpnTopology,vpnLanAnchors,vpnDestinationDeclared,observeVpnRoute,selectVpnPath,validateVpnDomain} from "./assembly-network-vpn-routes-v1.js";
 import {vpnSelector,vpnSelectorIncludes} from "./vpn-site-config-v1.js";
 /* Le registre et le Core démontrent les trajets ; les moteurs VPN gèrent les tunnels. */
 import {connectRemoteVpn,validateRemoteVpnSession,disconnectRemoteVpn,observeRemoteVpnPing} from "./router-vpn-remote-v1.js";
@@ -79,6 +79,8 @@ export function createAssemblyVpn(registry){
   if(conflict(e,...routerEnds(q.routerId,cfg)))return fail("ip_conflict","Conflit IPv4");
   const route=remotePath(e,q);
   if(!route.success)return route;
+  const domain=validateVpnDomain(registry,observeVpnTopology(registry),q.routerId);
+  if(!domain.success)return domain;
   view.observeRemoteVpnWan=()=>route;
   let result;
   try{result=connectRemoteVpn(view,q.routerId,q.clientId,addresses(e),{...q,serverAddress:route.wanIp.address});}
@@ -132,7 +134,7 @@ export function createAssemblyVpn(registry){
    vpnSelectorIncludes(vpnSelector(i.address,i.prefix)??{},address));
  }
  // Virtual destination must be explicitly identified by its assigned IPv4.
- function routedReach(source,target,{targetVpnAddress,routerAId,routerBId}={}){
+ function routedReach(source,target,{targetVpnAddress,routerAId,routerBId,resolveIdentity=false}={}){
   if(!source||!target)return null;
   const topology=observeVpnTopology(registry),sourceEntry=sessionEntry(source),targetEntry=sessionEntry(target);
   const targetVirtual=targetVpnAddress!==undefined;
@@ -158,6 +160,8 @@ export function createAssemblyVpn(registry){
    (a.kind==="nomade"||b.kind==="nomade"||a.routerId!==b.routerId));
   if(destinations.length!==1)return fail("vpn_destination_unknown","Réseau ou session VPN distant non déterminé");
   const b=destinations[0];
+  if(resolveIdentity&&a.routerId!==b.routerId&&
+     !selectVpnPath(topology.declaredEdges,a.routerId,b.routerId,a.address,b.address).success)return null;
   if(targetVirtual){const c=current(target.assetId);if(!c.success)return c;}
   return observeVpnRoute(registry,topology,a,b);
  }
@@ -172,11 +176,24 @@ export function createAssemblyVpn(registry){
     continue;
    }
    const target={assetId:clientId,portId:entry.portId};
-   const result=routedReach(source,target,{targetVpnAddress:address});
+   const result=routedReach(source,target,{targetVpnAddress:address,resolveIdentity:true});
    if(result)candidates.push({target,result});
   }
   if(candidates.length>1)return {result:fail("ambiguous","Adresse IPv4 VPN ambiguë")};
-  return candidates[0]??null;
+  if(candidates.length)return candidates[0];
+  // A protected virtual pool is still protected when its session or its
+  // configured path is absent. A homonymous pool in an isolated site does
+  // not by itself authorize or block this source.
+  const topology=observeVpnTopology(registry),e=endpoint(source.assetId,source.portId);
+  const anchors=vpnLanAnchors(registry,topology,e);
+  const entry=sessionEntry(source);if(entry)anchors.push(virtualAnchor(entry));
+  const pools=topology.routers.filter(r=>{
+   const c=r.routerConfig.remoteVpn,n=vpnSelector(c?.vpnNetwork,c?.vpnPrefix);
+   return n&&vpnSelectorIncludes(n,address);
+  });
+  const required=anchors.some(a=>pools.some(r=>r.id===a.routerId||
+   vpnDestinationDeclared(topology,a,address)&&selectVpnPath(topology.declaredEdges,a.routerId,r.id,a.address,address).success));
+  return required?{result:fail("vpn_destination_unknown","Aucune session VPN valide pour cette adresse")}:null;
  }
  function remote(q){
   const entry=sessions.get(q.clientId),targetEntry=sessions.get(q.targetId);
