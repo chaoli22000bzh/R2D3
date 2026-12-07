@@ -67,12 +67,12 @@ export function upsertSiteVpn(registry,routerId,settings={}){
  if(settings.id!==undefined&&!old)return fail("tunnel_missing","Tunnel introuvable");
  let sequence=updated.siteVpnSequence??0,id=old?.id;
  if(!id){do{id="vpn-"+(++sequence);}while(tunnels.some(t=>t.id===id));}
- const {wanPortId,lanPortIds=[],peerAddress,localNetworks,remoteNetworks,sharedKey,metric=1,enabled=false,transport,publishedAddress,publishedPort,peerPort}=settings;
+ const {wanPortId,lanPortIds=[],peerAddress,localNetworks,remoteNetworks,sharedKey,metric=1,enabled=false,transport,publishedAddress,publishedPort,peerPort,peerTunnelId}=settings;
  if(!Array.isArray(lanPortIds)||!Array.isArray(localNetworks)||!Array.isArray(remoteNetworks))
   return fail("settings_invalid","Interfaces ou réseaux invalides");
  const tunnel={id,wanPortId,lanPortIds:[...lanPortIds],peerAddress,localNetworks:clone(localNetworks),remoteNetworks:clone(remoteNetworks),metric,enabled,
   ...(sharedKey===undefined?{}:{sharedKey}),...(transport===undefined?{}:{transport:clone(transport)}),
-  ...(publishedAddress===undefined?{}:{publishedAddress,publishedPort}),...(peerPort===undefined?{}:{peerPort})};
+  ...(publishedAddress===undefined?{}:{publishedAddress,publishedPort}),...(peerPort===undefined?{}:{peerPort}),...(peerTunnelId===undefined?{}:{peerTunnelId})};
  if(old?.legacy&&old.sharedKey===undefined&&sharedKey===undefined)tunnel.legacy=true;
  if(!validSiteVpnTunnel(tunnel))return fail("settings_invalid","Paramètres ou clé du tunnel invalides");
  if(!old||old.wanPortId!==wanPortId){

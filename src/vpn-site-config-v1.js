@@ -42,6 +42,7 @@ export function validSiteVpnTunnel(t){
     (t.legacy!==undefined&&t.legacy!==true)||
     (!text(t.sharedKey)&&!(t.legacy===true&&t.sharedKey===undefined))||
     !validSelectors(t.localNetworks,t.legacy===true)||!validSelectors(t.remoteNetworks))return false;
+ if(t.peerTunnelId!==undefined&&!text(t.peerTunnelId))return false;
  if(t.transport!==undefined&&!transport(t.transport))return false;
  if(t.publishedAddress!==undefined&&(!ip(t.publishedAddress)||!transport(t.transport)||!integerPort(t.publishedPort)))return false;
  if(t.publishedAddress===undefined&&t.publishedPort!==undefined)return false;
