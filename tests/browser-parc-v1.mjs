@@ -1,38 +1,63 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const browser=await chromium.launch({headless:true});
-const url=process.env.PARC_URL??"http://127.0.0.1:8766/parc-demo/";
+const url=process.env.PARC_URL??"http://127.0.0.1:8766/v1.0.3/parc-demo/";
 try{
- for(const colorScheme of ["light","dark"]){
-  const page=await browser.newPage({colorScheme,viewport:{width:colorScheme==="dark"?390:1280,height:850}});
-  const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(url);await page.getByRole("button",{name:"PC01",exact:true}).waitFor();
+ for(const colorScheme of ["light","dark"])for(const width of [1280,390]){
+  const page=await browser.newPage({colorScheme,viewport:{width,height:850}});
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("requestfailed",r=>errors.push(r.url()));page.on("response",r=>{if(r.status()>=400)errors.push(r.status()+" "+r.url());});
+  await page.goto(url);await page.getByRole("link",{name:"PC01",exact:true}).waitFor();
+  assert.equal(await page.locator("h1").innerText(),"Gestion de parc - V1.0.3");
+  assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"dark":"pure");
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--ctp-accent").trim()),colorScheme==="dark"?"#78a8ff":"#1769e0");
   const main=page.locator(".parc-main");
+  assert.equal(await main.locator(".parc-status").count(),5);
   await main.getByRole("button",{name:"Nom ↑",exact:true}).click();
   assert.equal(await main.locator("th[aria-sort=descending]").count(),1);
   await main.getByLabel("Rechercher").fill("DEMO-001");
   assert.equal(await main.locator("tbody tr").count(),1);
-  await main.getByRole("button",{name:"PC01",exact:true}).click();
-  const id=main.locator(".parc-block").first();
+  await main.getByRole("link",{name:"PC01",exact:true}).click();
+  const id=main.locator(".parc-block").first(),save=main.getByRole("button",{name:"Enregistrer",exact:true}),cancel=main.getByRole("button",{name:"Annuler",exact:true});
+  assert.equal(await save.count(),1);assert.equal(await cancel.count(),1);
   await id.getByLabel("Nom",{exact:true}).fill("À annuler");
-  await id.getByRole("button",{name:"Annuler",exact:true}).first().click();
-  assert.equal(await id.getByLabel("Nom",{exact:true}).inputValue(),"PC01");
+  await main.getByLabel("Durée (mois)").fill("12");
+  await cancel.click();assert.equal(await id.getByLabel("Nom",{exact:true}).inputValue(),"PC01");assert.equal(await main.getByLabel("Durée (mois)").inputValue(),"");
   await id.getByLabel("Nom",{exact:true}).fill("PC modifié");
-  await id.getByRole("button",{name:"Enregistrer",exact:true}).first().click();
+  await main.getByLabel("Durée (mois)").fill("24");
+  // A connected PC cannot move. Other commands must still save and the refused location stays as a draft.
+  const place=main.getByLabel("Lieu",{exact:true}),reserve=await place.locator("option").filter({hasText:"Réserve"}).getAttribute("value");
+  await place.selectOption(reserve);await save.click();
   await main.getByRole("heading",{name:"PC modifié",exact:true}).waitFor();
+  assert.match(await main.locator(".parc-feedback").innerText(),/Non enregistré.*Lieu/s);
+  assert.equal(await place.inputValue(),reserve);assert.equal(await main.getByLabel("Durée (mois)").inputValue(),"24");
+  assert.equal(await save.isEnabled(),true);await cancel.click();
+  assert.notEqual(await place.inputValue(),reserve);assert.equal(await main.getByLabel("Durée (mois)").inputValue(),"24");
+  page.once("dialog",d=>d.accept());await main.getByRole("button",{name:"Supprimer",exact:true}).click();
+  assert.equal(await main.locator(".parc-feedback").getAttribute("data-error"),"true");
   await main.getByRole("button",{name:"Retour au parc"}).click();
   await main.getByRole("button",{name:"Ajouter",exact:true}).click();
   await main.locator("form").getByLabel("Profil").selectOption({label:"Ordinateur"});
   await main.locator("form").getByLabel("Nom").fill("PC99");
   await main.getByRole("button",{name:"Créer",exact:true}).click();
   await main.getByRole("heading",{name:"PC99",exact:true}).waitFor();
+  page.once("dialog",d=>d.dismiss());await main.getByRole("button",{name:"Supprimer",exact:true}).click();
+  await main.getByRole("heading",{name:"PC99",exact:true}).waitFor();
+  page.once("dialog",d=>d.accept());await main.getByRole("button",{name:"Supprimer",exact:true}).click();
+  await main.getByRole("heading",{name:"Parc",exact:true}).waitFor();assert.equal(await main.getByRole("link",{name:"PC99",exact:true}).count(),0);
+  await page.getByRole("button",{name:"Smartphones",exact:true}).click();
+  await main.getByRole("link",{name:"MOBILE01",exact:true}).click();
+  const ports=main.locator(".parc-ports");assert.equal(await ports.locator("tbody tr").count(),3);
+  assert.match(await ports.innerText(),/Ethernet RJ45/);assert.match(await ports.innerText(),/Wi-Fi/);assert.match(await ports.innerText(),/Réseau mobile \(5G\)/);
+  assert.match(await ports.innerText(),/Sans objet/);assert.doesNotMatch(await ports.innerText(),/port-\d+/);
+  const macs=await ports.locator("tbody tr td:last-child").allTextContents();assert.equal(macs.filter(m=>/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(m)).length,2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"débordement global smartphone");
   await page.getByRole("button",{name:"Matériels réseau",exact:true}).click();
-  await main.getByRole("button",{name:"SW01",exact:true}).click();
+  await main.getByRole("link",{name:"SW01",exact:true}).click();
+  assert.equal(await main.getByRole("heading",{name:"Caractéristiques",exact:true}).count(),0);
   const admin=main.getByRole("button",{name:"Administration",exact:true});
   await admin.click();assert.equal(await admin.getAttribute("aria-expanded"),"true");
   await admin.click();assert.equal(await admin.getAttribute("aria-expanded"),"false");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"débordement horizontal global");
-  assert.deepEqual(errors,[]);
-  await page.close();
+  assert.deepEqual(errors,[]);console.log("V1.0.3",colorScheme,width,"OK");await page.close();
  }
 }finally{await browser.close();}

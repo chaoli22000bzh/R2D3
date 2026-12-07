@@ -10,6 +10,14 @@ on:
 permissions:
   contents: read
 jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/parc-distribution-v103.test.mjs
   chromium:
     runs-on: ubuntu-24.04
     steps:
@@ -23,7 +31,7 @@ jobs:
         run: |
           python3 -m http.server 8766 --bind 127.0.0.1 --directory recette-parc-v1 > /tmp/parc-http.log 2>&1 &
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8766/v1.0.2/parc-demo/ >/dev/null; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8766/v1.0.3/parc-demo/ >/dev/null; then exit 0; fi
             sleep 1
           done
           exit 1
@@ -32,6 +40,6 @@ jobs:
       - name: Replay validated graphical campaign on distribution
         run: node tests/browser-parc-v1.mjs
         env:
-          PARC_URL: http://127.0.0.1:8766/v1.0.2/parc-demo/
+          PARC_URL: http://127.0.0.1:8766/v1.0.3/parc-demo/
       - if: always()
         run: cat /tmp/parc-http.log
