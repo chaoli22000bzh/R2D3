@@ -1,4 +1,4 @@
-import {statuses} from './d3-core-v1.js';
+import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
 export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true}){
@@ -54,7 +54,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
    const actorsPanel=panel('♟','Acteurs'),assetPanel=panel('▣','Élément du parc'),qualPanel=panel('☷','Qualification');
    const mayAssign=!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx());
-   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(button("M’attribuer le ticket",()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
+   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(button("M’attribuer le ticket",()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
    if(t.escalation)actorsPanel.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
    const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible':'Non renseigné');
    // The editable selection is kept in the component; the search text is never an ID.
@@ -64,7 +64,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
     const popup=el('div');popup.className='d3-picker-popup';popup.hidden=true;box.append(popup);
     const q=input();q.placeholder='Rechercher…';q.setAttribute('aria-label','Rechercher '+label.toLowerCase());const results=el('div');results.className='d3-picker-results';popup.append(q,results);
     let value=id??null;
-    function refresh(){results.replaceChildren();const items=lookup(q.value);const option=(text,id)=>{const b=button(text,()=>{value=id;chosen.textContent=refText(adapter.get(id))+' ▾';chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));popup.hidden=true;chosen.setAttribute('aria-expanded','false');onPick?.(id);chosen.focus()});b.setAttribute('aria-pressed',String(value===id));results.append(b)};option('Non renseigné',null);for(const x of items)option(refText(x),x.id);if(!items.length)results.append(el('small','Aucun résultat'));if(value&&!items.some(x=>x.id===value))results.append(el('small','Sélection actuelle hors résultats'))}
+    function refresh(){results.replaceChildren();const items=lookup(q.value);const option=(text,id)=>{const b=button(text,()=>{value=id;chosen.textContent=refText(adapter.get(id))+' ▾';chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));popup.hidden=true;chosen.setAttribute('aria-expanded','false');onPick?.(id);if(chosen.isConnected)chosen.focus()});b.setAttribute('aria-pressed',String(value===id));results.append(b)};option('Non renseigné',null);for(const x of items)option(refText(x),x.id);if(!items.length)results.append(el('small','Aucun résultat'));if(value&&!items.some(x=>x.id===value))results.append(el('small','Sélection actuelle hors résultats'))}
     q.oninput=refresh;box.onkeydown=e=>{if(e.key==='Escape'){popup.hidden=true;chosen.setAttribute('aria-expanded','false');chosen.focus()}};
     return {get value(){return value},refresh};
    }
@@ -78,7 +78,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
     const pair=()=>{const row=el('div');row.className='d3-field-pair';f.append(row);return row};
     const first=pair(),source=field(first,'Source',select(opt(state.catalogs.source),t.source)),type=field(first,'Type',select([['','Non renseigné'],['Incident','Incident'],['Demande','Demande']],t.type)),cat=field(f,'Catégorie',select(opt(state.catalogs.category),t.category));
     const second=pair(),urg=field(second,'Urgence',select([['','Non renseignée'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],t.urgency)),imp=field(second,'Impact',select([['','Non renseigné'],[1,'Limité'],[2,'Important'],[3,'Général']],t.impact));
-    const pr=el('p');pr.className='d3-priority-display';f.append(pr);const preview=()=>{const value=urg.value&&imp.value?Math.ceil((Number(urg.value)+Number(imp.value))/2):0;pr.replaceChildren(document.createTextNode('Priorité calculée : '),chip(priorities[value],'d3-priority-'+value))};urg.onchange=preview;imp.onchange=preview;preview();submit(f,'Enregistrer');
+    const pr=el('p');pr.className='d3-priority-display';f.append(pr);const preview=()=>{const value=urg.value&&imp.value?priority(Number(urg.value),Number(imp.value)):0;pr.replaceChildren(document.createTextNode('Priorité calculée : '),chip(priorities[value],'d3-priority-'+value))};urg.onchange=preview;imp.onchange=preview;preview();submit(f,'Enregistrer');
    }else{
     actorsPanel.append(el('p','Demandeur : '+refText(adapters.users.get(t.requester))));
     assetPanel.append(el('p',refText(adapters.assets.get(t.asset))));
