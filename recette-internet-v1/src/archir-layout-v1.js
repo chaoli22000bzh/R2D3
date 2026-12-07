@@ -1,5 +1,5 @@
-import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.8";
-import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.8";
+import {branchLayout} from "./archir-branch-layout-v1.js?v=1.0.9";
+import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.9";
 import {EPS,CLEARANCE,box,bounds,bridgePieces,center,contact,distance,exitsCard,mix,overlaps,segment,
  segmentDistance,throughRectangle} from "./archir-geometry-v1.js?v=1.0.8";
 
@@ -742,6 +742,12 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
    const links=naturalLinks(graph,position);
    if(!links)continue;
    const candidate=decorate(fitCanvas({...position,links,strategy:"cloud-top",internetBar:graph.internet}));
+   if(candidate)return orientLayout(candidate,inputs);
+  }
+  const stableView={...view,edges:graph.edges,groups:graph.groups,byNode:graph.byNode,byEdge:graph.byEdge,internetBar:graph.internet};
+  for(const spacing of [32,44,52]){
+   const drawing=trackLayout(stableView,sizes,"wide",spacing);
+   const candidate=decorate({...drawing,strategy:"tracks",internetBar:graph.internet});
    if(candidate)return orientLayout(candidate,inputs);
   }
   const fallback=layoutPhysicalPark(view,{strategy:"radial",measure});

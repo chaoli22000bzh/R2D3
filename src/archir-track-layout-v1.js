@@ -97,16 +97,33 @@ function partitionTracks(items, span, clearance) {
 }
 
 export function trackLayout(view, dimensions, mode="nearest", spacing=36) {
- const edges = [...view.edges].sort(view.byEdge ?? ((a,b)=>compare(a.id,b.id)));
- const adjacency = new Map(view.nodes.map(node => [node.id, new Set()]));
- const endpoints = new Map(view.nodes.map(node => [node.id, []]));
+ const bar=view.internetBar;
+ const nodes=view.nodes.filter(node=>node.id!==bar);
+ const internetRoutes=bar?view.edges.filter(edge=>edge.ends.some(end=>end.node===bar)):[];
+ const directEdges=new Set(internetRoutes);
+ const edges=view.edges.filter(edge=>!directEdges.has(edge)).sort(view.byEdge ?? ((a,b)=>compare(a.id,b.id)));
+ const direct=new Map();
+ for(const edge of internetRoutes){
+  const peer=edge.ends.find(end=>end.node!==bar);
+  if(!peer)continue;
+  if(!direct.has(peer.node))direct.set(peer.node,[]);
+  direct.get(peer.node).push(edge);
+ }
+ const adjacency = new Map(nodes.map(node => [node.id, new Set()]));
+ const endpoints = new Map(nodes.map(node => [node.id, []]));
  for (const edge of edges) {
   const [a, b] = edge.ends;
-  if (a.node === b.node) continue;
+  if (a.node === b.node || direct.has(a.node) || direct.has(b.node)) continue;
   adjacency.get(a.node).add(b.node);
   adjacency.get(b.node).add(a.node);
  }
- const positions = placeComponents(view.groups, adjacency, mode, view.byNode ?? compare);
+ const groups=bar?view.groups.map(group=>group.filter(id=>id!==bar&&!direct.has(id))).filter(group=>group.length):view.groups;
+ const positions = placeComponents(groups, adjacency, bar&&mode==="nearest"?"wide":mode, view.byNode ?? compare);
+ if(bar){
+  for(const slot of positions.values())slot.row++;
+  const peers=[...direct.keys()].sort(view.byNode??compare);
+  for(const [column,id] of peers.entries())positions.set(id,{column,row:0});
+ }
  const columnCount = Math.max(0, ...[...positions.values()].map(p => p.column + 1));
  const rowCount = Math.max(0, ...[...positions.values()].map(p => p.row + 1));
  const columns = Array.from({ length: columnCount }, () => ({ width: 0, routes: [] }));
@@ -155,7 +172,8 @@ export function trackLayout(view, dimensions, mode="nearest", spacing=36) {
   if (route.turn === undefined) rows[a.band].push({ a, b, x1: a.x, x2: b.x });
   else for (const end of [a, b]) rows[end.band].push({ a: end, x1: end.x, x2: route.turn });
  }
- let height = PADDING;
+ const barHeight=bar?dimensions.get(bar).height:0;
+ let height = PADDING+(bar?barHeight+96:0);
  const rowTops = [];
  for (const [index, row] of rows.entries()) {
   const cardHeight = rowHeights[index];
@@ -179,5 +197,17 @@ export function trackLayout(view, dimensions, mode="nearest", spacing=36) {
   points.push([b.x, b.lane], [b.x, b.y]);
   return { edge, points };
  });
+ if(bar){
+  cards.set(bar,{x:PADDING,y:PADDING,width:width-2*PADDING,height:barHeight});
+  for(const [peer,edges] of direct){
+   const card=cards.get(peer);
+   for(const [index,edge] of edges.entries()){
+    const x=card.x+card.width/2+(index-(edges.length-1)/2)*Math.min(22,(card.width-24)/Math.max(1,edges.length-1));
+    const points=[[x,PADDING+barHeight],[x,card.y]];
+    if(edge.ends[0].node!==bar)points.reverse();
+    links.push({edge,points});
+   }
+  }
+ }
  return { cards, links, width: Math.max(260, width), height: Math.max(150, height) };
 }

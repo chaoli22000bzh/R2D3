@@ -180,11 +180,13 @@ export function createAssemblyLayer2Observer(registry,{describe=false}={}){
    for(const key of members)seen.add(key);
    const idByMember=members.slice().sort()[0];
    const state=proof.success?"observed":proof.storm?"storm":"unknown";
-   domains.push({id:idByMember,nodes:members,members:members.map(key=>owners.get(key)).filter(Boolean),state,reason:proof.reason});
+   const domainLinks=members.flatMap(key=>edgesBySource.get(key)??[]);
+   domains.push({id:idByMember,members:members.map(key=>owners.get(key)).filter(Boolean),
+    state,reason:proof.reason,hasLinks:domainLinks.length>0});
    for(const key of members)endpointDomains.set(key,idByMember);
    if(!proof.success)continue;
    const blocked=new Set(proof.blockedLinks);
-   for(const link of members.flatMap(key=>edgesBySource.get(key)??[])){
+   for(const link of domainLinks){
     if(!byLink.has(link.key))byLink.set(link.key,[]);
     byLink.get(link.key).push({domainId:idByMember,blocked:blocked.has(link.key),
      numbers:[...new Set([owners.get(link.a)?.number,owners.get(link.b)?.number].filter(Number.isInteger))]});

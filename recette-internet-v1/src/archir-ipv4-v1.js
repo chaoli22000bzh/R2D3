@@ -20,7 +20,7 @@ export function observeArchirIpv4(registry,vpnLinks){
  const wanPorts=new Set(registry.getInternet().ports.map(p=>p.id));
  const wanDomains=new Set(ethernet.links.flatMap(link=>link.ends.filter(end=>wanPorts.has(end.portId))
   .map(end=>ethernet.endpointDomains.get(end.portId)).filter(Boolean)));
- const nodes=new Map(),edges=new Map(),byInterface=new Map();
+ const nodes=new Map(),edges=new Map(),byInterface=new Map(),identifiedScopes=new Set();
  function addEdge(a,b,kind,label){
   const id=JSON.stringify([pairKey(a,b),kind,label]);
   edges.set(id,{id,kind,label,ends:[{node:a,label},{node:b,label}]});
@@ -35,10 +35,11 @@ export function observeArchirIpv4(registry,vpnLinks){
   const name=cidr(ip),scope=domainId&&domains.get(domainId);
   const proven=scope?.state==="observed";
   if(!name)return null;
+  if(domainId)identifiedScopes.add(domainId);
   const id="archir:ipv4:"+JSON.stringify([proven?domainId:portId,name,source]);
   let network=nodes.get(id);
   if(!network){
-   network={id,name,kind:"network",roles:new Set(),vlans:new Set(),routers:new Set(),observed:!!proven||wan};
+   network={id,name,kind:"network",roles:new Set(),vlans:new Set(),routers:new Set(),observed:!!(proven&&scope.hasLinks)||wan};
    nodes.set(id,network);
   }
   if(role)network.roles.add(role);
@@ -89,8 +90,7 @@ export function observeArchirIpv4(registry,vpnLinks){
  for(const port of registry.getInternet().ports){
   const domainId=ethernet.endpointDomains.get(port.id);
   if(!wanDomains.has(domainId))continue;
-  const present=[...nodes.values()].some(n=>n.kind==="network"&&n.id.startsWith("archir:ipv4:"+JSON.stringify([domainId]).slice(0,-1)+","));
-  if(!present)addNetwork({ip:{address:port.network,prefix:port.prefix},portId:port.id,domainId,role:"WAN",wan:true});
+  if(!identifiedScopes.has(domainId))addNetwork({ip:{address:port.network,prefix:port.prefix},portId:port.id,domainId,role:"WAN",wan:true});
  }
  const site=assets.filter(a=>a.routerConfig?.siteVpn);
  const activePairs=new Set(vpnLinks.filter(link=>link.kind==="site à site").map(link=>pairKey(link.sourceId,link.targetId)));
@@ -138,24 +138,32 @@ export function projectIpv4(assembly){
  return assembly.query({type:"archir.ipv4"});
 }
 
+const layouts=new WeakMap();
+
 export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale}){
  const d=container.ownerDocument;
  const {nodes,edges}=model;
  if(!nodes.length){container.textContent="Aucun réseau IPv4 ni équipement de routage à afficher.";return;}
- const neighbor=new Map(nodes.map(n=>[n.id,[]]));
- for(const {ends:[a,b]} of edges){neighbor.get(a.node).push(b.node);neighbor.get(b.node).push(a.node);}
- const groups=[],seen=new Set();
- for(const n of nodes){
-  if(seen.has(n.id))continue;
-  const group=[n.id];seen.add(n.id);
-  for(const id of group)for(const peer of neighbor.get(id))if(!seen.has(peer)){seen.add(peer);group.push(peer);}
-  groups.push(group);
+ let cached=layouts.get(model);
+ if(!cached){
+  const neighbor=new Map(nodes.map(n=>[n.id,[]]));
+  for(const {ends:[a,b]} of edges){neighbor.get(a.node).push(b.node);neighbor.get(b.node).push(a.node);}
+  const groups=[],seen=new Set();
+  for(const n of nodes){
+   if(seen.has(n.id))continue;
+   const group=[n.id];seen.add(n.id);
+   for(const id of group)for(const peer of neighbor.get(id))if(!seen.has(peer)){seen.add(peer);group.push(peer);}
+   groups.push(group);
+  }
+  const drawingNodes=nodes.map(n=>n.kind==="network"?{
+   ...n,profile:[n.role,n.vlans.length?"VLAN "+n.vlans.join(", "):"",n.observed?"":"Déclaré"].filter(Boolean).join(" · "),
+  }:n);
+  const widths=new Map(drawingNodes.map(n=>[n.name,Math.max(measure(n.name)+35,measure(n.profile??"")*.8)]));
+  const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups},{measure:name=>widths.get(name)});
+  cached={drawingNodes,geometry,byId:new Map(drawingNodes.map(n=>[n.id,n]))};
+  layouts.set(model,cached);
  }
- const drawingNodes=nodes.map(n=>n.kind==="network"?{
-  ...n,profile:[n.role,n.vlans.length?"VLAN "+n.vlans.join(", "):"",n.observed?"":"Déclaré"].filter(Boolean).join(" · "),
- }:n);
- const byId=new Map(drawingNodes.map(n=>[n.id,n]));
- const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups},{measure:name=>measure(name)+35});
+ const {drawingNodes,geometry,byId}=cached;
  const graph=svg("svg",{viewBox:"0 0 "+geometry.width+" "+geometry.height,width:geometry.width*scale,height:geometry.height*scale,
   role:"group","aria-label":"Cartographie IPv4 du parc"});
  graph.style.display="block";
@@ -170,6 +178,7 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   path.append(title);graph.append(path);
  }
  for(const n of drawingNodes)graph.append(drawCard(n,geometry.cards.get(n.id)));
+ if(!edges.length&&!model.unresolved.length){container.replaceChildren(graph);return;}
  const notes=d.createElement("details"),title=d.createElement("summary"),list=d.createElement("ul");
  title.textContent=geometry.unrouted?.length?"Relations IPv4 · Tracé incomplet":"Relations IPv4 et état des VPN";
  notes.open=!!geometry.unrouted?.length||edges.some(e=>e.kind==="vpn")||!!model.unresolved.length;

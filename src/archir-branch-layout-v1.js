@@ -1,4 +1,4 @@
-import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.8";
+import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.9";
 
 const GAP=46,ANCHOR_SPACE=12,PADDING=14;
 const heightOf=items=>Math.max(0,items.reduce((height,item)=>height+item.size.height+GAP,0)-GAP);

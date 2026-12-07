@@ -21,9 +21,10 @@ export function observeArchirEthernet(registry){
 
 export function projectVlans(assembly){
  const {domains,links,wifi,ssids}=assembly.query({type:"archir.ethernet"});
- const declared=assembly.query({type:"asset.list"}).assets.flatMap(a=>
+ const {assets:parkAssets}=assembly.query({type:"asset.list"});
+ const declared=parkAssets.flatMap(a=>
   (a.vlanConfig?.vlans??[]).map(v=>({assetId:a.id,number:v.number,name:v.name})));
- const assets=new Set(assembly.query({type:"asset.list"}).assets.map(a=>a.id));
+ const assets=new Set(parkAssets.map(a=>a.id));
  const localLinks=links.filter(link=>link.ends.every(end=>assets.has(end.assetId)));
  const numbers=[...new Set([...declared,...ssids].map(v=>v.number).filter(Number.isInteger))].sort((a,b)=>a-b);
  const byDomain=new Map(domains.map(domain=>[domain.id,{...domain,links:[],wifi:[]}]));
