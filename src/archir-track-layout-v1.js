@@ -186,9 +186,15 @@ export function trackLayout(view, dimensions, mode="nearest", spacing=36) {
   }
   height += cardHeight + spacing * (tracks + 2);
  }
- const cards = new Map([...positions].map(([id, { column, row }]) => [id, {
-  x: columns[column].x, y: rowTops[row], width: columns[column].width, height: rowHeights[row],
- }]));
+ const networkIds = new Set(nodes.filter(node => node.kind === "network").map(node => node.id));
+ const cards = new Map([...positions].map(([id, { column, row }]) => {
+  const track = columns[column];
+  const width = networkIds.has(id) ?
+   Math.max(dimensions.get(id).width, (endpoints.get(id).length + 1) * spacing) : track.width;
+  return [id, {
+   x: track.x + (track.width - width) / 2, y: rowTops[row], width, height: rowHeights[row],
+  }];
+ }));
  const links = routes.map(({ edge, ends: [a, b], turn }) => {
   a.y = rowTops[a.row] + (a.top ? 0 : rowHeights[a.row]);
   b.y = rowTops[b.row] + (b.top ? 0 : rowHeights[b.row]);
