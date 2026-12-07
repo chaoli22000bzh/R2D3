@@ -457,8 +457,9 @@ test("AUD-012 : IP Helper via VPN Internet explicite, WAN distincts cuivre/LC, b
  const restored=h.state();h.restore(restored);assert.deepEqual(h.state(),restored);
 });
 
-test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=>{
- const f=fixture(),r=f.r,a=f.router("RTR-AUD-APP-A"),b=f.router("RTR-AUD-APP-B","ethernet-fibre");
+for(const mode of ["historique","transit","serveurs-nomades"])test("AUD-023 / R-VPN-09 : impression, SMTP et Cloud natifs · "+mode,()=>{
+ const f=fixture(),r=f.r,a=f.router("RTR-AUD-APP-A"),b=f.router("RTR-AUD-APP-B","ethernet-fibre"),transit=mode!=="historique",virtualServers=mode==="serveurs-nomades";
+ const relay=transit?f.router("RTR-TRANSIT"):null,pool={network:"10.77.0.0",prefix:29};
  f.routerIp(a,0,"wan","93.15.10.44",24,"93.15.10.1");
  f.routerIp(b,0,"wan","94.81.10.20",24,"94.81.10.1");
  f.routerIp(a,1,"lan","192.168.10.1",24);f.routerIp(b,1,"lan","192.168.20.1",24);
@@ -479,12 +480,28 @@ test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=
   yes(r.setAssetInterfaceIpv4(x.id,lan(x),{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:"192.168.10.1",dns:["192.168.20.53"]}));
  }
  for(const [i,x] of [printer,mail,cloud,dns].entries()){
-  f.wire(lan(x),sb.ports[i+1].id);
-  yes(r.setAssetInterfaceIpv4(x.id,lan(x),{mode:"static",status:"connected",address:"192.168.20."+[20,50,51,53][i],prefix:24,gateway:"192.168.20.1",dns:[]}));
+  if(virtualServers&&[mail,cloud].includes(x)){
+   f.attach(x);f.ip(x,i===1?"96.81.10.20":"97.15.10.44",24,i===1?"96.81.10.1":"97.15.10.1");
+  }else{
+   f.wire(lan(x),sb.ports[i+1].id);
+   yes(r.setAssetInterfaceIpv4(x.id,lan(x),{mode:"static",status:"connected",address:"192.168.20."+[20,50,51,53][i],prefix:24,gateway:"192.168.20.1",dns:[]}));
+  }
  }
  f.attach(a);const wan=f.attach(b,"ethernet-fibre");
- for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])
-  yes(configureSiteVpn(r,router.id,{wanPortId:port(router),lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"audit-app",enabled:true}));
+ if(!transit){
+  for(const [router,peerAddress,remoteNetwork] of [[a,"94.81.10.20","192.168.20.0"],[b,"93.15.10.44","192.168.10.0"]])
+   yes(configureSiteVpn(r,router.id,{wanPortId:port(router),lanPortId:router.ports[1].id,peerAddress,remoteNetwork,remotePrefix:24,sharedKey:"audit-app",enabled:true}));
+ }else{
+  f.routerIp(relay,0,"wan","95.15.10.44",24,"95.15.10.1");f.routerIp(relay,1,"lan","192.168.30.1",24);f.attach(relay);
+  const local=[{network:"192.168.10.0",prefix:24}],remote=[{network:"192.168.20.0",prefix:24},...(virtualServers?[pool]:[])];
+  const put=(router,peerAddress,localNetworks,remoteNetworks)=>yes(upsertSiteVpn(r,router.id,{
+   wanPortId:port(router),lanPortIds:[router.ports[1].id],peerAddress,localNetworks,remoteNetworks,sharedKey:"audit-app-transit",enabled:true
+  }));
+  put(a,"95.15.10.44",local,remote);put(relay,"93.15.10.44",remote,local);
+  put(relay,"94.81.10.20",local,remote);put(b,"95.15.10.44",remote,local);
+  if(virtualServers)yes(configureRemoteVpn(r,b.id,{wanPortId:port(b),lanPortId:b.ports[1].id,vpnNetwork:pool.network,vpnPrefix:pool.prefix,
+   transport:{protocol:"udp",port:37114},accounts:["mail","cloud"].map(username=>({username,password:"fictif",enabled:true})),enabled:true}));
+ }
  const host="smtp.atelier.test",url="https://stockage.atelier.test",email="copieur@atelier.test",recipient="accueil@atelier.test",password="demo-mail";
  yes(r.setAssetDnsServerConfig(dns.id,{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[
   {name:host,type:"A",value:"192.168.20.50"},{name:"stockage.atelier.test",type:"A",value:"192.168.20.51"}
@@ -498,7 +515,21 @@ test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=
  let h=createAssembly({scenario}),seq=0;
  const cmd=(type,targetId,params)=>{const a=h.dispatch({commandVersion:1,id:"audit-app-"+(++seq),type,targetId,params});assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
  const service=(asset,service,enabled)=>yes(cmd("network.setApplicationService",asset.id,{portId:lan(asset),service,enabled}));
- const ping=(from,to)=>h.query({type:"network.ping",sourceId:from.id,sourcePortId:lan(from),targetId:to.id,targetPortId:lan(to)});
+ const session=x=>h.query({type:"network.vpn.remote.status",clientId:x.id}).session;
+ const ping=(from,to)=>h.query({type:"network.ping",sourceId:from.id,sourcePortId:lan(from),targetId:to.id,targetPortId:lan(to),
+  ...(virtualServers&&[mail,cloud].includes(to)?{targetVpnAddress:session(to)?.vpnAddress??"10.77.0.254"}:{})});
+ const join=()=>{
+  if(!virtualServers)return;
+  for(const [x,username] of [[mail,"mail"],[cloud,"cloud"]]){
+   yes(cmd("network.vpn.remote.connect",x.id,{clientPortId:lan(x),routerId:b.id,serverAddress:"94.81.10.20",
+    protocol:"udp",port:37114,username,password:"fictif"}));
+  }
+  assert.notEqual(session(mail).vpnAddress,session(cloud).vpnAddress);
+  const config=h.exportState().modules.registry.assets.find(x=>x.id===dns.id).dnsServerConfig;
+  const records=config.zones[0].records;
+  const updated=records.map(record=>({...record,value:record.name===host?session(mail).vpnAddress:session(cloud).vpnAddress}));
+  if(JSON.stringify(records)!==JSON.stringify(updated))yes(cmd("network.dns.configure",dns.id,{configuration:{...config,zones:[{...config.zones[0],records:updated}]}}));
+ };
  const print=document=>cmd("print.submit",printer.id,{sourceAssetId:pc.id,sourcePortId:lan(pc),targetPortId:lan(printer),document,pages:1});
  const smtp=document=>cmd("scan.submit",mfc.id,{destination:"smtp",document,to:recipient});
  const login=password=>cmd("cloud.authenticate",mfc.id,{url,login:"julie",password});
@@ -516,7 +547,15 @@ test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=
   assert.equal(upload(label+".pdf").success,false);
   assert.deepEqual(counts(),before);
  };
- service(mail,"smtp",true);service(cloud,"https",true);
+ service(mail,"smtp",true);service(cloud,"https",true);join();
+ if(virtualServers){
+  assert.equal(ping(mfc,mail).target.sessionId,session(mail).sessionId);
+  assert.equal(ping(mfc,cloud).target.sessionId,session(cloud).sessionId);
+  const config=h.exportState().modules.registry.assets.find(x=>x.id===dns.id).dnsServerConfig;
+  yes(cmd("network.dns.configure",dns.id,{configuration:{...config,zones:[{...config.zones[0],records:config.zones[0].records.map(x=>x.name===host?{...x,value:session(cloud).vpnAddress}:x)}]}}));
+  assert.equal(smtp("mauvaise-session.pdf").success,false);assert.equal(messages().length,0);
+  yes(cmd("network.dns.configure",dns.id,{configuration:config}));
+ }
  yes(ping(pc,printer));yes(ping(mfc,mail));yes(ping(mfc,cloud));
  assert.equal(login("incorrect").success,false);yes(login("demo-julie"));
  yes(print("initial.pdf"));yes(smtp("initial.pdf"));yes(upload("initial.pdf"));
@@ -524,8 +563,9 @@ test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=
  service(mail,"smtp",false);assert.equal(ping(mfc,mail).success,true);assert.equal(smtp("service.pdf").success,false);service(mail,"smtp",true);
  service(cloud,"https",false);assert.equal(ping(mfc,cloud).success,true);assert.equal(upload("service.pdf").success,false);service(cloud,"https",true);
  assert.deepEqual(counts(),[1,1,1]);
- configure({...valid,siteVpn:{...valid.siteVpn,enabled:false}});refuse("vpn-off");
- configure({...valid,siteVpn:{...valid.siteVpn,sharedKey:"incorrecte"}});refuse("vpn-key");
+ const tunnelChange=patch=>transit?{...valid,siteVpns:valid.siteVpns.map(x=>({...x,...patch}))}:{...valid,siteVpn:{...valid.siteVpn,...patch}};
+ configure(tunnelChange({enabled:false}));refuse("vpn-off");
+ configure(tunnelChange({sharedKey:"incorrecte"}));refuse("vpn-key");
  configure(valid);
  cmd("cable.detach",wan.cable.id,{end:1});refuse("wan-off");
  // Un travail déjà reçu reste imprimable localement lorsque le VPN est coupé.
@@ -535,7 +575,9 @@ test("AUD-023 : impression, SMTP et Cloud natifs via VPN Internet explicite",()=
  yes(print("reprise.pdf"));yes(smtp("reprise.pdf"));yes(upload("reprise.pdf"));
  assert.deepEqual(counts(),[2,2,2]);assert.deepEqual(files(),["initial.pdf","reprise.pdf"]);
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
- assert.deepEqual(counts(),[2,2,2]);yes(login("demo-julie"));
+ assert.deepEqual(counts(),[2,2,2]);
+ if(virtualServers){assert.equal(h.query({type:"network.vpn.remote.status",clientId:mail.id}).connected,false);join();}
+ yes(login("demo-julie"));
 });
 
 test("AUD-003/014 : deux VPN opérationnels, préfixes distants homonymes, aucun repli sur l'autre passerelle",()=>{
