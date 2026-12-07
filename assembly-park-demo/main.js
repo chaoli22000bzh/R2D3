@@ -1,3 +1,4 @@
+import {internationalScenario} from "./archir-international-fixture.js";
 import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.6";
 import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.6";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
@@ -8,8 +9,8 @@ import {createAssembly} from "../src/assembly-v1.js?v=1.4.14&ports=13&archir=1.0
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&ports=13";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.8";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.8";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.9";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.9";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";
@@ -139,8 +140,8 @@ const resolveSmbCredential=({login,password})=>{
  return null;
 };
 const professionalKey=new URLSearchParams(location.search).get("archir");
-const professional=professionalScenario(professionalKey);
-if(professional)document.querySelector("h1").textContent=professionalParks[professionalKey].label;
+const professional=professionalKey==="international"?internationalScenario():professionalScenario(professionalKey);
+if(professional)document.querySelector("h1").textContent=professionalParks[professionalKey]?.label??"Entreprise internationale";
 const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
