@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+const browser=await chromium.launch();
+try{
+ for(const [colorScheme,viewport] of [["light",{width:1366,height:900}],["dark",{width:390,height:844}]]){
+  const page=await browser.newPage({colorScheme,viewport});
+  const errors=[];page.on("pageerror",error=>errors.push(error.message));
+  // Load the real root demo and its stylesheet/import map first.
+  await page.goto("http://127.0.0.1:8766/assembly-park-demo/");
+  await page.locator("#inventory [name=asset-name]").waitFor({state:"attached"});
+  const ids=await page.evaluate(async()=>{
+   const base="/src/";
+   const {createAssetRegistry,installMonochromePrinterProfile,installColorPrinterProfile}=await import(base+"asset-profiles.js?v=1.4.14");
+   const {createAssembly}=await import(base+"assembly-v1.js?v=1.4.14");
+   const {createWifiAccessPoint,configureWifiAp}=await import(base+"wifi-ap-v1.js?v=1.4.14");
+   const {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort}=await import(base+"vlan-v1.js?v=1.4.14");
+   const {mountAssemblyDesktop}=await import(base+"assembly-desktop-ui-v1.js?v=1.4.14");
+   const {mountAssemblyAdmin}=await import(base+"assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.6");
+   const ok=result=>{if(result.success!==true)throw Error(JSON.stringify(result));return result;};
+   const wireTestPorts=(r,a,b)=>ok(r.connectNewCable(a.id,b.id,Array(2).fill(a.type==="ethernet-fibre"?"lc-plug":"rj45-male"))).cable;
+ const r=createAssetRegistry(),checked=result=>{ok(result);return result;};
+ const ap=checked(createWifiAccessPoint(r,{name:"AP-PRINT"})).asset;
+ const ssid={id:"pro",name:"PRO",enabled:true,security:"wpa2-personal",password:"secret123",clientIsolation:false,vlanNumber:10,bands:["5"]};
+ ok(configureWifiAp(r,ap.id,{enabled:true,ssids:[ssid]}));
+ const sp=checked(r.createProfile("Switch AUD-023")).profile;
+ ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+ ok(r.addPortGroup(sp.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:2}));
+ const sw=checked(r.createAsset(sp.id,{name:"SW-PRINT"})).asset;
+ for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
+ ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[10]));
+ for(const [i,n] of [[1,10],[2,20],[3,10]])ok(setSwitchAccessPort(r,sw.id,sw.ports[i].id,n));
+ wireTestPorts(r,ap.ports.find(p=>p.type==="ethernet-rj45"),sw.ports[0]);
+ const cp=checked(r.createProfile("Ordinateur")).profile;
+ ok(r.addPortGroup(cp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(r.addPortGroup(cp.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ ok(r.addPortGroup(cp.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ const pc=checked(r.createAsset(cp.id,{name:"PC-PRINT"})).asset;
+ const mono=checked(installMonochromePrinterProfile(r)).profile;
+ ok(r.removePortGroup(mono.id,mono.portGroups[0].id));
+ ok(r.addPortGroup(mono.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ const single=checked(r.createAsset(mono.id,{name:"IMP-WIFI"})).asset;
+ const color=checked(installColorPrinterProfile(r)).profile;
+ ok(r.addPortGroup(color.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ ok(r.addPortGroup(color.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ const multi=checked(r.createAsset(color.id,{name:"IMP-MULTI"})).asset;
+ const lan=a=>a.ports.find(p=>p.type==="ethernet-rj45"),wifi=a=>a.ports.find(p=>p.type==="wifi");
+ wireTestPorts(r,lan(pc),sw.ports[1]);wireTestPorts(r,lan(multi),sw.ports[2]);
+ const ip=(a,p,address)=>ok(r.setAssetInterfaceIpv4(a.id,p.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ ip(pc,lan(pc),"192.168.10.10");ip(pc,wifi(pc),"192.168.10.11");
+ ip(single,wifi(single),"192.168.10.20");ip(multi,wifi(multi),"192.168.10.21");ip(multi,lan(multi),"192.168.20.21");
+ for(const a of [pc,single,multi])ok(r.setAssetClientWifi(a.id,wifi(a).id,{ssid:"PRO",security:ssid.security,password:ssid.password}));
+ const lc=a=>a.ports.find(p=>p.type==="ethernet-fibre");
+ const fiber=sw.ports.filter(p=>p.type==="ethernet-fibre");
+ for(const p of fiber)ok(setSwitchAccessPort(r,sw.id,p.id,10));
+ wireTestPorts(r,lc(pc),fiber[0]);wireTestPorts(r,lc(multi),fiber[1]);
+ ip(pc,lc(pc),"192.168.10.12");ip(multi,lc(multi),"192.168.10.22");
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"audit-print-wifi",scenarioVersion:"1",registry:r.exportState()};
+ const h=createAssembly({scenario});let seq=0;
+ const raw=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"audit-print-"+(++seq),type,targetId,params});
+ const cmd=(type,targetId,params)=>{const a=raw(type,targetId,params);ok({success:a.status==="applied",detail:a});return a.result;};
+ const connect=a=>ok(cmd("network.wifi.connect",a.id,{portId:wifi(a).id,apId:ap.id,ssidId:ssid.id}));
+
+   // Activate the three real associations before mounting the interfaces.
+   connect(pc);connect(single);connect(multi);
+   // Use real mounted desktop and administration, with native click handlers.
+   document.body.innerHTML='<main style="display:block"><article id="desktops"><div id="audit-desktop" class="desktop-grid"></div></article><article id="admin"></article></main>';
+   const commandId=()=> "audit-browser-"+(++seq);
+   mountAssemblyDesktop({root:document.querySelector("#audit-desktop"),assembly:h,assetId:pc.id,commandId});
+   mountAssemblyAdmin({root:document.querySelector("#admin"),assembly:h,commandId});
+   window.audit={h,pc,single,multi,lan,wifi,connect,cmd};
+   return {pc:pc.id,single:single.id,multi:multi.id,pcLan:lan(pc).id,pcWifi:wifi(pc).id,singleWifi:wifi(single).id,multiLan:lan(multi).id,multiWifi:wifi(multi).id,pcLc:lc(pc).id,multiLc:lc(multi).id};
+  });
+  const desktop=page.locator("#audit-desktop"),admin=page.locator("#admin");
+  await desktop.locator('.c2win-icons [data-app="network-command"]').click();
+  const iface=desktop.locator('[name="windows-network-interface"]'),input=desktop.locator('[name="windows-network-command"]'),log=desktop.locator('[role="log"]');
+  await iface.selectOption(ids.pcLan);
+  const exec=async command=>{await input.fill(command);await input.press("Enter");};
+  await exec("ping 192.168.10.20");await exec("arp -a");
+  assert.match(await log.innerText(),/Réponse de 192\.168\.10\.20/);
+  const entries=await page.evaluate(()=>{const {h,pc,lan}=window.audit;return h.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:lan(pc).id}).entries;});
+  assert.equal(entries.length,1);assert.equal(entries[0].address,"192.168.10.20");assert.ok((await log.innerText()).includes(entries[0].mac));
+  await exec("arp -d *");
+  assert.equal(await page.evaluate(()=>{const {h,pc,lan}=window.audit;return h.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:lan(pc).id}).entries.length;}),0);
+  await iface.selectOption(ids.pcWifi);await exec("ping 192.168.10.21");
+  assert.equal(await page.evaluate(()=>{const {h,pc,wifi}=window.audit;return h.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:wifi(pc).id}).entries[0]?.address;}),"192.168.10.21");
+  const picker=admin.locator('[name="admin-asset"]'),source=admin.locator('[name="print-source"]'),target=admin.locator('[name="print-target-port"]');
+  await picker.selectOption(ids.single);
+  assert.equal(await target.inputValue(),ids.singleWifi);
+  await source.selectOption(JSON.stringify([ids.pc,ids.pcLan]));
+  await admin.locator('[name="document"]').fill("audit-wifi.pdf");
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  await admin.getByRole("cell",{name:"audit-wifi.pdf",exact:true}).waitFor();
+  await picker.selectOption(ids.multi);
+  assert.equal(await target.locator("option").count(),4);
+  assert.equal(await target.inputValue(),"");
+  await source.selectOption(JSON.stringify([ids.pc,ids.pcWifi]));await target.selectOption(ids.multiWifi);
+  await admin.locator('[name="document"]').fill("audit-multi.pdf");
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  await admin.getByRole("cell",{name:"audit-multi.pdf",exact:true}).waitFor();
+  await target.selectOption(ids.multiLan);
+  await admin.locator('[name="document"]').fill("refuse.pdf");
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  assert.equal(await page.evaluate(()=>{const {h,multi}=window.audit;return h.query({type:"print.jobs",targetId:multi.id}).jobs.length;}),1);
+  await source.selectOption(JSON.stringify([ids.pc,ids.pcLc]));await target.selectOption(ids.multiLc);
+  await admin.locator('[name="document"]').fill("audit-lc.pdf");
+  await admin.getByRole("button",{name:"Envoyer au port 9100",exact:true}).click();
+  await admin.getByRole("cell",{name:"audit-lc.pdf",exact:true}).waitFor();
+  // Real DOM controls must remain reachable on the narrow viewport.
+  assert.ok(await input.isVisible());assert.ok(await source.isVisible());assert.ok(await target.isVisible());
+  assert.deepEqual(errors,[]);
+  console.log("AUD-018/023 Chromium OK:",colorScheme,viewport.width);
+  await page.close();
+ }
+}finally{await browser.close();}
