@@ -1,3 +1,4 @@
+import {compressUsersPhoto} from "./users-photo-v1.js";
 import {accountReferenceKey as key} from "./users-core-v1.js";
 export function mountUsers({root,engine}){
  const doc=root.ownerDocument;
@@ -29,13 +30,22 @@ export function mountUsers({root,engine}){
   const u=id?engine.getUser(id):{lastName:"",firstName:"",email:"",phone:"",mobile:"",serviceIds:[],assetIds:[],accountRefs:[]};
   const form=el("form");form.className="users-form";
   const fields={};for(const [k,t,type] of [["lastName","Nom","text"],["firstName","Prénom","text"],["email","Adresse électronique","email"],["phone","Téléphone fixe","tel"],["mobile","Mobile","tel"]]){const n=input(u[k],type);n.required=k==="lastName"||k==="firstName";fields[k]=n;form.append(field(t,n))}
+  let photo=u.photo??null, pending=false;
+  const photoBox=el("fieldset");photoBox.className="users-photo";photoBox.append(el("legend","Photo facultative"));
+  const preview=el("div");preview.className="users-photo-preview";
+  const file=el("input");file.type="file";file.accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
+  const remove=button("Retirer la photo",()=>{photo=null;renderPhoto()});
+  const message=el("p");message.setAttribute("role","status");
+  function renderPhoto(){preview.replaceChildren();if(photo){const img=el("img");img.src=photo;img.alt="Aperçu de la photo";preview.append(img)}else{const icon=el("span","👤");icon.setAttribute("role","img");icon.setAttribute("aria-label","Sans photo");preview.append(icon)}remove.disabled=!photo||pending}
+  file.onchange=async()=>{const selected=file.files[0];if(!selected)return;pending=true;file.disabled=true;save.disabled=true;remove.disabled=true;message.textContent="Compression en cours…";try{photo=await compressUsersPhoto(selected,doc);message.textContent="Photo prête. Enregistrez la fiche."}catch(e){message.textContent=e.message}finally{pending=false;file.disabled=false;save.disabled=false;file.value="";renderPhoto()}};
+  photoBox.append(preview,field("Importer ou remplacer la photo",file),remove,message);form.append(photoBox);renderPhoto();
   const ss=engine.listServices(),aa=engine.listAssets(),cc=engine.listAccounts();
   const s=checks("Services",ss,u.serviceIds.map(id=>({id})),x=>x.id,x=>x.name??x.id);
   const a=checks("Équipements et logiciels disponibles",aa,u.assetIds.map(id=>({id})),x=>x.id,(x,ok)=>ok?x.label:x.id+" (indisponible)");
   const c=checks("Comptes informatiques",cc,u.accountRefs,key,(x,ok)=>ok?x.label:x.engine+" / "+x.context+" / "+x.id+" (indisponible)");
   form.append(s.node,a.node,c.node);
   const save=el("button","Enregistrer");save.type="submit";form.append(save,button("Annuler",()=>panel.replaceChildren()));
-  form.onsubmit=e=>{e.preventDefault();guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."})};
+  form.onsubmit=e=>{e.preventDefault();if(pending)return;guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{photo,serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."})};
   panel.replaceChildren(el("h3",id?"Fiche utilisateur":"Nouvel utilisateur"),form);
   if(id){panel.append(button(u.active?"Désactiver":"Réactiver",()=>{engine.setActive(id,!u.active);refresh();edit(id);notice.textContent="Statut modifié."}));
    for(const r of u.accountRefs){const account=cc.find(x=>key(x)===key(r));if(account&&engine.canOpenAgdlp(r))panel.append(button("Consulter AGDLP : "+account.label,()=>engine.openAgdlp(r)))}

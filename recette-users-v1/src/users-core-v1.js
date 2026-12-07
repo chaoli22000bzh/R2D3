@@ -1,3 +1,4 @@
+import {validateUsersPhoto} from "./users-photo-v1.js";
 // Users V1 : données propres au TP, jamais les objets externes.
 const copy=x=>structuredClone(x);
 const required=x=>{if(typeof x!=="string"||!x.trim())throw Error("Champ obligatoire");return x.trim()};
@@ -16,7 +17,7 @@ function validate(raw){
   if(serviceIds.some(id=>!services.some(s=>s.id===id)))throw Error("Service inconnu");
   const email=optional(u.email);
   if(email&&!/^[^\s@]+@[^\s@]+$/.test(email))throw Error("Adresse électronique invalide");
-  return {id:required(u.id),lastName:required(u.lastName),firstName:required(u.firstName),email,phone:optional(u.phone),mobile:optional(u.mobile),active:u.active,serviceIds,assetIds:unique(u.assetIds.map(required)),accountRefs:unique(u.accountRefs.map(ref),key)};
+  return {id:required(u.id),lastName:required(u.lastName),firstName:required(u.firstName),email,phone:optional(u.phone),mobile:optional(u.mobile),active:u.active,photo:validateUsersPhoto(u.photo),serviceIds,assetIds:unique(u.assetIds.map(required)),accountRefs:unique(u.accountRefs.map(ref),key)};
  }),u=>u.id);
  const ids=unique([...services,...users].map(x=>x.id));
  if(ids.some(id=>!/^(user|service)-[1-9]\d*$/.test(id)||Number(id.split("-")[1])>=raw.nextId)||services.some(s=>!s.id.startsWith("service-"))||users.some(u=>!u.id.startsWith("user-")))throw Error("Identifiants invalides");
@@ -30,7 +31,7 @@ export function createUsers({initialState,savedState,adapters={}}={}){
  const accounts=()=> (adapters.listAccounts?.()??[]).map(a=>({...ref(a),login:required(a.login),label:optional(a.label)||a.login}));
  const checkNew=(old,next,available,k)=>{const known=new Set(available.map(k)),previous=new Set(old.map(k));if(next.some(x=>!known.has(k(x))&&!previous.has(k(x))))throw Error("Référence indisponible")};
  const patch=(u,p)=>{
-  for(const field of ["lastName","firstName","email","phone","mobile","serviceIds","assetIds","accountRefs"])if(Object.hasOwn(p,field))u[field]=copy(p[field]);
+  for(const field of ["lastName","firstName","email","phone","mobile","photo","serviceIds","assetIds","accountRefs"])if(Object.hasOwn(p,field))u[field]=copy(p[field]);
  };
  const update=(s,u,p)=>{const old=copy(u);patch(u,p);if(Object.hasOwn(p,"assetIds"))checkNew(old.assetIds,u.assetIds,assets().map(a=>a.id),x=>x);if(Object.hasOwn(p,"accountRefs"))checkNew(old.accountRefs,u.accountRefs,accounts(),key);return u};
  const normalize=x=>String(x).normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
@@ -44,6 +45,7 @@ export function createUsers({initialState,savedState,adapters={}}={}){
   updateUser(id,p){change(s=>update(s,find(s,id),p));return copy(find(state,id))},
   setActive(id,active){change(s=>{find(s,id).active=active});return copy(find(state,id))},
   getUser:id=>copy(find(state,id)),
+  getPhoto:id=>find(state,id).photo,
   listUsers({search="",status="all"}={}){
    if(!["all","active","inactive"].includes(status))throw Error("Filtre invalide");
    const catalog=new Map(accounts().map(a=>[key(a),a.login]));const q=normalize(search.trim());
