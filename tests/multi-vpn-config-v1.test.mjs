@@ -39,8 +39,10 @@ test("MULTI-VPN V01 : import ancien sans clé et migration sans invention",()=>{
  const f=fixture(),{registry,router,config,wan,lan}=f;
  const old=registry.getAsset(router.id).routerConfig;
  old.siteVpn={wanPortId:wan,lanPortId:lan,peerAddress:"203.0.113.2",remoteNetwork:"192.168.20.0",remotePrefix:24,enabled:false};
- ok(registry.setAssetRouterConfig(router.id,old));
- const restored=restoreAssetRegistry(registry.exportState()),legacy=listSiteVpnConfigs(restored,router.id)[0];
+ assert.equal(registry.setAssetRouterConfig(router.id,old).success,false);
+ const snapshot=registry.exportState();
+ snapshot.assets.find(a=>a.id===router.id).routerConfig=old;
+ const restored=restoreAssetRegistry(snapshot),legacy=listSiteVpnConfigs(restored,router.id)[0];
  assert.equal(legacy.legacy,true);assert.equal(legacy.sharedKey,undefined);assert.equal(legacy.enabled,false);
  ok(upsertSiteVpn(restored,router.id,config(30)));
  assert.equal(restored.getAsset(router.id).routerConfig.siteVpn,undefined);

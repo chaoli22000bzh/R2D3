@@ -29,13 +29,26 @@ const asset=(registry,id)=>{
 };
 const port=(router,id)=>router?.ports?.find(p=>p.id===id&&["ethernet-rj45","ethernet-fibre"].includes(p.type));
 const intf=(router,id)=>router?.routerConfig?.interfaces?.[id];
-const config=router=>router?.routerConfig?.siteVpn??null;
+const config=router=>{
+ const c=router?.routerConfig;
+ if(!c||!Array.isArray(c.siteVpns))return c?.siteVpn??null;
+ const t=c.siteVpns.length===1?c.siteVpns[0]:null;
+ if(!t||t.lanPortIds.length!==1||t.localNetworks.length!==1||t.remoteNetworks.length!==1||t.publishedAddress||t.peerPort)return null;
+ return {wanPortId:t.wanPortId,lanPortId:t.lanPortIds[0],peerAddress:t.peerAddress,
+  remoteNetwork:t.remoteNetworks[0].network,remotePrefix:t.remoteNetworks[0].prefix,enabled:t.enabled,
+  ...(t.sharedKey===undefined?{}:{sharedKey:t.sharedKey})};
+};
 export function getSiteVpnConfig(registry,routerId){
  const r=asset(registry,routerId);return r?clone(config(r)):null;
 }
 export function configureSiteVpn(registry,routerId,{wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,sharedKey,enabled=false}={}){
  const r=asset(registry,routerId);
  if(!r)return fail("router_missing","Routeur introuvable");
+ const previous=r.routerConfig.siteVpn;
+ if(sharedKey===undefined&&(!previous||previous.sharedKey!==undefined||
+    previous.wanPortId!==wanPortId||previous.lanPortId!==lanPortId||previous.peerAddress!==peerAddress||
+    previous.remoteNetwork!==remoteNetwork||previous.remotePrefix!==remotePrefix))
+  return fail("shared_key_required","Clé partagée obligatoire pour un nouveau tunnel");
  const wan=intf(r,wanPortId),lan=intf(r,lanPortId);
  if(!port(r,wanPortId)||!wan||wan.role!=="wan"||wan.mode!=="static"||!net(wan.address,wan.prefix))
   return fail("wan_invalid","Choisir une interface WAN avec une IPv4 statique");

@@ -1,4 +1,4 @@
-import {validSiteVpnStorage,validRemoteVpnStorage} from "./vpn-site-config-v1.js";
+import {validSiteVpnStorage,validRemoteVpnStorage,validSiteVpnMutation} from "./vpn-site-config-v1.js";
 import {allocateInternetDomain,internetAddressPlan,internetPool,validInternetDomain} from "./internet-addressing-v1.js";
 import {createEngine,validDnsConfig,validDhcpExclusions,dhcpExcluded} from "./r2d3-core.js";
 import {defaultWifiRadios,validWifiRadios} from "./wifi-radio-config-v1.js";
@@ -1695,7 +1695,7 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
  }
  function setAssetRouterConfig(id,config){
   const a=getA(id);if(!a?.networkCapabilities.includes("ipv4-router"))return result(false,"capability_missing","Routeur introuvable.");
-  if(!routerValid(a,config)||Object.values(config.interfaces).some(i=>i.mode==="static"&&(i.prefix<1||i.prefix>30)))return result(false,"invalid_router_config","Configuration des interfaces refusée.");
+  if(!routerValid(a,config)||!validSiteVpnMutation(a.routerConfig,config)||Object.values(config.interfaces).some(i=>i.mode==="static"&&(i.prefix<1||i.prefix>30)))return result(false,"invalid_router_config","Configuration des interfaces refusée.");
   const candidate={...a,routerConfig:config};
   if(a.dhcpServerConfig&&!validAssetDhcpServer(candidate,a.dhcpServerConfig))
    return result(false,"dhcp_pool_references_interface","Plage DHCP liée à une interface : corriger la plage avant de modifier le port.");

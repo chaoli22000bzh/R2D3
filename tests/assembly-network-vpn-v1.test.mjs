@@ -67,7 +67,7 @@ test("A2.5.3 site à site : coupure WAN, reprise automatique et restauration",()
  const scenario=f.scenario(),h=createAssembly({scenario}),{cmd,facade}=commands(h);
  const q={type:"network.vpn.site.ping",routerAId:a.id,routerBId:b.id,sourceId:x.id,sourcePortId:x.ports[0].id,targetId:y.id,targetPortId:y.ports[0].id};
  assert.equal(h.query(q).success,false);
- for(const [r,peer,remoteNetwork] of [[a,"203.0.113.2","192.168.20.0"],[b,"203.0.113.1","192.168.10.0"]])assert.ok(configureSiteVpn(facade,r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,enabled:true}).success);
+ for(const [r,peer,remoteNetwork] of [[a,"203.0.113.2","192.168.20.0"],[b,"203.0.113.1","192.168.10.0"]])assert.ok(configureSiteVpn(facade,r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,sharedKey:"exercice-site",enabled:true}).success);
  const common={type:"network.ping",sourceId:x.id,sourcePortId:x.ports[0].id,targetId:y.id,targetPortId:y.ports[0].id};
  const app={...common,type:"network.applicationReachability",service:"http"};
  assert.equal(cmd("network.setApplicationService",y.id,{portId:y.ports[0].id,service:"http",enabled:true}).status,"applied");
@@ -98,7 +98,7 @@ test("A2.5.3b DNS site à site : coupure WAN et rétablissement automatique",()=
  const scenario=f.scenario(),h=createAssembly({scenario}),{cmd,facade}=commands(h);
  const lookup=()=>h.query({type:"network.dns.resolve",targetId:x.id,portId:x.ports[0].id,name:"srv.atelier.test"});
  assert.equal(lookup().status,"unavailable");
- for(const [r,peer,remoteNetwork] of [[a,"203.0.113.2","192.168.20.0"],[b,"203.0.113.1","192.168.10.0"]])assert.ok(configureSiteVpn(facade,r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,enabled:true}).success);
+ for(const [r,peer,remoteNetwork] of [[a,"203.0.113.2","192.168.20.0"],[b,"203.0.113.1","192.168.10.0"]])assert.ok(configureSiteVpn(facade,r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,sharedKey:"exercice-site",enabled:true}).success);
  assert.equal(lookup().address,"192.168.20.2",JSON.stringify(lookup()));
  assert.equal(cmd("cable.detach",wan.id,{end:1}).status,"applied");assert.equal(lookup().status,"unavailable");
  assert.equal(cmd("cable.attach",wan.id,{end:1,portId:b.ports[0].id}).status,"applied");assert.equal(lookup().address,"192.168.20.2",JSON.stringify(lookup()));
@@ -121,7 +121,7 @@ test("A2.6.3 : IP Helper site à site, acquisition sans IPv4, interruption et re
  let seq=0;const id=()=>"a263-"+(++seq);
  const cmd=(type,targetId,params)=>{const res=h.dispatch({commandVersion:1,id:id(),type,targetId,params});assert.equal(res.status,"applied",JSON.stringify(res));return res.result;};
  const facade=()=>createAssemblyAdminRegistry({assembly:h,commandId:id});
- const vpn=(r,peer,remoteNetwork,enabled=true)=>ok(configureSiteVpn(facade(),r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,enabled}));
+ const vpn=(r,peer,remoteNetwork,enabled=true)=>ok(configureSiteVpn(facade(),r.id,{wanPortId:r.ports[0].id,lanPortId:r.ports[1].id,peerAddress:peer,remoteNetwork,remotePrefix:24,sharedKey:"exercice-site",enabled}));
  const helper=enabled=>ok(setInterfaceIpHelper(facade(),a.id,a.ports[1].id,"192.168.20.2",enabled));
  const request=()=>cmd("network.dhcp.request",x.id,{portId:x.ports[0].id});
  const key=x.id+"/interface/"+x.ports[0].id,read=()=>h.exportState().modules.network;

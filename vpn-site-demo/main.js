@@ -46,7 +46,7 @@ function initial(){
  for(const [r,wan,lan,peer,remote] of [
   [a,port.aw,port.al,"203.0.113.2","192.168.20.0"],
   [b,port.bw,port.bl,"203.0.113.1","192.168.10.0"]]){
-  const result=configureSiteVpn(registry,r.id,{wanPortId:wan,lanPortId:lan,peerAddress:peer,remoteNetwork:remote,remotePrefix:24,enabled:true});
+  const result=configureSiteVpn(registry,r.id,{wanPortId:wan,lanPortId:lan,peerAddress:peer,remoteNetwork:remote,remotePrefix:24,sharedKey:"exercice-site",enabled:true});
   if(!result.success)throw Error(result.message||"VPN impossible");
  }
  adminA=mountRouterAdmin({root:$("admin-a"),registry,assetId:a.id});

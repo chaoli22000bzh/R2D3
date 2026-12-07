@@ -77,3 +77,17 @@ export function validRemoteVpnStorage(c){
  return Array.isArray(dns)&&dns.length<=2&&dns.every(ip)&&keys(dns,x=>x)&&
   (v.transport===undefined||transport(v.transport));
 }
+
+// A keyless singleton may be imported, but an ordinary mutation cannot create
+// a new keyless tunnel or repurpose the old one.
+export function validSiteVpnMutation(before,after){
+ const old=siteVpnTunnels(before);
+ return siteVpnTunnels(after).every(t=>{
+  if(text(t.sharedKey))return true;
+  const previous=old.find(p=>p.id===t.id&&p.legacy===true&&p.sharedKey===undefined);
+  return !!previous&&t.legacy===true&&previous.wanPortId===t.wanPortId&&
+   previous.peerAddress===t.peerAddress&&JSON.stringify(previous.lanPortIds)===JSON.stringify(t.lanPortIds)&&
+   JSON.stringify(previous.remoteNetworks)===JSON.stringify(t.remoteNetworks)&&
+   t.publishedAddress===undefined&&t.peerPort===undefined&&t.transport===undefined;
+ });
+}
