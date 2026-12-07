@@ -9,7 +9,7 @@ import * as identityModule from "../vendor/identity-access-v1/identity-access-co
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
 import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14&ports=13";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.14&ports=13";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.14&ports=13&archir=1.0.9";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&ports=13";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
