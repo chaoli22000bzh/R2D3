@@ -291,13 +291,15 @@ function makeEngine(scenario, existing, options={}) {
   if(existing) validateState(s,state);
   const listeners=new Set(), seenIds=new Set();
   function getSnapshot(){return clone(state);}
-  function networkPing(sourceId,targetId) {
+  function networkPing(sourceId,targetId,requestedAddress) {
     if(typeof options.observeIpReachability==="function"){
       const a=state.objectsById[sourceId],b=state.objectsById[targetId];
       if(!a||!b)return {status:"unknown",success:false,reason:"Objet inconnu"};
-      const r=options.observeIpReachability({sourceId,targetId,sourceAssetId:a.assetId,targetAssetId:b.assetId,targetAddress:b.config.ipv4?.address});
+      const r=options.observeIpReachability({sourceId,targetId,sourceAssetId:a.assetId,targetAssetId:b.assetId,targetAddress:requestedAddress??b.config.ipv4?.address});
       return r&&["ok","unknown","unavailable"].includes(r.status)&&typeof r.success==="boolean"?r:{status:"unknown",success:false,reason:"Observation IP indisponible"};
     }
+    if(requestedAddress!==undefined&&state.objectsById[targetId]?.config.ipv4?.address!==requestedAddress)
+      return {status:"ok",success:false,reason:"Adresse IPv4 de destination non attribuée à cette interface"};
     return elementaryPing(sourceId,targetId);
   }
   function elementaryPing(sourceId,targetId) {
@@ -396,7 +398,11 @@ function makeEngine(scenario, existing, options={}) {
       const configured=typeof options.effectiveDnsServers==="function"?options.effectiveDnsServers({sourceId:client.id,sourceAssetId:client.assetId,configured:clone(client.config.networkOptions?.dns??[]),name}):client.config.networkOptions?.dns??[];
       const serverIp=q.serverAddress??configured[0];
       if(!serverIp||!configured.includes(serverIp))return {status:"unavailable",reason:"Serveur DNS non configure sur le poste"};
-      const candidates=Object.values(state.objectsById).filter(o=>o.config.ipv4?.address===serverIp).flatMap(endpoint=>{
+      const resolved=options.resolveVpnEndpoint?.({sourceId:client.id,sourceAssetId:client.assetId,address:serverIp});
+      if(resolved?.failure)return {status:"unavailable",reason:resolved.failure.reason??"Destination VPN indéterminée"};
+      const endpoints=resolved?.targetId?[state.objectsById[resolved.targetId]].filter(Boolean):
+        Object.values(state.objectsById).filter(o=>o.config.ipv4?.address===serverIp);
+      const candidates=endpoints.flatMap(endpoint=>{
         const services=endpoint.config.dnsEnabled!==undefined?[endpoint]:
           endpoint.assetId?Object.values(state.objectsById).filter(o=>o.assetId===endpoint.assetId&&o.config.dnsZones!==undefined):[];
         return services.map(server=>({endpoint,server}));
@@ -404,12 +410,12 @@ function makeEngine(scenario, existing, options={}) {
       // Pour les objets DNS logiques, vérifier la carte qui porte l'adresse,
       // non le service dépourvu de port. Ne pas confondre deux domaines isolés.
       const logical=candidates.some(c=>c.server.config.dnsZones!==undefined);
-      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id).success):
+      const reachable=logical?candidates.filter(c=>networkPing(client.id,c.endpoint.id,serverIp).success):
         candidates.length>1&&typeof options.observeIpReachability!=="function"?candidates.filter(c=>physicalPath(client.id,c.endpoint.id)):candidates;
       if(reachable.length>1)return {status:"unavailable",reason:"Adresse DNS ambiguë"};
       const selected=reachable[0],server=selected?.server;
       if(!server||!server.config.dnsEnabled)return {status:"unavailable",reason:"Serveur DNS indisponible"};
-      if(!networkPing(client.id,selected.endpoint.id).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
+      if(!networkPing(client.id,selected.endpoint.id,serverIp).success)return {status:"unavailable",reason:"Serveur DNS inaccessible"};
       const zones=server.config.dnsZones??[server.config.dnsZone];
       const matches=zones.filter(z=>name===z.domain.toLowerCase()||name.endsWith("."+z.domain.toLowerCase()))
         .sort((a,b)=>b.domain.length-a.domain.length);
@@ -448,6 +454,10 @@ function makeEngine(scenario, existing, options={}) {
     if(q.type==="network.ipv4Conflicts")return {status:"ok",conflicts:ipv4Conflicts()};
     if(q.type==="network.pingAddress"){
       if(ipv4ToInt(q.address)===null)return {status:"unavailable",success:false,reason:"Adresse IPv4 invalide"};
+      const source=state.objectsById[q.sourceId];
+      const virtual=options.resolveVpnEndpoint?.({sourceId:q.sourceId,sourceAssetId:source?.assetId,address:q.address});
+      if(virtual?.failure)return virtual.failure;
+      if(virtual?.targetId)return networkPing(q.sourceId,virtual.targetId,q.address);
       const targets=Object.values(state.objectsById).filter(o=>o.config.ipv4?.address===q.address);
       if(!targets.length)return {status:"ok",success:false,reason:"Aucun équipement simulé ne possède cette adresse"};
       if(targets.length===1)return networkPing(q.sourceId,targets[0].id);
@@ -473,7 +483,7 @@ function makeEngine(scenario, existing, options={}) {
     if(q.type==="network.applicationReachability"){
       if(!applicationServiceNames.has(q.service)||!state.objectsById[q.sourceId]||!state.objectsById[q.targetId])
         return {status:"unknown"};
-      const probe=networkPing(q.sourceId,q.targetId);
+      const probe=networkPing(q.sourceId,q.targetId,q.targetAddress);
       if(probe.status!=="ok")return {status:"unknown"};
       if(!probe.success)return {status:"unreachable"};
       const service=state.objectsById[q.targetId].config.applicationServices?.[q.service];

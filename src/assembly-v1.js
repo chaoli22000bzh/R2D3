@@ -336,13 +336,34 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   const tunnel=vpnEngine().reach(source,target,options);
   return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse}:{})}:direct;
  }
+ function virtualEndpoint(source,address){
+  const virtual=source?vpnEngine().resolveVirtualAddress(source,address):null;
+  if(!virtual)return null;
+  const local=assemblyLinkLocalDomain(registry,projection);
+  const localPhysical=projection.mapping.some(m=>assemblyInterfaceIp(registry,m)?.address===address&&
+   local({sourceId:source.objectId,targetId:m.objectId})===true);
+  if(localPhysical)return {result:{status:"ok",success:false,reason:"Adresse IPv4 locale et VPN ambiguë"}};
+  return virtual;
+ }
  function dnsEngine(){
-  return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
+  return restoreEngine(projection.scenario,network,{resolveVpnEndpoint:({sourceId,address})=>{
+    const source=projection.mapping.find(m=>m.objectId===sourceId),virtual=virtualEndpoint(source,address);
+    if(!virtual)return null;
+    const target=virtual.target&&projection.mapping.find(m=>m.assetId===virtual.target.assetId&&m.portId===virtual.target.portId);
+    return target?{targetId:target.objectId}:{failure:virtual.result};
+   },observeIpReachability:({sourceId,targetId,targetAddress})=>{
      const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
      if(!x||!y||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(x.medium)||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
+     const physical=assemblyInterfaceIp(registry,y)?.address;
+     if(targetAddress!==undefined&&targetAddress!==physical){
+      const virtual=virtualEndpoint(x,targetAddress);
+      if(!virtual?.target||virtual.target.assetId!==y.assetId||virtual.target.portId!==y.portId)
+       return {status:"ok",success:false,reason:virtual?.result?.reason??"Adresse VPN non attribuée à cette destination"};
+      return commonReach(x,y,{icmp:false,targetVpnAddress:targetAddress});
+     }
      return commonReach(x,y,{icmp:false});
     },effectiveDnsServers:({sourceId,configured})=>{
      const source=projection.mapping.find(m=>m.objectId===sourceId);
@@ -462,7 +483,17 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
     if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(target.medium))return {status:"unknown"};
     if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"unreachable"};
-    return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
+    let targetAddress=q.targetVpnAddress??q.targetAddress;
+    if(targetAddress===undefined){
+     const session=vpnEngine().sessionInfo(target.assetId);
+     if(session){
+      const virtual=virtualEndpoint(source,session.vpnAddress);
+      if(virtual?.target?.assetId===target.assetId&&virtual.target.portId===target.portId)targetAddress=session.vpnAddress;
+      else if(virtual&&!virtual.target)return {status:"unreachable"};
+     }
+    }
+    return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service,
+     ...(targetAddress===undefined?{}:{targetAddress})});
    }
    case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
    case "network.cellular.status":{
@@ -497,12 +528,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "network.pingAddress":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
-    const virtual=source?vpnEngine().resolveVirtualAddress(source,q.address):null;
-    if(virtual){
-     const physical=resolveAddressTarget(source,q.address);
-     if(physical.target)return {status:"ok",success:false,reason:"Adresse IPv4 physique et VPN ambiguë"};
-     return virtual.result;
-    }
+    const virtual=virtualEndpoint(source,q.address);
+    if(virtual)return virtual.result;
     const resolved=resolveAddressTarget(source,q.address);
     if(!resolved.target)return resolved.failure;
     const target=resolved.target;

@@ -107,6 +107,17 @@ export function createIpReachability({registry}={}){
   const entries=Object.entries(assetToNetworkId??{}),inverse=new Map(entries.map(([a,n])=>[n,a]));
   if(inverse.size!==entries.length)throw Error("Correspondance réseau non injective");
   return {
+   resolveVpnEndpoint({sourceId,sourceAssetId,address}){
+    const id=inverse.get(sourceId),source=endpoint(id);
+    if(!source||id!==sourceAssetId)return null;
+    const virtual=assembled.resolveVirtualAddress({assetId:id,portId:source.port.id,medium:source.port.type},address);
+    if(!virtual)return null;
+    const local=registry.listAssets().some(a=>registry.listAssetNetworkInterfaces(a.id).some(p=>
+     p.ipv4?.address===address&&registry.explorePhysicalPath(source.port.id,p.id).connected));
+    if(local)return {failure:blocked("ambiguous","Adresse IPv4 locale et VPN ambiguë","vpn-remote")};
+    const targetId=virtual.target&&assetToNetworkId[virtual.target.assetId];
+    return targetId?{targetId}:{failure:virtual.result};
+   },
    observeIpReachability(q){
     const sourceId=inverse.get(q.sourceId),targetId=inverse.get(q.targetId);
     if(!sourceId||!targetId||q.sourceAssetId!==sourceId||q.targetAssetId!==targetId)return unknown("mapping_invalid","Correspondance réseau incohérente");
