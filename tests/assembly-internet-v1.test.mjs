@@ -9,6 +9,7 @@ import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
 import {configureSiteVpn,upsertSiteVpn} from "../src/router-vpn-site-v01.js";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
+import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
 import {addBoxPatRule} from "../src/box-pat-v1.js";
 import {addRouterPatRule} from "../src/router-pat-v1.js";
 import {classifyIPv4} from "../vendor/ipcalc/address-classification.js";
@@ -728,4 +729,223 @@ for(const kind of ["box","routeur"])test("MULTI-VPN A07 : terminaison site à si
  assert.equal(h.query("network.vpn.tunnels",{}).tunnels.find(t=>t.sourceId===b.id).state,"wan_static_required");
  h.act("network.admin.configure",b.id,{operation:"setAssetRouterConfig",args:[bCfg]});
  check(true);
+});
+
+/* Shared real three-site fixture. LANs are separate broadcast domains;
+ * the only intersite paths are the configured encrypted-tunnel abstractions. */
+function vpnMeshFixture(f,{triangle=true,pool=null,routerDhcp=false}={}){
+ const r=f.r,nets=[10,20,30].map(n=>({network:"192.168."+n+".0",prefix:24}));
+ const wan=["93.15.10.44","94.81.10.20","95.15.10.44"],gateway=["93.15.10.1","94.81.10.1","95.15.10.1"];
+ const routers=wan.map((_,i)=>routerDhcp?yes(createRouter(r,{name:"VPN-"+i})).asset:f.router("VPN-"+i,i===2?"ethernet-fibre":"ethernet-rj45"));
+ const sw=routers.map((a,i)=>{
+  const p=yes(r.createProfile("Commutateur site "+i)).profile;
+  yes(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:5}));
+  yes(r.setProfileNetworkCapability(p.id,"ethernet-switching",true));
+  const b=yes(r.createAsset(p.id,{name:"SW-"+i})).asset;
+  f.wire(a.ports[1].id,b.ports[0].id);return b;
+ });
+ const cables=routers.map((a,i)=>{
+  f.routerIp(a,0,"wan",wan[i],24,gateway[i]);f.routerIp(a,1,"lan","192.168."+[10,20,30][i]+".1",24);
+  return f.attach(a,a.ports[0].type);
+ });
+ const origin=[nets[0],...(pool?[pool]:[])];
+ const pair=(i,j,localNetworks,remoteNetworks)=>{
+  const put=(from,to,localNetworks,remoteNetworks)=>yes(upsertSiteVpn(r,routers[from].id,{
+   wanPortId:port(routers[from]),lanPortIds:[routers[from].ports[1].id],peerAddress:wan[to],
+   localNetworks,remoteNetworks,metric:1,sharedKey:"mesh-"+i+"-"+j,enabled:true
+  })).config;
+  return [put(i,j,localNetworks,remoteNetworks),put(j,i,remoteNetworks,localNetworks)];
+ };
+ const ab=pair(0,1,origin,[nets[1],nets[2]]),bc=pair(1,2,[...origin,nets[1]],[nets[2]]);
+ const ac=triangle?pair(0,2,origin,[nets[2]]):null;
+ const attachHost=(host,i,index=1)=>f.wire(port(host),sw[i].ports[index].id);
+ const config=(h,i)=>h.state().modules.registry.assets.find(x=>x.id===routers[i].id).routerConfig;
+ const change=(h,i,tunnel,patch)=>{const c=config(h,i);return h.act("network.admin.configure",routers[i].id,{
+  operation:"setAssetRouterConfig",args:[{...c,siteVpns:c.siteVpns.map(x=>x.id===tunnel.id?{...x,...patch}:x)}]
+ });};
+ return {routers,sw,cables,wan,nets,ab,bc,ac,attachHost,config,change};
+}
+
+test("MULTI-VPN R08 : DHCP relayé par le maillage, pools par domaine, panne et reprise",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r,m=vpnMeshFixture(f,{routerDhcp:true});
+ const clients=[0,1,2].map(i=>f.host("Client DHCP "+i));
+ const servers=[0,1,2].map(i=>f.host("Serveur DHCP "+i,"ethernet-rj45","dhcp-server"));
+ const address=(i,n)=>"192.168."+[10,20,30][i]+"."+n;
+ for(let i=0;i<3;i++){
+  m.attachHost(clients[i],i,1);m.attachHost(servers[i],i,2);f.ip(clients[i]);f.ip(servers[i],address(i,2),24,address(i,1));
+  yes(r.setAssetDhcpServerConfig(servers[i].id,{assetId:servers[i].id,enabled:true,pools:[0,1,2].filter(j=>j!==i).map(j=>({
+   id:"site-"+j,start:address(j,100),end:address(j,110),prefix:24,gateway:address(j,1),dns:[address(i,2)],leaseSeconds:3600
+  }))}));
+ }
+ const destinations=[2,2,0];
+ for(let i=0;i<3;i++)yes(setInterfaceIpHelper(r,m.routers[i].id,m.routers[i].ports[1].id,address(destinations[i],2),true));
+ const h=f.assemble(),request=i=>h.act("network.dhcp.request",clients[i].id,{portId:port(clients[i])});
+ const release=i=>h.act("network.dhcp.release",clients[i].id,{portId:port(clients[i])});
+ const check=(i,j)=>{
+  const lease=request(i);assert.equal(lease.configuration.address,address(i,100),JSON.stringify(lease));
+  assert.equal(lease.lease.serverId,servers[j].id+"/dhcp-service");assert.equal(lease.lease.poolId,"site-"+i);
+  assert.equal(lease.configuration.gateway,address(i,1));assert.deepEqual(lease.configuration.dns,[address(j,2)]);
+ };
+ for(let i=0;i<3;i++)check(i,destinations[i]);
+ // A-C direct is down, so A reaches C via A-B-C. DHCP still relays
+ // from the real A LAN address, never from an intermediate router.
+ release(0);m.change(h,0,m.ac[0],{enabled:false});check(0,2);
+ const key=clients[0].id+"/interface/"+port(clients[0]);
+ const before=h.state().modules.network.objectsById[key].config.ipv4.lease;
+ m.change(h,0,m.ab[0],{enabled:false});
+ h.act("simulation.advanceTime","simulation-clock",{seconds:1800});
+ assert.equal(h.state().modules.network.runtime[key].dhcpLeasePhase,"t1-failed");
+ assert.deepEqual(h.state().modules.network.objectsById[key].config.ipv4.lease,before);
+ m.change(h,0,m.ab[0],{enabled:true});
+ h.act("simulation.advanceTime","simulation-clock",{seconds:1350});
+ assert.equal(h.state().modules.network.runtime[key].dhcpLeasePhase,"renewed-t2");
+ assert.equal(h.state().modules.network.objectsById[key].config.ipv4.lease.serverId,servers[2].id+"/dhcp-service");
+ // Retarget A to B, then B and C to central A.
+ let seq=0;
+ const helper=(i,j)=>yes(setInterfaceIpHelper(createAssemblyAdminRegistry({assembly:h.current(),commandId:()=>"mesh-relay-"+(++seq)}),
+  m.routers[i].id,m.routers[i].ports[1].id,address(j,2),true));
+ release(0);helper(0,1);check(0,1);
+ for(const i of [1,2]){release(i);helper(i,0);check(i,0);}
+ // B and C remain separate pools even when served by the same authority.
+ assert.equal(readIp(h,clients[1]).address,address(1,100));assert.equal(readIp(h,clients[2]).address,address(2,100));
+ release(2);m.change(h,1,m.bc[0],{enabled:false});
+ const failed=request(2);assert.equal(failed.dhcpStatus,"apipa");assert.equal(failed.lease,null);
+ assert.equal(h.probe(endpoint(clients[1]),endpoint(servers[0])).success,true);
+ m.change(h,1,m.bc[0],{enabled:true});check(2,0);
+ const snapshot=h.state();h.restore(snapshot);assert.deepEqual(h.state(),snapshot);
+});
+
+test("MULTI-VPN A01/A02 : pools homonymes isolés, conflit lors de l'interconnexion et correction",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r,sites=[f.router("A"),f.router("B")];
+ const hosts=sites.map((_,i)=>f.host("LAN "+i)),nomads=sites.map((_,i)=>f.host("Nomade "+i));
+ const wan=["93.15.10.44","94.81.10.20"],gw=["93.15.10.1","94.81.10.1"];
+ const nets=[{network:"192.168.10.0",prefix:24},{network:"192.168.20.0",prefix:24}],pool={network:"10.80.0.0",prefix:30};
+ const cfg=(i)=>({wanPortId:port(sites[i]),lanPortId:sites[i].ports[1].id,vpnNetwork:pool.network,vpnPrefix:pool.prefix,
+  transport:{protocol:"udp",port:37114},accounts:[{username:"user",password:"demo",enabled:true}],enabled:true});
+ const tunnels=[];
+ for(let i=0;i<2;i++){
+  const n=10+10*i;
+  f.routerIp(sites[i],0,"wan",wan[i],24,gw[i]);f.routerIp(sites[i],1,"lan","192.168."+n+".1",24);f.attach(sites[i]);
+  f.wire(sites[i].ports[1].id,port(hosts[i]));f.ip(hosts[i],"192.168."+n+".10",24,"192.168."+n+".1");
+  f.attach(nomads[i]);f.ip(nomads[i],i?"96.81.10.20":"97.15.10.44",24,i?"96.81.10.1":"97.15.10.1");
+  yes(configureRemoteVpn(r,sites[i].id,cfg(i)));
+  tunnels.push(yes(upsertSiteVpn(r,sites[i].id,{wanPortId:port(sites[i]),lanPortIds:[sites[i].ports[1].id],peerAddress:wan[1-i],
+   localNetworks:[nets[i]],remoteNetworks:[nets[1-i]],sharedKey:"isolated-pools",enabled:false})).config);
+ }
+ const h=f.assemble(),current=i=>h.state().modules.registry.assets.find(a=>a.id===sites[i].id).routerConfig;
+ const save=(i,c)=>h.act("network.admin.configure",sites[i].id,{operation:"setAssetRouterConfig",args:[c]});
+ const edit=(i,patch)=>{const c=current(i);save(i,{...c,siteVpns:[{...c.siteVpns[0],...patch}]});};
+ const connect=i=>h.dispatch("network.vpn.remote.connect",nomads[i].id,{clientPortId:port(nomads[i]),routerId:sites[i].id,
+  serverAddress:wan[i],protocol:"udp",port:37114,username:"user",password:"demo"});
+ const status=i=>h.query("network.vpn.remote.status",{clientId:nomads[i].id});
+ const virtual=(i,address)=>h.query("network.pingAddress",{sourceId:hosts[i].id,sourcePortId:port(hosts[i]),address});
+ assert.equal(connect(0).status,"applied");assert.equal(connect(1).status,"applied");
+ const address=status(0).session.vpnAddress;assert.equal(status(1).session.vpnAddress,address);
+ for(let i=0;i<2;i++){
+  const result=yes(virtual(i,address));assert.equal(result.target.assetId,nomads[i].id);
+  assert.equal(result.target.sessionId,status(i).session.sessionId);
+ }
+ edit(0,{enabled:true});edit(1,{enabled:true});
+ assert.equal(h.query("network.vpn.tunnels",{}).tunnels.filter(t=>t.kind==="site à site"&&t.state==="network_overlap").length,2);
+ for(let i=0;i<2;i++)assert.equal(virtual(i,address).success,false);
+ assert.equal(h.probe(endpoint(hosts[0]),endpoint(hosts[1])).success,false);
+ edit(1,{enabled:false});
+ for(let i=0;i<2;i++){assert.equal(status(i).session.vpnAddress,address);assert.equal(yes(virtual(i,address)).target.assetId,nomads[i].id);}
+ const newPool={network:"10.81.0.0",prefix:30};
+ let c=current(1);save(1,{...c,remoteVpn:{...c.remoteVpn,vpnNetwork:newPool.network}});
+ assert.equal(status(1).connected,false);assert.equal(status(0).connected,true);
+ edit(0,{localNetworks:[nets[0],pool],remoteNetworks:[nets[1],newPool]});
+ edit(1,{localNetworks:[nets[1],newPool],remoteNetworks:[nets[0],pool],enabled:true});
+ assert.equal(connect(1).status,"applied");const other=status(1).session.vpnAddress;assert.notEqual(other,address);
+ assert.equal(yes(virtual(0,other)).target.assetId,nomads[1].id);
+ assert.equal(yes(virtual(1,address)).target.assetId,nomads[0].id);
+ assert.equal(h.query("network.pingAddress",{sourceId:nomads[0].id,sourcePortId:port(nomads[0]),address:other}).success,true);
+ assert.equal(h.query("network.pingAddress",{sourceId:nomads[1].id,sourcePortId:port(nomads[1]),address}).success,true);
+});
+
+test("MULTI-VPN A07 : deux terminaisons simultanément derrière PAT, LAN WAN privés homonymes isolés",()=>{
+ const f=fixture(),r=f.r,sites=[f.router("VPN-A"),f.router("VPN-B")],hosts=[f.host("LAN A"),f.host("LAN B")];
+ const boxes=[yes(r.createBoxComposite("Box A")).asset,yes(r.createBoxComposite("Box B")).asset];
+ const outside=boxes.map(b=>r.getBoxWanEffective(b.id).address),inner="192.168.1.80",publicPorts=[37115,47115],localPorts=[37114,47114];
+ const nets=[{network:"192.168.10.0",prefix:24},{network:"192.168.20.0",prefix:24}];
+ for(let i=0;i<2;i++){
+  const n=10+10*i;
+  f.routerIp(sites[i],0,"wan",inner,24,"192.168.1.1");f.routerIp(sites[i],1,"lan","192.168."+n+".1",24);
+  f.wire(boxes[i].boxConfig.ports.lanPortIds[0],port(sites[i]));
+  f.wire(sites[i].ports[1].id,port(hosts[i]));f.ip(hosts[i],"192.168."+n+".10",24,"192.168."+n+".1");
+  yes(addBoxPatRule(r,boxes[i].id,{protocol:"udp",externalPort:publicPorts[i],internalAddress:inner,internalPort:localPorts[i]}));
+  yes(upsertSiteVpn(r,sites[i].id,{wanPortId:port(sites[i]),lanPortIds:[sites[i].ports[1].id],peerAddress:outside[1-i],
+   localNetworks:[nets[i]],remoteNetworks:[nets[1-i]],sharedKey:"double-pat",enabled:true,
+   transport:{protocol:"udp",port:localPorts[i]},publishedAddress:outside[i],publishedPort:publicPorts[i],peerPort:publicPorts[1-i]}));
+ }
+ const h=f.assemble(),check=expected=>{
+  for(const [i,j] of [[0,1],[1,0]]){
+   const result=h.probe(endpoint(hosts[i]),endpoint(hosts[j]));assert.equal(result.success,expected,JSON.stringify(result));
+   if(expected){assert.equal(result.target.assetId,hosts[j].id);assert.equal(result.forward.path[0].to,sites[j].id);}
+  }
+ };
+ check(true);
+ const observations=h.query("network.vpn.tunnels",{}).tunnels;
+ assert.equal(observations.filter(t=>t.active).length,2);
+ assert.ok(observations.every(t=>sites.some(s=>s.id===t.targetId)&&!boxes.some(b=>b.id===t.targetId)));
+ for(const b of boxes){
+  const rules=h.state().modules.registry.assets.find(a=>a.id===b.id).boxConfig.patRules;
+  h.act("network.admin.configure",b.id,{operation:"setBoxPatRules",args:[rules.map(rule=>({...rule,enabled:false}))]});check(false);
+  h.act("network.admin.configure",b.id,{operation:"setBoxPatRules",args:[rules]});check(true);
+ }
+ const cfg=h.state().modules.registry.assets.find(a=>a.id===sites[1].id).routerConfig;
+ h.act("network.admin.configure",sites[1].id,{operation:"setAssetRouterConfig",args:[{
+  ...cfg,siteVpns:cfg.siteVpns.map(t=>({...t,transport:{...t.transport,port:9999}}))
+ }]});check(false);
+ h.act("network.admin.configure",sites[1].id,{operation:"setAssetRouterConfig",args:[cfg]});check(true);
+});
+
+test("MULTI-VPN A05/A06 : nomades Wi-Fi et mobile, LAN distant Wi-Fi, impression native et reprise",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r,pool={network:"10.90.0.0",prefix:29},m=vpnMeshFixture(f,{triangle:false,pool});
+ const a=f.host("PC LAN A"),c=f.host("PC Wi-Fi C","wifi"),wifi=f.host("Nomade Wi-Fi","wifi"),mobile=f.host("Nomade mobile","cellular");
+ const printer=yes(r.createAsset(yes(installMonochromePrinterProfile(r)).profile.id,{name:"IMPR-C"})).asset;
+ m.attachHost(a,0);f.ip(a,"192.168.10.10",24,"192.168.10.1");
+ m.attachHost(printer,2,2);f.ip(printer,"192.168.30.20",24,"192.168.30.1");
+ const ap=yes(createWifiAccessPoint(r,{name:"AP-C"})).asset,ssid={id:"pro",name:"PRO",enabled:true,security:"wpa2-personal",password:"secret123",clientIsolation:false,vlanNumber:null,bands:["5"]};
+ yes(configureWifiAp(r,ap.id,{enabled:true,ssids:[ssid]}));
+ f.wire(ap.ports.find(p=>p.type==="ethernet-rj45").id,m.sw[2].ports[1].id);
+ yes(r.setAssetClientWifi(c.id,port(c),{ssid:ssid.name,security:ssid.security,password:ssid.password}));
+ f.ip(c,"192.168.30.10",24,"192.168.30.1");
+ const box=yes(r.createBoxComposite("Box nomade")).asset;
+ f.attach(box,"ethernet-rj45",box.boxConfig.ports.wanPortId);
+ yes(r.setAssetClientWifi(wifi.id,port(wifi),{ssid:"BOX-WIFI",security:"wpa2-personal",password:"12345678"}));f.ip(wifi);
+ yes(configureRemoteVpn(r,m.routers[0].id,{wanPortId:port(m.routers[0]),lanPortId:m.routers[0].ports[1].id,
+  vpnNetwork:pool.network,vpnPrefix:pool.prefix,transport:{protocol:"udp",port:37114},
+  accounts:["wifi","mobile"].map(username=>({username,password:"demo",enabled:true})),enabled:true}));
+ const h=f.assemble(),associate=(n,id,ssidId)=>h.act("network.wifi.connect",n.id,{portId:port(n),apId:id,ssidId});
+ const disconnect=n=>h.act("network.wifi.disconnect",n.id,{portId:port(n)});
+ const toggle=active=>h.act("network.cellular.configure",mobile.id,{portId:port(mobile),sim:"5G",active});
+ associate(c,ap.id,ssid.id);associate(wifi,box.id,"ssid-1");h.act("network.dhcp.request",wifi.id,{portId:port(wifi)});toggle(true);
+ const connect=(n,username)=>h.act("network.vpn.remote.connect",n.id,{clientPortId:port(n),routerId:m.routers[0].id,
+  serverAddress:m.wan[0],protocol:"udp",port:37114,username,password:"demo"});
+ connect(wifi,"wifi");connect(mobile,"mobile");
+ const status=n=>h.query("network.vpn.remote.status",{clientId:n.id}),w=status(wifi).session,v=status(mobile).session;
+ assert.notEqual(w.vpnAddress,v.vpnAddress);
+ const check=(s,t,expected)=>assert.equal(h.probe(endpoint(s),endpoint(t)).success,expected);
+ const virtual=(s,address)=>h.query("network.pingAddress",{sourceId:s.id,sourcePortId:port(s),address});
+ check(a,c,true);check(c,a,true);
+ for(const n of [wifi,mobile]){
+  check(n,c,true);assert.equal(yes(virtual(c,status(n).session.vpnAddress)).target.sessionId,status(n).session.sessionId);
+ }
+ assert.equal(yes(virtual(wifi,v.vpnAddress)).target.assetId,mobile.id);
+ assert.equal(yes(virtual(mobile,w.vpnAddress)).target.assetId,wifi.id);
+ const submit=(n,label)=>h.act("print.submit",printer.id,{sourceAssetId:n.id,sourcePortId:port(n),targetPortId:port(printer),document:label+".pdf",pages:1});
+ yes(submit(mobile,"mobile-initial"));yes(submit(wifi,"wifi-initial"));
+ disconnect(c);check(wifi,c,false);check(mobile,c,false);check(mobile,a,true);assert.equal(status(wifi).connected,true);
+ associate(c,ap.id,ssid.id);check(mobile,c,true);
+ disconnect(wifi);assert.equal(status(wifi).connected,false);check(mobile,c,true);assert.equal(virtual(c,w.vpnAddress).success,false);
+ associate(wifi,box.id,"ssid-1");h.act("network.dhcp.request",wifi.id,{portId:port(wifi)});
+ assert.equal(status(wifi).session.vpnAddress,w.vpnAddress);check(wifi,c,true);
+ toggle(false);assert.equal(status(mobile).connected,false);check(wifi,c,true);assert.equal(virtual(c,v.vpnAddress).success,false);
+ toggle(true);assert.equal(status(mobile).session.vpnAddress,v.vpnAddress);
+ m.change(h,1,m.bc[0],{enabled:false});check(wifi,c,false);check(mobile,a,true);
+ assert.equal(submit(mobile,"refus").success,false);
+ m.change(h,1,m.bc[0],{enabled:true});yes(submit(mobile,"reprise"));
+ const jobs=h.query("print.jobs",{targetId:printer.id}).jobs;
+ assert.deepEqual(jobs.map(x=>x.document),["mobile-initial.pdf","wifi-initial.pdf","reprise.pdf"]);
 });
