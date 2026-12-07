@@ -391,7 +391,7 @@ for(const medium of ["ethernet-rj45","ethernet-fibre"])for(const kind of ["unman
  assert.equal(lease.configuration.address,"192.168.20.100");assert.equal(ping(host).success,true);assert.equal(ping(other).success,kind==="unmanaged");
  cmd("network.arpLearn",f.pc.id,{portId:f.port.id,peerId:host.id,peerPortId:lan(host).id});
  const arp=h.query({type:"network.arpTable",sourceId:f.pc.id,sourcePortId:f.port.id});
- assert.ok(arp.entries.some(e=>e.address==="192.168.20.3"&&e.mac===lan(host).macAddress));
+ assert.deepEqual(arp.entries,[{address:"192.168.20.3",mac:r.getAssetInterfaceMac(host.id,lan(host).id).toLowerCase(),type:"dynamique"}]);
  cmd("cable.detach",uplink.id,{end:1});assert.equal(query("network.wifi.association").success,true);assert.equal(ping(host).success,false);
  cmd("cable.attach",uplink.id,{end:1,portId:sw.ports[0].id});assert.equal(ping(host).success,true);
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);assert.equal(ping(host).success,true);
@@ -426,7 +426,15 @@ for(const kind of ["router","box"])test("AUD-008 : borne autonome RJ45 directeme
  cmd("cable.detach",cable.id,{end:1});assert.equal(domain().code,"link_down");
  cmd("cable.attach",cable.id,{end:1,portId});assert.equal(domain().success,true);
  const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
- cmd("cable.detach",cable.id,{end:1});cmd("cable.attach",cable.id,{end:1,portId:wanId});assert.equal(domain().success,false);
+ cmd("cable.detach",cable.id,{end:1});
+ if(kind==="router")cmd("cable.attach",cable.id,{end:1,portId:wanId});
+ else {
+  // La box historique a un WAN virtuel : vérifier le refus réel du câble,
+  // sans fabriquer un raccordement que le registre interdit.
+  const refused=h.dispatch({commandVersion:1,id:"wan-refused",type:"cable.attach",targetId:cable.id,params:{end:1,portId:wanId}});
+  assert.equal(refused.status,"rejected");assert.equal(refused.code,"box_wan_virtual");
+ }
+ assert.equal(domain().success,false);
 });
 
 // Recette groupée AUD-008 sur la branche V25 indépendante.
