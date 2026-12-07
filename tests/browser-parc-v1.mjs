@@ -1,13 +1,28 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const browser=await chromium.launch({headless:true});
-const url=process.env.PARC_URL??"http://127.0.0.1:8766/v1.0.3/parc-demo/";
+const url=process.env.PARC_URL??"http://127.0.0.1:8766/v1.0.4/parc-demo/";
 try{
  for(const colorScheme of ["light","dark"])for(const width of [1280,390]){
   const page=await browser.newPage({colorScheme,viewport:{width,height:850}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("requestfailed",r=>errors.push(r.url()));page.on("response",r=>{if(r.status()>=400)errors.push(r.status()+" "+r.url());});
   await page.goto(url);await page.getByRole("link",{name:"PC01",exact:true}).waitFor();
-  assert.equal(await page.locator("h1").innerText(),"Gestion de parc - V1.0.3");
+  assert.equal(await page.locator(".parc-version").innerText(),"V1.0.4");
+  assert.equal(await page.locator("h1").count(),0);
+  assert.equal(await page.locator(".ctp-logo").count(),1);
+  assert.equal(await page.locator("#actor-name").innerText(),"Enseignant");
+  assert.equal(await page.locator("#actor-role").innerText(),"Administrateur du banc");
+  assert.equal(await page.locator("#save").isVisible(),false);
+  const nav=page.locator(".parc-nav"),section=nav.locator("details").filter({has:page.getByText("Assistance",{exact:true})});
+  await section.locator("summary").click();assert.equal(await section.getAttribute("open"),null);
+  await section.locator("summary").click();assert.notEqual(await section.getAttribute("open"),null);
+  await nav.getByRole("button",{name:"Sauvegardes",exact:true}).click();
+  assert.equal(await page.locator("#save").isVisible(),true);assert.equal(await page.locator("#restore").isVisible(),true);assert.equal(await page.locator("#reset").isVisible(),true);
+  assert.equal(await page.locator("#parc-breadcrumb").innerText(),"Administration\nSauvegardes");
+  const download=page.waitForEvent("download");await page.locator("#save").click();assert.equal((await download).suggestedFilename(),"parc-v1.json");
+  page.once("dialog",d=>d.accept());await page.locator("#reset").click();assert.match(await page.locator("#status").innerText(),/réinitialisé/);
+  await nav.getByRole("button",{name:"Parc",exact:true}).click();assert.equal(await page.locator("#save").isVisible(),false);
+  assert.equal(await nav.getByRole("button",{name:"Parc",exact:true}).getAttribute("aria-current"),"page");
   assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"dark":"pure");
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--ctp-accent").trim()),colorScheme==="dark"?"#78a8ff":"#1769e0");
   const main=page.locator(".parc-main");
@@ -16,7 +31,7 @@ try{
   assert.equal(await main.locator("th[aria-sort=descending]").count(),1);
   await main.getByLabel("Rechercher").fill("DEMO-001");
   assert.equal(await main.locator("tbody tr").count(),1);
-  await main.getByRole("link",{name:"PC01",exact:true}).click();
+  await main.getByRole("link",{name:"PC01",exact:true}).click();assert.match(await page.locator("#parc-breadcrumb").innerText(),/PC01/);
   const id=main.locator(".parc-block").first(),save=main.getByRole("button",{name:"Enregistrer",exact:true}),cancel=main.getByRole("button",{name:"Annuler",exact:true});
   assert.equal(await save.count(),1);assert.equal(await cancel.count(),1);
   await id.getByLabel("Nom",{exact:true}).fill("À annuler");
@@ -58,6 +73,6 @@ try{
   await admin.click();assert.equal(await admin.getAttribute("aria-expanded"),"true");
   await admin.click();assert.equal(await admin.getAttribute("aria-expanded"),"false");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"débordement horizontal global");
-  assert.deepEqual(errors,[]);console.log("V1.0.3",colorScheme,width,"OK");await page.close();
+  assert.deepEqual(errors,[]);console.log("V1.0.4",colorScheme,width,"OK");await page.close();
  }
 }finally{await browser.close();}

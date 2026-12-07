@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {readFile} from "node:fs/promises";
 import {resolve,relative} from "node:path";
-const root=resolve("recette-parc-v1/v1.0.3"),base="http://127.0.0.1:8766/v1.0.3/";
+const root=resolve("recette-parc-v1/v1.0.4"),base="http://127.0.0.1:8766/v1.0.4/";
 const entry=new URL("parc-demo/index.html",base);
 const html=await readFile(resolve(root,"parc-demo/index.html"),"utf8");
 const imports=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
