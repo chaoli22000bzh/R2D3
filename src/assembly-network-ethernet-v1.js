@@ -14,6 +14,15 @@ const apVlans=a=>[...new Set(a.wifiConfig.ssids.filter(s=>s.enabled&&Number.isIn
 // Gestion historique : réseau non marqué sur lien Access, VLAN 1 sur Trunk.
 // Ne pas joindre les domaines des SSID au domaine de gestion sauf VLAN 1 explicite.
 const apManagement=a=>domain(a,"management");
+const apUntagged=a=>domain(a,"radio-untagged");
+const hasUntaggedSsid=a=>a.wifiConfig.ssids.some(s=>s.enabled&&s.vlanNumber==null);
+// Un SSID sans numéro VLAN transmet des trames non étiquetées. Le port
+// Access du voisin impose son VLAN local ; aucun VLAN natif de Trunk inventé.
+export function supportsUntaggedWifiPeer(asset,port){
+ if(asset.boxConfig)return asset.boxConfig.mode==="router"&&asset.boxConfig.ports.lanPortIds.includes(port.id);
+ if(sw(asset))return !managed(asset)||asset.vlanConfig.ports[port.id]?.mode==="access";
+ return asset.networkCapabilities?.includes("ipv4-router")&&["lan","dmz"].includes(asset.routerConfig?.interfaces?.[port.id]?.role);
+}
 const frontier=a=>!!a.boxConfig||(!sw(a)&&a.networkCapabilities?.some(c=>/router|routing|wifi-ap|box/i.test(c)));
 const endpoint=p=>"port:"+p;
 const domain=(a,v)=>"switch:"+a.id+":"+v;
@@ -36,7 +45,7 @@ export function createAssemblyLayer2Observer(registry){
    else if(p.id===c.ports.wanPortId||c.mode==="bridge"&&p.id===c.ports.lanPortIds[0]){node(endpoint(p.id));boundaries.add(endpoint(p.id));}
    continue;
   }
-  if(apTrunk(a)){node(apManagement(a));for(const n of apVlans(a))node(domain(a,"radio-"+n));}
+  if(apTrunk(a)){node(apManagement(a));if(hasUntaggedSsid(a))node(apUntagged(a));for(const n of apVlans(a))node(domain(a,"radio-"+n));}
   else if(!sw(a)){node(endpoint(p.id));if(a.internet||frontier(a))boundaries.add(endpoint(p.id));}
   else if(!managed(a))node(domain(a,"untagged"),a);
   else for(const v of a.vlanConfig.vlans)node(domain(a,v.id),a);
@@ -90,7 +99,13 @@ export function createAssemblyLayer2Observer(registry){
    if(apTrunk(x.a)&&apTrunk(y.a)){for(const m of [...a.members,...b.members])uncertain.add(m.node);uncertain.add(apManagement(x.a));uncertain.add(apManagement(y.a));continue;}
    const ap=apTrunk(x.a)?x.a:y.a,other=apTrunk(x.a)?b:a;
    const management={node:apManagement(ap),number:1};
-   if(other.mode==="access"){if(other.members.length===1)add(management,other.members[0]);}
+   if(other.mode==="access"){
+    if(other.members.length===1){
+     add(management,other.members[0]);
+     const peer=apTrunk(x.a)?y:x;
+     if(hasUntaggedSsid(ap)&&supportsUntaggedWifiPeer(peer.a,peer.p))add({node:apUntagged(ap)},other.members[0]);
+    }
+   }
    else if(other.mode==="trunk"){
     const m=other.members.find(v=>v.number===1);if(m)add(management,m);
     for(const n of apVlans(ap)){const peer=other.members.find(v=>v.number===n);if(peer)add({node:domain(ap,"radio-"+n),number:n},peer);}

@@ -23,10 +23,13 @@ export function normalizeDhcpExclusions(pools){
    if(parts.length===1){individual.push(entry);continue;}
    if(parts.length!==2)return bad("invalid_exclusion","Plage d'exclusion IPv4 invalide");
    const first=ipInt(parts[0]),last=ipInt(parts[1]);
-   if(first===null||last===null||last<first||last-first>254)
-    return bad("invalid_exclusion","Plage d'exclusion IPv4 invalide ou trop étendue");
-   for(let n=first;n<=last;n++)
-    individual.push([n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join("."));
+   if(first===null||last===null||last<first)
+    return bad("invalid_exclusion","Plage d'exclusion IPv4 invalide");
+   const address=n=>[n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join(".");
+   // Conserver l'ancien format pour les petites plages déjà enregistrées.
+   // Une grande exclusion reste compacte et n'est plus refusée.
+   if(last-first>254)individual.push(address(first)+"-"+address(last));
+   else for(let n=first;n<=last;n++)individual.push(address(n));
   }
   pool.exclusions=individual;
  }

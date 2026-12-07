@@ -33,6 +33,29 @@ function validNetworkOptions(v) {
     v.dns.every(address=>ipv4ToInt(address)!==null) &&
     new Set(v.dns).size===v.dns.length;
 }
+// Les exclusions historiques restent des IPv4 individuelles. Une grande
+// plage peut aussi être conservée sous forme "début-fin", sans expansion.
+function exclusionInterval(entry){
+ if(typeof entry!=="string")return null;
+ const parts=entry.split("-").map(x=>x.trim());
+ if(parts.length>2)return null;
+ const lo=ipv4ToInt(parts[0]),hi=ipv4ToInt(parts[1]??parts[0]);
+ return lo!==null&&hi!==null&&lo<=hi?{lo,hi}:null;
+}
+export function validDhcpExclusions(entries,start,end){
+ if(entries===undefined)return true;
+ if(!Array.isArray(entries))return false;
+ const lo=ipv4ToInt(start),hi=ipv4ToInt(end);
+ if(lo===null||hi===null)return false;
+ const intervals=entries.map(exclusionInterval);
+ if(intervals.some(x=>!x||x.lo<lo||x.hi>hi))return false;
+ intervals.sort((a,b)=>a.lo-b.lo);
+ return intervals.every((x,i)=>i===0||intervals[i-1].hi<x.lo);
+}
+export function dhcpExcluded(entries,address){
+ const n=ipv4ToInt(address);
+ return n!==null&&(entries??[]).some(entry=>{const x=exclusionInterval(entry);return x&&n>=x.lo&&n<=x.hi;});
+}
 function validDhcpPool(p) {
   return isObj(p) && ipv4ToInt(p.start)!==null && ipv4ToInt(p.end)!==null &&
     ipv4ToInt(p.start)<=ipv4ToInt(p.end) &&
@@ -40,12 +63,11 @@ function validDhcpPool(p) {
     sameSubnet(p.start,p.end,p.prefix) &&
     validNetworkOptions({gateway:p.gateway??null,dns:p.dns??[]}) &&
     Number.isInteger(p.leaseSeconds) && p.leaseSeconds>=60 && p.leaseSeconds<=2592000 &&
-    (p.exclusions===undefined || Array.isArray(p.exclusions) && new Set(p.exclusions).size===p.exclusions.length &&
-      p.exclusions.every(ip=>ipv4ToInt(ip)!==null && ipv4ToInt(ip)>=ipv4ToInt(p.start) && ipv4ToInt(ip)<=ipv4ToInt(p.end))) &&
+    validDhcpExclusions(p.exclusions,p.start,p.end) &&
     (p.reservations===undefined || Array.isArray(p.reservations) &&
       p.reservations.every(r=>isObj(r) && typeof r.mac==="string" && /^([0-9A-F]{2}-){5}[0-9A-F]{2}$/i.test(r.mac) &&
         ipv4ToInt(r.address)!==null && ipv4ToInt(r.address)>=ipv4ToInt(p.start) && ipv4ToInt(r.address)<=ipv4ToInt(p.end) &&
-        !(p.exclusions??[]).includes(r.address)) &&
+        !dhcpExcluded(p.exclusions,r.address)) &&
       new Set(p.reservations.map(r=>r.mac.toUpperCase())).size===p.reservations.length &&
       new Set(p.reservations.map(r=>r.address)).size===p.reservations.length);
 }
@@ -486,6 +508,59 @@ function makeEngine(scenario, existing, options={}) {
         lease.expires>current.simulationClock && lease.serverId===serverId;
     });
   }
+  // Allocation commune à une demande explicite et à une nouvelle acquisition
+  // à expiration. Les exclusions restent des intervalles, même sur un /8.
+  function chooseDhcpAddress(current,client,server,pool,prior){
+    const ip=client.config.ipv4;
+    const reservations=pool.reservations??[];
+    const ownReservation=reservations.find(r=>r.mac.toUpperCase()===client.config.macAddress?.toUpperCase());
+    const blocked=(pool.exclusions??[]).map(exclusionInterval);
+    const block=address=>{const n=ipv4ToInt(address);if(n!==null)blocked.push({lo:n,hi:n});};
+    for(const r of reservations)if(r!==ownReservation)block(r.address);
+    if(pool.gateway!=null)block(pool.gateway);
+    for(const other of Object.values(current.objectsById)){
+      const v=other.config.ipv4;
+      if(other.id!==client.id&&v?.mode==="dhcp"&&v.lease?.serverId===server.id&&v.lease.expires>current.simulationClock)block(v.address);
+    }
+    const free=address=>dhcpAddressUsable(pool,address)&&!blocked.some(x=>{const n=ipv4ToInt(address);return n>=x.lo&&n<=x.hi;});
+    if(ownReservation)return free(ownReservation.address)?ownReservation.address:null;
+    if(prior&&ip.lease.serverId===server.id&&(ip.lease.poolId===undefined||ip.lease.poolId===pool.id)&&free(ip.address))return ip.address;
+    const {lo,hi}=dhcpBounds(pool);
+    let n=lo;
+    for(const x of blocked.sort((a,b)=>a.lo-b.lo||a.hi-b.hi)){
+      if(x.hi<n)continue;
+      if(x.lo>n)break;
+      n=x.hi+1;
+    }
+    return n<=hi?[24,16,8,0].map(k=>(n>>>k)&255).join("."):null;
+  }
+  function assignDhcp(current,client,server,pool,address){
+    const ip=client.config.ipv4;
+    ip.address=address;ip.prefix=pool.prefix;
+    ip.lease={serverId:server.id,...(server.config.dhcpPools?{poolId:pool.id}:{}),start:current.simulationClock,expires:current.simulationClock+pool.leaseSeconds};
+    client.config.networkOptions={gateway:pool.gateway??null,dns:[...(pool.dns??[])]};
+  }
+  function freshDhcp(current,client){
+    const candidates=[];
+    // L'assemblage connaît le domaine exact et l'unique plage candidate.
+    // Les moteurs autonomes continuent d'utiliser leur preuve de transport.
+    const observed=typeof options.observeDhcpAcquisition==="function"?options.observeDhcpAcquisition({clientId:client.id}):null;
+    if(observed&&observed.status!=="ok")return {reason:"Attribution DHCP indéterminée"};
+    for(const server of Object.values(current.objectsById)){
+      if(!server.config.dhcpEnabled)continue;
+      if(observed&&(!observed.enabled||observed.serverId!==server.id))continue;
+      for(const pool of dhcpPools(server.config)){
+        if(observed&&observed.poolId!==pool.id)continue;
+        // Sans observation de domaine/plage, le transport physique autonome
+        // ne distingue pas les VLAN. Conserver le sous-réseau du bail expiré.
+        if(!observed&&!sameSubnet(client.config.ipv4.address,pool.start,pool.prefix))continue;
+        if(dhcpPath(client.id,server.id,server.config.dhcpPools?pool.id:undefined))candidates.push({server,pool});
+      }
+    }
+    if(candidates.length!==1)return {reason:candidates.length?"Attribution DHCP indéterminée":null};
+    const {server,pool}=candidates[0],address=chooseDhcpAddress(current,client,server,pool,false);
+    return address?{server,pool,address}:{reason:"Plage DHCP épuisée"};
+  }
   function dispatch(c) {
     if(!isObj(c) || c.commandVersion!==1 || typeof c.id!=="string" || !c.id ||
        typeof c.type!=="string" || typeof c.targetId!=="string" || !isObj(c.params))
@@ -574,61 +649,63 @@ function makeEngine(scenario, existing, options={}) {
          !Number.isSafeInteger(next.simulationClock+seconds))
         return fail("invalid_time_step","Progression temporelle invalide");
       const until=next.simulationClock+seconds;
-      for(const client of Object.values(next.objectsById)){
-        const ip=client.config.ipv4;
-        if(ip?.mode!=="dhcp" || !ip.lease)continue;
-        const lease=ip.lease;
-        const originalDuration=lease.expires-lease.start;
-        const checkpoints=[
-          {at:lease.start+Math.floor(originalDuration/2),phase:"t1"},
-          {at:lease.start+Math.floor(originalDuration*0.875),phase:"t2"},
+      // Traiter toutes les échéances dans l'ordre temporel. Deux clients
+      // expirant au même instant ne doivent jamais reprendre le même bail.
+      const queue=[];
+      const schedule=(client,order,after,cycles=0)=>{
+        const lease=client.config.ipv4.lease;if(!lease)return;
+        const duration=lease.expires-lease.start;
+        const stages=[
+          {at:lease.start+Math.floor(duration/2),phase:"t1"},
+          {at:lease.start+Math.floor(duration*0.875),phase:"t2"},
           {at:lease.expires,phase:"expiry"}
         ];
-        // Rejouer les échéances entre l'ancienne et la nouvelle heure.
-        // Une réussite à T1/T2 produit un nouveau bail et une nouvelle période.
-        let previous=next.simulationClock,cycles=0,working=true;
-        while(working){
-          if(++cycles>30000)return fail("time_step_too_large","Progression trop importante pour ces baux");
-          const currentLease=ip.lease;
-          if(!currentLease)break;
-          const duration=currentLease.expires-currentLease.start;
-          const stages=[
-            {at:currentLease.start+Math.floor(duration/2),phase:"t1"},
-            {at:currentLease.start+Math.floor(duration*0.875),phase:"t2"},
-            {at:currentLease.expires,phase:"expiry"}
-          ];
-          const event=stages.find(entry=>entry.at>previous && entry.at<=until);
-          if(!event)break;
-          previous=event.at;
-          if(event.phase==="expiry"){
-            // Le bail n'est plus utilisable. Sans reponse DHCP, le poste
-            // bascule en adressage automatique APIPA dans ce simulateur.
+        const event=stages.find(x=>x.at>after&&x.at<=until);
+        if(!event)return;
+        const item={...event,client,order,cycles};
+        let lo=0,hi=queue.length;
+        while(lo<hi){const mid=(lo+hi)>>1,x=queue[mid];if(x.at<item.at||x.at===item.at&&x.order<=item.order)lo=mid+1;else hi=mid;}
+        queue.splice(lo,0,item);
+      };
+      for(const [order,client] of Object.values(next.objectsById).entries())
+        if(client.config.ipv4?.mode==="dhcp"&&client.config.ipv4.lease)schedule(client,order,next.simulationClock);
+      while(queue.length){
+        const {at,phase,client,order,cycles}=queue.shift();
+        if(cycles>=30000)return fail("time_step_too_large","Progression trop importante pour ces baux");
+        next.simulationClock=at;
+        const ip=client.config.ipv4,currentLease=ip.lease;
+        if(phase==="expiry"){
+          // L'ancien bail est échu. Une seule autorité réellement éligible
+          // peut maintenant attribuer un nouveau bail ; sinon aucun bail fictif.
+          const fresh=freshDhcp(next,client);
+          if(fresh.address){
+            assignDhcp(next,client,fresh.server,fresh.pool,fresh.address);
+            next.runtime[client.id]={dhcpStatus:"lease",dhcpLeasePhase:"reacquired-expiry",dhcpEventAt:at};
+            schedule(client,order,at,cycles+1);
+          }else{
             ip.address=apipaAddress(client.id,next);ip.prefix=ip.address===null?null:16;ip.lease=null;
             client.config.networkOptions={gateway:null,dns:[]};
-            next.runtime[client.id]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",dhcpLeasePhase:ip.address===null?"expired-apipa-exhausted":"expired-apipa",dhcpEventAt:previous};
-            break;
+            next.runtime[client.id]={dhcpStatus:ip.address===null?"apipa-exhausted":"apipa",dhcpLeasePhase:ip.address===null?"expired-apipa-exhausted":"expired-apipa",dhcpEventAt:at,...(fresh.reason?{error:fresh.reason}:{})};
           }
-          const server=next.objectsById[currentLease.serverId];
-          if(server?.config.dhcpEnabled && dhcpPath(client.id,server.id,currentLease.poolId)){
-            const pool=selectedPool(server.config,currentLease.poolId);
-            // Renouveler l'adresse actuelle seulement si elle reste attribuable.
-            const excluded=(pool?.exclusions??[]).includes(ip.address);
-            const reservations=pool?.reservations??[];
-            const mac=client.config.macAddress?.toUpperCase();
-            const ownReservation=reservations.find(r=>r.mac.toUpperCase()===mac);
-            const reservedOther=reservations.some(r=>r.address===ip.address&&r.mac.toUpperCase()!==mac);
-            const occupiedOther=leasedToOther(next,client.id,server.id,currentLease.poolId,ip.address);
-            const reservationMatches=!ownReservation || ownReservation.address===ip.address;
-            if(pool && dhcpAddressUsable(pool,ip.address) && !excluded && !reservedOther && !occupiedOther && reservationMatches){
-              ip.prefix=pool.prefix;
-              ip.lease={...currentLease,serverId:server.id,start:previous,expires:previous+pool.leaseSeconds};
-              client.config.networkOptions={gateway:pool.gateway??null,dns:[...(pool.dns??[])]};
-              next.runtime[client.id]={dhcpStatus:"lease",dhcpLeasePhase:"renewed-"+event.phase,dhcpEventAt:previous};
-              continue;
-            }
-          }
-          next.runtime[client.id]={dhcpStatus:"lease-retained",dhcpLeasePhase:event.phase+"-failed",dhcpEventAt:previous};
+          continue;
         }
+        const server=next.objectsById[currentLease.serverId];
+        let renewed=false;
+        if(server?.config.dhcpEnabled&&dhcpPath(client.id,server.id,currentLease.poolId)){
+          const pool=selectedPool(server.config,currentLease.poolId);
+          const reservations=pool?.reservations??[];
+          const mac=client.config.macAddress?.toUpperCase();
+          const ownReservation=reservations.find(r=>r.mac.toUpperCase()===mac);
+          const reservedOther=reservations.some(r=>r.address===ip.address&&r.mac.toUpperCase()!==mac);
+          const occupiedOther=leasedToOther(next,client.id,server.id,currentLease.poolId,ip.address);
+          if(pool&&dhcpAddressUsable(pool,ip.address)&&!dhcpExcluded(pool.exclusions,ip.address)&&!reservedOther&&!occupiedOther&&(!ownReservation||ownReservation.address===ip.address)){
+            assignDhcp(next,client,server,pool,ip.address);
+            next.runtime[client.id]={dhcpStatus:"lease",dhcpLeasePhase:"renewed-"+phase,dhcpEventAt:at};
+            renewed=true;
+          }
+        }
+        if(!renewed)next.runtime[client.id]={dhcpStatus:"lease-retained",dhcpLeasePhase:phase+"-failed",dhcpEventAt:at};
+        schedule(client,order,at,cycles+1);
       }
       next.simulationClock=until;
     }else if(c.type==="dhcp.release"){
@@ -652,37 +729,9 @@ function makeEngine(scenario, existing, options={}) {
       if(server){
         const pool=selectedPool(server.config,c.params.poolId);
         if(!pool)return fail("invalid_dhcp_pool","Plage DHCP inconnue");
-        // Ne pas confondre occupation par un bail DHCP et adresse statique inconnue du serveur.
-        const excluded=new Set((pool.exclusions??[]).map(ipv4ToInt));
-        const reservations=pool.reservations??[];
-        const ownReservation=reservations.find(r=>r.mac.toUpperCase()===client.config.macAddress?.toUpperCase());
-        const otherReservations=new Set(reservations.filter(r=>r!==ownReservation).map(r=>ipv4ToInt(r.address)));
-        const blocked=new Set([...excluded,...otherReservations]);
-        if(pool.gateway!=null)blocked.add(ipv4ToInt(pool.gateway));
-        // Les baux encore actifs restent occupés même si leur ancienne étendue a été supprimée.
-        for(const other of Object.values(next.objectsById)){
-          const v=other.config.ipv4;
-          if(other.id!==c.targetId&&v?.mode==="dhcp"&&v.lease?.serverId===server.id&&v.lease.expires>next.simulationClock)
-            blocked.add(ipv4ToInt(v.address));
-        }
-        const freeForClient=address=>dhcpAddressUsable(pool,address)&&!blocked.has(ipv4ToInt(address));
-        let chosen=null;
-        if(ownReservation){
-          if(freeForClient(ownReservation.address))chosen=ownReservation.address;
-        }else{
-          if(prior && ip.lease.serverId===server.id && (ip.lease.poolId===undefined || ip.lease.poolId===pool.id) && freeForClient(ip.address))chosen=ip.address;
-          if(!chosen){
-            const {lo,hi}=dhcpBounds(pool);
-            let n=lo;
-            // Nombre d'itérations borné par les seules occupations consécutives.
-            while(n<=hi&&blocked.has(n))n++;
-            if(n<=hi)chosen=[24,16,8,0].map(k=>(n>>>k)&255).join(".");
-          }
-        }
+        const chosen=chooseDhcpAddress(next,client,server,pool,prior);
         if(chosen){
-          ip.address=chosen;ip.prefix=pool.prefix;
-          ip.lease={serverId:server.id,...(server.config.dhcpPools?{poolId:pool.id}:{}),start:next.simulationClock,expires:next.simulationClock+pool.leaseSeconds};
-          client.config.networkOptions={gateway:pool.gateway??null,dns:[...(pool.dns??[])]};
+          assignDhcp(next,client,server,pool,chosen);
           next.runtime[c.targetId]={dhcpStatus:"lease"};
         }else if(prior){
           next.runtime[c.targetId]={dhcpStatus:"lease-retained",error:"Plage DHCP épuisée"};
