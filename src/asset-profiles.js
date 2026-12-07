@@ -1701,7 +1701,7 @@ export function createAssetRegistry(saved,{explicitInternet=false}={}){
   if(a.ipHelperConfig&&!validIpHelperConfiguration(candidate,a.ipHelperConfig))
    return result(false,"helper_references_interface","IP Helper incompatible avec la nouvelle interface.");
   const before=a.routerConfig?.remoteVpn,after=config.remoteVpn;
-  if(before?.enabled&&(!after?.enabled||["wanPortId","lanPortId","vpnNetwork","vpnPrefix"].some(k=>before[k]!==after[k])||JSON.stringify(a.routerConfig.interfaces?.[before.wanPortId])!==JSON.stringify(config.interfaces?.[after.wanPortId])))bumpVpn(id);
+  if(before?.enabled&&(!after?.enabled||["wanPortId","lanPortId","vpnNetwork","vpnPrefix"].some(k=>before[k]!==after[k])||JSON.stringify(a.routerConfig.interfaces?.[before.wanPortId])!==JSON.stringify(config.interfaces?.[after.wanPortId])||before.transport?.protocol!==after.transport?.protocol||before.transport?.port!==after.transport?.port))bumpVpn(id);
   for(const old of vpnAccounts(before)){const next=vpnAccounts(after).find(x=>x.username===old.username);if(old.enabled!==false&&(!next||next.enabled===false||next.password!==old.password))bumpAccount(id,old.username);}
   for(const [portId,iface] of Object.entries(config.interfaces)){
    const old=a.routerConfig.interfaces[portId];

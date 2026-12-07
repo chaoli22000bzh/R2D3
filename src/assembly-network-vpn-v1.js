@@ -19,6 +19,7 @@ const matchesNetwork=(address,network,prefix)=>{
 export function createAssemblyVpn(registry){
  const sessions=new Map(),selected=new Map();
  const view={
+  vpnSessionRegistry:registry,
   getAsset(id){const a=registry.getAsset(id);return a&&selected.has(id)?{...a,ports:a.ports.filter(p=>p.id===selected.get(id).portId)}:a;},
   explorePhysicalPath(from,to){
    const locate=portId=>[...selected.values()].find(e=>e.portId===portId)?.layer2??portId;
@@ -43,6 +44,8 @@ export function createAssemblyVpn(registry){
  function remotePath(e,q){
   const cfg=registry.getAsset(q.routerId)?.routerConfig?.remoteVpn;
   if(!cfg)return fail("vpn_missing","Équipement VPN introuvable");
+  const iface=registry.getAsset(q.routerId)?.routerConfig?.interfaces?.[cfg.wanPortId];
+  if(iface?.mode!=="static"||iface.role!=="wan")return fail("wan_static_required","Le WAN de la terminaison VPN doit être statique");
   const wan={assetId:q.routerId,portId:cfg.wanPortId},wanIp=assemblyInterfaceIp(registry,wan);
   if(!wanIp?.address)return fail("vpn_missing","Adresse du service VPN indisponible");
   const ownAddress=wanIp.address===q.serverAddress;
@@ -92,7 +95,7 @@ export function createAssemblyVpn(registry){
   const entry=sessions.get(clientId);
   if(!entry)return fail("disconnected","VPN déconnecté");
   const valid=validateRemoteVpnSession(view,entry.session);
-  if(!valid.success)return valid;
+  if(!valid.success){disconnect(clientId);return valid;}
   const e=endpoint(clientId,entry.portId),cfg=registry.getAsset(entry.session.routerId)?.routerConfig?.remoteVpn;
   if(!e||!cfg||e.ip.address!==entry.sourceIp||conflict(e,...routerEnds(entry.session.routerId,cfg)))return fail("network_down","Accès VPN interrompu");
   select(e);

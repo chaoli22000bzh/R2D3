@@ -65,7 +65,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<label>Port VPN<input name="transportPort" type="number" inputmode="numeric" min="1" max="65535" style="min-width:9ch" value="'+esc(vpn.transport?.port??"")+'"></label>'+
    '<label class="remote-vpn-enabled"><input name="enabled" type="checkbox"'+(vpn.enabled?' checked':'')+'> Activer le VPN</label>'+
    '<div class="form-actions"><button class="primary" type="submit">Enregistrer les paramètres</button></div></form>'+
-   '<h3 style="margin-top:18px">Comptes nomades ('+accounts.length+'/100)</h3>'+
+   '<h3 style="margin-top:18px">Comptes nomades ('+accounts.length+')</h3>'+
    '<div style="display:grid;gap:7px;max-width:530px">'+accounts.map((u,i)=>'<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;border:1px solid #9aafb966;border-radius:6px;padding:7px">'+
     '<strong style="flex:1;min-width:100px">'+esc(u.username)+'</strong>'+
     '<span>'+ (u.enabled?"Autorisé":"Bloqué") +'</span>'+
@@ -163,7 +163,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    const i=Number(button.dataset.vpnUserIndex);
    if(i<0||i>=accounts.length)return;
    if(button.dataset.vpnUserAction==="remove"){
-    if(accounts.length<=1){report({success:false,message:"Conserver au moins un compte"});return;}
+    
     accounts.splice(i,1);
    }else accounts[i].enabled=!accounts[i].enabled;
    const r=saveVpn({accounts});

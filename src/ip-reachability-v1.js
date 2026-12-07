@@ -32,9 +32,9 @@ export function createIpReachability({registry}={}){
  function connect({routerId,clientId,credentials}){
   const client=endpoint(clientId);
   if(!client)return unknown("interface_unsupported","Interface client VPN indéterminée");
-  const old=sessions.get(clientId);if(old)disconnectRemoteVpn(old);sessions.delete(clientId);
+  const old=sessions.get(clientId);
   const r=connectRemoteVpn(registry,routerId,clientId,addresses(client),credentials);
-  if(r.success)sessions.set(clientId,r.session);
+  if(r.success){if(old)disconnectRemoteVpn(old);sessions.set(clientId,r.session);}
   return r.success?{success:true,session:{...r.session,dnsServers:[...r.session.dnsServers]}}:r;
  }
  function disconnect(clientId){const s=sessions.get(clientId);if(s)disconnectRemoteVpn(s);sessions.delete(clientId);}

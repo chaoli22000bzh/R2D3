@@ -9,6 +9,20 @@ const fail=(code,message)=>({success:false,code,message});
 const clone=v=>JSON.parse(JSON.stringify(v));
 // Session identity is tied to this registry instance, never to its saved state.
 const sessionOwners=new WeakMap();
+// Volatile reservations scoped to the canonical registry, never exported.
+const reservations=new WeakMap();
+const identity=registry=>registry.vpnSessionRegistry??registry;
+function activeReservations(registry){
+ const key=identity(registry);
+ let entries=reservations.get(key);
+ if(!entries){entries=new Set();reservations.set(key,entries);}
+ for(const session of entries){
+  if(!validateRemoteVpnSession(key,session).success){
+   entries.delete(session);sessionOwners.delete(session);
+  }
+ }
+ return entries;
+}
 const ipNum=s=>{
  if(typeof s!=="string"||!/^\d{1,3}(\.\d{1,3}){3}$/.test(s))return null;
  const oct=s.split(".").map(Number);
@@ -46,16 +60,14 @@ export function configureRemoteVpn(registry,routerId,{wanPortId,lanPortId,vpnNet
  if([lanNet,wanNet].some(s=>inSubnet(vpnNetwork,s)||inSubnet(lan.address,pool)||inSubnet(wan.address,pool)))
   return fail("network_overlap","Réseaux VPN, LAN et WAN à séparer");
  const users=accounts??(typeof username==="string"&&typeof password==="string"?[{username,password,enabled:true}]:null);
- if(!Array.isArray(users)||users.length<1||users.length>100||
+ if(!Array.isArray(users)||
     users.some(u=>!u||typeof u.username!=="string"||!u.username.trim()||typeof u.password!=="string"||!u.password||typeof u.enabled!=="boolean")||
     new Set(users.map(u=>u.username.trim().toLowerCase())).size!==users.length||
     typeof enabled!=="boolean")
-  return fail("credentials_invalid","Liste de comptes incorrecte (1 à 100)");
+  return fail("credentials_invalid","Liste de comptes incorrecte");
  const dns=dnsServers??(dnsServer?[dnsServer]:[]);
  if(!Array.isArray(dns)||dns.length>2||dns.some(ip=>ipNum(ip)===null)||new Set(dns).size!==dns.length)
   return fail("dns_invalid","DNS incorrect : deux adresses maximum, sans doublon");
- const capacity=(2**(32-pool.prefix))-2;
- if(users.length>capacity)return fail("vpn_pool_full","Réseau VPN trop petit pour les comptes");
  if(transport!==undefined&&(!["tcp","udp"].includes(transport?.protocol)||!Number.isInteger(transport.port)||transport.port<1||transport.port>65535))
   return fail("transport_invalid","Protocole ou port du service VPN invalide");
  const settings={wanPortId,lanPortId,vpnNetwork,vpnPrefix,...(transport?{transport:{protocol:transport.protocol,port:transport.port}}:{}),accounts:users.map(u=>({username:u.username.trim(),password:u.password,enabled:u.enabled})),dnsServers:[...dns],enabled};
@@ -78,8 +90,9 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  if(r.status!=="En service"||client.status!=="En service")return fail("device_down","PC ou routeur arrêté");
  if(!cfg.enabled)return fail("vpn_off","VPN désactivé");
  const wan=iface(r,cfg.wanPortId);
- if(!wan||wan.role!=="wan"||wan.mode!=="static"||wan.address!==serverAddress)
-  return fail("wrong_server","Adresse du serveur VPN incorrecte");
+ if(!wan||wan.role!=="wan"||wan.mode!=="static"||ipNum(wan.address)===null)
+  return fail("wan_static_required","Le WAN de la terminaison VPN doit être statique");
+ if(wan.address!==serverAddress)return fail("wrong_server","Adresse du serveur VPN incorrecte");
  const users=cfg.accounts??[{username:cfg.username,password:cfg.password,enabled:true}];
  const index=users.findIndex(u=>u.username===username&&u.password===password&&u.enabled!==false);
  if(index<0)return fail("wrong_credentials","Identifiant ou mot de passe incorrect");
@@ -96,16 +109,23 @@ export function connectRemoteVpn(registry,routerId,clientId,addresses,{serverAdd
  }
  const pool=subnet(cfg.vpnNetwork,cfg.vpnPrefix);
  if(!pool)return fail("config_invalid","Plage VPN incorrecte");
- // Une IPv4 stable et distincte par compte autorisé dans ce lot.
- // L'adresse .10 est conservée pour le premier compte, si le préfixe le permet.
- const first=pool.network+1, last=pool.network+(2**(32-pool.prefix))-2;
- const start=Math.min(first+9,last);
- const offset=index, range=last-first+1;
- const assigned=first+((start-first+offset)%range);
+ const entries=activeReservations(registry);
+ const peers=[...entries].filter(s=>s.routerId===routerId);
+ if(peers.some(s=>s.username===username))
+  return fail("account_connected","Ce compte VPN possède déjà une session active");
+ const first=pool.network+1,last=pool.network+(2**(32-pool.prefix))-2;
+ const start=Math.min(first+9,last),range=last-first+1;
+ const used=new Set(peers.map(s=>ipNum(s.vpnAddress)));
+ if(used.size>=range)return fail("vpn_pool_full","Toutes les IPv4 VPN utilisables sont attribuées");
+ // Preserve the historic first preferred host, not a reservation.
+ let assigned=start;
+ while(used.has(assigned))assigned=assigned===last?first:assigned+1;
  const dnsServers=cfg.dnsServers??(cfg.dnsServer?[cfg.dnsServer]:[]);
  const session={routerId,clientId,username,serverAddress,vpnAddress:ipText(assigned),
   dnsServer:dnsServers[0]||"",dnsServers:[...dnsServers],connected:true};
- sessionOwners.set(session,{registry,routerEpoch:registry.getVpnEpoch?.(routerId),clientEpoch:registry.getVpnEpoch?.(clientId),accountEpoch:registry.getVpnAccountEpoch?.(routerId,username)});
+ const owner=identity(registry);
+ sessionOwners.set(session,{registry:owner,routerEpoch:owner.getVpnEpoch?.(routerId),clientEpoch:owner.getVpnEpoch?.(clientId),accountEpoch:owner.getVpnAccountEpoch?.(routerId,username)});
+ entries.add(session);
  return {success:true,session};
 }
 /*
@@ -122,12 +142,19 @@ export function validateRemoteVpnSession(registry,session){
  const accounts=cfg.accounts??(cfg.username?[{username:cfg.username,password:cfg.password,enabled:true}]:[]);
  if(typeof session.username!=="string"||!accounts.some(a=>a.username===session.username&&a.enabled!==false))
   return fail("account_revoked","Compte VPN bloqué ou supprimé");
- const owner=sessionOwners.get(session);
- if(registry.getVpnEpoch&&(!owner||owner.registry!==registry||owner.routerEpoch!==registry.getVpnEpoch(session.routerId)||owner.clientEpoch!==registry.getVpnEpoch(session.clientId)||owner.accountEpoch!==registry.getVpnAccountEpoch(session.routerId,session.username)))return fail("session_expired","Session VPN expirée. Reconnexion nécessaire.");
+ const wan=iface(r,cfg.wanPortId);
+ if(!wan||wan.role!=="wan"||wan.mode!=="static"||wan.address!==session.serverAddress)
+  return fail("wan_static_required","WAN VPN modifié ou non statique");
+ const owner=sessionOwners.get(session),key=identity(registry);
+ if(!owner||owner.registry!==key||owner.routerEpoch!==key.getVpnEpoch?.(session.routerId)||owner.clientEpoch!==key.getVpnEpoch?.(session.clientId)||owner.accountEpoch!==key.getVpnAccountEpoch?.(session.routerId,session.username))return fail("session_expired","Session VPN expirée. Reconnexion nécessaire.");
  return {success:true};
 }
 export function disconnectRemoteVpn(session){
- if(session)sessionOwners.delete(session);
+ if(session){
+  const owner=sessionOwners.get(session);
+  if(owner)reservations.get(owner.registry)?.delete(session);
+  sessionOwners.delete(session);
+ }
  return {...(session||{}),connected:false};
 }
 /* Le même observateur de routage direct contrôle les deux accès physiques.

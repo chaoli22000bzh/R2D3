@@ -151,10 +151,12 @@ test("VPN-ACCOUNTS01 : plusieurs nomades, IPv4 distinctes et comptes désactivé
  const restored=restoreAssetRegistry(f.registry.exportState());
  assert.equal(getRemoteVpnConfig(restored,f.router.id).accounts.length,3);
 });
-test("VPN-ACCOUNTS02 : comptes en doublon et plus de 100 refusés",()=>{
+test("VPN-ACCOUNTS02 : doublons refusés, zéro compte et plus de 100 autorisés (A01)",()=>{
  const f=fixture(),user={username:"alice",password:"demo",enabled:true};
  assert.equal(configureRemoteVpn(f.registry,f.router.id,{...f.settings,accounts:[user,{...user,username:"ALICE"}]}).success,false);
- assert.equal(configureRemoteVpn(f.registry,f.router.id,{...f.settings,accounts:Array.from({length:101},(_,i)=>({...user,username:"u"+i}))}).success,false);
+ assert.equal(configureRemoteVpn(f.registry,f.router.id,{...f.settings,accounts:Array.from({length:101},(_,i)=>({...user,username:"u"+i}))}).success,true);
+ assert.equal(configureRemoteVpn(f.registry,f.router.id,{...f.settings,accounts:[]}).success,true);
+ assert.equal(f.connect().code,"wrong_credentials");
 });
 
 test("VPN-REVOKE01 : bloquer un compte invalide la session déjà ouverte",()=>{
@@ -190,4 +192,44 @@ test("VPN-REVOKE02 : suppression bloque la session et le ping DNS déjà ouverts
  assert.equal(observeRemoteVpnPingName(f.registry,alice,"srv-local.entreprise.test",f.server.id,f.addresses,dnsOpts).code,"account_revoked");
  assert.equal(f.connect({...f.credentials,username:"alice",password:"a1"}).success,false);
  assert.equal(f.connect({...f.credentials,username:"bob",password:"b2"}).success,true);
+});
+
+test("MULTI-VPN A01 : allocation par session, épuisement, refus concurrent et libération",()=>{
+ const f=fixture(),accounts=["alice","bob","carol"].map(username=>({username,password:"demo",enabled:true}));
+ const set=users=>configureRemoteVpn(f.registry,f.router.id,{...f.settings,vpnPrefix:30,accounts:users});
+ const connect=username=>f.connect({...f.credentials,username});
+ assert.equal(set(accounts).success,true);
+ const bob=connect("bob").session;
+ assert.equal(connect("bob").code,"account_connected");
+ assert.equal(validateRemoteVpnSession(f.registry,bob).success,true);
+ assert.equal(set(accounts.slice(1)).success,true);
+ const carol=connect("carol").session;
+ assert.notEqual(bob.vpnAddress,carol.vpnAddress);
+ assert.deepEqual(new Set([bob.vpnAddress,carol.vpnAddress]),new Set(["10.8.0.1","10.8.0.2"]));
+ assert.equal(set(accounts).success,true);
+ assert.equal(connect("alice").code,"vpn_pool_full");
+ assert.ok(f.registry.disconnectCableEnd(f.wanCable,1).success);
+ assert.equal(validateRemoteVpnSession(f.registry,bob).success,true);
+ assert.ok(f.registry.connectCableEnd(f.wanCable,1,f.wan).success);
+ assert.equal(connect("alice").code,"vpn_pool_full");
+ disconnectRemoteVpn(bob);
+ const alice=connect("alice").session;
+ assert.equal(alice.vpnAddress,bob.vpnAddress);
+ assert.equal(validateRemoteVpnSession(f.registry,bob).success,false);
+ assert.equal(validateRemoteVpnSession(f.registry,carol).success,true);
+});
+test("MULTI-VPN A04 : DNS à la prochaine connexion, port et protocole invalidants",()=>{
+ const f=fixture(),transport={protocol:"udp",port:1194};
+ const save=overrides=>configureRemoteVpn(f.registry,f.router.id,{...f.settings,transport,...overrides});
+ assert.equal(save({dnsServers:["192.168.10.10"]}).success,true);
+ const old=f.connect().session;
+ assert.equal(save({dnsServers:["192.168.10.11"]}).success,true);
+ assert.deepEqual(old.dnsServers,["192.168.10.10"]);
+ assert.equal(validateRemoteVpnSession(f.registry,old).success,true);
+ assert.equal(save({transport:{protocol:"tcp",port:443}}).success,true);
+ assert.equal(save({}).success,true);
+ assert.equal(validateRemoteVpnSession(f.registry,old).success,false);
+ const next=f.connect().session;
+ assert.equal(next.vpnAddress,old.vpnAddress);
+ assert.equal(validateRemoteVpnSession(f.registry,next).success,true);
 });
