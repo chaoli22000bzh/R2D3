@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry,installColorMfcProfile,installMonochromePrinterProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createAssemblyVpn} from "../src/assembly-network-vpn-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {mountRouterAdmin} from "../src/router-admin-ui-v1.js";
 import {projectActivePark} from "../src/archir-core-v1.js";
@@ -854,6 +855,10 @@ test("MULTI-VPN R08 : DHCP relayé par le maillage, pools par domaine, panne et 
  const failed=request(2);assert.equal(failed.dhcpStatus,"apipa");assert.equal(failed.lease,null);
  assert.equal(h.probe(endpoint(clients[1]),endpoint(servers[0])).success,true);
  m.change(h,1,m.bc[0],{enabled:true});check(2,0);
+ release(0);helper(0,1);
+ h.act("asset.update",servers[1].id,{info:{status:"Hors service"}});
+ assert.equal(request(0).dhcpStatus,"apipa");
+ h.act("asset.update",servers[1].id,{info:{status:"En service"}});check(0,1);
  const snapshot=h.state();h.restore(snapshot);assert.deepEqual(h.state(),snapshot);
 });
 
@@ -990,4 +995,52 @@ test("MULTI-VPN A05/A06 : nomades Wi-Fi et mobile, LAN distant Wi-Fi, impression
  m.change(h,1,m.bc[0],{enabled:true});yes(submit(mobile,"reprise"));
  const jobs=h.query("print.jobs",{targetId:printer.id}).jobs;
  assert.deepEqual(jobs.map(x=>x.document),["mobile-initial.pdf","wifi-initial.pdf","reprise.pdf"]);
+});
+
+test("MULTI-VPN A06/A08 : deux WAN indépendants et changement de rôle",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r,a=f.router("A","ethernet-rj45",true),b=f.router("B"),c=f.router("C","ethernet-fibre");
+ const routers=[a,b,c],hosts=routers.map((_,i)=>f.host("LAN "+i));
+ const wan=["93.15.10.44","94.81.10.20","95.15.10.44"],gw=["93.15.10.1","94.81.10.1","95.15.10.1"];
+ const nets=routers.map((_,i)=>({network:"192.168."+((i+1)*10)+".0",prefix:24}));
+ const lans=[a.ports[2].id,b.ports[1].id,c.ports[1].id];
+ for(let i=0;i<3;i++){
+  const n=(i+1)*10;
+  f.routerIp(routers[i],0,"wan",wan[i],24,gw[i]);f.attach(routers[i],routers[i].ports[0].type);
+  f.routerIp(routers[i],i===0?2:1,"lan","192.168."+n+".1",24);
+  f.wire(lans[i],port(hosts[i]));f.ip(hosts[i],"192.168."+n+".10",24,"192.168."+n+".1");
+ }
+ const second=a.ports[1].id;
+ f.routerIp(a,1,"wan","96.81.10.20",24,"96.81.10.1");const cable=f.attach(a,"ethernet-rj45",second);
+ for(const i of [1,2]){
+  const own=i===1?port(a):second,peer=i===1?wan[0]:"96.81.10.20";
+  yes(upsertSiteVpn(r,a.id,{wanPortId:own,lanPortIds:[lans[0]],peerAddress:wan[i],localNetworks:[nets[0]],remoteNetworks:[nets[i]],sharedKey:"separe-"+i,enabled:true}));
+  yes(upsertSiteVpn(r,routers[i].id,{wanPortId:port(routers[i]),lanPortIds:[lans[i]],peerAddress:peer,localNetworks:[nets[i]],remoteNetworks:[nets[0]],sharedKey:"separe-"+i,enabled:true}));
+ }
+ const h=f.assemble(),check=(i,expected)=>{assert.equal(h.probe(endpoint(hosts[0]),endpoint(hosts[i])).success,expected);assert.equal(h.probe(endpoint(hosts[i]),endpoint(hosts[0])).success,expected)};
+ check(1,true);check(2,true);
+ h.act("cable.detach",cable.cable.id,{end:1});check(1,true);check(2,false);
+ h.act("cable.attach",cable.cable.id,{end:1,portId:cable.point.id});check(2,true);
+ let seq=0;const admin=createAssemblyAdminRegistry({assembly:h.current(),commandId:()=>"separe-"+(++seq)});
+ yes(configureRouterPort(admin,a.id,second,{role:"wan",mode:"dhcp"}));check(1,true);check(2,false);
+ assert.equal(h.query("network.vpn.tunnels",{}).tunnels.find(t=>t.sourceId===a.id&&t.wanPortId===second).state,"wan_static_required");
+ yes(configureRouterPort(admin,a.id,second,{role:"wan",mode:"static",address:"96.81.10.20",prefix:24,gateway:"96.81.10.1"}));check(2,true);
+});
+test("MULTI-VPN A04/A06 : nomade LC, retrait réel de l'interface et réattribution sans résurrection",()=>{
+ const f=fixture({explicitInternet:true}),r=f.r,router=f.router("VPN"),client=f.host("PC avec extension LC");
+ f.routerIp(router,0,"wan","93.15.10.44",24,"93.15.10.1");f.attach(router);
+ f.routerIp(router,1,"lan","192.168.10.1",24);
+ const add=()=>yes(r.addExtension(client.id,{type:"ethernet-fibre",prefix:"LC",start:1,count:1}));
+ const extension=add(),lc=extension.ports[0].id;
+ const attach=p=>{const link=f.attach(client,"ethernet-fibre",p);f.ip(client,"94.81.10.20",24,"94.81.10.1",p);return link};
+ const link=attach(lc);
+ yes(configureRemoteVpn(r,router.id,{wanPortId:port(router),lanPortId:router.ports[1].id,vpnNetwork:"10.80.0.0",vpnPrefix:30,transport:{protocol:"udp",port:37114},accounts:[{username:"user",password:"demo",enabled:true}],enabled:true}));
+ const engine=createAssemblyVpn(r),connect=p=>engine.connect({clientId:client.id,clientPortId:p,routerId:router.id,serverAddress:"93.15.10.44",protocol:"udp",port:37114,username:"user",password:"demo"});
+ const first=yes(connect(lc)).session;
+ yes(r.disconnectCableEnd(link.cable.id,0));assert.equal(engine.status(client.id).connected,false);
+ assert.equal(engine.sessionInfo(client.id).vpnAddress,first.vpnAddress);
+ yes(r.removeExtension(client.id,extension.extensionId));assert.equal(engine.sessionInfo(client.id),null);
+ const next=add(),p=next.ports[0].id;attach(p);
+ assert.notEqual(p,lc);assert.equal(engine.status(client.id).connected,false);
+ const last=yes(connect(p)).session;
+ assert.notEqual(last.sessionId,first.sessionId);assert.equal(last.vpnAddress,first.vpnAddress);
 });
