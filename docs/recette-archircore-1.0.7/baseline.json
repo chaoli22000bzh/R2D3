@@ -1,0 +1,632 @@
+[
+  {
+    "key": "parc-c",
+    "level": "overview",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 12,
+    "edges": 12,
+    "shown": 12,
+    "width": 1370,
+    "height": 652,
+    "area": 893240,
+    "bends": 0,
+    "direct": 12,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 2,
+      "horizontal": 0,
+      "diagonal": 10
+    },
+    "linkLengths": [
+      132,
+      146,
+      178
+    ],
+    "neighborGaps": [
+      132,
+      132,
+      163
+    ],
+    "length": 1777,
+    "ratio": 1,
+    "ms": 8.9,
+    "avoidable": 0,
+    "paintedLength": 1777
+  },
+  {
+    "key": "parc-c",
+    "level": "intermediate",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 12,
+    "edges": 12,
+    "shown": 12,
+    "width": 1370,
+    "height": 652,
+    "area": 893240,
+    "bends": 0,
+    "direct": 12,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 2,
+      "horizontal": 0,
+      "diagonal": 10
+    },
+    "linkLengths": [
+      132,
+      146,
+      178
+    ],
+    "neighborGaps": [
+      132,
+      132,
+      163
+    ],
+    "length": 1777,
+    "ratio": 1,
+    "ms": 4,
+    "avoidable": 0,
+    "paintedLength": 1777
+  },
+  {
+    "key": "parc-c",
+    "level": "detail",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 12,
+    "edges": 12,
+    "shown": 12,
+    "width": 1370,
+    "height": 652,
+    "area": 893240,
+    "bends": 0,
+    "direct": 12,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 2,
+      "horizontal": 0,
+      "diagonal": 10
+    },
+    "linkLengths": [
+      132,
+      146,
+      178
+    ],
+    "neighborGaps": [
+      132,
+      132,
+      163
+    ],
+    "length": 1777,
+    "ratio": 1,
+    "ms": 4.3,
+    "avoidable": 0,
+    "paintedLength": 1777
+  },
+  {
+    "key": "petite-entreprise",
+    "level": "overview",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 11,
+    "edges": 10,
+    "shown": 10,
+    "width": 843,
+    "height": 1110,
+    "area": 935730,
+    "bends": 0,
+    "direct": 10,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 4,
+      "horizontal": 1,
+      "diagonal": 5
+    },
+    "linkLengths": [
+      132,
+      139,
+      198
+    ],
+    "neighborGaps": [
+      132,
+      132,
+      181
+    ],
+    "length": 1449,
+    "ratio": 1,
+    "ms": 7.4,
+    "avoidable": 0,
+    "paintedLength": 1449
+  },
+  {
+    "key": "petite-entreprise",
+    "level": "intermediate",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 11,
+    "edges": 10,
+    "shown": 10,
+    "width": 843,
+    "height": 1110,
+    "area": 935730,
+    "bends": 0,
+    "direct": 10,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 4,
+      "horizontal": 1,
+      "diagonal": 5
+    },
+    "linkLengths": [
+      132,
+      139,
+      198
+    ],
+    "neighborGaps": [
+      132,
+      132,
+      181
+    ],
+    "length": 1449,
+    "ratio": 1,
+    "ms": 4,
+    "avoidable": 0,
+    "paintedLength": 1449
+  },
+  {
+    "key": "petite-entreprise",
+    "level": "detail",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 16,
+    "edges": 15,
+    "shown": 15,
+    "width": 1567,
+    "height": 1115,
+    "area": 1747205,
+    "bends": 0,
+    "direct": 15,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 3,
+      "horizontal": 1,
+      "diagonal": 11
+    },
+    "linkLengths": [
+      132,
+      150,
+      554
+    ],
+    "neighborGaps": [
+      132,
+      137,
+      531
+    ],
+    "length": 3425,
+    "ratio": 1,
+    "ms": 3.2,
+    "avoidable": 0,
+    "paintedLength": 3425
+  },
+  {
+    "key": "pme",
+    "level": "overview",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 16,
+    "edges": 18,
+    "shown": 18,
+    "width": 1558,
+    "height": 1115,
+    "area": 1737170,
+    "bends": 0,
+    "direct": 18,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 5,
+      "horizontal": 3,
+      "diagonal": 10
+    },
+    "linkLengths": [
+      70,
+      136,
+      579
+    ],
+    "neighborGaps": [
+      70,
+      132,
+      573
+    ],
+    "length": 3332,
+    "ratio": 1,
+    "ms": 9.7,
+    "avoidable": 0,
+    "paintedLength": 3332
+  },
+  {
+    "key": "pme",
+    "level": "intermediate",
+    "strategy": "auto",
+    "selected": "cloud-top",
+    "nodes": 16,
+    "edges": 18,
+    "shown": 18,
+    "width": 1558,
+    "height": 1115,
+    "area": 1737170,
+    "bends": 0,
+    "direct": 18,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 5,
+      "horizontal": 3,
+      "diagonal": 10
+    },
+    "linkLengths": [
+      70,
+      136,
+      579
+    ],
+    "neighborGaps": [
+      70,
+      132,
+      573
+    ],
+    "length": 3332,
+    "ratio": 1,
+    "ms": 4.8,
+    "avoidable": 0,
+    "paintedLength": 3332
+  },
+  {
+    "key": "pme",
+    "level": "detail",
+    "strategy": "auto",
+    "selected": "radial",
+    "nodes": 31,
+    "edges": 33,
+    "shown": 33,
+    "width": 2778,
+    "height": 2996,
+    "area": 8322888,
+    "bends": 0,
+    "direct": 33,
+    "crossings": 0,
+    "orientation": {
+      "vertical": 6,
+      "horizontal": 0,
+      "diagonal": 27
+    },
+    "linkLengths": [
+      125,
+      463,
+      1369
+    ],
+    "neighborGaps": [
+      112,
+      458,
+      1369
+    ],
+    "length": 18414,
+    "ratio": 1,
+    "ms": 15.1,
+    "avoidable": 0,
+    "paintedLength": 18414
+  },
+  {
+    "key": "multisite",
+    "level": "overview",
+    "strategy": "auto",
+    "selected": "hierarchical",
+    "nodes": 28,
+    "edges": 35,
+    "shown": 35,
+    "width": 3292,
+    "height": 926,
+    "area": 3048392,
+    "bends": 4,
+    "direct": 33,
+    "crossings": 3,
+    "orientation": {
+      "vertical": 5,
+      "horizontal": 3,
+      "diagonal": 25
+    },
+    "linkLengths": [
+      132,
+      162,
+      1400
+    ],
+    "neighborGaps": [
+      132,
+      149,
+      1376
+    ],
+    "length": 12709,
+    "ratio": 1.02,
+    "ms": 25.1,
+    "avoidable": 0,
+    "paintedLength": 12687
+  },
+  {
+    "key": "multisite",
+    "level": "intermediate",
+    "strategy": "auto",
+    "selected": "hierarchical",
+    "nodes": 28,
+    "edges": 35,
+    "shown": 35,
+    "width": 3292,
+    "height": 926,
+    "area": 3048392,
+    "bends": 4,
+    "direct": 33,
+    "crossings": 3,
+    "orientation": {
+      "vertical": 5,
+      "horizontal": 3,
+      "diagonal": 25
+    },
+    "linkLengths": [
+      132,
+      162,
+      1400
+    ],
+    "neighborGaps": [
+      132,
+      149,
+      1376
+    ],
+    "length": 12709,
+    "ratio": 1.02,
+    "ms": 17.2,
+    "avoidable": 0,
+    "paintedLength": 12687
+  },
+  {
+    "key": "multisite",
+    "level": "detail",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 61,
+    "edges": 68,
+    "shown": 68,
+    "width": 2972,
+    "height": 2204,
+    "area": 6550288,
+    "bends": 34,
+    "direct": 54,
+    "crossings": 20,
+    "orientation": {
+      "vertical": 8,
+      "horizontal": 18,
+      "diagonal": 28
+    },
+    "linkLengths": [
+      46,
+      98,
+      3125
+    ],
+    "neighborGaps": [
+      46,
+      63,
+      2242
+    ],
+    "length": 29476,
+    "ratio": 1.199,
+    "ms": 85.6,
+    "avoidable": 0,
+    "paintedLength": 29330
+  },
+  {
+    "key": "lycee",
+    "level": "overview",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 35,
+    "edges": 52,
+    "shown": 52,
+    "width": 4434,
+    "height": 1527,
+    "area": 6770718,
+    "bends": 76,
+    "direct": 19,
+    "crossings": 122,
+    "orientation": {
+      "vertical": 3,
+      "horizontal": 15,
+      "diagonal": 1
+    },
+    "linkLengths": [
+      46,
+      1178,
+      4642
+    ],
+    "neighborGaps": [
+      46,
+      698,
+      3534
+    ],
+    "length": 64011,
+    "ratio": 1.22,
+    "ms": 153.1,
+    "avoidable": 0,
+    "paintedLength": 63121
+  },
+  {
+    "key": "lycee",
+    "level": "intermediate",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 35,
+    "edges": 52,
+    "shown": 52,
+    "width": 4434,
+    "height": 1527,
+    "area": 6770718,
+    "bends": 76,
+    "direct": 19,
+    "crossings": 122,
+    "orientation": {
+      "vertical": 3,
+      "horizontal": 15,
+      "diagonal": 1
+    },
+    "linkLengths": [
+      46,
+      1178,
+      4642
+    ],
+    "neighborGaps": [
+      46,
+      698,
+      3534
+    ],
+    "length": 64011,
+    "ratio": 1.22,
+    "ms": 72.4,
+    "avoidable": 0,
+    "paintedLength": 63121
+  },
+  {
+    "key": "lycee",
+    "level": "detail",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 101,
+    "edges": 118,
+    "shown": 118,
+    "width": 4104,
+    "height": 2399,
+    "area": 9845496,
+    "bends": 75,
+    "direct": 88,
+    "crossings": 139,
+    "orientation": {
+      "vertical": 4,
+      "horizontal": 13,
+      "diagonal": 71
+    },
+    "linkLengths": [
+      46,
+      137,
+      5111
+    ],
+    "neighborGaps": [
+      46,
+      94,
+      3599
+    ],
+    "length": 80567,
+    "ratio": 1.264,
+    "ms": 103,
+    "avoidable": 0,
+    "paintedLength": 79553
+  },
+  {
+    "key": "infrastructure",
+    "level": "overview",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 82,
+    "edges": 131,
+    "shown": 131,
+    "width": 6774,
+    "height": 3042,
+    "area": 20606508,
+    "bends": 270,
+    "direct": 37,
+    "crossings": 552,
+    "orientation": {
+      "vertical": 0,
+      "horizontal": 37,
+      "diagonal": 0
+    },
+    "linkLengths": [
+      46,
+      1844,
+      6351
+    ],
+    "neighborGaps": [
+      46,
+      1124,
+      5695
+    ],
+    "length": 242066,
+    "ratio": 1.222,
+    "ms": 205.2,
+    "avoidable": 16,
+    "paintedLength": 238039
+  },
+  {
+    "key": "infrastructure",
+    "level": "intermediate",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 82,
+    "edges": 131,
+    "shown": 131,
+    "width": 6774,
+    "height": 3042,
+    "area": 20606508,
+    "bends": 270,
+    "direct": 37,
+    "crossings": 552,
+    "orientation": {
+      "vertical": 0,
+      "horizontal": 37,
+      "diagonal": 0
+    },
+    "linkLengths": [
+      46,
+      1844,
+      6351
+    ],
+    "neighborGaps": [
+      46,
+      1124,
+      5695
+    ],
+    "length": 242066,
+    "ratio": 1.222,
+    "ms": 107.1,
+    "avoidable": 16,
+    "paintedLength": 238039
+  },
+  {
+    "key": "infrastructure",
+    "level": "detail",
+    "strategy": "auto",
+    "selected": "branches",
+    "nodes": 241,
+    "edges": 290,
+    "shown": 290,
+    "width": 6478,
+    "height": 5070,
+    "area": 32843460,
+    "bends": 270,
+    "direct": 196,
+    "crossings": 552,
+    "orientation": {
+      "vertical": 0,
+      "horizontal": 32,
+      "diagonal": 164
+    },
+    "linkLengths": [
+      46,
+      137,
+      6367
+    ],
+    "neighborGaps": [
+      46,
+      94,
+      5486
+    ],
+    "length": 290282,
+    "ratio": 1.267,
+    "ms": 364.1,
+    "avoidable": 8,
+    "paintedLength": 286256
+  }
+]

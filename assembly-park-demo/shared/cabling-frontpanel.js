@@ -179,7 +179,7 @@ export function mountCablingFrontpanel({root,registry,layout={},face="front",dev
         const name=p.label.replace(/ (avant|arrière)$/,"");
         const number=Number(name.match(/(\d+)$/)?.[1]||index+1);
         const displayName=paired?String(number).padStart(2,"0"):(Array.isArray(config.labels)?config.labels[number-1]||name:name);
-        node.setAttribute("aria-label",device.name+", prise "+p.label+(p.cableId?", occupée":", libre"));
+        node.setAttribute("aria-label",device.internet?p.label:device.name+", prise "+p.label+(p.cableId?", occupée":", libre"));
         node.title=p.label+(p.cableId?" • raccordée":" • libre");
         node.setAttribute("aria-pressed",String(first===p.id||pathFrom===p.id));
         if(p.cableId)node.classList.add("cf-occupied");
@@ -208,7 +208,7 @@ export function mountCablingFrontpanel({root,registry,layout={},face="front",dev
     for(const cable of registry.listCables().filter(c=>c.ends.some(e=>visiblePortIds.has(e?.portId)))){
       const row=elt("div","cf-connection"+(cable.id===chosenCable?" cf-connection-active":""));
       const text=elt("span","cf-connection-label",cable.id+" : "+cable.ends.map(e=>{
-        const p=portMap.get(e?.portId);return p?caption(p.assetName,p.portName):"extrémité libre";
+        const p=portMap.get(e?.portId);return p?(p.displayLabel??caption(p.assetName,p.portName)):"extrémité libre";
       }).join(" ↔ "));
       row.append(text);
       const select=elt("button","cf-small","Sélectionner");select.type="button";select.onclick=()=>{chosenCable=chosenCable===cable.id?null:cable.id;render();};row.append(select);

@@ -32,8 +32,8 @@ export function hasCompatibleEthernetPath(registry,fromPort,toPort){
  const path=registry.explorePhysicalPath(fromPort.id,toPort.id);
  return path.connected&&path.path.every(point=>point.portType===fromPort.type);
 }
-export function createAssemblyLayer2Observer(registry){
- const access=registry.getInternet?.();
+export function createAssemblyLayer2Observer(registry,{describe=false}={}){
+ const access=registry.getInternet?.(),physicalLinks=[];
  const assets=[...registry.listAssets(),...(access?.ports.length?[{...access,status:"En service",internet:true}]:[])],terminals=new Map(),nodes=new Map(),edges=[],uncertain=new Set(),boundaries=new Set();
  function node(id,asset=null){if(!nodes.has(id))nodes.set(id,asset);return id;}
  for(const a of assets)for(const p of a.ports.filter(eth)){
@@ -94,7 +94,9 @@ export function createAssemblyLayer2Observer(registry){
   if(x.p.type!==y.p.type)continue;
   const a=modes(x),b=modes(y);
   if(a.mode==="inactive"||b.mode==="inactive")continue;
-  const add=(u,v)=>edges.push({a:u.node,b:v.node,key:[x.p.id,y.p.id].sort().join("|")});
+  const key=[x.p.id,y.p.id].sort().join("|");
+  const add=(u,v)=>edges.push({a:u.node,b:v.node,key});
+  if(describe)physicalLinks.push({key,ends:[x,y].map(({a,p})=>({assetId:a.id,portId:p.id})),modes:[a,b]});
   if(apTrunk(x.a)||apTrunk(y.a)){
    if(apTrunk(x.a)&&apTrunk(y.a)){for(const m of [...a.members,...b.members])uncertain.add(m.node);uncertain.add(apManagement(x.a));uncertain.add(apManagement(y.a));continue;}
    const ap=apTrunk(x.a)?x.a:y.a,other=apTrunk(x.a)?b:a;
@@ -133,8 +135,11 @@ export function createAssemblyLayer2Observer(registry){
   }
   return byNode.get(seed);
  };
- return (fromPortId,toPortId)=>{
-  const start=typeof fromPortId==="string"?endpoint(fromPortId):domain(fromPortId.asset,fromPortId.vlanId),end=typeof toPortId==="string"?endpoint(toPortId):domain(toPortId.asset,toPortId.vlanId);
+ const resolve=id=>typeof id==="string"?endpoint(id):domain(id.asset,id.vlanId);
+ function observe(fromPortId,toPortId){
+  return compareNodes(resolve(fromPortId),resolve(toPortId));
+ }
+ function compareNodes(start,end){
   if(!nodes.has(start)||!nodes.has(end))return unknown("Interfaces L2 non prises en charge");
   const source=getComponent(start),target=getComponent(end),same=source===target;
   const relevant=new Set([...source,...target]);
@@ -159,7 +164,56 @@ export function createAssemblyLayer2Observer(registry){
   }
   if(storm)return {...blocked("Tempête de broadcast simulée"),loop,storm,blockedLinks};
   return {status:"ok",success:same,reason:same?"Domaine Ethernet commun":"Domaines Ethernet distincts",loop,storm,blockedLinks,hasBoundary,sourcePorts:[...source].filter(n=>n.startsWith("port:")).map(n=>n.slice(5)),sourceBoxes:[...source].filter(n=>nodes.get(n)?.boxConfig).map(n=>nodes.get(n).id),sourceVlans:[...source].filter(n=>nodes.get(n)?.vlanConfig).map(n=>({assetId:nodes.get(n).id,vlanId:n.slice(("switch:"+nodes.get(n).id+":").length)}))};
+ }
+ if(describe)observe.describe=()=>{
+  const owners=new Map(),endpointDomains=new Map(),domains=[],byLink=new Map(),seen=new Set();
+  for(const a of assets.filter(live)){
+   for(const p of a.ports.filter(eth)){
+    const local=modes({a,p});
+    const ids=local.mode==="access"?local.members.map(m=>m.node):apTrunk(a)?[apManagement(a)]:[];
+    for(const id of ids){
+     if(!nodes.has(id))continue;
+     endpointDomains.set(p.id,id);
+     if(!owners.has(id))owners.set(id,{assetId:a.id,internet:!!a.internet});
+    }
+   }
+   for(const v of a.vlanConfig?.vlans??[]){
+    owners.set(domain(a,v.id),{assetId:a.id,vlanId:v.id,number:v.number,name:v.name});
+   }
+   if(apTrunk(a))for(const number of apVlans(a)){
+    owners.set(domain(a,"radio-"+number),{assetId:a.id,number});
+   }
+  }
+  const edgesBySource=new Map();
+  for(const edge of edges){
+   if(!edgesBySource.has(edge.a))edgesBySource.set(edge.a,[]);
+   edgesBySource.get(edge.a).push(edge);
+  }
+  for(const id of nodes.keys()){
+   if(seen.has(id))continue;
+   const group=getComponent(id),proof=compareNodes(id,id),members=[...group];
+   for(const key of members)seen.add(key);
+   const idByMember=members.slice().sort()[0];
+   const state=proof.success?"observed":proof.storm?"storm":"unknown";
+   const domainLinks=members.flatMap(key=>edgesBySource.get(key)??[]);
+   domains.push({id:idByMember,members:members.map(key=>owners.get(key)).filter(Boolean),
+    state,reason:proof.reason,hasLinks:domainLinks.length>0});
+   for(const key of members)endpointDomains.set(key,idByMember);
+   if(!proof.success)continue;
+   const blocked=new Set(proof.blockedLinks);
+   for(const link of domainLinks){
+    if(!byLink.has(link.key))byLink.set(link.key,[]);
+    byLink.get(link.key).push({domainId:idByMember,blocked:blocked.has(link.key),
+     numbers:[...new Set([owners.get(link.a)?.number,owners.get(link.b)?.number].filter(Number.isInteger))]});
+   }
+  }
+  for(const p of terminals.keys())if(endpointDomains.has(p))endpointDomains.set(p,endpointDomains.get(endpointDomains.get(p)));
+  return {domains,endpointDomains,resolve,
+   links:physicalLinks.map(link=>({key:link.key,ends:link.ends,
+    modes:link.modes.map(({mode,members})=>({mode,numbers:members.map(m=>m.number).filter(Number.isInteger)})),
+    observed:byLink.get(link.key)??[]}))};
  };
+ return observe;
 }
 export function observeAssemblyLayer2(registry,fromPortId,toPortId){
  return createAssemblyLayer2Observer(registry)(fromPortId,toPortId);

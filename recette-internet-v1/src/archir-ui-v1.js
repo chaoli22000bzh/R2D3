@@ -1,8 +1,12 @@
 import {byAssetName} from "./asset-name-order.js";
-import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches} from "./archir-core-v1.js";
-import {glyphs} from "./archir-icons-v1.js?v=1.0.6";
-import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.6";
-export const ARCHIR_UI_VERSION="1.0.6";
+import {projectSemanticZoom,projectActivePark,physicalPath,exploreViaSwitches,switchProfileLevel} from "./archir-core-v1.js";
+import {assetIcon,glyphs} from "./archir-icons-v1.js?v=1.0.10";
+import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.10";
+import {projectGeography,renderGeography} from "./archir-geography-v1.js";
+import {projectVlans} from "./archir-ethernet-v1.js";
+import {renderVlans} from "./archir-vlan-view-v1.js";
+import {projectIpv4,renderIpv4} from "./archir-ipv4-v1.js";
+export const ARCHIR_UI_VERSION="1.0.10";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -12,32 +16,94 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  canvas.style.cssText="overflow:auto;max-height:70vh;border:1px solid #8795a5;border-radius:12px;background:Canvas;color:CanvasText";
  const zoomLabel=el("span","100 %");zoomLabel.style.minWidth="55px";const controls=el("div");controls.className="park-fields";const fit=el("button","Vue complète");fit.type="button";controls.append(search,zoom,zoomLabel,fit);
  const verify=el("button","Vérifier la continuité"),via=el("button","Explorer via les switchs");verify.type=via.type="button";from.setAttribute("aria-label","Port de départ");to.setAttribute("aria-label","Port d'arrivée");result.setAttribute("role","status");
- root.replaceChildren(el("h2","ArchirCore "+ARCHIR_UI_VERSION+" • Vue physique"),controls,summary,canvas,detail,el("h3","Continuité entre ports"),from,to,verify,via,result);
- const logicalButton=el("button","Afficher les VPN"),logical=el("section");
- logicalButton.type="button";logicalButton.setAttribute("aria-expanded","false");
- logical.hidden=true;controls.append(logicalButton);controls.after(logical);
- function drawLogical(){
-  if(logical.hidden)return;
-  const assets=new Map(assembly.query({type:"asset.list"}).assets.map(a=>[a.id,a.name]));
-  const links=assembly.query({type:"network.vpn.links"}).links??[],list=el("ul");
-  for(const link of links)list.append(el("li",assets.get(link.sourceId)+" ↔ "+assets.get(link.targetId)+" · VPN "+link.kind));
-  logical.replaceChildren(el("h3","Vue logique des VPN"),links.length?list:el("p","Aucun tunnel actif."));
+ const heading=el("h2"),navigation=el("nav"),physicalTools=el("section");
+ navigation.className="park-fields archir-navigation";
+ navigation.setAttribute("aria-label","Vues ArchirCore");
+ physicalTools.append(el("h3","Continuité entre ports"),from,to,verify,via,result);
+ const filters=el("select");
+ filters.setAttribute("aria-label","Filtrer les VLAN");
+ controls.append(filters);
+ const alternate=el("div");
+ alternate.className="archir-alternate";
+ const css=el("style",`
+  .archir-navigation { margin-bottom: 12px; }
+  .archir-navigation button[aria-pressed=true] { border-color: #527eab; box-shadow: inset 0 -3px #527eab; }
+  .archir-alternate { padding: 12px; }
+  .archir-zones { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr));
+   align-items: start; gap: 12px; }
+  .archir-vlan-links { padding: 0; list-style: none; display: grid; gap: .55rem; }
+  .archir-vlan-link { display: grid; grid-template-columns: minmax(0,1fr) minmax(3.5rem,auto) minmax(0,1fr); align-items: center; gap: .4rem; }
+  .archir-vlan-link > :last-child { text-align: end; }
+  .archir-vlan-link small { display: block; }
+  .archir-vlan-line { text-align: center; color: CanvasText; }
+  .archir-vlan-line::before { content: ""; display: block; border-top: 2px solid #527eab; }
+  .archir-vlan-line[data-trunk]::before { border-top: 4px double #527eab; }
+  .archir-vlan-line[data-blocked]::before { border-top: 2px dashed #b65b35; }
+  .archir-zones > details { grid-column: 1 / -1; }
+  .archir-zone { min-width: 0; margin: 0; border: 1px solid #8795a5; border-radius: 10px; padding: 10px; overflow-wrap: anywhere; }
+  .archir-zone > header { font-weight: 600; margin-bottom: 6px; }
+  .archir-zone > .archir-zone { margin-top: 8px; border-inline-start-width: 3px; }
+  .archir-cards { display: flex; flex-wrap: wrap; gap: 5px; }
+  .archir-cards button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; text-align: start; white-space: normal; }
+  .archir-cards svg { flex: none; }
+  .archir-vlan-tag { display: inline-block; border-radius: 8px; padding: 1px 5px; margin-inline: 1px;
+   border: 1px solid hsl(var(--archir-hue) 65% 48%); background: color-mix(in srgb,hsl(var(--archir-hue) 68% 52%) 24%,Canvas); color: CanvasText; }
+  .archir-alternate :is(ul,summary) { overflow-wrap: anywhere; }
+ `);
+ root.replaceChildren(css,heading,navigation,controls,summary,canvas,detail,physicalTools);
+ const titles={physical:"Physique",geography:"Géographique",vlan:"VLAN",ipv4:"IPv4"};
+ let active="physical",alternateModel,assetCatalog=new Map();
+ const buttons=new Map();
+ for(const [key,title] of Object.entries(titles)){
+  const button=el("button",title);
+  button.type="button";
+  button.onclick=()=>{
+   if(active===key)return;
+   active=key;
+   fitRequested=false;
+   automaticZoom=true;
+   refresh();
+   canvas.scrollTo(0,0);
+  };
+  navigation.append(button);
+  buttons.set(key,button);
  }
- logicalButton.onclick=()=>{logical.hidden=!logical.hidden;logicalButton.setAttribute("aria-expanded",String(!logical.hidden));drawLogical();};
  let model,selected="",highlight=new Set(),leftPorts=new Set(),rightPorts=new Set(),requested=false,viaSwitches=false,graph=null;
- let automaticZoom=true;
+ let automaticZoom=true,fitRequested=false;
  const layouts=new Map();
  function fitZoom(){
+  if(active!=="physical"){
+   if(!fitRequested){zoom.value="100";return;}
+   if(active!=="ipv4"){zoom.value="65";return;}
+   const viewBox=alternate.querySelector("svg[viewBox]")?.viewBox.baseVal;
+   if(viewBox){
+    const viewportHeight=(root.ownerDocument.defaultView?.innerHeight??900)*.7-28;
+    const available=Math.min((canvas.clientWidth-40)/viewBox.width,viewportHeight/viewBox.height);
+    zoom.value=String(Math.max(10,Math.min(100,Math.floor(available*20)*5)));
+   }
+   return;
+  }
   const width=canvas.clientWidth||root.clientWidth||580;
   const height=Math.min(root.ownerDocument.defaultView?.innerHeight*0.7||500,700);
   const largest=Math.max(1,...model.groups.map(group=>group.length));
   const cols=Math.ceil(Math.sqrt(largest));
   const rows=Math.max(Math.ceil(largest/cols),Math.ceil(model.nodes.length/Math.max(cols,2)));
   const target=Math.min(width/(cols*250+2),height/(rows*138+2))*100;
-  zoom.value=String(Math.max(60,Math.min(150,Math.floor(target/5)*5)));
+  const preferred=Math.max(60,Math.min(150,Math.floor(target/5)*5));
+  if(!fitRequested){zoom.value=String(preferred);return;}
+  const levels=[["detail",100,150],["intermediate",75,95],["overview",60,70]];
+  for(const [level,min,max] of levels){
+   if(preferred<min)continue;
+   const view=projectSemanticZoom(model,level);
+   const {width:graphWidth,height:graphHeight}=geometryFor(view,level);
+   const fits=Math.floor(20*Math.min((width-1)/graphWidth,(height-1)/graphHeight))*5;
+   if(fits<min&&level!=="overview")continue;
+   zoom.value=String(Math.max(min,Math.min(max,preferred,fits)));
+   return;
+  }
  }
  const compactGroups=el("section");compactGroups.setAttribute("aria-label","Groupes physiques");canvas.after(compactGroups);
- function zoomLevel(){return search.value.trim()||requested?"detail":Number(zoom.value)>=100?"detail":Number(zoom.value)>=75?"intermediate":"overview";}
+ function zoomLevel(){return active==="physical"&&(search.value.trim()||requested)?"detail":Number(zoom.value)>=100?"detail":Number(zoom.value)>=75?"intermediate":"overview";}
  const ruler=d.createElement("canvas").getContext("2d");
  if(ruler)ruler.font="600 16px Arial";
  const measure=name=>ruler?.measureText(name).width??[...name].length*9;
@@ -46,6 +112,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   if(detail.hidden)return;
   detail.append(el("h3",n.name),el("p",[n.profile,n.place].filter(Boolean).join(" · ")));
   for(const p of n.ports){
+   if(p.displayLabel){
+    detail.append(el("p",p.displayLabel));
+    continue;
+   }
    const edge=[...model.physicalEdges,...model.edges].find(e=>e.ends.some(end=>end.port===p.id)&&e.ends.every(end=>end.node));
    const peer=edge?.ends.find(end=>end.port!==p.id);
    const other=model.allNodes.find(node=>node.id===peer?.node);
@@ -57,13 +127,9 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  function choose(n){selected=n.id;showPassive(n);if(n.kind==="asset")onOpenAsset?.(n.id);}
 
- function draw(){
-  compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;zoomLabel.textContent=zoom.value+" %";
-  const level=zoomLevel();
-  zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
-  const view=projectSemanticZoom(model,level);
+ function geometryFor(view,level){
   const topology=JSON.stringify([
-   view.nodes.map(n=>n.id).sort(),
+   view.nodes.map(n=>[n.id,n.placeId]).sort(),
    view.edges.map(e=>[e.id,e.ends.map(p=>[p.node,p.port])]).sort(),
   ]);
   let cached=layouts.get(level);
@@ -75,7 +141,87 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    cached={topology,geometry:layoutPhysicalPark(view,{measure})};
    layouts.set(level,cached);
   }
-  const {cards,links,width,height,unrouted}=cached.geometry;
+  return cached.geometry;
+ }
+
+ function icon(category,level,attributes={}){
+  const symbol=svg("g",{...attributes,stroke:"currentColor","stroke-width":1.6,"stroke-linecap":"round",
+   "stroke-linejoin":"round",fill:"none","aria-hidden":"true","data-icon":category??"device"});
+  symbol.append(svg("path",{d:glyphs[category]??glyphs.device}));
+  if(category==="switch"){
+   const mark=svg("text",{x:33.5,y:12,fill:"currentColor",stroke:"none","font-family":"Arial",
+    "font-size":9,"font-weight":700,"dominant-baseline":"central","text-anchor":"middle","data-switch-level":level});
+   mark.textContent=level;
+   symbol.append(mark);
+  }
+  return symbol;
+ }
+ const assetName=id=>assetCatalog.get(id)?.name??id;
+ function assetCard(id){
+  const asset=assetCatalog.get(id);
+  const card=el("button");
+  card.type="button";
+  card.dataset.assetId=id;
+  const symbol=svg("svg",{width:asset?.icon==="switch"?44:24,height:24,"aria-hidden":"true"});
+  symbol.append(icon(asset?.icon,asset?.switchLevel));
+  card.append(symbol,el("span",assetName(id)));
+  card.onclick=()=>onOpenAsset?.(id);
+  return card;
+ }
+ function drawLogicalCard(n,rect){
+  const asset=assetCatalog.get(n.id),profile=n.kind==="network"?n.profile:"";
+  const g=svg("g",{transform:"translate("+rect.x+" "+rect.y+")","data-node-id":n.id,
+   "data-ipv4-node":n.kind,...(asset?{tabindex:0,role:"button","data-asset-id":n.id}:{role:"img"}),
+   "aria-label":[n.name,profile].filter(Boolean).join(" · ")});
+  const border=n.kind==="network"?"#527eab":"#8795a5";
+  g.append(svg("rect",{width:rect.width,height:rect.height,rx:10,fill:"Canvas",stroke:border,"stroke-width":1.5}));
+  if(asset||n.icon){
+   g.append(icon(asset?.icon??n.icon,asset?.switchLevel,{transform:"translate(10 "+(rect.height/2-12)+")"}));
+  }
+  const label=svg("text",{x:rect.width/2+(asset||n.icon?12:0),y:profile?rect.height/2-8:rect.height/2,
+   "text-anchor":"middle","dominant-baseline":"central",fill:"CanvasText","font-size":16,"font-weight":600,
+   "data-card-name":""});
+  label.textContent=n.name;
+  g.append(label);
+  if(profile){
+   const note=svg("text",{x:rect.width/2,y:rect.height/2+12,"text-anchor":"middle",fill:"CanvasText","font-size":12});
+   note.textContent=profile;
+   g.append(note);
+  }
+  if(asset){
+   g.style.cursor="pointer";
+   g.onclick=()=>onOpenAsset?.(n.id);
+   g.onkeydown=event=>{
+    if(event.key==="Enter"||event.key===" "){event.preventDefault();g.onclick();}
+   };
+  }
+  return g;
+ }
+ function drawAlternate(){
+  const level=zoomLevel(),scale=Number(zoom.value)/100;
+  const options={model:alternateModel,level,assetCard,assetName};
+  const expand=id=>{
+   automaticZoom=false;
+   zoom.value="100";
+   draw();
+   const zone=[...alternate.querySelectorAll("[data-place-id]")].find(node=>node.dataset.placeId===(id??""));
+   zone?.scrollIntoView({block:"nearest"});
+   zone?.querySelector("button")?.focus({preventScroll:true});
+  };
+  zoomLabel.textContent=zoom.value+" %"+(active==="geography"?" · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]):"");
+  alternate.style.zoom=active==="ipv4"?"":String(scale);
+  if(active==="geography")renderGeography(alternate,{...options,expand});
+  else if(active==="vlan")renderVlans(alternate,{...options,filter:filters.value});
+  else renderIpv4(alternate,{...options,svg,drawCard:drawLogicalCard,measure,scale});
+  if(canvas.firstChild!==alternate)canvas.replaceChildren(alternate);
+ }
+ function draw(){
+  compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;
+  if(active!=="physical"){drawAlternate();return;}
+  const level=zoomLevel();
+  zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
+  const view=projectSemanticZoom(model,level);
+  const {cards,links,width,height,unrouted,internetBar,internetPlacementWarning}=geometryFor(view,level);
   const scale=Number(zoom.value)/100;
   graph=svg("svg",{viewBox:"0 0 "+width+" "+height,width:width*scale,height:height*scale,
    role:"group","aria-label":"Cartographie physique du parc"});
@@ -95,6 +241,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   const linkedNodes=new Set(view.edges.flatMap(e=>e.ends.map(end=>end.node)));
   const byId=new Map(view.nodes.map(n=>[n.id,n]));
   const byEdge=new Map(view.edges.map(e=>[e.id,e]));
+  if(internetPlacementWarning){
+   compactGroups.append(el("p","La barre Internet n’a pas pu être placée en conservant des tracés lisibles."));
+   compactGroups.hidden=false;
+  }
   if(unrouted?.length){
    const section=el("section"),list=el("ul");
    section.append(el("p","Le calcul n’a pas trouvé de tracés lisibles pour ce parc. Consultez les raccordements ci-dessous."),list);
@@ -154,18 +304,11 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    const linked=linkedNodes.has(n.id), category=n.kind==="asset"?n.icon:n.kind;
    const rect=svg("rect",{width:w,height:h,rx:10,fill:"Canvas",
     stroke:n.id===selected?"#2563eb":linked?"#6885a4":"#9ca3af","stroke-width":n.id===selected?3:1.5});
+   if(n.id===internetBar)g.setAttribute("data-internet-bar","");
    g.append(rect);
    const iconWidth=category==="switch"?42:24;
    const start=(w-iconWidth-12-measure(n.name))/2;
-   const symbol=svg("g",{transform:"translate("+start+" "+(h/2-12)+")",stroke:"currentColor",
-    "stroke-width":1.6,"stroke-linecap":"round","stroke-linejoin":"round",fill:"none","aria-hidden":"true","data-icon":category??"device"});
-   symbol.append(svg("path",{d:glyphs[category]??glyphs.device}));
-   if(category==="switch"){
-    const mark=svg("text",{x:33.5,y:12,fill:"currentColor",stroke:"none","font-family":"Arial",
-     "font-size":9,"font-weight":700,"dominant-baseline":"central","text-anchor":"middle","data-switch-level":n.switchLevel});
-    mark.textContent=n.switchLevel;symbol.append(mark);
-   }
-   g.append(symbol);
+   g.append(icon(category,n.switchLevel,{transform:"translate("+start+" "+(h/2-12)+")"}));
    const label=svg("text",{x:start+iconWidth+12,y:h/2,fill:"currentColor","font-family":"Arial",
     "font-size":16,"font-weight":600,"dominant-baseline":"central","data-card-name":""});
    label.textContent=n.name;g.append(label);
@@ -174,26 +317,34 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   canvas.replaceChildren(graph);
  }
  function refresh(){
-  drawLogical();model=projectActivePark(assembly);if(automaticZoom)fitZoom();
+  const physical=active==="physical";
+  heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active].toLocaleLowerCase("fr");
+  if(active==="ipv4"||active==="vlan")heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active];
+  for(const [key,button] of buttons)button.setAttribute("aria-pressed",String(key===active));
+  search.hidden=physicalTools.hidden=summary.hidden=!physical;
+  filters.hidden=active!=="vlan";
+  zoom.min=active==="ipv4"?10:50;
+  if(!physical){
+   const {profiles}=assembly.getSnapshot().registry;
+   const byProfile=new Map(profiles.map(profile=>[profile.id,profile]));
+   assetCatalog=new Map(assembly.query({type:"asset.list"}).assets.map(a=>[a.id,
+    {...a,icon:assetIcon(a,byProfile.get(a.profileId)),switchLevel:switchProfileLevel(a)}]));
+   detail.hidden=true;
+   alternateModel=({geography:projectGeography,vlan:projectVlans,ipv4:projectIpv4})[active](assembly);
+   if(active==="vlan"){
+    const value=filters.value;
+    filters.replaceChildren(new Option("Tous les VLAN",""),...alternateModel.numbers.map(n=>new Option("VLAN "+n,n)));
+    filters.value=alternateModel.numbers.includes(Number(value))?value:"";
+   }
+   if(automaticZoom)fitZoom();
+   draw();
+   return;
+  }
+  model=projectActivePark(assembly);if(automaticZoom)fitZoom();
   highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";
-  const assets=new Map(model.allNodes.map(n=>[n.id,n]));
-  const internetPeers=new Map();
-  for(const e of model.edges){
-   for(const [i,end] of e.ends.entries()){
-    if(assets.get(end.node)?.kind==="internet"&&end.port)internetPeers.set(end.port,e.ends[1-i]);
-   }
-  }
-  // Prefer the actual first cable termination when a synthetic link traverses passives.
-  for(const e of model.physicalEdges){
-   for(const [i,end] of e.ends.entries()){
-    if(assets.get(end.node)?.kind==="internet"&&e.ends[1-i].port)internetPeers.set(end.port,e.ends[1-i]);
-   }
-  }
-  const ports=[...model.allNodes].sort(byAssetName).flatMap(n=>n.ports.filter(p=>!p.radio).map(p=>{
-   const neighbor=internetPeers.get(p.id);
-   const suffix=n.kind==="internet"?(neighbor?" ("+assets.get(neighbor.node)?.name+" / "+neighbor.label+")":" (Libre)"):"";
-   return [n.name+" / "+p.label+suffix,p.id];
-  }));
+  const ports=[...model.allNodes].sort(byAssetName).flatMap(n=>n.ports.filter(p=>!p.radio).map(p=>[
+   p.displayLabel??n.name+" / "+p.label,p.id
+  ]));
   for(const select of [from,to]){
    const previous=select.value;
    select.replaceChildren(new Option("Choisir un port",""),...ports.map(([label,id])=>new Option(label,id)));
@@ -204,9 +355,52 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   if(requested&&from.value&&to.value)explore();else{requested=false;draw();}
  }
  function clearExploration(){requested=false;highlight.clear();leftPorts.clear();rightPorts.clear();result.textContent="";}
- search.oninput=draw;
+ search.oninput=filters.onchange=draw;
  zoom.oninput=()=>{automaticZoom=false;draw();};
- fit.onclick=()=>{automaticZoom=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
+ let pan;
+ canvas.addEventListener("pointerdown",event=>{
+  if(active==="geography"||event.pointerType!=="mouse"||event.button!==0||
+   event.target.closest("button,a,summary,[data-node-id],[data-ipv4-node],[data-edge-id],[data-ipv4-edge]"))return;
+  if(event.target!==canvas&&!event.target.matches("svg"))return;
+  pan={id:event.pointerId,x:event.clientX,y:event.clientY,left:canvas.scrollLeft,top:canvas.scrollTop,dragging:false};
+  canvas.setPointerCapture(pan.id);
+ });
+ canvas.addEventListener("pointermove",event=>{
+  if(pan?.id!==event.pointerId)return;
+  if(!event.buttons){pan=undefined;return;}
+  const dx=event.clientX-pan.x,dy=event.clientY-pan.y;
+  if(!pan.dragging){
+   if(Math.hypot(dx,dy)<5)return;
+   pan.dragging=true;
+   canvas.style.cursor="grabbing";
+  }
+  canvas.scrollTo(pan.left-dx,pan.top-dy);
+ });
+ for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,event=>{
+  if(pan?.id!==event.pointerId)return;
+  pan=undefined;
+  canvas.style.cursor="";
+ });
+ let wheelDelta=0;
+ canvas.addEventListener("wheel",event=>{
+  if(event.ctrlKey||event.metaKey||!event.deltaY)return;
+  event.preventDefault();
+  wheelDelta+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1);
+  if(Math.abs(wheelDelta)<30)return;
+  const previous=Number(zoom.value);
+  const next=Math.max(Number(zoom.min),Math.min(Number(zoom.max),previous-Math.sign(wheelDelta)*Number(zoom.step)));
+  wheelDelta=0;
+  if(next===previous)return;
+  const bounds=canvas.getBoundingClientRect();
+  const x=event.clientX-bounds.left,y=event.clientY-bounds.top;
+  const scale=next/previous;
+  const left=(canvas.scrollLeft+x)*scale-x,top=(canvas.scrollTop+y)*scale-y;
+  automaticZoom=false;
+  zoom.value=String(next);
+  draw();
+  canvas.scrollTo(left,top);
+ },{passive:false});
+ fit.onclick=()=>{automaticZoom=true;fitRequested=true;search.value="";clearExploration();fitZoom();draw();canvas.scrollTo(0,0);};
  function describePoint(p){const node=model.allNodes.find(n=>n.ports.some(port=>port.id===p.portId));return [p.assetName??node?.name,p.portName,node?.place].filter(Boolean).join(" / ");}
  function appendPoints(title,points){const section=el("section");section.append(el("h4",title));const list=el("ol");for(const p of points??[])list.append(el("li",describePoint(p)));if(!list.children.length)section.append(el("p","Aucun port terminal identifié."));else section.append(list);result.append(section);}
  function explore(){

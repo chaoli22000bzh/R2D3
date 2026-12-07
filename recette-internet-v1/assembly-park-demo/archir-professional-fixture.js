@@ -14,7 +14,7 @@ export const professionalParks = {
 export function professionalScenario(key) {
  const park=Object.hasOwn(professionalParks,key)?professionalParks[key]:null;
  if(!park)return null;
- const registry=createAssetRegistry(undefined,{explicitInternet:true});
+ const registry=createAssetRegistry(undefined,{explicitInternet:true,seedInternet:true});
  const must=result=>{if(!result.success)throw Error(result.message);return result;};
  const desktop=must(installDesktopProfile(registry)).profile;
  const printer=must(installMonochromePrinterProfile(registry)).profile;

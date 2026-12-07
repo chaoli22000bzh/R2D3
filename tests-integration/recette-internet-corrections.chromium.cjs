@@ -33,8 +33,20 @@ const collator=new Intl.Collator('fr',{sensitivity:'base'});
    await admin.selectOption({label:router});
    assert.match(await page.locator('#admin table').innerText(),/92\.(?:6[4-9]|7[0-9])\.\d+\.\d+\/\d+/);
    assert.match(await page.locator('#admin table').innerText(),/80\.10\.246\.2/);
+   const wanRow=page.locator('#admin tbody tr').filter({has:page.getByRole('cell',{name:'WAN',exact:true})});
+   const cells=await wanRow.locator('td').allTextContents();
+   assert.equal(cells.length,7);
+   const expected=[...cells[3].split('/'),cells[4],...cells[5].split(', ')];
+   assert.equal(expected.length,5);
+   assert.ok(expected.every(value=>/^[0-9.]+$/.test(value)));
    await page.locator('#admin').getByRole('button',{name:'Ports et IPv4'}).click();
-   assert.match(await page.getByLabel('Bail DHCP WAN').innerText(),/Passerelle/);
+   const wan=page.locator('#admin form[data-form="router-port"]');
+   assert.equal(await wan.locator('[name=mode]').inputValue(),'dhcp');
+   for(const [index,name] of ['address','prefix','gateway','wanDns1','wanDns2'].entries()){
+    const field=wan.locator('[name='+name+']');
+    assert.equal(await field.inputValue(),expected[index],name);
+    assert.equal(await field.isDisabled(),true,name);
+   }
    const inventory=page.locator('#inventory');
    const originalId=await source.inputValue();
    await inventory.getByRole('button',{name:'PC-CUIVRE · En service',exact:true}).click();

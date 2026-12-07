@@ -1,4 +1,4 @@
-import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.6";
+import {trackLayout} from "./archir-track-layout-v1.js?v=1.0.10";
 
 const GAP=46,ANCHOR_SPACE=12,PADDING=14;
 const heightOf=items=>Math.max(0,items.reduce((height,item)=>height+item.size.height+GAP,0)-GAP);
@@ -33,7 +33,7 @@ export function branchLayout(view,graph,dimensions,mode,spacing){
   sizes.set(id,{width,height});clusters.set(id,{hub,left,right});
  }
 
- const drawing=trackLayout({nodes,edges,groups},sizes,mode,spacing);
+ const drawing=trackLayout({...view,nodes,edges,groups},sizes,mode,spacing);
  const cards=new Map(),fans=[];
  for(const [id,slot] of drawing.cards){
   const min=dimensions.get(id),degree=degrees.get(id);
@@ -64,6 +64,6 @@ export function branchLayout(view,graph,dimensions,mode,spacing){
   const slot=drawing.cards.get(node),card=cards.get(node),p=points[i?points.length-1:0];
   p[1]=p[1]===slot.y?card.y:card.y+card.height;
  }
- return {...drawing,cards,links:[...drawing.links,...fans].sort((a,b)=>a.edge.id<b.edge.id?-1:a.edge.id>b.edge.id?1:0),
+ return {...drawing,cards,links:[...drawing.links,...fans].sort((a,b)=>graph.byEdge(a.edge,b.edge)),
   backbone:drawing.links};
 }

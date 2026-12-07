@@ -1,4 +1,5 @@
-import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.6";
+import {internationalScenario,referenceScenario} from "./archir-international-fixture.js?v=1.0.10";
+import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.8";
 import {byAssetName} from "../src/asset-name-order.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js?v=1.4.14";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js?v=1.4.14";
@@ -8,13 +9,13 @@ import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.6";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
-import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.14";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&archir=1.0.3";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14&ports=13";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.14&ports=13&archir=1.0.10";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&ports=13";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.6";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.6";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.10";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.10";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";
@@ -25,7 +26,7 @@ import {mountAssemblyIpScanner} from "../src/assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.14";
 import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.14";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.14";
-const registry=createAssetRegistry(undefined,{explicitInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
+const registry=createAssetRegistry(undefined,{explicitInternet:true,seedInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
@@ -196,11 +197,16 @@ const resolveSmbCredential=({login,password})=>{
  return null;
 };
 const professionalKey=new URLSearchParams(location.search).get("archir");
-const professional=professionalScenario(professionalKey);
-if(professional)document.querySelector("h1").textContent=professionalParks[professionalKey].label;
-const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:internetFixture?"internet-manuel-"+park:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(internetFixture?{internetServices:[{id:"catalogue",address:"80.10.246.50",kind:"http",available:true}]}:{}),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const reference=professionalKey==="v26"?referenceScenario():null;
+const professional=reference?.scenario??(professionalKey==="international"?internationalScenario():professionalScenario(professionalKey));
+if(professional)document.querySelector("h1").textContent=reference?"Parc de recette ArchirCore 1.0.10":professionalParks[professionalKey]?.label??"Entreprise internationale";
+const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
+for(const session of reference?.sessions??[]){
+ const result=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});
+ if(result.status!=="applied")throw Error(result.message);
+}
 for(const target of webHosts){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:target.assetId,params:{portId:target.portId,service:"http",enabled:true}});if(r.status!=="applied")throw Error(JSON.stringify(r));}
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","imap","pop3","m365"]:["smtp"])){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}

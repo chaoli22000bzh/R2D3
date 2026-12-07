@@ -24,12 +24,11 @@ export function createAssemblyCloud({assembly,definition,saved}){
  validate();
  function observe(target,{sourceId,url}){
   const source=sources.get(sourceId);if(!source)return {status:"unknown"};
-  const m=mapping(target),address=assembly.query({type:"network.snapshot"}).state.objectsById[m?.objectId]?.config?.ipv4?.address;
-  const ping=assembly.query({type:"network.ping",sourceId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId});
-  if(ping.status!=="ok"||!ping.success)return {status:ping.status==="ok"?"unreachable":"unknown",code:"network_unreachable"};
   const dns=assembly.query({type:"network.dns.resolve",targetId:sourceId,portId:source.portId,name:new URL(url).hostname,recordType:"A"});
-  if(!address||dns.status!=="ok"||!dns.found||dns.address!==address)return {status:"unreachable",code:"dns_failed"};
-  const r=assembly.query({type:"network.applicationReachability",sourceId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId,service:"https"});
+  if(dns.status!=="ok"||!dns.found||!dns.address)return {status:"unreachable",code:"dns_failed"};
+  const ping=assembly.query({type:"network.ping",sourceId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId,targetAddress:dns.address});
+  if(ping.status!=="ok"||!ping.success)return {status:ping.status==="ok"?"unreachable":"unknown",code:"network_unreachable"};
+  const r=assembly.query({type:"network.applicationReachability",sourceId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId,targetAddress:dns.address,service:"https"});
   return {status:["reachable","unreachable"].includes(r.status)?r.status:"unknown",code:"https"};
  }
  if(saved!==undefined&&!exact(saved,[...services.keys()]))fail();

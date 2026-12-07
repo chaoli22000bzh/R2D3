@@ -3,7 +3,7 @@ import {observeEthernetNetworkPing} from "./ethernet-switching-v1.js";
 import {observeRegisteredVlanPing} from "./vlan-v1.js";
 import {observeRegisteredInterVlanPing} from "./inter-vlan-routing-v1.js";
 import {observeRouterPing} from "./router-routing-v01.js";
-import {connectRemoteVpn,disconnectRemoteVpn,validateRemoteVpnSession,observeRemoteVpnPing} from "./router-vpn-remote-v1.js";
+import {createAssemblyVpn} from "./assembly-network-vpn-v1.js";
 import {observeSiteVpnPing} from "./router-vpn-site-v01.js";
 
 const unknown=(code,reason)=>({status:"unavailable",success:false,code,reason});
@@ -20,32 +20,40 @@ const live=a=>a?.status==="En service";
 const eth=p=>p.type==="ethernet-rj45";
 export function createIpReachability({registry}={}){
  if(!registry?.listAssets||!registry?.listAssetNetworkInterfaces||!registry?.explorePhysicalPath)throw Error("Registre réseau requis");
- const sessions=new Map();
+ const assembled=createAssemblyVpn(registry);
  function endpoint(id,portId,address){
   const asset=registry.getAsset(id);
   if(!asset)return null;
   const interfaces=registry.listAssetNetworkInterfaces(id).filter(p=>p.ipv4?.address&&(!portId||p.id===portId)&&(!address||p.ipv4.address===address));
-  if(interfaces.length!==1||!eth(interfaces[0])||asset.ports.filter(eth).length!==1)return null;
+  if(interfaces.length!==1||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(interfaces[0].type))return null;
   return {asset,port:interfaces[0],ip:interfaces[0].ipv4};
  }
  const addresses=(a,b)=>({[a.asset.id]:a.ip,...(b?{[b.asset.id]:b.ip}:{})});
- function connect({routerId,clientId,credentials}){
-  const client=endpoint(clientId);
+ function connect({routerId,clientId,credentials,clientPortId}){
+  const client=endpoint(clientId,clientPortId??credentials?.clientPortId);
   if(!client)return unknown("interface_unsupported","Interface client VPN indéterminée");
-  const old=sessions.get(clientId);if(old)disconnectRemoteVpn(old);sessions.delete(clientId);
-  const r=connectRemoteVpn(registry,routerId,clientId,addresses(client),credentials);
-  if(r.success)sessions.set(clientId,r.session);
-  return r.success?{success:true,session:{...r.session,dnsServers:[...r.session.dnsServers]}}:r;
+  return assembled.connect({...credentials,routerId,clientId,clientPortId:client.port.id});
  }
- function disconnect(clientId){const s=sessions.get(clientId);if(s)disconnectRemoteVpn(s);sessions.delete(clientId);}
- function sessionFor(id){const s=sessions.get(id);if(!s)return null;if(!validateRemoteVpnSession(registry,s).success){disconnect(id);return null;}return s;}
+ function disconnect(clientId){return assembled.disconnect(clientId);}
+ function sessionFor(id){return assembled.sessionInfo(id);}
  function observe({sourceId,targetId,sourceInterfaceId,targetInterfaceId,targetAddress}={}){
   if(sourceId===targetId)return unknown("same_endpoint","Équipements identiques");
-  const a=endpoint(sourceId,sourceInterfaceId),b=endpoint(targetId,targetInterfaceId,targetAddress);
+  const targetSession=targetAddress!==undefined?sessionFor(targetId):null;
+  const virtual=targetSession?.vpnAddress===targetAddress&&targetAddress!==undefined;
+  const a=endpoint(sourceId,sourceInterfaceId),b=endpoint(targetId,targetInterfaceId,virtual?undefined:targetAddress);
   if(!a||!b)return unknown("interface_unsupported","Interface IPv4 absente, ambiguë ou non prise en charge");
   if(!live(a.asset)||!live(b.asset))return blocked("device_down","Équipement hors service");
   if(a.ip.status!=="connected"||b.ip.status!=="connected")return blocked("interface_down","Interface réseau déconnectée");
   const ips=addresses(a,b),assets=registry.listAssets(),routers=assets.filter(x=>x.routerConfig&&x.networkCapabilities?.includes("ipv4-router"));
+  const from={assetId:sourceId,portId:a.port.id,medium:a.port.type},to={assetId:targetId,portId:b.port.id,medium:b.port.type};
+  if(virtual||sessionFor(sourceId)||routers.some(r=>Array.isArray(r.routerConfig.siteVpns))){
+   const routed=assembled.reach(from,to,virtual?{targetVpnAddress:targetAddress}:{});
+   if(routed)return normalize(routed,virtual||sessionFor(sourceId)?"vpn-remote":"vpn-site");
+   if(virtual)return blocked("vpn_required","Adresse VPN inaccessible","vpn-remote");
+  }
+  // The legacy autonomous fallbacks still require their original Ethernet topology.
+  if(!eth(a.port)||!eth(b.port)||a.asset.ports.filter(eth).length!==1||b.asset.ports.filter(eth).length!==1)
+   return unknown("interface_unsupported","Interface hors périmètre de l'observation historique");
   const attached=(e,r,portId)=>registry.explorePhysicalPath(e.port.id,portId).connected;
   const netMatch=(e,i)=>i?.mode==="static"&&inside(e.ip.address,i.address,i.prefix);
   const on=(e,r,p)=>netMatch(e,r.routerConfig.interfaces?.[p]);
@@ -63,7 +71,7 @@ export function createIpReachability({registry}={}){
   if(remote.length){
    const r=remote[0],s=sessionFor(sourceId);
    if(!s||s.routerId!==r.id)return blocked("vpn_required","Connexion VPN requise","vpn-remote");
-   return normalize(observeRemoteVpnPing(registry,s,targetId,ips),"vpn-remote");
+   return normalize(assembled.remote({clientId:sourceId,targetId,targetPortId:b.port.id}),"vpn-remote");
   }
   if(site.length){const [ra,rb]=site[0];return normalize(observeSiteVpnPing(registry,ra.id,rb.id,sourceId,targetId,ips),"vpn-site");}
   // Direct routing must never authorize unsolicited WAN-to-private access.
@@ -99,6 +107,17 @@ export function createIpReachability({registry}={}){
   const entries=Object.entries(assetToNetworkId??{}),inverse=new Map(entries.map(([a,n])=>[n,a]));
   if(inverse.size!==entries.length)throw Error("Correspondance réseau non injective");
   return {
+   resolveVpnEndpoint({sourceId,sourceAssetId,address}){
+    const id=inverse.get(sourceId),source=endpoint(id);
+    if(!source||id!==sourceAssetId)return null;
+    const virtual=assembled.resolveVirtualAddress({assetId:id,portId:source.port.id,medium:source.port.type},address);
+    if(!virtual)return null;
+    const local=registry.listAssets().some(a=>registry.listAssetNetworkInterfaces(a.id).some(p=>
+     p.ipv4?.address===address&&registry.explorePhysicalPath(source.port.id,p.id).connected));
+    if(local)return {failure:blocked("ambiguous","Adresse IPv4 locale et VPN ambiguë","vpn-remote")};
+    const targetId=virtual.target&&assetToNetworkId[virtual.target.assetId];
+    return targetId?{targetId}:{failure:virtual.result};
+   },
    observeIpReachability(q){
     const sourceId=inverse.get(q.sourceId),targetId=inverse.get(q.targetId);
     if(!sourceId||!targetId||q.sourceAssetId!==sourceId||q.targetAssetId!==targetId)return unknown("mapping_invalid","Correspondance réseau incohérente");
@@ -112,5 +131,5 @@ export function createIpReachability({registry}={}){
    }
   };
  }
- return {observe,connect,disconnect,coreOptions,getSession(id){const s=sessionFor(id);return s?{...s,dnsServers:[...s.dnsServers]}:null;}};
+ return {observe,connect,disconnect,coreOptions,getStatus:id=>assembled.status(id),getSession(id){const s=sessionFor(id);return s?{...s,dnsServers:[...s.dnsServers]}:null;}};
 }

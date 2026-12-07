@@ -64,8 +64,8 @@ function validateState(v,printerId){
 export function createPrintServiceV1({registry,printerAssetId,saved,now,observeIpReachability}={}){
  if(!registry||typeof registry.getAsset!=="function")throw Error("Registre d'actifs requis.");
  const printer=registry.getAsset(printerAssetId);
- if(!printer||printer.name===" "||!printer.ports?.some(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)))
-  throw Error("Imprimante Ethernet introuvable.");
+ if(!printer||printer.name===" "||!printer.ports?.some(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)))
+  throw Error("Imprimante réseau introuvable.");
  const printerType=registry.getProfile(printer.profileId)?.name;
  if(!["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(printerType))
   throw Error("Profil d’imprimante laser requis.");

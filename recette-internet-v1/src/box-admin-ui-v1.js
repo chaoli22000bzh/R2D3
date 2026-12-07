@@ -82,7 +82,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  }
  const field=(name,label,value,type="text",extra="")=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
  function lanPanel(){
-  const pool=lan.pools[0],bridge=get().boxConfig.mode==="bridge";
+  const pool=lan.pools[0]??{},bridge=get().boxConfig.mode==="bridge";
   return '<section class="admin-panel"><h3>Adresse IPv4 du routeur LAN</h3>'+
    (bridge?'<p class="box-feedback" role="status">Serveur DHCP désactivé en mode Bridge. Les paramètres sont conservés pour le retour en mode Routeur.</p>':'')+
    '<form data-form="box-lan" class="box-form">'+
@@ -91,13 +91,14 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    field("prefix","Préfixe CIDR",lan.prefix,"number",'inputmode="numeric" min="1" max="30" required class="box-cidr"')+
    '<label class="box-check"><input type="checkbox" name="enabled"'+(bridge?'':checked(lan.dhcpEnabled))+'> Serveur DHCP actif</label>'+
    '<h3 class="box-span">Plage DHCP du routeur</h3>'+
-   field("start","Début de plage",pool.start,"text",'required inputmode="decimal"')+
-   field("end","Fin de plage",pool.end,"text",'required inputmode="decimal"')+
-   field("leaseSeconds","Bail (secondes)",pool.leaseSeconds,"number",'inputmode="numeric" min="60" max="2592000" required')+
-   field("dns1","DNS 1",pool.dns[0]||"")+
-   field("dns2","DNS 2",pool.dns[1]||"")+
+   field("start","Début de plage",pool.start,"text",'inputmode="decimal"')+
+   field("end","Fin de plage",pool.end,"text",'inputmode="decimal"')+
+   field("leaseSeconds","Bail (secondes)",pool.leaseSeconds??3600,"number",'inputmode="numeric" min="60" max="2592000"')+
+   field("gateway","Passerelle DHCP",pool.gateway??"","text",'inputmode="decimal"')+
+   field("dns1","DNS 1",pool.dns?.[0]||"")+
+   field("dns2","DNS 2",pool.dns?.[1]||"")+
    '</fieldset>'+
-   (!bridge?'<p class="box-note box-span">Le routeur reste l’unique serveur DHCP. Tous les PC filaires et Wi-Fi utilisent ce réseau et sa passerelle.</p>':'')+
+   (!bridge?'<p class="box-note box-span">Laissez les deux bornes de plage vides pour supprimer la plage DHCP. Passerelle et DNS facultatifs.</p>':'')+
    '<div class="form-actions box-span"><button class="primary" type="submit"'+(bridge?' disabled':'')+'>Enregistrer LAN et DHCP</button></div></form></section>';
  }
  function wanPanel(){
@@ -126,9 +127,9 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     (bridge?'<p class="box-feedback" role="status">Wi-Fi désactivé en mode Bridge. Les paramètres sont conservés pour le retour en mode Routeur.</p>':'')+
    '<label class="box-check"><input data-global-wifi type="checkbox"'+(bridge?' disabled':checked(wifi.enabled))+'> Activer le Wi-Fi</label>'+
    '<p class="box-note">La borne est reliée en interne au port LAN 5. Les clients Wi-Fi appartiennent au même LAN que les PC filaires. Aucun VLAN par SSID.</p></section>'+
-   '<section class="admin-panel"><h3>SSID ('+ssids.length+'/16)</h3>'+
+   '<section class="admin-panel"><h3>SSID ('+ssids.length+')</h3>'+
    '<div class="box-actions"><label>Réseau à configurer<select data-ssid-select'+(bridge?' disabled':'')+'>'+options(optionsSsid,ssidIndex)+'</select></label>'+
-   '<button type="button" data-action="ssid-add"'+(bridge||ssids.length>=16?' disabled':'')+'>Ajouter un SSID</button>'+
+   '<button type="button" data-action="ssid-add"'+(bridge?' disabled':'')+'>Ajouter un SSID</button>'+
    '<button type="button" data-action="ssid-remove"'+(bridge||ssids.length<=1?' disabled':'')+'>Supprimer</button></div>'+
    (sel?'<form data-form="box-ssid" class="box-form">'+
       '<fieldset class="box-span"'+(bridge?' disabled':'')+' style="display:contents">'+
@@ -201,10 +202,12 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     if(get().boxConfig.mode==="bridge"){status("Paramètres LAN et DHCP non modifiables en mode Bridge.",true);return;}
    const address=read(form,"address"),prefix=Number(read(form,"prefix"));
    const start=read(form,"start"),end=read(form,"end"),dns=[read(form,"dns1"),read(form,"dns2")].filter(Boolean);
-   if(![address,start,end,...dns].every(ipv4)){status("Adresse IPv4 ou DNS incorrect.",true);return;}
+   const enteredGateway=read(form,"gateway")||null;
+   const gateway=enteredGateway===lan.address&&lan.pools[0]?.gateway===lan.address?address:enteredGateway;
+   if(![address,...(start||end?[start,end]:[]),...(gateway?[gateway]:[]),...dns].every(ipv4)){status("Adresse IPv4 ou DNS incorrect.",true);return;}
    const next={...lan,address,prefix,dhcpEnabled:form.elements.namedItem("enabled").checked,
-    pools:[{...lan.pools[0],start,end,prefix,gateway:address,dns,
-     leaseSeconds:Number(read(form,"leaseSeconds"))}]};
+    pools:start||end?[{id:"box-lan",portId:get().boxConfig.components.router.lanPortId,...lan.pools[0],start,end,prefix,gateway,dns,
+     leaseSeconds:Number(read(form,"leaseSeconds"))}]:[]};
    const result=registry.setBoxLanConfig(id,next);
    if(result.success){lan=copy(result.lan);onChange?.();}
    status(result.message,!result.success);
@@ -260,9 +263,8 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
   const action=e.target.closest("[data-action]");if(!action)return;
   if(get().boxConfig.mode==="bridge"){status("SSID non modifiables en mode Bridge.",true);return;}
   if(action.dataset.action==="ssid-add"){
-   if(wifi.ssids.length>=16)return;
    const next=copy(wifi),n=next.ssids.length+1;
-   next.ssids.push({id:"ssid-"+(Math.max(0,...next.ssids.map(s=>Number(s.id.match(/\d+$/)?.[0])||0))+1),
+   next.ssids.push({id:"ssid-"+(next.ssids.reduce((max,s)=>Math.max(max,Number(s.id.match(/\d+$/)?.[0])||0),0)+1),
     name:"WIFI-"+String(n).padStart(2,"0"),enabled:false,security:"wpa2-personal",
     password:"",clientIsolation:false,bands:["2.4","5"]});
    const result=registry.setBoxWifiConfig(id,next);

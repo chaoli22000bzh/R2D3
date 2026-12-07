@@ -211,7 +211,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    const i=Number(button.dataset.vpnUserIndex);
    if(i<0||i>=accounts.length)return;
    if(button.dataset.vpnUserAction==="remove"){
-    
+
     accounts.splice(i,1);
    }else accounts[i].enabled=!accounts[i].enabled;
    const r=setRemoteVpnAccounts(registry,id,accounts);

@@ -28,7 +28,7 @@ function detectServer(registry,ap){
     const conf=other.dhcpServerConfig;
     const pool=conf?.pools?.filter(p=>p.portId===port.id)??[];
     if(iface&&["lan","dmz"].includes(iface.role)&&iface.mode==="static"&&
-       pool.length===1&&pool[0].gateway===iface.address&&pool[0].prefix===iface.prefix&&
+       pool.length===1&&(pool[0].gateway==null||pool[0].gateway===iface.address)&&pool[0].prefix===iface.prefix&&
        sameNet(pool[0].start,iface.address,iface.prefix)){
       const obj=createRouterDhcpCoreObject(registry,other.id);
       if(obj){
@@ -47,7 +47,7 @@ function detectServer(registry,ap){
     const svi=other.routingConfig?.interfaces?.["1"];
     const conf=other.dhcpServerConfig,pool=conf?.pools?.filter(p=>p.vlanNumber===1)??[];
     if((access||trunk)&&svi?.enabled&&pool.length===1&&
-       pool[0].gateway===svi.address&&pool[0].prefix===svi.prefix&&
+       (pool[0].gateway==null||pool[0].gateway===svi.address)&&pool[0].prefix===svi.prefix&&
        sameNet(pool[0].start,svi.address,svi.prefix)){
       const obj=createSwitchDhcpCoreObject(registry,other.id);
       if(obj){

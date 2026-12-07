@@ -77,13 +77,13 @@ try{
   assert.ok(edges.some(e=>e.ends.some(p=>p.node===box.id)&&e.ends.some(p=>p.node===internet.id)));
   assert.ok(!edges.some(e=>e.ends.some(p=>p.node===pc.id)&&e.ends.some(p=>p.node===internet.id)));
   const from=page.getByLabel("Port de départ");
-  const port=internet.ports.find(p=>!p.radio);
+  const port=internet.ports.find(p=>p.displayLabel?.includes("BOX01 / WAN1"));
   const initial=await from.locator("option").filter({hasText:"Internet / "+port.label}).first().textContent();
   assert.match(initial,/\(BOX01 \/ WAN1\)$/);
   await from.selectOption(port.id);
   const add=await page.evaluate(()=>window.archirDispatch({commandVersion:1,id:"add-internet-geometry",type:"cable.internet.add",targetId:"registry",params:{type:"ethernet-rj45"}}));
   assert.equal(add.status,"applied",JSON.stringify(add));
-  assert.match(await from.locator("option").allTextContents().then(x=>x.join(" ")),/Internet \/ RJ45_\d+ \(Libre\)/);
+  assert.match(await from.locator("option").allTextContents().then(x=>x.join(" ")),/Internet \/ RJ45 \(Libre\)/);
   assert.equal(await from.inputValue(),port.id);
   const rename=await page.evaluate(({id})=>window.archirDispatch({commandVersion:1,id:"rename-neighbor",type:"asset.update",targetId:id,params:{info:{name:"BOX-RENOMMÉE"}}}),box);
   assert.equal(rename.status,"applied",JSON.stringify(rename));

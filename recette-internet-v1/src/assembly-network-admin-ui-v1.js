@@ -29,14 +29,14 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
    const assets=registry.listAssets(),mapping=assembly.query({type:"network.projection"}).mapping;
    const sourceValue=source.value,targetValue=destination.value;
    const byId=new Map(assets.map(asset=>[asset.id,asset]));
-   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur"))
+   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur"))
     .sort((left,right)=>byAssetName(byId.get(left.assetId),byId.get(right.assetId))).map(m=>{
     const asset=assets.find(x=>x.id===m.assetId),port=asset.ports.find(p=>p.id===m.portId);
     return new Option(asset.name+" / "+(port?.name??m.portId),JSON.stringify([m.assetId,m.portId]));
    });
    source.replaceChildren(new Option("Choisir une interface",""),...options);
    source.value=options.some(o=>o.value===sourceValue)?sourceValue:"";
-   const targets=mapping.filter(m=>m.assetId===a.id&&m.medium==="ethernet-rj45"&&!m.configurationDeferred).map(m=>new Option(a.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId));
+   const targets=mapping.filter(m=>m.assetId===a.id&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred).map(m=>new Option(a.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId));
    destination.replaceChildren(new Option("Choisir une interface",""),...targets);
    destination.value=targets.some(o=>o.value===targetValue)?targetValue:targets.length===1?targets[0].value:"";
   }

@@ -1,4 +1,4 @@
-import {assetIcon} from "./archir-icons-v1.js?v=1.0.6";
+import {assetIcon} from "./archir-icons-v1.js?v=1.0.8";
 
 /* Projection physique uniquement. Les groupes d'appareils ne prouvent pas la continuité port à port. */
 export function projectPhysicalPark(assembly){
@@ -12,7 +12,7 @@ export function projectPhysicalPark(assembly){
  for(const p of points){
   const id=p.assetId??p.infrastructureId??p.internetId;
   if(!portsByOwner.has(id))portsByOwner.set(id,[]);
-  portsByOwner.get(id).push({id:p.portId,label:p.portName});
+  portsByOwner.get(id).push({id:p.portId,label:p.portName,...(p.displayLabel?{displayLabel:p.displayLabel}:{})});
  }
  const ports=a=>portsByOwner.get(a.id)??[];
  const cloudPoint=points.find(p=>p.internetId);
@@ -26,7 +26,7 @@ export function projectPhysicalPark(assembly){
     !a.ports.some(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type));
    return {id:a.id,name:a.name,kind:"asset",icon,usbOnly,switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
     boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profile),
-    profile,status:a.status,place:placeById.get(a.placeId)??"",ports:ports(a)};
+    profile,status:a.status,placeId:a.placeId,place:placeById.get(a.placeId)??"",ports:ports(a)};
   }),
   ...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:placeById.get(a.placeId)??"",ports:ports(a)})),
   ...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:ports(a)})),
@@ -132,9 +132,17 @@ export function projectActivePark(assembly){
   }
   for(const a of boxes)edges.push({id:"internet:"+a.id,kind:"internet",cableIds:[],ends:[{node:a.id,port:a.boxConfig.ports.wanPortId,label:"WAN"},{node:internetId,port:null,label:"Internet"}]});
  }
+ const cloud=nodes.find(n=>n.kind==="internet");
+ if(cloud&&!internetAttachments(nodes,edges).length)nodes.splice(nodes.indexOf(cloud),1);
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
- return {nodes,edges,groups,physicalEdges:full.edges,allNodes:[...nodes,...full.nodes.filter(n=>!ids.has(n.id)&&n.kind!=="internet")],looseCables:full.edges.filter(e=>e.ends.some(p=>!p.port))};
+ return {nodes,edges,groups,physicalEdges:full.edges,allNodes:[...nodes,...(cloud&&!nodes.includes(cloud)?[cloud]:[]),...full.nodes.filter(n=>!ids.has(n.id)&&n.kind!=="internet")],looseCables:full.edges.filter(e=>e.ends.some(p=>!p.port))};
+}
+
+export function internetAttachments(nodes,edges){
+ const cloud=nodes.find(n=>n.kind==="internet");
+ return cloud?edges.flatMap(({ends:[a,b]})=>a.node===cloud.id&&b.node!==cloud.id?[[a,b]]:
+  b.node===cloud.id&&a.node!==cloud.id?[[b,a]]:[]):[];
 }
 
 export function switchProfileLevel(a){const c=a.networkCapabilities??[];return !a.boxConfig&&c.includes("ethernet-switching")?(c.includes("inter-vlan-routing")?"L3":c.includes("vlan")?"L2":"0"):null;}
@@ -144,7 +152,9 @@ export function projectSemanticZoom(model,level){
  if(level==="detail")return model;
  const byId=new Map(model.nodes.map(n=>[n.id,n])),adj=new Map(model.nodes.map(n=>[n.id,new Set()]));
  for(const e of model.edges){const [a,b]=e.ends.map(p=>p.node);if(a!==b){adj.get(a).add(b);adj.get(b).add(a);}}
- const infrastructure=n=>n.kind==="internet"||n.boundary||n.switchLevel!=null||n.accessPoint;
+ const internet=new Set(model.nodes.filter(n=>n.kind==="internet").map(n=>n.id));
+ const direct=new Set(model.edges.filter(e=>e.ends.some(p=>internet.has(p.node))).flatMap(e=>e.ends.map(p=>p.node).filter(id=>!internet.has(id))));
+ const infrastructure=n=>direct.size>=2&&direct.has(n.id)||n.kind==="internet"||n.boundary||n.switchLevel!=null||n.accessPoint;
  const preserve=infrastructure;
  const buckets=[],seen=new Set();
  const degree=new Map(model.nodes.map(n=>[n.id,0]));
