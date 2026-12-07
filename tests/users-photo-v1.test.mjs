@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createUsers} from "../src/users-core-v1.js";
+import {validateUsersPhoto} from "../src/users-photo-v1.js";
+// WebP 1x1, conteneur statique ; les pixels sont aussi testés par le navigateur.
+const photo="data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+const person={firstName:"Julie",lastName:"Martin"};
+test("U10 : absence, ajout, remplacement, retrait, lecture stable",()=>{const e=createUsers(),id=e.addUser(person);assert.equal(e.getPhoto(id),null);e.updateUser(id,{photo});assert.equal(e.getPhoto(id),photo);e.updateUser(id,{photo:null});assert.equal(e.getPhoto(id),null);e.updateUser(id,{photo});assert.equal(e.getPhoto(id),photo)});
+test("U10 : ancienne sauvegarde, cycle de vie, relations, export et reset",()=>{const e=createUsers({adapters:{listAssets:()=>[{id:"pc",label:"PC"}]}}),s=e.addService("Support"),id=e.addUser({...person,serviceIds:[s.id],assetIds:["pc"]});const old=e.exportState();delete old.users[0].photo;const f=createUsers({initialState:old});assert.equal(f.getPhoto(id),null);f.updateUser(id,{photo});f.updateUser(id,{phone:"123"});f.setActive(id,false);f.setActive(id,true);assert.equal(f.getPhoto(id),photo);assert.deepEqual(f.getUser(id).assetIds,["pc"]);assert.deepEqual(f.getUser(id).serviceIds,[s.id]);const g=createUsers({savedState:JSON.parse(JSON.stringify(f.exportState()))});assert.equal(g.getPhoto(id),photo);g.updateUser(id,{photo:null});assert.equal(f.getPhoto(id),photo);f.reset();assert.equal(f.getPhoto(id),null)});
+test("U10 : refus atomique des données invalides",()=>{const e=createUsers(),id=e.addUser({...person,photo}),before=e.exportState();for(const bad of ["https://example.test/a.webp","data:image/png;base64,AAAA","data:image/webp;base64,AAAA",photo.slice(0,-4),photo+"AAAA",42]){assert.throws(()=>validateUsersPhoto(bad));assert.throws(()=>e.updateUser(id,{photo:bad}));assert.throws(()=>e.restore({...before,users:[{...before.users[0],photo:bad}]}));assert.deepEqual(e.exportState(),before)}});
