@@ -4,7 +4,7 @@ export function mountUsers({root,engine}){
  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n};
  const button=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=()=>guard(fn);return b};
  const guard=fn=>{try{notice.textContent="";fn()}catch(e){notice.textContent=e.message}};
- const field=(label,input)=>{const l=el("label");l.append(el("span",label),input);return l};
+ const field=(label,input)=>{const l=el("label");input.setAttribute("aria-label",label);l.append(el("span",label),input);return l};
  const input=(value="",type="text")=>{const n=el("input");n.type=type;n.value=value;return n};
  const notice=el("p");notice.setAttribute("role","status");notice.className="users-notice";
  const panel=el("section"),list=el("div"),search=input("", "search"),filter=el("select");
