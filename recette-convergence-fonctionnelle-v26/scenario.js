@@ -64,10 +64,24 @@ export function makeConvergenceScenario(identityTemplate) {
   required(registry.setVolumeReader(host.id,volume.id,"C"));
   required(registry.writeVolumeFile(host.id,"C","rapport.pdf"));
  }
+ const mailPorts=required(registry.addExtension(sw.id,{type:"ethernet-rj45",prefix:"MAIL",start:1,count:2})).ports;
+ const mailServer=required(registry.createAsset(pc.profileId,{name:"SRV-MAIL01"})).asset;
+ const dnsServer=required(registry.createAsset(pc.profileId,{name:"SRV-DNS01"})).asset;
+ for(const [index,server] of [mailServer,dnsServer].entries()){
+  required(registry.setAssetField(server.id,"type_ordinateur","Serveur"));
+  required(registry.setAssetInterfaceIpv4(server.id,server.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(30+index),prefix:24,gateway:null,dns:[]}));
+  const cable=required(registry.createCable()).cable;
+  required(registry.connectCableEnd(cable.id,0,server.ports[0].id));
+  required(registry.connectCableEnd(cable.id,1,mailPorts[index].id));
+ }
+ required(registry.setAssetDnsServerConfig(dnsServer.id,{assetId:dnsServer.id,enabled:true,zones:[{domain:"atelier.test",records:["smtp","imap","pop"].map(service=>({name:service+".atelier.test",type:"A",value:"192.168.10.30"}))}]}));
+ for(const [index,[,host]] of hosts.slice(0,2).entries())required(registry.setAssetInterfaceIpv4(host.id,host.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(20+index),prefix:24,gateway:null,dns:["192.168.10.31"]}));
+ const accounts=["julie","accueil"].map(login=>{const email=login+"@atelier.test";return {email,type:"imap",settings:{incomingHost:"imap.atelier.test",incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:"demo-mail-"+login,outgoingHost:"smtp.atelier.test",outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:"demo-mail-"+login}};});
+ const mail={outlook:true,servers:[{assetId:mailServer.id,portId:mailServer.ports[0].id,hostNames:["smtp.atelier.test"],scenario:{accounts,messages:[]}}],sources:[],smtpConfig:{},receivers:hosts.slice(0,2).map(([,a],index)=>({assetId:a.id,portId:a.ports[0].id,serverId:mailServer.id,email:accounts[index].email}))};
  const ids = new Map(hosts.map(([original,host])=>[original,host.id]));
  const identityScenario = JSON.parse(JSON.stringify(identityTemplate),(_key,value)=>ids.get(value)??value);
  return {
-  ...base, registry:registry.exportState(),storage:{spaces:[]},
+  ...base, registry:registry.exportState(),storage:{spaces:[]},mail,
   identity:{
    scenario:identityScenario,
    machines:hosts.map(([,a],index)=>({assetId:a.id,portId:a.ports[0].id,kind:index<2?"computer":"server"})),
