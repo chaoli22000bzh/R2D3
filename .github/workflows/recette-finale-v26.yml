@@ -1,0 +1,96 @@
+name: Recette finale V26
+on:
+  push:
+    branches: [recette/v26-finale]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tests R2D3
+        run: npm test
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: R2D3
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: 6bbe295aa67fcf4bd782447029153c490821aee8
+          path: identity-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - working-directory: R2D3
+        run: node tests/convergence-a34.mjs native ../identity-source
+      - working-directory: R2D3
+        env:
+          IDENTITY_ACCESS_SOURCE_ROOT: ../identity-source/identity-access-v1
+        run: node --test tests-integration/identity-access.test.mjs
+  lab-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: R2D3
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: bdf991e276f261330560a36d80370f6c460d3c3c
+          path: C2-Lab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Convergence des distributions
+        working-directory: R2D3
+        run: node tests/convergence-a34.mjs lab ../C2-Lab
+      - name: Tests Node C2-Lab
+        working-directory: C2-Lab
+        env:
+          R2D3_SOURCE_ROOT: ${{ github.workspace }}/R2D3
+        run: node --experimental-default-type=module --test tests/*.test.mjs r2d3-v1/*.test.mjs vpn-app-v1/scenario.test.mjs identity-access-v1/tests/*.test.mjs identity-access-v1/tests/integration-real.mjs
+  chromium:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: bdf991e276f261330560a36d80370f6c460d3c3c
+          path: c2-lab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tests/convergence-a34.mjs lab c2-lab
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Démarrer les serveurs locaux
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory c2-lab > /tmp/lab-http.log 2>&1 &
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory . > /tmp/r2d3-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/r2d3-v1/ > /dev/null && curl -fsS http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Banc commun V1.0.2 (Parc, Users, D3, scanner, ARP)
+        env:
+          CONVERGENCE_URL: http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html
+        run: node tests/browser-convergence-v26.mjs
+      - name: Outils réseau autonomes
+        run: node tests/browser-network-tools-v26.mjs
+      - name: Socle réseau
+        run: node tests/browser-smoke.mjs
+      - name: StorageCore V2
+        run: node tests/browser-storage-v2.mjs
+      - name: Parc assemblé
+        run: node tests/browser-assembly-park.mjs
