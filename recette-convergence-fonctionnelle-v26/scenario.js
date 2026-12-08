@@ -58,6 +58,12 @@ export function makeConvergenceScenario(identityTemplate) {
    required(registry.connectCableEnd(cable.id,1,extension[index-1].id));
   }
  }
+ for(const [,host] of hosts.slice(0,2)){
+  const disk=required(registry.addAssetComponent(host.id,"disk",{type:"SSD NVMe",capaciteGo:1000})).component;
+  const volume=required(registry.applyStorageLayout(host.id,"create",{supportId:disk.id,startMB:0,name:"Windows",capacity:100,unit:"Go"})).volume;
+  required(registry.setVolumeReader(host.id,volume.id,"C"));
+  required(registry.writeVolumeFile(host.id,"C","rapport.pdf"));
+ }
  const ids = new Map(hosts.map(([original,host])=>[original,host.id]));
  const identityScenario = JSON.parse(JSON.stringify(identityTemplate),(_key,value)=>ids.get(value)??value);
  return {
