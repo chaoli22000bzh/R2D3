@@ -187,6 +187,7 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.equal(reconnected.success,true);
  assert.deepEqual(reconnected.rows,result.rows);
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
+ assert.equal(assembly.query({type:"network.arpTable",sourceId:client.id,sourcePortId:clientPort.id}).entries.find(e=>e.address==="192.168.10.20")?.mac,peerMac.toLowerCase());
 });
 
 test("Scanner : interface choisie et réseaux isolés avec IPv4 identiques",()=>{
