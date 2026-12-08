@@ -1,15 +1,21 @@
+import {projectActivePark} from "./archir-core-v1.js";
+import {observeArchirIpv4} from "./archir-ipv4-v1.js";
+import {observeArchirEthernet} from "./archir-ethernet-v1.js";
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3.0";
-import {createEngine,restoreEngine} from "./r2d3-core.js?v=1.3.0";
-import {requestDirectDhcpCandidate,assemblyDhcpTransport} from "./assembly-network-dhcp-v1.js?v=1.3.0";
+import {createEngine,restoreEngine,ipv4ToInt} from "./r2d3-core.js?v=1.3.0";
+import {requestDirectDhcpCandidate,observeDirectDhcp,assemblyDhcpTransport,assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js?v=1.3.0";
 
 import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
+import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.0";
 import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
+import {observeCellularInternet,assemblyInterfaceIp} from "./assembly-internet-transport-v1.js";
+import {publicIpv4} from "./internet-addressing-v1.js";
 import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
 import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
@@ -23,7 +29,7 @@ import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
-const printerIds=reg=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>p.type==="ethernet-rj45")).map(a=>a.id);
+const printerIds=(reg,{legacy=false}={})=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre",...(legacy?[]:["wifi"])].includes(p.type))).map(a=>a.id);
 function printStateFor(reg,previous={}){
  return Object.fromEntries(printerIds(reg).map(id=>[id,createPrintServiceV1({registry:reg,printerAssetId:id,saved:previous[id]}).exportState()]));
 }
@@ -78,8 +84,32 @@ function validateRegistry(raw){
 }
 // La restauration réseau conserve les identités MAC du registre et refuse
 // toute divergence. Les projections préproduction sans MAC ne sont plus migrées.
-function restoreAssemblyNetwork(projection,saved){
- return restoreEngine(projection.scenario,saved).exportState();
+function restoreAssemblyNetwork(projection,saved,registry,validate,newInternetObjects){
+ const next=projection.scenario;
+ const sameKeys=(map,list)=>obj(map)&&JSON.stringify(Object.keys(map).sort())===JSON.stringify(list.map(o=>o.id).sort());
+ const fibreIds=new Set(projection.mapping.filter(m=>m.medium==="ethernet-fibre").map(m=>m.objectId));
+ const priorInternet=newInternetObjects.size?{...next,objects:next.objects.filter(o=>!newInternetObjects.has(o.id))}:next;
+ const withoutFibre={...priorInternet,objects:priorInternet.objects.filter(o=>!fibreIds.has(o.id)),
+  links:next.links.filter(l=>!l.endpoints.some(e=>fibreIds.has(e.objectId)))};
+ const preFibre=fibreIds.size&&sameKeys(saved.objectsById,withoutFibre.objects)&&sameKeys(saved.linksById,withoutFibre.links);
+ const prior=preFibre?withoutFibre:priorInternet;
+ const mapping=projection.mapping.filter(m=>!preFibre||!fibreIds.has(m.objectId));
+ // Un ancien WAN routeur en mode DHCP était projeté comme port d'infrastructure,
+ // sans configuration ni bail. La migration n'accepte que cette ancienne forme.
+ const preWan=new Set(mapping.filter(m=>{
+  const iface=registry.getAsset(m.assetId)?.routerConfig?.interfaces?.[m.portId];
+  const old=saved.objectsById?.[m.objectId]?.config;
+  return iface?.role==="wan"&&iface.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
+ }).map(m=>m.objectId));
+ if(!preFibre&&!preWan.size&&!newInternetObjects.size)return restoreEngine(next,saved).exportState();
+ const previous={...prior,objects:prior.objects.map(o=>{
+  if(!preWan.has(o.id))return o;
+  const {ipv4,networkOptions,...config}=o.config;
+  return {...o,config};
+ })};
+ const old=restoreEngine(previous,saved).exportState();
+ validate(registry,{...projection,scenario:previous,mapping:mapping.map(m=>preWan.has(m.objectId)?{...m,configurationDeferred:true}:m)},old);
+ return reconcileAssemblyNetwork({previousScenario:previous,previousState:old,nextScenario:next});
 }
 export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
@@ -88,6 +118,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const definition=copy(scenario);
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
+ const newInternetObjects=new Set();
  let restoredNetwork,restoredPrint,restoredStorage,restoredScan,printVersion=false,scanVersion=false;
  const storageEnabled=own(definition,"storage"),identityEnabled=own(definition,"identity");
  let restoredIdentity,restoredSmb,restoredMail,restoredSmtp;
@@ -116,6 +147,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
        (own(a,"author")&&(!exact(a.author,["accountId","label"])||typeof a.author.accountId!=="string"||typeof a.author.label!=="string")))))throw Error("Structure de journal de numérisation V6 inattendue.");
   }
   registry=validateRegistry(s.modules.registry);
+  const savedPorts=new Set(s.modules.registry.internet?.ports.map(p=>p.id));
+  for(const port of registry.getInternet().ports)
+   if(!savedPorts.has(port.id))newInternetObjects.add(port.id+"/internet-dhcp");
   if(s.schemaVersion>=2){
    if(!obj(s.modules.network))throw Error("État réseau manquant");
    restoredNetwork=s.modules.network;
@@ -124,7 +158,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(!obj(s.modules.print))throw Error("État impression manquant");
    restoredPrint=s.modules.print;printVersion=true;
    const expected=printerIds(registry).sort();
-   if(JSON.stringify(Object.keys(restoredPrint).sort())!==JSON.stringify(expected))throw Error("Instances impression incohérentes");
+   const actual=JSON.stringify(Object.keys(restoredPrint).sort());
+   // Les anciennes sauvegardes ne créaient aucune file pour les imprimantes Wi-Fi seules.
+   const legacy=JSON.stringify(printerIds(registry,{legacy:true}).sort());
+   if(actual!==JSON.stringify(expected)&&actual!==legacy)throw Error("Instances impression incohérentes");
   }else if(own(s.modules,"print"))throw Error("État impression inattendu");
   if(s.schemaVersion>=4){
    if(!storageEnabled||!obj(s.modules.storage))throw Error("État USB incompatible");
@@ -149,7 +186,28 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   for(const key of s.appliedCommandIds)applied.add(key);
  }
  let projection=projectAssemblyNetwork(registry,definition);
- let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork);
+ let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork,registry,validateDirectState,newInternetObjects);
+ function mirrorDhcp(assetId,portId,configuration){
+  return registry.getAsset(assetId)?.boxConfig?registry.syncBoxWanLease(assetId,portId,configuration):
+   registry.setAssetInterfaceIpv4(assetId,portId,configuration);
+ }
+ function acquireInternet(state,project,commandId,eligible){
+  let next=state;
+  const fixed=registry.getInternet().ports.length>0;
+  const implicit=new Set(registry.listAssets().filter(a=>a.boxConfig?.wanDomain).map(a=>a.boxConfig.ports.wanPortId));
+  for(const m of project.mapping){
+   if(!eligible(m)||next.objectsById[m.objectId]?.config.ipv4?.mode!=="dhcp"||m.administrativeStatus!=="En service")continue;
+   if(!fixed&&m.medium!=="cellular"&&!implicit.has(m.portId))continue;
+   const o=observeDirectDhcp(registry,m.assetId,m.portId);
+   if(o.kind!=="internet_wan"||next.objectsById[m.objectId].config.ipv4.lease?.serverId===o.serverId)continue;
+   const acquired=requestDirectDhcpCandidate({registry,projection:project,state:next,assetId:m.assetId,portId:m.portId,commandId:commandId+"/"+m.objectId});
+   if(!acquired.success)throw Error(acquired.code);
+   next=acquired.state;
+   const mirror=mirrorDhcp(m.assetId,m.portId,acquired.configuration);
+   if(!mirror.success)throw Error(mirror.message);
+  }
+  return next;
+ }
  // Import atomique des baux historiques, avant publication du parc.
  // Le temps restant est transposé sur l'horloge commune sans renouvellement.
  let migratedLegacy=false;
@@ -172,7 +230,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    if(!target?.config.ipv4||target.config.ipv4.mode!=="dhcp"||port?.ipv4?.mode!=="dhcp"||
       entry.lease.serverId!==box.id+"/router"||entry.lease.start>legacy.clock||
-      !network.objectsById[serverId]||port.ipv4.address!==entry.address||
+      (!network.objectsById[serverId]&&box.boxConfig.lan.pools.length>0)||port.ipv4.address!==entry.address||
       target.config.ipv4.lease)
     throw Error("Bail DHCP historique non migrable : "+key);
    if(Object.values(network.objectsById).some(o=>o.config.ipv4?.lease?.serverId===serverId&&o.config.ipv4.address===entry.address))
@@ -195,13 +253,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   migratedLegacy=true;
  }
  if(migratedLegacy)network=restoreEngine(projection.scenario,network).exportState();
+ if(restoredNetwork===undefined)network=acquireInternet(network,projection,"internet-init",()=>true);
  // A2.3.1 : seules les mutations DHCP directes effectivement raccordées
  // peuvent différer de la projection initiale. Vérification avant publication.
  function validateDirectState(reg,proj,state){
   const expected=createEngine(proj.scenario).exportState();
   const fail=()=>{throw Error("État réseau incohérent avec le registre");};
   if(JSON.stringify(state.linksById)!==JSON.stringify(expected.linksById)||
-     Object.keys(state.domainState).some(k=>!["dnsCaches","dnsLastResults"].includes(k))||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
+     Object.keys(state.domainState).some(k=>!["dnsCaches","dnsLastResults","arpCaches"].includes(k))||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
   const used=new Set();
   for(const [key,base] of Object.entries(expected.objectsById)){
    const actual=state.objectsById[key],ip=actual?.config.ipv4;
@@ -226,6 +285,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(used.has(k))fail();used.add(k);
     }else if(state.runtime[key]?.dhcpStatus==="apipa"){
      if(!ip.address?.startsWith("169.254.")||ip.prefix!==16||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
+    }else if(state.runtime[key]?.dhcpStatus==="apipa-exhausted"){
+     if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
     }else if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length||
        (state.runtime[key]!==undefined&&JSON.stringify(state.runtime[key])!==JSON.stringify({dhcpStatus:"released"})))fail();
     normalized.config.ipv4=base.config.ipv4;
@@ -271,17 +332,68 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
+ function commonReach(source,target,options){
+  if(options?.targetVpnAddress!==undefined&&source&&target){
+   const tunnel=vpnEngine().reach(source,target,options);
+   return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})};
+  }
+  const direct=observeAssemblyIp(registry,source,target,options);
+  if(!source||!target)return direct;
+  const domain=assemblyLinkLocalDomain(registry,projection);
+  if(domain({sourceId:source.objectId,targetId:target.objectId})===true)return direct;
+  const tunnel=vpnEngine().reach(source,target,options);
+  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})}:direct;
+ }
+ function virtualEndpoint(source,address){
+  const virtual=source?vpnEngine().resolveVirtualAddress(source,address):null;
+  if(!virtual)return null;
+  const local=assemblyLinkLocalDomain(registry,projection);
+  const localPhysical=projection.mapping.some(m=>assemblyInterfaceIp(registry,m)?.address===address&&
+   local({sourceId:source.objectId,targetId:m.objectId})===true);
+  if(localPhysical)return {result:{status:"ok",success:false,reason:"Adresse IPv4 locale et VPN ambiguë"}};
+  return virtual;
+ }
+ // Addressed requests must prove the real endpoint, not silently use its
+ // physical address or a different session with the same virtual IPv4.
+ function addressedReach(source,target,address,options={}){
+  if(!source||!target)return {status:"unavailable",success:false,reason:"Interface introuvable"};
+  const physical=assemblyInterfaceIp(registry,target)?.address;
+  const virtual=virtualEndpoint(source,address);
+  if(virtual){
+   if(!virtual.target||virtual.target.assetId!==target.assetId||virtual.target.portId!==target.portId)
+    return {status:"ok",success:false,reason:virtual.result?.reason??"Adresse VPN non attribuée à cette destination"};
+   return commonReach(source,target,{...options,targetVpnAddress:address});
+  }
+  if(physical!==address)return {status:"ok",success:false,reason:"Adresse IPv4 non attribuée à cette destination"};
+  const resolved=resolveAddressTarget(source,address);
+  if(!resolved.target||resolved.target.assetId!==target.assetId||resolved.target.portId!==target.portId)
+   return resolved.failure??{status:"ok",success:false,reason:"Identité IPv4 distante incorrecte"};
+  return commonReach(source,target,options);
+ }
+ function serviceAddress(source,target){
+  const session=vpnEngine().sessionInfo(target.assetId);
+  if(!session)return undefined;
+  const virtual=virtualEndpoint(source,session.vpnAddress);
+  return virtual?.target?.assetId===target.assetId&&virtual.target.portId===target.portId?session.vpnAddress:undefined;
+ }
  function dnsEngine(){
-  return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
+  return restoreEngine(projection.scenario,network,{resolveVpnEndpoint:({sourceId,address})=>{
+    const source=projection.mapping.find(m=>m.objectId===sourceId),virtual=virtualEndpoint(source,address);
+    if(!virtual){
+     const targets=projection.mapping.filter(m=>assemblyInterfaceIp(registry,m)?.address===address);
+     if(targets.length<2)return null;
+     const resolved=resolveAddressTarget(source,address);
+     return resolved.target?{targetId:resolved.target.objectId}:{failure:resolved.failure};
+    }
+    const target=virtual.target&&projection.mapping.find(m=>m.assetId===virtual.target.assetId&&m.portId===virtual.target.portId);
+    return target?{targetId:target.objectId}:{failure:virtual.result};
+   },observeIpReachability:({sourceId,targetId,targetAddress})=>{
      const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
-     if(!x||!y||!["ethernet-rj45","wifi"].includes(x.medium)||!["ethernet-rj45","wifi"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
+     if(!x||!y||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(x.medium)||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
       return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
      if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
       return {status:"ok",success:false,reason:"Équipement hors service"};
-     const direct=observeAssemblyIp(registry,x,y);
-     if(direct.success)return direct;
-     const tunnel=vpnEngine().reach(x,y);
-     return tunnel?{status:"ok",success:true,reason:tunnel.reason??tunnel.message}:direct;
+     return targetAddress!==undefined?addressedReach(x,y,targetAddress,{icmp:false}):commonReach(x,y,{icmp:false});
     },effectiveDnsServers:({sourceId,configured})=>{
      const source=projection.mapping.find(m=>m.objectId===sourceId);
      return source?vpnEngine().effectiveDns(source,configured):configured;
@@ -289,6 +401,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  }
  function printEngine(target,saved,observeIpReachability){
   return createPrintServiceV1({registry,printerAssetId:target,saved,observeIpReachability});
+ }
+ function resolveAddressTarget(source,address){
+  const failed=(status,reason,conflict=false)=>({failure:{status,success:false,...(conflict?{conflict:true}:{}),reason}});
+  if(ipv4ToInt(address)===null)return failed("unavailable","Adresse IPv4 invalide");
+  if(!source)return failed("unavailable","Interface source indisponible");
+  const targets=projection.mapping.filter(m=>(assemblyInterfaceIp(registry,m)?.address??network.objectsById[m.objectId]?.config.ipv4?.address)===address);
+  if(publicIpv4(address)&&targets.length>1)return failed("ok","Destination publique ambiguë",true);
+  const local=assemblyLinkLocalDomain(registry,projection);
+  const candidates=targets.filter(m=>local({sourceId:source.objectId,targetId:m.objectId})===true);
+  if(candidates.length>1)return failed("ok","Conflit d'adresse IPv4 sur le réseau local",true);
+  const declared=candidates.length===0&&targets.length>1?targets.filter(m=>vpnEngine().declaredDestination(source,m,address)):[];
+  if(declared.length>1)return failed("ok","Plusieurs destinations VPN déclarées pour cette IPv4",true);
+  const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:declared.length===1?declared[0]:null;
+  return target?{target}:failed("unavailable","Destination IPv4 non déterminée");
  }
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
@@ -363,10 +489,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "warranty.list":return {status:"ok",types:registry.listWarrantyTypes()};
    case "profile.list":return {status:"ok",profiles:registry.listProfiles()};
    case "cable.list":return {status:"ok",cables:registry.listCables()};
+   case "internet.object":return {status:"ok",internet:registry.getInternet()};
    case "cable.points":return {status:"ok",points:registry.listCablePoints()};
    case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
    case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
    case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
+   case "archir.ethernet":{
+    const {domains,links,wifi,ssids}=observeArchirEthernet(registry);
+    return {status:"ok",domains,links,wifi,ssids};
+   }
+   case "archir.ipv4":return {status:"ok",...observeArchirIpv4(registry,vpnEngine().tunnels(),projectActivePark({query,getSnapshot}))};
    case "network.projection":return {status:"ok",...copy(projection)};
    case "network.snapshot":return {status:"ok",state:copy(network)};
    case "network.notifications":return observeWindowsConflictNotice(registry,q.targetId);
@@ -377,34 +509,75 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(m.administrativeStatus!=="En service")return {status:"unavailable"};
     return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
    }
+   case "network.vpn.links":return {status:"ok",links:vpnEngine().links()};
+   case "network.vpn.tunnels":return {status:"ok",tunnels:vpnEngine().tunnels()};
    case "network.vpn.remote.status":return vpnEngine().status(q.clientId);
    case "network.vpn.remote.ping":return vpnEngine().remote(q);
    case "network.vpn.site.ping":return vpnEngine().site(q);
    case "network.applicationReachability":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","wifi"].includes(source.medium)||!["ethernet-rj45","wifi"].includes(target.medium))return {status:"unknown"};
+    if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(target.medium))return {status:"unknown"};
     if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"unreachable"};
-    return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
+    let targetAddress=q.targetVpnAddress??q.targetAddress;
+    if(targetAddress===undefined){
+     const session=vpnEngine().sessionInfo(target.assetId);
+     if(session){
+      const virtual=virtualEndpoint(source,session.vpnAddress);
+      if(virtual?.target?.assetId===target.assetId&&virtual.target.portId===target.portId)targetAddress=session.vpnAddress;
+      else if(virtual&&!virtual.target)return {status:"unreachable"};
+     }
+    }
+    return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service,
+     ...(targetAddress===undefined?{}:{targetAddress})});
    }
    case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
+   case "network.cellular.status":{
+    const a=registry.getAsset(q.targetId),v=a?.cellularConfig?.[q.portId];
+    if(!a?.ports.some(p=>p.id===q.portId&&p.type==="cellular"))return {status:"unavailable",connected:false};
+    const configuration=registry.listAssetNetworkInterfaces(a.id).find(p=>p.id===q.portId)?.ipv4??null;
+    return {status:"ok",sim:v?.sim??null,active:v?.active??false,
+     connected:observeCellularInternet(registry,a.id,q.portId),configuration};
+   }
    case "network.box.wan":return {configuration:registry.getBoxWanEffective(q.targetId)};
    case "network.internet":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
-    return observeAssemblyInternet(registry,source,q,definition.internetServices);
+    return observeAssemblyInternet(registry,source,q,definition.internetServices,(target,service)=>
+     query({type:"network.applicationService",targetId:target.assetId,portId:target.portId,service}),
+     (target,port,protocol)=>observeAssemblyPat(registry,projection,{...q,gatewayId:target.assetId,wanAddress:q.targetAddress,port,protocol},dnsEngine()));
    }
    case "network.layer2":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId),target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    if(!source||!target||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45")return {status:"unavailable",success:false};
-    return observeAssemblyLayer2(registry,source.portId,target.portId);
+    if(!source||!target||!["ethernet-rj45","ethernet-fibre","wifi"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(target.medium))return {status:"unavailable",success:false};
+    // Un client Wi-Fi entre dans le domaine L2 par le VLAN de son SSID associé.
+    const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
+    const broken=paths.find(p=>!p.success);
+    if(broken)return broken;
+    if(paths.every(p=>p.association)&&paths[0].association.apId===paths[1].association.apId&&paths[0].association.ssidId===paths[1].association.ssidId&&paths[0].association.clientIsolation)
+     return {status:"ok",success:false,reason:"Isolation des clients Wi-Fi"};
+    return observeAssemblyLayer2(registry,paths[0].endpoint,paths[1].endpoint);
+   }
+   case "network.arpTable":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    if(!source)return {status:"unavailable",entries:[]};
+    return restoreEngine(projection.scenario,network).query({type:q.type,sourceId:source.objectId});
+   }
+   case "network.pingAddress":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const virtual=virtualEndpoint(source,q.address);
+    if(virtual)return virtual.result;
+    const resolved=resolveAddressTarget(source,q.address);
+    if(!resolved.target)return resolved.failure;
+    const target=resolved.target;
+    if(target.objectId===source.objectId)return {status:"ok",success:source.administrativeStatus==="En service",reason:"Adresse IPv4 locale"};
+    return query({type:"network.ping",sourceId:source.assetId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId});
    }
    case "network.ping":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
-    const direct=observeAssemblyIp(registry,source,target);
-    if(direct.success||!source||!target)return direct;
-    const tunnel=vpnEngine().reach(source,target);
-    return tunnel?{status:"ok",success:true,reason:tunnel.reason??tunnel.message}:direct;
+    if(q.targetVpnAddress!==undefined)return commonReach(source,target,{targetVpnAddress:q.targetVpnAddress});
+    if(q.targetAddress!==undefined)return addressedReach(source,target,q.targetAddress);
+    return commonReach(source,target);
    }
    case "network.dns.cache":
    case "network.dns.lastResult":{
@@ -559,14 +732,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!own(printState,target))break;
     if(c.type==="print.submit"){
      if(!id(p.sourceAssetId)||p.sourceAssetId===target||!id(p.sourcePortId)||!id(p.targetPortId)||
-      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","wifi"].includes(m.medium)&&!m.configurationDeferred)||
-      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&m.medium==="ethernet-rj45"&&!m.configurationDeferred))break;
+      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium)&&!m.configurationDeferred)||
+      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred))break;
     }else if(c.type==="print.setEnabled"&&typeof p.enabled!=="boolean")break;
     else if(c.type==="print.release"&&(!id(p.jobId)||typeof p.pin!=="string"))break;
     else if(c.type==="print.retry"&&!id(p.jobId))break;
     else if(c.type==="print.advance"&&Object.keys(p).length)break;
     run=()=>{
-     const spool=printEngine(target,printState[target],()=>query({type:"network.ping",sourceId:p.sourceAssetId,sourcePortId:p.sourcePortId,targetId:target,targetPortId:p.targetPortId}));
+     const spool=printEngine(target,printState[target],()=>{
+      const source=projection.mapping.find(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId);
+      const dest=projection.mapping.find(m=>m.assetId===target&&m.portId===p.targetPortId);
+      if(!source||!dest)return {status:"unavailable",success:false,reason:"Interface d'impression indisponible"};
+      const address=p.targetVpnAddress??p.targetAddress??serviceAddress(source,dest);
+      return address===undefined?commonReach(source,dest):addressedReach(source,dest,address);
+     });
      const native=c.type==="print.submit"?spool.submit(p):c.type==="print.release"?spool.release(p.jobId,p.pin):c.type==="print.retry"?spool.retry(p.jobId):c.type==="print.setEnabled"?spool.setEnabled(p.enabled):spool.advance();
      printCandidate={...printState,[target]:spool.exportState()};
      return publicPrintResult(native);
@@ -574,10 +753,26 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "network.vpn.remote.connect":
     if(!id(p.routerId)||!id(p.clientPortId))break;
-    run=()=>vpnEngine().connect({...p,clientId:target});break;
+    run=()=>{const result=vpnEngine().connect({...p,clientId:target});sessionAction=result.success;return result;};break;
    case "network.vpn.remote.disconnect":
     if(Object.keys(p).length)break;
-    run=()=>vpnEngine().disconnect(target);break;
+    run=()=>{const result=vpnEngine().disconnect(target);sessionAction=result.success;return result;};break;
+   case "network.arpLearn":
+   case "network.arpClear":{
+    if(!id(p.portId))break;
+    const source=projection.mapping.find(m=>m.assetId===target&&m.portId===p.portId);
+    if(c.type==="network.arpLearn"&&own(p,"peerAddress")&&(own(p,"peerId")||own(p,"peerPortId")))break;
+    const peer=c.type==="network.arpLearn"&&own(p,"peerAddress")?resolveAddressTarget(source,p.peerAddress).target:
+     projection.mapping.find(m=>m.assetId===p.peerId&&m.portId===p.peerPortId);
+    if(!source||source.configurationDeferred||source.administrativeStatus!=="En service"||(c.type==="network.arpLearn"&&!peer))break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection)});
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:source.objectId,params:peer?{peerId:peer.objectId}:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true};
+    };break;
+   }
    case "network.setApplicationService":{
     if(!id(p.portId)||!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(p.service)||typeof p.enabled!=="boolean")break;
     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
@@ -639,6 +834,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      clockCandidate=engine.exportState();
      return {success:true,simulationClock:clockCandidate.simulationClock};
     };break;
+   case "network.cellular.configure":
+    if(!id(p.portId)||!own(p,"sim")||typeof p.active!=="boolean")break;
+    run=()=>registry.setAssetCellular(target,p.portId,{sim:p.sim,active:p.active});break;
    case "network.dhcp.configure":
     if(!obj(p.configuration)||p.configuration.assetId!==target)break;
     run=()=>registry.setAssetDhcpServerConfig(target,p.configuration);break;
@@ -655,7 +853,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      const state=engine.exportState(),o=state.objectsById[m.objectId],ip=o.config.ipv4;
      dhcpCandidate={success:true,state,lease:ip.lease,dhcpStatus:state.runtime[m.objectId].dhcpStatus,
       configuration:{...v,address:ip.address,prefix:ip.prefix,gateway:o.config.networkOptions.gateway,dns:o.config.networkOptions.dns}};
-     return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
+     return mirrorDhcp(target,p.portId,dhcpCandidate.configuration);
     };break;
    case "network.management.dhcp.request":
     if(Object.keys(p).length)break;
@@ -670,7 +868,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>{
      dhcpCandidate=requestDirectDhcpCandidate({registry,projection,state:network,assetId:target,portId:p.portId,commandId:c.id});
      if(!dhcpCandidate.success)return dhcpCandidate;
-     return registry.setAssetInterfaceIpv4(target,p.portId,dhcpCandidate.configuration);
+     return mirrorDhcp(target,p.portId,dhcpCandidate.configuration);
     };break;
    case "warranty.create":
     if(target!=="registry"||typeof p.name!=="string")break;
@@ -715,6 +913,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!own(p,"placeId")||(p.placeId!==null&&!id(p.placeId)))break;
     run=()=>registry.moveAssetToPlace(target,p.placeId);break;
    case "network.ipv4.set":
+    if(registry.getAsset(target)?.ports.some(port=>port.id===p.portId&&port.type==="cellular"))
+     return reject("cellular_automatic","L’adressage mobile utilise le DHCP Internet.");
     if(!id(p.portId)||!own(p,"configuration")||!(p.configuration===null||obj(p.configuration)))break;
     // Cette commande configure le client ; une acquisition DHCP appartient au moteur.
     if(p.configuration?.mode==="dhcp"&&(p.configuration.address!==null||p.configuration.prefix!==null||p.configuration.gateway!==null||!Array.isArray(p.configuration.dns)||p.configuration.dns.length!==0))break;
@@ -748,6 +948,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     }
     break;
    }
+   case "cable.internet.add":
+    if(target!=="registry"||!id(p.type))break;
+    run=()=>registry.addInternetPort(p.type);break;
+   case "cable.internet.remove":
+    if(target!=="registry"||!id(p.portId))break;
+    run=()=>registry.removeInternetPort(p.portId);break;
    case "cable.create":
     if(target!=="registry"||(p.connectors!==undefined&&!Array.isArray(p.connectors)))break;
     run=()=>registry.createCable(p);break;
@@ -836,6 +1042,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig"?[interfaceObjectId(target,"management")]:[];
       network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
      }
+     if(c.type==="network.cellular.configure"&&p.active&&registry.getAsset(target)?.status==="En service"){
+      const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:target,portId:p.portId,commandId:c.id});
+      if(!acquired.success)throw Error(acquired.code);
+      network=acquired.state;
+      result={...result,configuration:acquired.configuration,dhcpStatus:acquired.dhcpStatus,lease:acquired.lease};
+     }
+     if(["asset.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
+      const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create";
+      network=acquireInternet(network,candidate,c.id,affected);
+     }
      // Répercuter seulement les états DHCP modifiés par la réconciliation.
      for(const m of candidate.mapping){
       const ip=network.objectsById[m.objectId]?.config.ipv4;
@@ -850,7 +1066,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const options=network.objectsById[m.objectId].config.networkOptions;
       if(v&&(v.address!==ip.address||v.prefix!==ip.prefix||v.gateway!==options.gateway||
          JSON.stringify(v.dns)!==JSON.stringify(options.dns))){
-       const saved=registry.setAssetInterfaceIpv4(m.assetId,m.portId,{...v,address:ip.address,prefix:ip.prefix,gateway:options.gateway,dns:options.dns});
+       const saved=mirrorDhcp(m.assetId,m.portId,{...v,address:ip.address,prefix:ip.prefix,gateway:options.gateway,dns:options.dns});
        if(!saved.success)throw Error(saved.message);
       }
      }

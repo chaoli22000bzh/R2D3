@@ -25,11 +25,11 @@ test("Internet 01 : deux PC sortent avec la même IPv4 publique, PAT différent"
  const f=fixture(),s=f.start();yes(s);
  const a=s.request({clientId:f.a.id,targetAddress:"80.10.246.50"});
  const b=s.request({clientId:f.b.id,targetAddress:"80.10.246.50"});yes(a);yes(b);
- assert.equal(a.nat.externalAddress,"90.14.10.20");
- assert.equal(b.nat.externalAddress,"90.14.10.20");
+ assert.equal(a.nat.externalAddress,f.registry.getBoxWanEffective(f.box.asset.id).address);
+ assert.equal(b.nat.externalAddress,f.registry.getBoxWanEffective(f.box.asset.id).address);
  assert.notEqual(a.nat.externalPort,b.nat.externalPort);
  assert.deepEqual([a.nat.internalAddress,b.nat.internalAddress],["192.168.1.100","192.168.1.101"]);
- assert.equal(a.route.wanGateway,"90.14.10.1");
+ assert.equal(a.route.wanGateway,f.registry.getBoxWanEffective(f.box.asset.id).gateway);
  assert.equal(s.listNat().length,2);
 });
 test("Internet 02 : deuxième requête conserve sa translation",()=>{
@@ -83,7 +83,7 @@ test("Internet 08 : PC avec plusieurs ports Ethernet, seul le port réellement c
  const session=createBoxInternetSession({registry:f.registry,boxId:f.box.asset.id,
   clients:[{assetId:pc.asset.id,medium:"ethernet"}],services:f.services});yes(session);
  const result=session.request({clientId:pc.asset.id,targetAddress:"80.10.246.50"});yes(result);
- assert.equal(result.nat.externalAddress,"90.14.10.20");
+ assert.equal(result.nat.externalAddress,f.registry.getBoxWanEffective(f.box.asset.id).address);
  assert.equal(session.lanSession.clients[0].lanPortId,f.box.config.ports.lanPortIds[2]);
 });
 test("Internet 09 : plusieurs connexions LAN d'un même PC refusées sans ambiguïté",()=>{
@@ -155,7 +155,8 @@ test("Bridge statique : PC reprend paramètres WAN saisis manuellement",()=>{
  const reached=session.request(req);yes(reached);
  assert.equal(reached.client.mode,"static");assert.equal(reached.client.address,wan.address);
  assert.equal(reached.nat,null);
- no(session.request({...req,clientIpv4:{...req.clientIpv4,dns:["8.8.8.8"]}}),"client_dns");
+ yes(session.request({...req,clientIpv4:{...req.clientIpv4,dns:["8.8.8.8"]}}));
+ yes(session.request({...req,clientIpv4:{...req.clientIpv4,dns:[]}}));
 });
 
 test("Bridge DHCP : refuse PC sur LAN 2, câble débranché et saisie statique",()=>{

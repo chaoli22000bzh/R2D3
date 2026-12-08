@@ -10,7 +10,7 @@ import {ethernetPortReachable} from "./ethernet-switching-v1.js?dhcp-wired-v1=1"
 
 const fail=(code,message)=>({success:false,code,message});
 const copy=x=>JSON.parse(JSON.stringify(x));
-const ethernet=a=>a?.ports.filter(p=>p.type==="ethernet-rj45")??[];
+const ethernet=a=>a?.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))??[];
 const live=a=>a?.status==="En service";
 const routerId=id=>id+"/router";
 const wifiId=id=>id+"/wifi";
@@ -40,7 +40,7 @@ function admitClient(registry,box,entry){
  const medium=entry.medium;
  if(medium==="ethernet"){
   const cp=ethernet(client).filter(p=>!entry.portId||p.id===entry.portId);
-  if(!cp.length)return fail("client_port","Le client ne possède aucun port Ethernet RJ45.");
+  if(!cp.length)return fail("client_port","Le client ne possède aucun port Ethernet.");
   const matched=cp.flatMap(port=>c.ports.lanPortIds.filter(id=>
    ethernetPortReachable(registry,port.id,id)).map(lanPortId=>({port,lanPortId})));
   if(matched.length!==1)return fail(matched.length?"ambiguous_lan":"link_down",
@@ -61,12 +61,14 @@ function admitClient(registry,box,entry){
 }
 function coreClient(entry,macAddress){
  const a=entry.client;
+ const previous=a.interfaceIpv4?.[entry.port.id];
+ const apipa=previous?.mode==="dhcp"&&previous.prefix===16&&/^169\.254\./.test(previous.address??"");
  // Le lien radio/L2 est projeté comme un lien IP Core logique après validation
  // par les composants Wi-Fi et câblage. Aucun faux câble n'est enregistré.
  return {id:entry.clientId,kind:"pc-windows",name:a.name+(entry.clientId!==a.id?" · "+entry.port.name:""),
   ports:[{id:entry.port.id,type:"rj45"}],
   config:{macAddress,
-   ipv4:{interfaceId:entry.port.id,mode:"dhcp",address:null,prefix:null,lease:null},
+   ipv4:{interfaceId:entry.port.id,mode:"dhcp",address:apipa?previous.address:null,prefix:apipa?16:null,lease:null},
    networkOptions:{gateway:null,dns:[]}}};
 }
 
@@ -128,7 +130,30 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
   if(!registered)return fail("missing_mac","Interface sans adresse MAC dans le registre.");
   clientObjects.push(coreClient(a,registered));
  }
- const objects=[server,...clientObjects,...priorObjects];
+ // Les clients APIPA déjà présents sur le LAN ne figurent pas dans la
+ // table des baux. Les projeter comme occupants, y compris les IP fixes.
+ const occupied=[];
+ for(const a of registry.listAssets().filter(live)){
+  for(const p of registry.listAssetNetworkInterfaces(a.id)){
+   if(activeKeys.has(a.id+"|"+p.id)||!p.ipv4?.address?.startsWith("169.254."))continue;
+   const candidate=p.type==="wifi"?{assetId:a.id,portId:p.id,medium:"wifi",
+    ssidId:box.boxConfig.wifi.ssids.find(s=>s.enabled&&s.name===p.clientWifi?.ssid&&s.security===p.clientWifi?.security)?.id,
+    password:p.clientWifi?.password}:{assetId:a.id,portId:p.id,medium:"ethernet"};
+   const admission=admitClient(registry,box,candidate);
+   if(!admission.success)continue;
+   const id="apipa-holder/"+a.id+"/"+p.id;
+   const mac=registry.getAssetInterfaceMac(a.id,p.id);
+   if(!mac)continue;
+   occupied.push({id,kind:"pc-windows",name:a.name,ports:[{id:p.id,type:"rj45"}],
+    config:{macAddress:mac,ipv4:{interfaceId:p.id,mode:"static",address:p.ipv4.address,prefix:p.ipv4.prefix,lease:null},
+     networkOptions:{gateway:null,dns:[]}}});
+   const linkPort="box-core-apipa-"+occupied.length;
+   server.ports.push({id:linkPort,type:"rj45"});
+   links.push({id:linkPort,kind:"ethernet-cable",connected:true,
+    endpoints:[{objectId:id,portId:p.id},{objectId:router.id,portId:linkPort}]});
+  }
+ }
+ const objects=[server,...clientObjects,...priorObjects,...occupied];
  const scenario={format:"r2d3-scenario",schemaVersion:1,
   scenarioId:"box-lan-"+box.id,scenarioVersion:"1.0.0",
   capabilities:{network:true},objects,links};
@@ -216,7 +241,7 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
    }
    const result=engine.dispatch({commandVersion:1,id:"box-dhcp-"+(snap.revision+1),
     type:"dhcp.request",targetId:coreId,
-    params:linked&&currentBox.boxConfig.lan.dhcpEnabled?
+    params:linked&&currentBox.boxConfig.lan.dhcpEnabled&&currentBox.boxConfig.lan.pools.length?
      {serverId:router.id,poolId:currentBox.boxConfig.lan.pools[0].id}:{}});
    if(result.status!=="applied")return fail("core_rejected",result.message||result.code||"Demande DHCP refusée.");
    const updated=engine.getSnapshot(),ip=updated.objectsById[coreId].config.ipv4;
@@ -225,7 +250,7 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
    // sur l'interface AVANT de persister le bail : si elle est refusée,
    // ne surtout pas conserver de bail fantôme dans la box DHCP.
    const previous=registry.getAsset(initial.client.id)?.interfaceIpv4?.[initial.port.id]??null;
-   if(["lease","lease-retained","apipa"].includes(status)&&ip.address){
+   if((["lease","lease-retained","apipa"].includes(status)&&ip.address)||status==="apipa-exhausted"){
     const saved=registry.setAssetInterfaceIpv4(initial.client.id,initial.port.id,{
      mode:"dhcp",status:linked?"connected":"disconnected",
      address:ip.address,prefix:ip.prefix,

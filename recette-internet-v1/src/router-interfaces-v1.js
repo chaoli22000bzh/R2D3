@@ -6,7 +6,7 @@
 const bad=(code,message)=>({success:false,code,message});
 export function createRouter(registry,{name="RTR-01",ports=4}={}){
  if(!registry?.createProfile)return bad("invalid_registry","Registre R2 indisponible.");
- if(!Number.isInteger(ports)||ports<2||ports>128)return bad("invalid_port_count","Choisir de 2 à 128 ports Ethernet.");
+ if(!Number.isSafeInteger(ports)||ports<2||ports>0xffffffff)return bad("invalid_port_count","Choisir au moins deux ports Ethernet.");
  const p=registry.createProfile("Routeur générique • "+ports+" ports");
  if(!p.success)return p;
  const g=registry.addPortGroup(p.profile.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:ports});

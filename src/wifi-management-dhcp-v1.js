@@ -2,6 +2,8 @@
  * Le chemin Ethernet est vérifié dans le registre avant toute liaison Core.
  * Aucun serveur ni générateur APIPA supplémentaire.
  */
+import {hasCompatibleEthernetPath} from "./assembly-network-ethernet-v1.js";
+import {assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js";
 import {createEngine} from "./r2d3-core.js";
 import {createRouterDhcpCoreObject} from "./router-dhcp-service-v1.js";
 import {createSwitchDhcpCoreObject} from "./switch-dhcp-service-v1.js";
@@ -11,8 +13,7 @@ const ipInt=x=>typeof x==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(x)&&x.split("
  x.split(".").reduce((v,n)=>(v*256+Number(n))>>>0,0):null;
 const sameNet=(a,b,p)=>{const x=ipInt(a),y=ipInt(b);return x!==null&&y!==null&&Number.isInteger(p)&&p>=1&&p<=30&&
  (x&((0xffffffff<<(32-p))>>>0))===(y&((0xffffffff<<(32-p))>>>0));};
-const ethernet=a=>a.ports.filter(p=>p.type==="ethernet-rj45");
-const linked=(r,p,q)=>r.explorePhysicalPath(p.id,q.id).connected;
+const ethernet=a=>a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
 function detectServer(registry,ap){
  const uplinks=ethernet(ap);
  if(uplinks.length!==1)return {invalid:"Un seul port Ethernet de borne est requis."};
@@ -21,13 +22,13 @@ function detectServer(registry,ap){
  for(const other of registry.listAssets()){
   if(other.id===ap.id||other.status!=="En service")continue;
   for(const port of ethernet(other)){
-   if(!linked(registry,uplinks[0],port))continue;
+   if(!hasCompatibleEthernetPath(registry,uplinks[0],port))continue;
    if(other.networkCapabilities?.includes("ipv4-router")&&other.networkCapabilities.includes("dhcp-server")){
     const iface=other.routerConfig?.interfaces?.[port.id];
     const conf=other.dhcpServerConfig;
     const pool=conf?.pools?.filter(p=>p.portId===port.id)??[];
     if(iface&&["lan","dmz"].includes(iface.role)&&iface.mode==="static"&&
-       pool.length===1&&pool[0].gateway===iface.address&&pool[0].prefix===iface.prefix&&
+       pool.length===1&&(pool[0].gateway==null||pool[0].gateway===iface.address)&&pool[0].prefix===iface.prefix&&
        sameNet(pool[0].start,iface.address,iface.prefix)){
       const obj=createRouterDhcpCoreObject(registry,other.id);
       if(obj){
@@ -46,7 +47,7 @@ function detectServer(registry,ap){
     const svi=other.routingConfig?.interfaces?.["1"];
     const conf=other.dhcpServerConfig,pool=conf?.pools?.filter(p=>p.vlanNumber===1)??[];
     if((access||trunk)&&svi?.enabled&&pool.length===1&&
-       pool[0].gateway===svi.address&&pool[0].prefix===svi.prefix&&
+       (pool[0].gateway==null||pool[0].gateway===svi.address)&&pool[0].prefix===svi.prefix&&
        sameNet(pool[0].start,svi.address,svi.prefix)){
       const obj=createSwitchDhcpCoreObject(registry,other.id);
       if(obj){
@@ -67,11 +68,12 @@ function detectServer(registry,ap){
 const coreClient=(ap,port,serverId=null)=>{
  const mg=ap.managementConfig,previous=mg?.mode==="dhcp"&&mg.lease?.serverId===serverId&&
   Number.isInteger(mg.lease.start)&&Number.isInteger(mg.lease.expires)&&mg.lease.expires>mg.lease.start;
+ const apipa=mg?.mode==="dhcp"&&mg.prefix===16&&/^169\.254\./.test(mg.address??"")&&!mg.lease;
  return {id:ap.id,kind:"pc-windows",name:ap.name,
   ports:[{id:port.id,type:"rj45"}],
   config:{macAddress:ap.managementMacAddress,
-   ipv4:{interfaceId:port.id,mode:"dhcp",address:previous?mg.address:null,
-    prefix:previous?mg.prefix:null,lease:previous?copy(mg.lease):null},
+   ipv4:{interfaceId:port.id,mode:"dhcp",address:previous||apipa?mg.address:null,
+    prefix:previous||apipa?mg.prefix:null,lease:previous?copy(mg.lease):null},
    networkOptions:{gateway:previous?mg.gateway:null,dns:previous?copy(mg.dns):[]}}
  };
 };
@@ -87,7 +89,7 @@ function persistCore(registry,apId,engine){
   :apipa?{address:ip.address,prefix:16,gateway:null,dns:[],lease:null}
   :{address:null,prefix:null,gateway:null,dns:[],lease:null};
  const saved=registry.setAssetManagementConfig(apId,{assetId:apId,mode:"dhcp",...state});
- return saved.success?{success:true,code:leased?"lease":apipa?"apipa":"unassigned",
+ return saved.success?{success:true,code:leased?"lease":apipa?"apipa":status==="apipa-exhausted"?"apipa-exhausted":"unassigned",
   dhcpStatus:status??"unassigned",address:state.address,prefix:state.prefix,
   gateway:state.gateway,dns:state.dns,lease:state.lease,
   simulationClock:snap.simulationClock}:saved;
@@ -115,10 +117,26 @@ export function requestWifiManagementDhcp({registry,apId}={}){
    endpoints:[{objectId:apId,portId:uplink.id},
     {objectId:candidate.asset.id,portId:candidate.port.id}]});
  }
+ // La preuve L2 doit inclure les équipements ordinaires et les interfaces
+ // de gestion, pas uniquement les autres bornes.
+ const mapping=objects.filter(o=>o.id!==candidate?.asset.id).map(o=>({objectId:o.id,assetId:o.id,portId:o.config.ipv4.interfaceId,medium:"management"}));
+ for(const asset of registry.listAssets()){
+  if(asset.status!=="En service")continue;
+  for(const p of registry.listAssetNetworkInterfaces(asset.id)){
+   if(!p.ipv4?.address?.startsWith("169.254."))continue;
+   const id="apipa-holder/"+asset.id+"/"+p.id;
+   const mac=registry.getAssetInterfaceMac(asset.id,p.id);
+   if(!mac)continue;
+   objects.push({id,kind:"pc-windows",name:asset.name,ports:[{id:p.id,type:"rj45"}],
+    config:{macAddress:mac,ipv4:{interfaceId:p.id,mode:"static",address:p.ipv4.address,prefix:p.ipv4.prefix,lease:null},networkOptions:{gateway:null,dns:[]}}});
+   mapping.push({objectId:id,assetId:asset.id,portId:p.id,medium:p.type});
+  }
+ }
+ const observeLinkLocalDomain=assemblyLinkLocalDomain(registry,{mapping});
  let engine;
  try{engine=createEngine({format:"r2d3-scenario",schemaVersion:1,
    scenarioId:"wifi-management-dhcp",scenarioVersion:"1",capabilities:{network:true},
-   objects,links});}
+   objects,links},{observeLinkLocalDomain});}
  catch(e){return fail("core_scenario_invalid",e.message);}
  const params=candidate&&candidate.server.config.dhcpEnabled?
   {serverId:candidate.asset.id,poolId:candidate.pool.id}:{};

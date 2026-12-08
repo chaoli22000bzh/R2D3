@@ -21,7 +21,7 @@ test("Box Wi-Fi Internet 01 : PC Wi-Fi du parc obtient DHCP puis PAT sortant",()
  const result=session.request({clientId:f.pc.id,targetAddress:"80.10.246.50"});yes(result);
  assert.equal(result.nat.internalAddress,"192.168.1.100");
  assert.equal(result.route.gateway,"192.168.1.1");
- assert.equal(result.nat.externalAddress,"90.14.10.20");
+ assert.equal(result.nat.externalAddress,f.registry.getBoxWanEffective(f.box.asset.id).address);
  assert.equal(session.lanSession.clients[0].medium,"wifi");
  assert.equal(session.lanSession.clients[0].association.ssidId,"ssid-1");
 });

@@ -241,7 +241,7 @@ export function createBoxLanDhcpSession({registry,boxId,clients=[]}={}){
    }
    const result=engine.dispatch({commandVersion:1,id:"box-dhcp-"+(snap.revision+1),
     type:"dhcp.request",targetId:coreId,
-    params:linked&&currentBox.boxConfig.lan.dhcpEnabled?
+    params:linked&&currentBox.boxConfig.lan.dhcpEnabled&&currentBox.boxConfig.lan.pools.length?
      {serverId:router.id,poolId:currentBox.boxConfig.lan.pools[0].id}:{}});
    if(result.status!=="applied")return fail("core_rejected",result.message||result.code||"Demande DHCP refusée.");
    const updated=engine.getSnapshot(),ip=updated.objectsById[coreId].config.ipv4;

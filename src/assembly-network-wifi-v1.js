@@ -3,6 +3,7 @@
  * n'est créée par une lecture, aucun calcul de couverture sans coordonnées.
  */
 import {associateWifiClient} from "./wifi-ap-v1.js?v=1.3.0";
+import {hasCompatibleEthernetPath,supportsUntaggedWifiPeer} from "./assembly-network-ethernet-v1.js";
 const failure=(code,message)=>({success:false,code,message});
 // Réutiliser la négociation radio historique via la projection de la borne interne.
 const apView=a=>a?.boxConfig?{...a,networkCapabilities:["wifi-ap"],wifiConfig:{assetId:a.id,...a.boxConfig.wifi,enabled:a.boxConfig.mode==="router"&&a.boxConfig.wifi.enabled}}:a;
@@ -48,17 +49,24 @@ export function observeWifiAttachment(registry,assetId,portId){
  const ap=registry.getAsset(association.apId);
  if(ap.boxConfig)return {status:"ok",success:true,code:"path_ok",association,endpoint:{asset:ap,vlanId:"box-lan"}};
  const ssid=ap.wifiConfig.ssids.find(s=>s.id===association.ssidId);
- const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45");
+ const uplinks=ap.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
  if(uplinks.length!==1)return fail("unsupported_ap_ports","Un unique port Ethernet montant est requis.","unavailable");
  const peers=[];
- for(const a of registry.listAssets())if(a.id!==ap.id)for(const p of a.ports.filter(p=>p.type==="ethernet-rj45")){
-  if(registry.explorePhysicalPath(uplinks[0].id,p.id).connected)peers.push({asset:a,port:p});
+ for(const a of registry.listAssets())if(a.id!==ap.id)for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))){
+  if(hasCompatibleEthernetPath(registry,uplinks[0],p))peers.push({asset:a,port:p});
  }
  if(!peers.length)return fail("link_down","Liaison montante interrompue.");
  if(peers.length!==1)return fail("ambiguous_path","Plusieurs ports montants candidats.","unavailable");
  const {asset,port}=peers[0];
  if(asset.status!=="En service")return fail("offline","Équipement montant hors service.");
- if(!asset.vlanConfig||!asset.networkCapabilities?.includes("ethernet-switching"))return fail("uplink_not_evaluated","Transport non raccordé.","unavailable");
+ if(ssid.vlanNumber==null){
+  if(!supportsUntaggedWifiPeer(asset,port))
+   return fail("untagged_uplink_not_evaluated","Transport non étiqueté non pris en charge sur ce port.","unavailable");
+  const config=asset.vlanConfig?.ports[port.id];
+  const vlan=config?.mode==="access"?asset.vlanConfig.vlans.find(v=>v.id===config.vlanId):null;
+  return {status:"ok",success:true,code:"path_ok",association,vlanNumber:vlan?.number??null,endpoint:{asset:ap,vlanId:"radio-untagged"}};
+ }
+ if(!asset.vlanConfig||!asset.networkCapabilities?.includes("ethernet-switching"))return fail("uplink_not_evaluated","Transport VLAN étiqueté non raccordé.","unavailable");
  if(!Number.isInteger(ssid.vlanNumber))return fail("ssid_vlan_missing","Aucun VLAN affecté au SSID.","unavailable");
  const config=asset.vlanConfig.ports[port.id],vlan=asset.vlanConfig.vlans.find(v=>v.number===ssid.vlanNumber);
  if(config?.mode!=="trunk")return fail("trunk_required","Port montant Trunk requis.");

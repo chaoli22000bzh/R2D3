@@ -1,3 +1,4 @@
+import {byAssetName} from "./asset-name-order.js";
 /* Administration pédagogique : les autorisations sont évaluées par Identity Access. */
 export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -11,9 +12,15 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
  const select=choices=>{const n=el("select");for(const [v,t] of choices)n.add(new Option(t,v));return n;};
  const button=(title,fn)=>{const b=el("button",title);b.type="button";b.onclick=fn;return b;};
  function refresh(){
+  const selected=new Map([...body.querySelectorAll("select[data-asset-picker]")].map(picker=>[picker.dataset.assetPicker,picker.value]));
+  const assetPicker=(name,choices)=>{
+   const picker=select(choices);picker.dataset.assetPicker=name;
+   if(choices.some(([id])=>id===selected.get(name)))picker.value=selected.get(name);
+   return picker;
+  };
   body.replaceChildren();
   const accounts=items("account.list"),groups=items("group.list"),ous=items("ou.list"),domain=q({type:"domain.status",sourceMachineId:assetId}).data?.domain;
-  const assets=assembly.query({type:"asset.list"}).assets;
+  const assets=[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
   const labelOwner=id=>assets.find(a=>a.id===id)?.name??domain?.shortName??id;
   const accountOptions=accounts.map(a=>[a.id,labelOwner(a.ownerId)+" / "+a.login]);
   const groupOptions=groups.map(g=>[g.id,labelOwner(g.ownerId)+" / "+g.name]);
@@ -26,9 +33,9 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
   for(const [title,type] of [["Ajouter le membre","group.addMember"],["Retirer le membre","group.removeMember"]])gsec.append(button(title,()=>command(type,{groupId:g.value,memberId:member.value,memberType:accounts.some(a=>a.id===member.value)?"account":"group"})));
   const members=el("ul");function showMembers(){members.replaceChildren(...(q({type:"group.members",groupId:g.value}).data?.members??[]).map(m=>el("li",principals.find(([id])=>id===m.memberId)?.[1]??m.memberId)));}g.onchange=showMembers;showMembers();gsec.append(members);
   if(domain){
-   const osec=section("Unités d'organisation"),ou=select(ous.map(o=>[o.id,o.name])),parent=select([["","Racine"],...ous.map(o=>[o.id,o.name])]),oname=input(),object=select([...principals,...assets.map(a=>[a.id,a.name])]);
+   const osec=section("Unités d'organisation"),ou=select(ous.map(o=>[o.id,o.name])),parent=select([["","Racine"],...ous.map(o=>[o.id,o.name])]),oname=input(),object=assetPicker("object",[...principals,...assets.map(a=>[a.id,a.name])]);
    osec.append(field("OU",ou),field("Nom",oname),field("Parent",parent),button("Créer OU",()=>command("ou.create",{name:oname.value,parentId:parent.value||null})),button("Renommer OU",()=>command("ou.rename",{ouId:ou.value,name:oname.value})),button("Déplacer OU",()=>command("ou.move",{ouId:ou.value,parentId:parent.value||null})),button("Supprimer OU",()=>command("ou.delete",{ouId:ou.value})),field("Objet",object),button("Affecter à OU",()=>command("ou.assignObject",{ouId:ou.value||null,objectId:object.value,kind:accounts.some(a=>a.id===object.value)?"account":groups.some(g=>g.id===object.value)?"group":"machine"})));
-   const dsec=section("Domaine "+domain.shortName),machine=select(assets.map(a=>[a.id,a.name]));dsec.append(field("Machine",machine),button("Joindre au domaine",()=>command("domain.joinMachine",{machineId:machine.value})),button("Quitter le domaine",()=>command("domain.leaveMachine",{machineId:machine.value})));
+   const dsec=section("Domaine "+domain.shortName),machine=assetPicker("machine",assets.map(a=>[a.id,a.name]));dsec.append(field("Machine",machine),button("Joindre au domaine",()=>command("domain.joinMachine",{machineId:machine.value})),button("Quitter le domaine",()=>command("domain.leaveMachine",{machineId:machine.value})));
   }
   const roles=section("Rôles administratifs"),principal=select(principals),roleScope=select([["machine","Machine"],["domain","Domaine"]]);
   roles.append(field("Identité",principal),field("Portée",roleScope));for(const [title,type] of [["Accorder","administrator.grant"],["Retirer","administrator.revoke"]])roles.append(button(title,()=>command(type,{principalId:principal.value,scope:roleScope.value,...(roleScope.value==="machine"?{machineId:assetId}:{})})));

@@ -1,12 +1,15 @@
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
 import "./windows-c2.js";
+import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.4.14";
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
 export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
- const appMap=new Map(applications.map(a=>[a.id,a]));
+ const networkApp={id:"network-command",label:"Invite de commandes",icon:"settings",mount:mountAssemblyWindowsNetwork};
+ const apps=applications.some(a=>a.id===networkApp.id)?applications:[...applications,networkApp];
+ const appMap=new Map(apps.map(a=>[a.id,a]));
  const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
  let desktop=null,signature=null,session=null,sessionView=null;
  const surface=doc.createElement('div'),sessionRoot=doc.createElement('div');root.replaceChildren();if(identityEnabled)root.append(sessionRoot);root.append(surface);
@@ -30,7 +33,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   if(next===signature)return;
   signature=next;desktop?.destroy();desktop=null;
   if(!a||a.status!=="En service"){surface.textContent=a?a.name+" : "+a.status:"Poste indisponible.";return;}
-  desktop=new window.C2Windows11(surface,{computer:a.name,apps:applications.map(({id,label,icon})=>({id,label,icon})),host:{modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
+  desktop=new window.C2Windows11(surface,{computer:a.name,apps:apps.map(({id,label,icon})=>({id,label,icon})),host:{modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
  const unsubscribe=assembly.subscribe(refresh);refresh();

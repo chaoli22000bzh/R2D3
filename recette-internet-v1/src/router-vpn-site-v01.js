@@ -6,6 +6,7 @@
  * Pas d'IPsec, d'IKE, de chiffrement ni de routage général multi-sauts.
  */
 import {createEngine} from "./r2d3-core.js";
+import {siteVpnTunnels,validSiteVpnTunnel,vpnSelectorsOverlap} from "./vpn-site-config-v1.js";
 const fail=(code,message)=>({success:false,code,message});
 const clone=x=>JSON.parse(JSON.stringify(x));
 const ipv4=s=>{
@@ -28,13 +29,26 @@ const asset=(registry,id)=>{
 };
 const port=(router,id)=>router?.ports?.find(p=>p.id===id&&["ethernet-rj45","ethernet-fibre"].includes(p.type));
 const intf=(router,id)=>router?.routerConfig?.interfaces?.[id];
-const config=router=>router?.routerConfig?.siteVpn??null;
+const config=router=>{
+ const c=router?.routerConfig;
+ if(!c||!Array.isArray(c.siteVpns))return c?.siteVpn??null;
+ const t=c.siteVpns.length===1?c.siteVpns[0]:null;
+ if(!t||t.lanPortIds.length!==1||t.localNetworks.length!==1||t.remoteNetworks.length!==1||t.publishedAddress||t.peerPort)return null;
+ return {wanPortId:t.wanPortId,lanPortId:t.lanPortIds[0],peerAddress:t.peerAddress,
+  remoteNetwork:t.remoteNetworks[0].network,remotePrefix:t.remoteNetworks[0].prefix,enabled:t.enabled,
+  ...(t.sharedKey===undefined?{}:{sharedKey:t.sharedKey})};
+};
 export function getSiteVpnConfig(registry,routerId){
  const r=asset(registry,routerId);return r?clone(config(r)):null;
 }
 export function configureSiteVpn(registry,routerId,{wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,sharedKey,enabled=false}={}){
  const r=asset(registry,routerId);
  if(!r)return fail("router_missing","Routeur introuvable");
+ const previous=r.routerConfig.siteVpn;
+ if(sharedKey===undefined&&(!previous||previous.sharedKey!==undefined||
+    previous.wanPortId!==wanPortId||previous.lanPortId!==lanPortId||previous.peerAddress!==peerAddress||
+    previous.remoteNetwork!==remoteNetwork||previous.remotePrefix!==remotePrefix))
+  return fail("shared_key_required","Clé partagée obligatoire pour un nouveau tunnel");
  const wan=intf(r,wanPortId),lan=intf(r,lanPortId);
  if(!port(r,wanPortId)||!wan||wan.role!=="wan"||wan.mode!=="static"||!net(wan.address,wan.prefix))
   return fail("wan_invalid","Choisir une interface WAN avec une IPv4 statique");
@@ -47,9 +61,55 @@ export function configureSiteVpn(registry,routerId,{wanPortId,lanPortId,peerAddr
     inside(lan.address,outside)||inside(remoteNetwork,outside))
   return fail("network_overlap","Les réseaux LAN et WAN doivent rester distincts");
  const settings={wanPortId,lanPortId,peerAddress,remoteNetwork,remotePrefix,enabled,...(sharedKey===undefined?{}:{sharedKey})};
- const updated=clone(r.routerConfig);updated.siteVpn=settings;
+ const updated=clone(r.routerConfig);
+ if(updated.siteVpns!==undefined)return fail("tunnel_identity_required","Choisir un tunnel par son identifiant");
+ updated.siteVpn=settings;
  const saved=registry.setAssetRouterConfig(routerId,updated);
  return saved.success?{success:true,config:clone(settings)}:fail("config_rejected",saved.message||"Configuration refusée");
+}
+
+export function listSiteVpnConfigs(registry,routerId){
+ return siteVpnTunnels(asset(registry,routerId)?.routerConfig);
+}
+// Editing is transactional: no loss of existing tunnels or other router data.
+export function upsertSiteVpn(registry,routerId,settings={}){
+ const r=asset(registry,routerId);
+ if(!r)return fail("router_missing","Routeur introuvable");
+ const updated=clone(r.routerConfig),tunnels=siteVpnTunnels(updated);
+ const old=settings.id===undefined?null:tunnels.find(t=>t.id===settings.id);
+ if(settings.id!==undefined&&!old)return fail("tunnel_missing","Tunnel introuvable");
+ let sequence=updated.siteVpnSequence??0,id=old?.id;
+ if(!id){do{id="vpn-"+(++sequence);}while(tunnels.some(t=>t.id===id));}
+ const {wanPortId,lanPortIds=[],peerAddress,localNetworks,remoteNetworks,sharedKey,metric=1,enabled=false,transport,publishedAddress,publishedPort,peerPort,peerTunnelId}=settings;
+ if(!Array.isArray(lanPortIds)||!Array.isArray(localNetworks)||!Array.isArray(remoteNetworks))
+  return fail("settings_invalid","Interfaces ou réseaux invalides");
+ const tunnel={id,wanPortId,lanPortIds:[...lanPortIds],peerAddress,localNetworks:clone(localNetworks),remoteNetworks:clone(remoteNetworks),metric,enabled,
+  ...(sharedKey===undefined?{}:{sharedKey}),...(transport===undefined?{}:{transport:clone(transport)}),
+  ...(publishedAddress===undefined?{}:{publishedAddress,publishedPort}),...(peerPort===undefined?{}:{peerPort}),...(peerTunnelId===undefined?{}:{peerTunnelId})};
+ if(old?.legacy&&old.sharedKey===undefined&&sharedKey===undefined)tunnel.legacy=true;
+ if(!validSiteVpnTunnel(tunnel))return fail("settings_invalid","Paramètres ou clé du tunnel invalides");
+ if(!old||old.wanPortId!==wanPortId){
+  const wan=intf(r,wanPortId);
+  if(!port(r,wanPortId)||wan?.role!=="wan"||wan.mode!=="static")return fail("wan_static_required","Choisir une interface WAN statique");
+ }
+ for(const p of tunnel.lanPortIds){
+  if(old?.lanPortIds.includes(p))continue;
+  const lan=intf(r,p);
+  if(!port(r,p)||lan?.role!=="lan"||lan.mode!=="static")return fail("lan_invalid","Choisir des interfaces LAN statiques");
+ }
+ if(tunnel.localNetworks.some(a=>tunnel.remoteNetworks.some(b=>vpnSelectorsOverlap(a,b))))
+  return fail("network_overlap","Les réseaux locaux et distants du tunnel se chevauchent");
+ updated.siteVpns=old?tunnels.map(t=>t.id===id?tunnel:t):[...tunnels,tunnel];
+ updated.siteVpnSequence=sequence;delete updated.siteVpn;
+ const done=registry.setAssetRouterConfig(routerId,updated);
+ return done.success?{success:true,config:clone(tunnel)}:fail("config_rejected",done.message);
+}
+export function removeSiteVpn(registry,routerId,id){
+ const r=asset(registry,routerId),tunnels=siteVpnTunnels(r?.routerConfig);
+ if(!r||!tunnels.some(t=>t.id===id))return fail("tunnel_missing","Tunnel introuvable");
+ const updated=clone(r.routerConfig);updated.siteVpns=tunnels.filter(t=>t.id!==id);delete updated.siteVpn;
+ const done=registry.setAssetRouterConfig(routerId,updated);
+ return done.success?{success:true}:fail("config_rejected",done.message);
 }
 /* Chaque segment doit être raccordé physiquement et accessible via le Core réseau. */
 function segment(registry,source,sourcePort,srcIp,target,targetPort,dstIp){

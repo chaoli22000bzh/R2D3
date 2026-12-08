@@ -20,7 +20,7 @@ function setup(){
    config:{ipv4:{interfaceId:server.asset.ports[0].id,mode:"static",address:"192.168.1.110",prefix:24},
     applicationServices:{http:true}},runtime:{}}],links:[]});
  const rule={protocol:"tcp",externalPort:8080,internalAddress:"192.168.1.110",internalPort:80,enabled:true};
- const request={externalAddress:"90.14.20.22",wanAddress:"90.14.10.20",
+ const request={externalAddress:"90.14.20.22",wanAddress:r.getBoxWanEffective(box.asset.id).address,
    protocol:"tcp",port:8080,service:"http",targetId:server.asset.id,
    targetAddress:"192.168.1.110",targetGateway:"192.168.1.1"};
  const probe=(patch={})=>observeBoxInboundPat(r,box.asset.id,{...request,...patch},core);
@@ -31,7 +31,7 @@ test("Box PAT 01 : règle HTTP via moteur générique et Internet implicite",()=
  no(f.probe(),"pat_rule_missing");
  const added=addBoxPatRule(f.r,f.box.asset.id,f.rule);yes(added);
  const connected=f.probe();yes(connected);
- assert.equal(connected.public.address,"90.14.10.20");
+ assert.equal(connected.public.address,f.request.wanAddress);
  assert.equal(connected.public.port,8080);
  assert.equal(connected.destination.address,"192.168.1.110");
  assert.equal(connected.destination.port,80);

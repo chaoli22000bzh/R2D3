@@ -92,11 +92,10 @@ test("Box bridge WAN : l'adresse est présentée comme transmise à LAN 1",()=>{
  const wanTab=()=>handlers.get("click")({target:{closest:selector=>
   selector==="[data-page]"?{dataset:{page:"wan"}}:null}});
  wanTab();
- assert.match(root.innerHTML,/Adresse WAN de la box/);
+ assert.match(root.innerHTML,/name="address" type="text" value="92\./);
  good(reg.setBoxMode(box.asset.id,"bridge"));ui.render();
- assert.match(root.innerHTML,/WAN en mode Bridge/);
- assert.match(root.innerHTML,/IPv4 destinée au PC LAN 1/);
- assert.match(root.innerHTML,/Routage et NAT\/PAT/);
+ assert.match(root.innerHTML,/En mode Bridge, le WAN est transmis au client raccordé sur LAN 1/);
+ assert.match(root.innerHTML,/name="address" type="text" value=""/);
  assert.match(root.innerHTML,/<fieldset[^>]* disabled/);
  assert.match(root.innerHTML,/type="submit" class="primary" disabled/);
  const before=reg.getAsset(box.asset.id).boxConfig.wan;
@@ -104,7 +103,7 @@ test("Box bridge WAN : l'adresse est présentée comme transmise à LAN 1",()=>{
  handlers.get("submit")({target:{closest:()=>form},preventDefault(){}});
  assert.deepEqual(reg.getAsset(box.asset.id).boxConfig.wan,before);
  good(reg.setBoxMode(box.asset.id,"router"));ui.render();
- assert.match(root.innerHTML,/Adresse WAN de la box/);
+ assert.match(root.innerHTML,/name="address" type="text" value="92\./);
  assert.doesNotMatch(root.innerHTML,/<fieldset[^>]* disabled/);
  ui.destroy();
 });

@@ -3,7 +3,7 @@
  */
 import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
-const valid=address=>typeof address==="string"&&address!==""&&!address.startsWith("169.254.");
+const valid=address=>typeof address==="string"&&address!=="";
 const key=(assetId,portId)=>assetId+"/"+portId;
 function entries(registry){
  const out=[];
@@ -21,9 +21,9 @@ function entries(registry){
    const v=a.vlanConfig.vlans.find(v=>v.number===1);
    if(v)out.push({assetId:a.id,portId:"management",address:a.managementConfig.address,endpoint:{asset:a,vlanId:v.id}});
   }
-  if(caps.includes("wifi-ap")&&valid(a.managementConfig?.address)&&a.ports.filter(p=>p.type==="ethernet-rj45").length===1)
+  if(caps.includes("wifi-ap")&&valid(a.managementConfig?.address)&&a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type)).length===1)
    out.push({assetId:a.id,portId:"management",address:a.managementConfig.address,endpoint:{asset:a,vlanId:"management"}});
-  if(caps.includes("ipv4-router"))for(const p of a.ports.filter(p=>p.type==="ethernet-rj45")){
+  if(caps.includes("ipv4-router"))for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type))){
    const i=a.routerConfig?.interfaces?.[p.id];
    if(i?.mode==="static"&&valid(i.address))out.push({assetId:a.id,portId:p.id,address:i.address,endpoint:p.id});
   }

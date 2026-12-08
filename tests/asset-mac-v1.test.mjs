@@ -42,7 +42,7 @@ test("MAC.2 : Ethernet, fibre, Wi-Fi, fabricants connus et inconnus, sans MAC US
  assert.equal(r.getAssetInterfaceMac(a.id,a.ports[3].id),null);
  assert.equal(Object.hasOwn(a.ports[3],"macAddress"),false);
  assert.equal(r.getAssetInterfaceMac("missing","port-1"),null);
- assert.deepEqual(r.listAssetNetworkInterfaces(a.id).map(x=>x.macAddress),[a.ports[0].macAddress,a.ports[1].macAddress]);
+ assert.deepEqual(r.listAssetNetworkInterfaces(a.id).map(x=>x.macAddress),[a.ports[0].macAddress,a.ports[1].macAddress,a.ports[2].macAddress]);
  assert.deepEqual(restoreAssetRegistry(r.exportState()).exportState(),r.exportState());
 });
 test("MAC.2 : fiche modifiée sans régénération, extension avec fabricant courant",()=>{

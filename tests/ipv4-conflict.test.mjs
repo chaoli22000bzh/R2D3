@@ -42,3 +42,13 @@ test("CONFLIT-05: refus atomique d'une adresse manuelle invalide",()=>{
  assert.equal(set(e,"invalid","pc-dhcp-02","192.168.10.999").status,"rejected");
  assert.deepEqual(e.exportState(),old);
 });
+
+test("CONFLIT-06 : ping numérique distingue un doublon isolé du conflit local",()=>{
+ const e=createEngine(scenario);
+ const q=()=>e.query({type:"network.pingAddress",sourceId:"printer-dhcp",address:"192.168.10.20"});
+ assert.equal(q().conflict,true);
+ assert.equal(e.dispatch({commandVersion:1,id:"cut-numeric",type:"network.setLinkConnected",targetId:"cable-dhcp-pc-02",params:{connected:false}}).status,"applied");
+ assert.equal(q().success,true);
+ assert.equal(e.dispatch({commandVersion:1,id:"reconnect-numeric",type:"network.setLinkConnected",targetId:"cable-dhcp-pc-02",params:{connected:true}}).status,"applied");
+ assert.equal(q().conflict,true);
+});

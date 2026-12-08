@@ -25,9 +25,9 @@ test("Interface DHCP L3 : disponibilité, deux DNS, exclusions, réservations et
  click("[data-page]",{page:"dhcp"});
  assert.match(root.innerHTML,/Serveur DHCP local/);
  assert.match(root.innerHTML,/Aucune plage configurée/);
- assert.match(root.innerHTML,/Créez une plage DHCP avant d.activer le serveur/);
- assert.match(root.innerHTML,/name="enabled"[^>]*disabled/);
- assert.match(root.innerHTML,/type="submit" disabled>Appliquer/);
+ assert.match(root.innerHTML,/Aucune plage : le serveur ne distribue pas de bail/);
+ assert.doesNotMatch(root.innerHTML,/name="enabled"[^>]*disabled/);
+ assert.doesNotMatch(root.innerHTML,/type="submit" disabled>Appliquer/);
  click("[data-dhcp-new]",{});
  for(const label of ["DNS 1","DNS 2","Exclusions","Réservations","Bail (heures)"])
   assert.ok(root.innerHTML.includes(label),label);
@@ -70,11 +70,20 @@ test("Interface DHCP L3 : disponibilité, deux DNS, exclusions, réservations et
   submit("dhcp-service",{enabled:"on"});
   assert.equal(getSwitchDhcpConfig(registry,sw.id).enabled,true);
   submit("dhcp-pool",{},"delete");
-  assert.equal(getSwitchDhcpConfig(registry,sw.id).pools.length,1,"cannot delete last pool while enabled");
+  assert.deepEqual(getSwitchDhcpConfig(registry,sw.id),{assetId:sw.id,enabled:true,pools:[]});
+  assert.match(root.innerHTML,/Aucune plage configurée/);
+  assert.doesNotMatch(root.innerHTML,/name="enabled"[^>]*disabled/);
   submit("dhcp-service",{enabled:null});
   assert.equal(getSwitchDhcpConfig(registry,sw.id).enabled,false);
-  submit("dhcp-pool",{},"delete");
-  assert.equal(getSwitchDhcpConfig(registry,sw.id).pools.length,0);
+  submit("dhcp-service",{enabled:"on"});
+  assert.deepEqual(getSwitchDhcpConfig(registry,sw.id),{assetId:sw.id,enabled:true,pools:[]});
+  click("[data-dhcp-new]",{});
+  submit("dhcp-pool",{vlanNumber:"10",start:"192.168.10.100",end:"192.168.10.120",prefix:"24",gateway:"",dns1:"",dns2:"",leaseHours:"24",exclusions:"",reservations:""});
+  const restored=getSwitchDhcpConfig(registry,sw.id);
+  assert.equal(restored.enabled,true);
+  assert.equal(restored.pools.length,1);
+  assert.equal(restored.pools[0].gateway,null);
+  assert.deepEqual(restored.pools[0].dns,[]);
  } finally {globalThis.FormData=originalFormData;view.destroy();}
 });
 

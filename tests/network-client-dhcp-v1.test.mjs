@@ -288,3 +288,60 @@ test("NetCam Live : équipement hors service ou sans IPv4 utilisable indique ind
  assert.doesNotMatch(root.innerHTML,/<img class="nc-live-scene"/);
  ui.destroy();
 });
+
+test("APIPA autonome : doublon autorisé hors liaison et résolu après raccordement",()=>{
+ const f=fixture(),peer=f.registry.createAsset(f.cam.profileId,{name:"NETCAM-02"});
+ good(peer);
+ const peerPort=peer.asset.ports.find(p=>p.type==="ethernet-rj45");
+ const request=(asset,port)=>requestAssetInterfaceDhcp({registry:f.registry,assetId:asset.id,portId:port.id});
+ const first=request(f.cam,f.eth),isolated=request(peer.asset,peerPort);
+ good(first);good(isolated);
+ assert.equal(first.code,"apipa");assert.equal(isolated.code,"apipa");
+ assert.equal(first.address,isolated.address);
+ const cable=f.registry.createCable();good(cable);
+ good(f.registry.connectCableEnd(cable.cable.id,0,f.eth.id));
+ good(f.registry.connectCableEnd(cable.cable.id,1,peerPort.id));
+ const joined=request(peer.asset,peerPort);
+ good(joined);assert.equal(joined.code,"apipa");assert.notEqual(joined.address,first.address);
+ assert.equal(request(f.cam,f.eth).address,first.address);
+ assert.equal(request(peer.asset,peerPort).address,joined.address);
+});
+
+test("DHCP client Wi-Fi : épuisement APIPA efface l'ancienne IPv4 sans état connecté",()=>{
+ const f=fixture(),{registry,cam,wifi}=f;
+ good(registry.setAssetInterfaceIpv4(cam.id,wifi.id,{
+  mode:"dhcp",status:"connected",address:"192.168.10.100",prefix:24,
+  gateway:"192.168.10.1",dns:["192.168.10.1"]}));
+ // Représenter les 65 024 occupations sans créer autant d'actifs matériels.
+ // Le vrai adaptateur et le vrai allocateur Core restent utilisés.
+ // Sans preuve d'isolation, ces occupations doivent être prises en compte.
+ const peer={id:"apipa-saturation-peer",status:"En service"};
+ const occupied=[];
+ for(let third=1;third<=254;third++)for(let fourth=0;fourth<=255;fourth++){
+  occupied.push({id:"occupied-"+third+"-"+fourth,name:"Occupation APIPA",
+   type:"ethernet-rj45",ipv4:{mode:"static",status:"connected",
+    address:"169.254."+third+"."+fourth,prefix:16,gateway:null,dns:[]}});
+ }
+ assert.equal(occupied.length,65024);
+ const view={
+  ...registry,
+  listAssets:()=>[...registry.listAssets(),peer],
+  getAsset:id=>id===peer.id?peer:registry.getAsset(id),
+  listAssetNetworkInterfaces:id=>id===peer.id?occupied:registry.listAssetNetworkInterfaces(id),
+  getAssetInterfaceMac:(id,portId)=>{
+   if(id!==peer.id)return registry.getAssetInterfaceMac(id,portId);
+   const [,third,fourth]=portId.split("-");
+   const hex=n=>Number(n).toString(16).padStart(2,"0");
+   return "02-FE-00-00-"+hex(third)+"-"+hex(fourth);
+  }
+ };
+ const result=requestAssetInterfaceDhcp({registry:view,assetId:cam.id,portId:wifi.id});
+ good(result);
+ assert.equal(result.code,"apipa-exhausted");
+ assert.equal(result.address,null);assert.equal(result.prefix,null);
+ assert.equal(result.gateway,null);assert.deepEqual(result.dns,[]);
+ const expected={mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]};
+ assert.deepEqual(registry.getAsset(cam.id).interfaceIpv4[wifi.id],expected);
+ const restored=restoreAssetRegistry(registry.exportState());
+ assert.deepEqual(restored.getAsset(cam.id).interfaceIpv4[wifi.id],expected);
+});

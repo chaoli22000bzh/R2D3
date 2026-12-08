@@ -15,7 +15,7 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  const ap=registry.getAsset(apId),router=registry.getAsset(routerId),client=registry.getAsset(clientId);
  if(!router?.networkCapabilities?.includes("ipv4-router")||!client)return fail("missing_assets","Routeur ou client introuvable.");
  if(router.status!=="En service"||client.status!=="En service")return fail("offline","Routeur ou client hors service.");
- const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45"),routerPorts=router.ports.filter(p=>p.type==="ethernet-rj45");
+ const uplinks=ap.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre"),routerPorts=router.ports.filter(p=>p.type==="ethernet-rj45"||p.type==="ethernet-fibre");
  if(uplinks.length!==1)return fail("invalid_ap_uplink","Une seule interface Ethernet de borne attendue.");
  const connected=routerPorts.filter(p=>registry.explorePhysicalPath(uplinks[0].id,p.id).connected);
  if(connected.length!==1)return fail(connected.length?"ambiguous_path":"link_down",connected.length?"Plusieurs chemins Ethernet ambiguës.":"La borne n'est pas raccordée au routeur.");
@@ -25,9 +25,9 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  const dhcp=getRouterDhcpConfig(registry,routerId);
  if(!dhcp)return fail("dhcp_unavailable","Le routeur ne fournit pas de DHCP.");
  const pools=dhcp.pools.filter(p=>p.portId===port.id);
- if(pools.length!==1)return fail("missing_pool",pools.length?"Plusieurs plages DHCP sur l'interface.":"Aucune plage DHCP pour le réseau Wi-Fi.");
+ if(pools.length!==1&&dhcp.pools.length!==0)return fail("missing_pool",pools.length?"Plusieurs plages DHCP sur l'interface.":"Aucune plage DHCP pour le réseau Wi-Fi.");
  const pool=pools[0];
- if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
+ if(pool&&((pool.gateway!=null&&pool.gateway!==iface.address)||pool.prefix!==iface.prefix))return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
  const coreRouter=createRouterDhcpCoreObject(registry,routerId);
  if(!coreRouter)return fail("missing_core_asset","Routeur absent du moteur DHCP.");
  const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
@@ -45,13 +45,19 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
      endpoints:[{objectId:clientId,portId:"wifi-logical"},{objectId:routerId,portId:port.id}]}]});
  }catch(e){return fail("core_scenario_invalid",e.message);}
  const cmd=engine.dispatch({commandVersion:1,id:"wifi-dhcp-request",type:"dhcp.request",
-  targetId:clientId,params:{serverId:routerId,poolId:pool.id}});
+  targetId:clientId,params:{serverId:routerId,...(pool?{poolId:pool.id}:{})}});
  if(cmd.status!=="applied")return fail("core_rejected",cmd.message||cmd.code||"Requête DHCP refusée.");
- const snapshot=engine.getSnapshot(),ip=snapshot.objectsById[clientId].config.ipv4;
- const lease=snapshot.runtime?.[clientId]?.dhcpStatus==="lease";
- return {success:lease,code:lease?"lease":"apipa",message:lease?"Bail attribué par le Core DHCP.":"Aucun bail : adressage APIPA.",
+ return formatWifiDhcpResult(engine.getSnapshot(),{clientId,apId,routerPortId:port.id});
+}
+// Publication du résultat Core, testable indépendamment de la taille du parc.
+export function formatWifiDhcpResult(snapshot,{clientId,apId,routerPortId}){
+ const ip=snapshot.objectsById[clientId].config.ipv4;
+ const status=snapshot.runtime?.[clientId]?.dhcpStatus;
+ const lease=status==="lease";
+ const exhausted=status==="apipa-exhausted";
+ return {success:lease,code:lease?"lease":exhausted?"apipa-exhausted":"apipa",message:lease?"Bail attribué par le Core DHCP.":exhausted?"Plage APIPA épuisée : aucune adresse attribuée.":"Aucun bail : adressage APIPA.",
   address:ip.address,prefix:ip.prefix,lease:ip.lease,
   gateway:snapshot.objectsById[clientId].config.networkOptions.gateway,
   dns:snapshot.objectsById[clientId].config.networkOptions.dns,
-  apId,routerPortId:port.id,macAddress:snapshot.objectsById[clientId].config.macAddress};
+  apId,routerPortId,macAddress:snapshot.objectsById[clientId].config.macAddress};
 }

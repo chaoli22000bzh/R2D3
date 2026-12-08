@@ -1,25 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAssetRegistry,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js";
+import {createAssetRegistry,installMonochromePrinterProfile,installColorPrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
+import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
+import {mediaCases,addTestSwitchPorts,usePrinterMedium,wireTestPorts} from "./assembly-test-media.mjs";
 const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
-function fixture(){
+function fixture(pcMedium="ethernet-rj45",printerMedium="ethernet-rj45"){
  const r=createAssetRegistry(),pcProfile=r.createProfile("PC").profile,swProfile=r.createProfile("Switch simple").profile;
- ok(r.addPortGroup(pcProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:2}));
- ok(r.addPortGroup(swProfile.id,{type:"ethernet-rj45",prefix:"P",start:1,count:4}));
+ ok(r.addPortGroup(pcProfile.id,{type:pcMedium,prefix:"LAN",start:1,count:2}));
+ addTestSwitchPorts(r,swProfile,[pcMedium,pcMedium,printerMedium,printerMedium]);
  ok(r.setProfileNetworkCapability(swProfile.id,"ethernet-switching",true));
  const pc=r.createAsset(pcProfile.id,{name:"PC01"}).asset,pc2=r.createAsset(pcProfile.id,{name:"PC02"}).asset;
- const imp=r.createAsset(installMonochromePrinterProfile(r).profile.id,{name:"IMP01"}).asset;
- const mfc=r.createAsset(installColorMfcProfile(r).profile.id,{name:"MFC01"}).asset,sw=r.createAsset(swProfile.id,{name:"SW"}).asset;
+ const imp=r.createAsset(usePrinterMedium(r,installMonochromePrinterProfile(r).profile,printerMedium).id,{name:"IMP01"}).asset;
+ const mfc=r.createAsset(usePrinterMedium(r,installColorMfcProfile(r).profile,printerMedium).id,{name:"MFC01"}).asset,sw=r.createAsset(swProfile.id,{name:"SW"}).asset;
  const assets=[pc,pc2,imp,mfc],cables=assets.map((a,i)=>{
   ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:null,dns:[]}));
-  const c=r.createCable().cable;ok(r.connectCableEnd(c.id,0,a.ports[0].id));ok(r.connectCableEnd(c.id,1,sw.ports[i].id));return c;
+  return wireTestPorts(r,a.ports[0],sw.ports[i]);
  });
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a31a",scenarioVersion:"1",registry:r.exportState()};
  return {scenario,pc,pc2,imp,mfc,cables};
 }
-test("A3.1a : files indépendantes, réseau commun, PIN, consommables et restauration",()=>{
- const f=fixture(),{scenario,pc,pc2,imp,mfc,cables}=f;let h=createAssembly({scenario}),n=0;
+for(const [medium,pcMedium,printerMedium] of mediaCases)test("A3.1a : files indépendantes, réseau commun, PIN, consommables et restauration — "+medium,()=>{
+ const f=fixture(pcMedium,printerMedium),{scenario,pc,pc2,imp,mfc,cables}=f;let h=createAssembly({scenario}),n=0;
  const raw=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"p"+(++n),type,targetId,params});
  const apply=(type,targetId,params)=>{const a=raw(type,targetId,params);assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
  const jobs=a=>h.query({type:"print.jobs",targetId:a.id}).jobs;
@@ -61,4 +64,67 @@ test("A3.1a : cycle de vie des instances et conservation des autres files",()=>{
  cmd("asset.remove",created.id,{});
  assert.equal(h.query({type:"print.jobs",targetId:created.id}).status,"unavailable");
  assert.deepEqual(h.exportState().modules.print[imp.id],prior);
+});
+
+test("AUD-023 : impression Wi-Fi seule et multicarte, interfaces explicites et reprise",()=>{
+ const r=createAssetRegistry(),checked=result=>{ok(result);return result;};
+ const ap=checked(createWifiAccessPoint(r,{name:"AP-PRINT"})).asset;
+ const ssid={id:"pro",name:"PRO",enabled:true,security:"wpa2-personal",password:"secret123",clientIsolation:false,vlanNumber:10,bands:["5"]};
+ ok(configureWifiAp(r,ap.id,{enabled:true,ssids:[ssid]}));
+ const sp=checked(r.createProfile("Switch AUD-023")).profile;
+ ok(r.addPortGroup(sp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan"])ok(r.setProfileNetworkCapability(sp.id,cap,true));
+ const sw=checked(r.createAsset(sp.id,{name:"SW-PRINT"})).asset;
+ for(const n of [10,20])ok(addSwitchVlan(r,sw.id,n,"VLAN"+n));
+ ok(setSwitchTrunkPort(r,sw.id,sw.ports[0].id,[10]));
+ for(const [i,n] of [[1,10],[2,20],[3,10]])ok(setSwitchAccessPort(r,sw.id,sw.ports[i].id,n));
+ wireTestPorts(r,ap.ports.find(p=>p.type==="ethernet-rj45"),sw.ports[0]);
+ const cp=checked(r.createProfile("Ordinateur")).profile;
+ ok(r.addPortGroup(cp.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ ok(r.addPortGroup(cp.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ const pc=checked(r.createAsset(cp.id,{name:"PC-PRINT"})).asset;
+ const mono=checked(installMonochromePrinterProfile(r)).profile;
+ ok(r.removePortGroup(mono.id,mono.portGroups[0].id));
+ ok(r.addPortGroup(mono.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ const single=checked(r.createAsset(mono.id,{name:"IMP-WIFI"})).asset;
+ const color=checked(installColorPrinterProfile(r)).profile;
+ ok(r.addPortGroup(color.id,{type:"wifi",prefix:"WIFI",start:1,count:1}));
+ const multi=checked(r.createAsset(color.id,{name:"IMP-MULTI"})).asset;
+ const lan=a=>a.ports.find(p=>p.type==="ethernet-rj45"),wifi=a=>a.ports.find(p=>p.type==="wifi");
+ wireTestPorts(r,lan(pc),sw.ports[1]);wireTestPorts(r,lan(multi),sw.ports[2]);
+ const ip=(a,p,address)=>ok(r.setAssetInterfaceIpv4(a.id,p.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ ip(pc,lan(pc),"192.168.10.10");ip(pc,wifi(pc),"192.168.10.11");
+ ip(single,wifi(single),"192.168.10.20");ip(multi,wifi(multi),"192.168.10.21");ip(multi,lan(multi),"192.168.20.21");
+ for(const a of [pc,single,multi])ok(r.setAssetClientWifi(a.id,wifi(a).id,{ssid:"PRO",security:ssid.security,password:ssid.password}));
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"audit-print-wifi",scenarioVersion:"1",registry:r.exportState()};
+ let h=createAssembly({scenario}),seq=0;
+ const raw=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"audit-print-"+(++seq),type,targetId,params});
+ const cmd=(type,targetId,params)=>{const a=raw(type,targetId,params);assert.equal(a.status,"applied",JSON.stringify(a));return a.result;};
+ const connect=a=>ok(cmd("network.wifi.connect",a.id,{portId:wifi(a).id,apId:ap.id,ssidId:ssid.id}));
+ const jobs=a=>h.query({type:"print.jobs",targetId:a.id}).jobs;
+ const submit=(a,from,to,extra={})=>cmd("print.submit",a.id,{sourceAssetId:pc.id,sourcePortId:from.id,targetPortId:to.id,document:"audit.pdf",pages:1,...extra});
+ const ping=(a,from,to)=>h.query({type:"network.ping",sourceId:pc.id,sourcePortId:from.id,targetId:a.id,targetPortId:to.id});
+ assert.deepEqual(jobs(single),[]);assert.deepEqual(jobs(multi),[]);
+ // Une sauvegarde antérieure ne possédait aucune file pour une imprimante Wi-Fi seule.
+ const legacy=h.exportState();delete legacy.modules.print[single.id];
+ h=createAssembly({scenario,savedState:legacy});assert.deepEqual(jobs(single),[]);assert.deepEqual(jobs(multi),[]);
+ connect(pc);connect(single);connect(multi);
+ assert.equal(ping(single,lan(pc),wifi(single)).success,true);
+ ok(submit(single,lan(pc),wifi(single),{secure:true,pin:"0123"}));
+ ok(submit(multi,wifi(pc),wifi(multi)));
+ assert.equal(submit(multi,lan(pc),lan(multi)).success,false);
+ assert.equal(raw("print.submit",multi.id,{sourceAssetId:pc.id,sourcePortId:lan(pc).id,targetPortId:wifi(single).id,document:"x",pages:1}).status,"rejected");
+ assert.equal(jobs(single).length,1);assert.equal(jobs(multi).length,1);
+ ok(cmd("print.setEnabled",single.id,{enabled:false}));
+ assert.equal(ping(single,lan(pc),wifi(single)).success,true);
+ assert.equal(submit(single,lan(pc),wifi(single)).code,"service_disabled");
+ ok(cmd("print.setEnabled",single.id,{enabled:true}));
+ ok(cmd("network.wifi.disconnect",single.id,{portId:wifi(single).id}));
+ assert.equal(submit(single,lan(pc),wifi(single)).success,false);assert.equal(jobs(single).length,1);
+ ok(cmd("print.release",single.id,{jobId:"job-1",pin:"0123"}));
+ ok(cmd("print.advance",single.id,{}));ok(cmd("print.advance",single.id,{}));
+ assert.equal(jobs(single)[0].status,"imprime");
+ connect(single);ok(submit(single,wifi(pc),wifi(single)));
+ assert.equal(jobs(single).length,2);assert.equal(jobs(multi).length,1);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
 });

@@ -18,7 +18,7 @@ export function parseScanRange(raw){
 }
 export function scanInterfaces(assembly,assetId){
  const mapping=assembly.query({type:"network.projection"}).mapping??[],state=assembly.query({type:"network.snapshot"}).state;
- return mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium)).map(m=>({portId:m.portId,...state.objectsById[m.objectId]?.config?.ipv4})).filter(m=>ipv4Number(m.address)!==null&&Number.isInteger(m.prefix));
+ return mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)).map(m=>({portId:m.portId,...state.objectsById[m.objectId]?.config?.ipv4})).filter(m=>ipv4Number(m.address)!==null&&Number.isInteger(m.prefix));
 }
 export function scanNetwork({assembly,assetId,portId,range}){
  const parsed=parseScanRange(range),source=scanInterfaces(assembly,assetId).find(p=>p.portId===portId);

@@ -5,6 +5,7 @@ import {createWifiAccessPoint} from "../src/wifi-ap-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {requestWifiManagementDhcp,syncWifiManagementDhcp} from "../src/wifi-management-dhcp-v1.js";
+import {requestAssetInterfaceDhcp} from "../src/network-client-dhcp-v1.js";
 
 const good=r=>assert.equal(r.success,true,JSON.stringify(r));
 function fixture(){
@@ -104,4 +105,62 @@ test("Borne DHCP/APIPA : deux bornes connectées au même switch L3 reçoivent d
  assert.equal(a.address,"192.168.50.100");
  assert.equal(b.address,"192.168.50.101");
  assert.deepEqual(b.dns,["1.1.1.1"]);
+});
+
+test("Borne DHCP : synchronisation explicite de l'épuisement APIPA sans ancienne IPv4",()=>{
+ const f=fixture(),initial=requestWifiManagementDhcp({registry:f.registry,apId:f.ap.id});
+ good(initial);assert.equal(initial.code,"lease");
+ // Isoler le contrat de publication du résultat Core ; la saturation réelle
+ // de l'allocateur est couverte séparément par dhcp-expiry-apipa.test.mjs.
+ const snapshot=initial.engine.getSnapshot();
+ snapshot.runtime[f.ap.id]={dhcpStatus:"apipa-exhausted"};
+ Object.assign(snapshot.objectsById[f.ap.id].config.ipv4,{address:null,prefix:null,lease:null});
+ snapshot.objectsById[f.ap.id].config.networkOptions={gateway:null,dns:[]};
+ const result=syncWifiManagementDhcp({registry:f.registry,apId:f.ap.id,engine:{getSnapshot:()=>snapshot}});
+ good(result);assert.equal(result.code,"apipa-exhausted");
+ assert.equal(result.dhcpStatus,"apipa-exhausted");
+ const expected={assetId:f.ap.id,mode:"dhcp",address:null,prefix:null,gateway:null,dns:[],lease:null};
+ assert.deepEqual(f.registry.getAsset(f.ap.id).managementConfig,expected);
+ assert.deepEqual(restoreAssetRegistry(f.registry.exportState()).getAsset(f.ap.id).managementConfig,expected);
+});
+
+test("Borne DHCP/APIPA : demandes successives sur le même VLAN de gestion sans doublon avec un client Ethernet",()=>{
+ const registry=createAssetRegistry();
+ const profile=registry.createProfile("Switch L2").profile;
+ good(registry.addPortGroup(profile.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:3}));
+ for(const capability of ["ethernet-switching","vlan"])
+  good(registry.setProfileNetworkCapability(profile.id,capability,true));
+ const sw=registry.createAsset(profile.id,{name:"SW01"}).asset;
+ const pcProfile=registry.createProfile("Client Ethernet").profile;
+ good(registry.addPortGroup(pcProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));
+ const pc=registry.createAsset(pcProfile.id,{name:"PC01"}).asset;
+ const ap1=createWifiAccessPoint(registry,{name:"AP01"}).asset;
+ const ap2=createWifiAccessPoint(registry,{name:"AP02"}).asset;
+ for(const [i,asset] of [pc,ap1,ap2].entries()){
+  const cable=registry.createCable().cable;
+  good(registry.connectCableEnd(cable.id,0,asset.ports.find(p=>p.type==="ethernet-rj45").id));
+  good(registry.connectCableEnd(cable.id,1,sw.ports[i].id));
+ }
+ // Les trois ports du switch appartiennent au VLAN 1 par défaut.
+ const pcPort=pc.ports[0].id;
+ const first=requestAssetInterfaceDhcp({registry,assetId:pc.id,portId:pcPort});
+ good(first);assert.equal(first.code,"apipa");
+ const a=requestWifiManagementDhcp({registry,apId:ap1.id});
+ const b=requestWifiManagementDhcp({registry,apId:ap2.id});
+ for(const result of [first,a,b]){
+  good(result);assert.equal(result.code,"apipa");
+  assert.match(result.address,/^169\.254\./);
+  assert.equal(result.prefix,16);assert.equal(result.gateway,null);
+  assert.deepEqual(result.dns,[]);
+ }
+ assert.equal(new Set([first.address,a.address,b.address]).size,3);
+ assert.equal(registry.getAsset(pc.id).interfaceIpv4[pcPort].address,first.address);
+ const restored=restoreAssetRegistry(registry.exportState());
+ for(const [ap,previous] of [[ap2,b],[ap1,a]]){
+  const again=requestWifiManagementDhcp({registry:restored,apId:ap.id});
+  good(again);assert.equal(again.code,"apipa");
+  assert.equal(again.address,previous.address);
+  assert.equal(restored.getAsset(ap.id).managementConfig.lease,null);
+ }
+ assert.equal(restored.getAsset(pc.id).interfaceIpv4[pcPort].address,first.address);
 });

@@ -13,7 +13,13 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
   const port = (p, label) => ({
     id: p.id, label, cableId: cablesAtPort.get(p.id) ?? null
   });
+  const internet = registry.getInternet?.();
   const devices = [
+    ...(internet ? [{
+      id: internet.id, name: internet.name, kind: "Raccordements", internet: true,
+      placeId: null, ports: points.filter(p => p.internetId === internet.id)
+        .map(p => port({id: p.portId}, p.displayLabel ?? p.portName))
+    }] : []),
     ...panels.map(p => ({
       id: p.id, name: p.name, kind: "Panneau de brassage",
       placeId: p.placeId,
@@ -39,7 +45,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
   // Les prises historiques n'ont pas de placeId canonique : ne pas déduire
   // leur emplacement d'une simple chaîne et les afficher hors filtre.
   const visible = selectedPlaceId
-    ? devices.filter(d => d.placeId === selectedPlaceId)
+    ? devices.filter(d => d.placeId === selectedPlaceId || d.id === internet?.id)
     : devices;
   const visiblePorts = new Set(visible.flatMap(d => d.ports.map(p => p.id)));
   // Les câbles entièrement libres restent sélectionnables pour raccordement,
@@ -51,7 +57,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
     const ends = c.ends.map((end, i) => {
       if (!end?.portId) return {label: "Extrémité " + (i ? "B" : "A") + " libre", free: true};
       const p = byPort.get(end.portId);
-      return {label: p ? p.assetName + " / " + p.portName : "Port introuvable",
+      return {label: p ? (p.displayLabel ?? p.assetName + " / " + p.portName) : "Port introuvable",
         portId: end.portId, free: false, outside: !!selectedPlaceId && !visiblePorts.has(end.portId)};
     });
     return {id: c.id, ends, complete: ends.every(e => !e.free)};

@@ -1,3 +1,4 @@
+import {byAssetName} from "./asset-name-order.js";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
 import {createAssemblyAdminRegistry} from "./assembly-network-admin-v1.js?v=1.4.0";
@@ -27,13 +28,15 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   function refreshPorts(){
    const assets=registry.listAssets(),mapping=assembly.query({type:"network.projection"}).mapping;
    const sourceValue=source.value,targetValue=destination.value;
-   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur")).map(m=>{
+   const byId=new Map(assets.map(asset=>[asset.id,asset]));
+   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur"))
+    .sort((left,right)=>byAssetName(byId.get(left.assetId),byId.get(right.assetId))).map(m=>{
     const asset=assets.find(x=>x.id===m.assetId),port=asset.ports.find(p=>p.id===m.portId);
     return new Option(asset.name+" / "+(port?.name??m.portId),JSON.stringify([m.assetId,m.portId]));
    });
    source.replaceChildren(new Option("Choisir une interface",""),...options);
    source.value=options.some(o=>o.value===sourceValue)?sourceValue:"";
-   const targets=mapping.filter(m=>m.assetId===a.id&&m.medium==="ethernet-rj45"&&!m.configurationDeferred).map(m=>new Option(a.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId));
+   const targets=mapping.filter(m=>m.assetId===a.id&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred).map(m=>new Option(a.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId));
    destination.replaceChildren(new Option("Choisir une interface",""),...targets);
    destination.value=targets.some(o=>o.value===targetValue)?targetValue:targets.length===1?targets[0].value:"";
   }
@@ -114,11 +117,21 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   if(!list.children.length){const p=document.createElement("p");p.textContent="Aucun client associé.";clients.append(p);}else clients.append(list);
  }
  function refresh(){
-  const assets=registry.listAssets().filter(eligible),old=selected;
+  const assets=registry.listAssets().filter(eligible).sort(byAssetName),old=selected;
   picker.replaceChildren(new Option("Choisir un équipement",""),...assets.map(a=>new Option(a.name,a.id)));
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();refreshClients();
  }
- picker.onchange=()=>{open();refreshClients();};const unsub=assembly.subscribe(event=>{if(opening){pendingRefresh=true;return;}refresh();if(event.type==="simulation.advanceTime"||registry.getAsset(selected)?.printerConsumables)for(const m of mounted)m?.refresh?.();});refresh();
+ picker.onchange=()=>{open();refreshClients();};
+ const unsub=assembly.subscribe(event=>{
+  if(opening){pendingRefresh=true;return;}
+  refresh();
+  const current=registry.getAsset(selected);
+  const wanChanged=event.type.startsWith("cable.")||event.type.startsWith("network.dhcp.")||
+   (event.targetId===selected&&["asset.update","network.ipv4.set","network.admin.configure"].includes(event.type));
+  if(event.type==="simulation.advanceTime"||current?.printerConsumables||(current?.routerConfig||current?.boxConfig)&&wanChanged){
+   for(const ui of mounted)(ui.refresh??ui.render)?.();
+  }
+ });refresh();
  return {selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }

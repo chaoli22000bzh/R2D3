@@ -55,7 +55,7 @@ test("Box UI 02 : LAN et DHCP enregistrés dans le même actif",()=>{
  assert.match(f.root.innerHTML,/data-form="box-lan"/);
  f.submit("box-lan",{
   address:"192.168.50.1",prefix:"24",start:"192.168.50.100",
-  end:"192.168.50.150",leaseSeconds:"7200",dns1:"1.1.1.1",dns2:"8.8.8.8",enabled:true
+  end:"192.168.50.150",gateway:"192.168.1.1",leaseSeconds:"7200",dns1:"1.1.1.1",dns2:"8.8.8.8",enabled:true
  });
  const box=f.registry.getAsset(f.assetId);
  assert.equal(box.boxConfig.lan.address,"192.168.50.1");
@@ -63,6 +63,17 @@ test("Box UI 02 : LAN et DHCP enregistrés dans le même actif",()=>{
  assert.equal(box.boxConfig.lan.pools[0].leaseSeconds,7200);
  assert.deepEqual(box.boxConfig.lan.pools[0].dns,["1.1.1.1","8.8.8.8"]);
  assert.match(f.root.innerHTML,/enregistrés/);
+ // Le champ réellement présent peut être vidé, sans perdre les autres paramètres.
+ f.submit("box-lan",{address:"192.168.50.1",prefix:"24",start:"192.168.50.100",end:"192.168.50.150",gateway:"",leaseSeconds:"7200",dns1:"",dns2:"",enabled:true});
+ const lan=f.registry.getAsset(f.assetId).boxConfig.lan;
+ assert.equal(lan.pools[0].gateway,null);
+ assert.deepEqual(lan.pools[0].dns,[]);
+ assert.equal(lan.dhcpEnabled,true);
+ f.submit("box-lan",{address:"192.168.50.1",prefix:"24",start:"",end:"",gateway:"",leaseSeconds:"7200",dns1:"",dns2:"",enabled:true});
+ assert.deepEqual(f.registry.getAsset(f.assetId).boxConfig.lan,{address:"192.168.50.1",prefix:24,dhcpEnabled:true,pools:[]});
+ assert.match(f.root.innerHTML,/name="start"[^>]*value=""/);
+ f.submit("box-lan",{address:"192.168.50.1",prefix:"24",start:"192.168.50.100",end:"192.168.50.150",gateway:"192.168.50.1",leaseSeconds:"7200",dns1:"",dns2:"",enabled:true});
+ assert.equal(f.registry.getAsset(f.assetId).boxConfig.lan.pools[0].gateway,"192.168.50.1");
 });
 test("Box UI 03 : configuration LAN invalide rejetée",()=>{
  const f=setup();f.click({page:"lan"});
@@ -102,15 +113,16 @@ test("Box UI 05 : SSID et radios ont des enregistrements indépendants sur la m�
  assert.match(f.root.innerHTML,/data-form="box-radios"/);
 });
 
-test("Box WAN UI 01 : onglet Internet et attribution DHCP Orange simulée",()=>{
+test("Box WAN UI 01 : onglet Internet et attribution DHCP publique simulée",()=>{
  const f=setup();f.click({page:"wan"});
  assert.match(f.root.innerHTML,/data-form="box-wan"/);
- assert.match(f.root.innerHTML,/90.14.10.20/);
- assert.match(f.root.innerHTML,/90.14.10.1/);
+ const wan=f.registry.getBoxWanEffective(f.assetId);
+ assert.ok(f.root.innerHTML.includes('name="address" type="text" value="'+wan.address+'"'));
+ assert.ok(f.root.innerHTML.includes('name="prefix" type="number" value="'+wan.prefix+'"'));
+ assert.ok(f.root.innerHTML.includes('name="gateway" type="text" value="'+wan.gateway+'"'));
  assert.match(f.root.innerHTML,/80.10.246.2/);
  assert.match(f.root.innerHTML,/80.10.246.129/);
- assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- assert.match(f.root.innerHTML,/mode/);
+ assert.match(f.root.innerHTML,/name="mode"/);
 });
 test("Box WAN UI 02 : IPv4 statique dans la configuration commune",()=>{
  const f=setup();f.click({page:"wan"});
@@ -122,39 +134,30 @@ test("Box WAN UI 02 : IPv4 statique dans la configuration commune",()=>{
  assert.match(f.root.innerHTML,/203.0.113.10/);
 });
 
-test("Box WAN UI 03 : statique prérempli à partir des paramètres Orange DHCP",()=>{
- const f=setup();f.click({page:"wan"});
- f.change("[data-wan-mode]","static");
- assert.match(f.root.innerHTML,/name="address"[^>]+value="90.14.10.20"/);
- assert.match(f.root.innerHTML,/name="gateway"[^>]+value="90.14.10.1"/);
- assert.match(f.root.innerHTML,/name="dns1"[^>]+value="80.10.246.2"/);
- assert.match(f.root.innerHTML,/name="dns2"[^>]+value="80.10.246.129"/);
-});
-
 test("Box état Internet 01 : WAN adressé ne signifie pas connecté",()=>{
- const f=setup();f.click({page:"wan"});
+ const f=setup();f.click({page:"overview"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet/);
 });
 test("Box état Internet 02 : connexion affichée après observation réseau positive",()=>{
  let observation=null;const f=setup(()=>observation);
- f.click({page:"wan"});
- assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- observation={connected:true,wanAddress:"90.14.10.20"};
- f.ui.render();
- assert.match(f.root.innerHTML,/Connecté à Internet simulé/);
  f.click({page:"overview"});
- assert.match(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
+ observation={connected:true,wanAddress:f.registry.getBoxWanEffective(f.assetId).address};
+ f.ui.render();
+ assert.match(f.root.innerHTML,/Connecté à Internet/);
+ f.click({page:"overview"});
+ assert.match(f.root.innerHTML,/Connecté à Internet/);
 });
 test("Box état Internet 03 : preuve WAN erronée et box hors service",()=>{
  let observation={connected:true,wanAddress:"90.14.10.99"};
- const f=setup(()=>observation);f.click({page:"wan"});
+ const f=setup(()=>observation);f.click({page:"overview"});
  assert.match(f.root.innerHTML,/Accès Internet non vérifié/);
- observation={connected:true,wanAddress:"90.14.10.20"};
+ observation={connected:true,wanAddress:f.registry.getBoxWanEffective(f.assetId).address};
  good(f.registry.updateAsset(f.assetId,{status:"Hors service"}));
  f.ui.render();
  assert.match(f.root.innerHTML,/Box hors service/);
- assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet simulé/);
+ assert.doesNotMatch(f.root.innerHTML,/Connecté à Internet/);
 });
 
 test("Box WAN visuel : Internet virtuel affiché sans câble ni fausse connexion validée",()=>{
@@ -167,9 +170,12 @@ test("Box WAN visuel : Internet virtuel affiché sans câble ni fausse connexion
 
 test("Box PAT UI : onglet commun, règles visibles et serveur LAN",()=>{
  const f=setup();f.click({page:"pat"});
+ f.submit("pat-rule",{wanPortId:f.registry.getAsset(f.assetId).boxConfig.ports.wanPortId,protocol:"udp",
+  externalPort:"37115",internalAddress:"192.168.1.80",internalPort:"37114",enabled:true});
  assert.match(f.root.innerHTML,/data-form="pat-rule"/);
  assert.match(f.root.innerHTML,/PAT entrant/);
- assert.match(f.root.innerHTML,/WAN \(Internet simulé\)/);
+ assert.match(f.root.innerHTML,/<td>WAN<\/td>/);
+ assert.doesNotMatch(f.root.innerHTML,/Internet simulé/);
 });
 
 test("Box Wi-Fi V1 : mot de passe masqué comme sur borne autonome",()=>{

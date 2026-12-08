@@ -3,11 +3,11 @@
  * Recalcule la forêt sans persister de ports bloqués. Les VLAN sont des
  * domaines indépendants pour cette convention pédagogique simplifiée.
  * Aucune BPDU, élection de root bridge ni convergence temporisée.
- * Portée : RJ45, câbles directs, ports Access/Access ou Trunk/Trunk.
+ * Portée : Ethernet cuivre et fibre, câbles directs, ports Access/Access ou Trunk/Trunk.
  */
 import {createEngine} from "./r2d3-core.js";
 const error=(reason,status="unavailable")=>({status,success:false,reason});
-const ethernet=p=>p?.type==="ethernet-rj45"&&p.medium==="ethernet"&&p.connector==="RJ45";
+const ethernet=p=>["ethernet-rj45","ethernet-fibre"].includes(p?.type)&&p.medium==="ethernet";
 const live=a=>a?.status==="En service";
 const switcher=a=>a?.networkCapabilities?.includes("ethernet-switching");
 const managed=a=>a?.networkCapabilities?.includes("vlan");
@@ -58,17 +58,17 @@ export function observeStpV1(registry,sourceId,targetId,addresses){
  if(sourceId===targetId)return error("Deux postes distincts requis");
  const source=registry.getAsset(sourceId),target=registry.getAsset(targetId);
  if(!source||!target||switcher(source)||switcher(target))
-  return error("Deux équipements clients RJ45 sont requis");
+  return error("Deux équipements clients Ethernet sont requis");
  const sourcePorts=source.ports?.filter(ethernet)||[],targetPorts=target.ports?.filter(ethernet)||[];
  if(sourcePorts.length!==1||targetPorts.length!==1)
-  return error("Un port RJ45 par équipement client requis");
+  return error("Un port Ethernet par équipement client requis");
  if(!live(source)||!live(target))
   return {status:"ok",success:false,reason:"Poste hors service",blockedCableIds:[]};
  const assets=registry.listAssets();
  const ports=new Map(assets.flatMap(a=>a.ports.filter(ethernet).map(p=>[p.id,{asset:a,port:p}])));
  const cables=registry.listCables().filter(c=>c.ends?.[0]?.portId&&c.ends?.[1]?.portId)
   .map(c=>({id:c.id,a:ports.get(c.ends[0].portId),b:ports.get(c.ends[1].portId)}))
-  .filter(c=>c.a&&c.b&&live(c.a.asset)&&live(c.b.asset));
+  .filter(c=>c.a&&c.b&&c.a.port.type===c.b.port.type&&live(c.a.asset)&&live(c.b.asset));
  // Les équipements intermédiaires non commutateurs sont hors périmètre.
  const hostCables=cables.filter(c=>!switcher(c.a.asset)||!switcher(c.b.asset));
  const attachment=id=>hostCables.filter(c=>c.a.asset.id===id||c.b.asset.id===id);

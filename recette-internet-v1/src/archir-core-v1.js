@@ -1,3 +1,5 @@
+import {assetIcon} from "./archir-icons-v1.js?v=1.0.8";
+
 /* Projection physique uniquement. Les groupes d'appareils ne prouvent pas la continuité port à port. */
 export function projectPhysicalPark(assembly){
  const assets=assembly.query({type:"asset.list"}).assets;
@@ -10,17 +12,21 @@ export function projectPhysicalPark(assembly){
  for(const p of points){
   const id=p.assetId??p.infrastructureId??p.internetId;
   if(!portsByOwner.has(id))portsByOwner.set(id,[]);
-  portsByOwner.get(id).push({id:p.portId,label:p.portName});
+  portsByOwner.get(id).push({id:p.portId,label:p.portName,...(p.displayLabel?{displayLabel:p.displayLabel}:{})});
  }
  const ports=a=>portsByOwner.get(a.id)??[];
  const cloudPoint=points.find(p=>p.internetId);
  const nodes=[
   ...(cloudPoint?[{id:cloudPoint.internetId,name:cloudPoint.assetName,kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:ports({id:cloudPoint.internetId}),place:""}]:[]),
   ...assets.map(a=>{
-   const profile=profileById.get(a.profileId)?.name??"Équipement";
-   return {id:a.id,name:a.name,kind:"asset",switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
+   const definition=profileById.get(a.profileId);
+   const profile=definition?.name??"Équipement";
+   const icon=assetIcon(a,definition);
+   const usbOnly=icon==="printer"&&a.ports.some(p=>p.type.startsWith("usb-"))&&
+    !a.ports.some(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type));
+   return {id:a.id,name:a.name,kind:"asset",icon,usbOnly,switchLevel:switchProfileLevel(a),accessPoint:!!a.wifiConfig,
     boundary:!!a.boxConfig||a.networkCapabilities?.includes("ipv4-router")||/pare-feu|firewall/i.test(profile),
-    profile,status:a.status,place:placeById.get(a.placeId)??"",ports:ports(a)};
+    profile,status:a.status,placeId:a.placeId,place:placeById.get(a.placeId)??"",ports:ports(a)};
   }),
   ...panels.map(a=>({id:a.id,name:a.name,kind:"panel",profile:"Brassage",place:placeById.get(a.placeId)??"",ports:ports(a)})),
   ...outlets.map(a=>({id:a.id,name:a.name,kind:"outlet",profile:"Prise murale",place:a.location,ports:ports(a)})),
@@ -83,7 +89,7 @@ export function exploreViaSwitches(assembly,fromPortId,toPortId){
 
 /* Cartographie synthétique : seuls les actifs et les parcours passifs réels sont affichés. */
 export function projectActivePark(assembly){
- const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>["asset","internet"].includes(n.kind)),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
+ const full=projectPhysicalPark(assembly),nodes=full.nodes.filter(n=>["asset","internet"].includes(n.kind)&&!n.usbOnly),ids=new Set(nodes.map(n=>n.id)),edges=[],seen=new Set();
  const points=nodes.flatMap(n=>n.ports.map(p=>({...p,node:n.id}))),byPort=new Map(points.map(p=>[p.id,p]));
  const direct=full.edges.filter(e=>e.ends.every(p=>ids.has(p.node)));
  for(const e of direct){edges.push({...e,cableIds:[e.id]});seen.add(JSON.stringify(e.ends.map(p=>p.port).sort()));}
@@ -94,7 +100,7 @@ export function projectActivePark(assembly){
   const scan=physicalPath(assembly,a.id,a.id);
   for(const p of scan.fromReachable??[]){const b=byPort.get(p.portId);if(!b||a.id===b.id)continue;
    const key=JSON.stringify([a.id,b.id].sort());if(seen.has(key))continue;seen.add(key);
-   const route=physicalPath(assembly,a.id,b.id);if(!route.connected)continue;
+   const route=physicalPath(assembly,a.id,b.id);if(!route.connected||route.segments.some(segment=>segment.kind==="passage"&&ids.has(segment.id)))continue;
    const cableIds=route.segments.filter(s=>s.kind==="cable").map(s=>s.id);if(!cableIds.length)continue;
    const medium=cableIds.every(id=>media.get(id)===media.get(cableIds[0]))?media.get(cableIds[0]):"câble";
    edges.push({id:cableIds.length===1?cableIds[0]:"path:"+key,cableIds,medium,ends:[a,b].map(p=>({port:p.id,node:p.node,label:p.label}))});
@@ -109,19 +115,34 @@ export function projectActivePark(assembly){
  }
  // Le nuage est un objet de projection, jamais un actif ni un équipement de transit.
  const assets=assembly.query({type:"asset.list"}).assets;
- const boxes=assets.filter(a=>a.boxConfig);
+ const boxes=assembly.getSnapshot().registry.explicitInternet?[]:assets.filter(a=>a.boxConfig);
  const mobile=assets.flatMap(a=>a.ports.filter(p=>p.type==="cellular"&&
   assembly.query({type:"network.cellular.status",targetId:a.id,portId:p.id})?.connected).map(p=>({a,p})));
  if(boxes.length||mobile.length){
   const internetId="archir:internet";
   if(!ids.has(internetId))nodes.push({id:internetId,name:"Internet",kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:[],place:""});
-  for(const {a,p} of mobile)edges.push({id:"cellular:"+p.id,kind:"cellular",cableIds:[],
-   ends:[{node:a.id,port:p.id,label:p.name},{node:internetId,port:null,label:"Internet mobile"}]});
+  const cloud=nodes.find(n=>n.id===internetId);
+  for(const {a,p} of mobile){
+   const access={id:"internet-mobile:"+p.id,label:"Mobile_"+p.id.replace(/^port-/,""),radio:true};
+   cloud.ports.push(access);
+   const asset=nodes.find(n=>n.id===a.id);
+   asset.ports.push({id:p.id,label:p.name,radio:true});
+   edges.push({id:"cellular:"+p.id,kind:"cellular",cableIds:[],
+    ends:[{node:a.id,port:p.id,label:p.name},{node:internetId,port:access.id,label:access.label}]});
+  }
   for(const a of boxes)edges.push({id:"internet:"+a.id,kind:"internet",cableIds:[],ends:[{node:a.id,port:a.boxConfig.ports.wanPortId,label:"WAN"},{node:internetId,port:null,label:"Internet"}]});
  }
+ const cloud=nodes.find(n=>n.kind==="internet");
+ if(cloud&&!internetAttachments(nodes,edges).length)nodes.splice(nodes.indexOf(cloud),1);
  const neighbors=new Map(nodes.map(n=>[n.id,new Set()]));for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const groups=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const group=[n.id];visited.add(n.id);for(let i=0;i<group.length;i++)for(const id of neighbors.get(group[i]))if(!visited.has(id)){visited.add(id);group.push(id);}groups.push(group);}
- return {nodes,edges,groups,allNodes:full.nodes,looseCables:full.edges.filter(e=>e.ends.some(p=>!p.port))};
+ return {nodes,edges,groups,physicalEdges:full.edges,allNodes:[...nodes,...(cloud&&!nodes.includes(cloud)?[cloud]:[]),...full.nodes.filter(n=>!ids.has(n.id)&&n.kind!=="internet")],looseCables:full.edges.filter(e=>e.ends.some(p=>!p.port))};
+}
+
+export function internetAttachments(nodes,edges){
+ const cloud=nodes.find(n=>n.kind==="internet");
+ return cloud?edges.flatMap(({ends:[a,b]})=>a.node===cloud.id&&b.node!==cloud.id?[[a,b]]:
+  b.node===cloud.id&&a.node!==cloud.id?[[b,a]]:[]):[];
 }
 
 export function switchProfileLevel(a){const c=a.networkCapabilities??[];return !a.boxConfig&&c.includes("ethernet-switching")?(c.includes("inter-vlan-routing")?"L3":c.includes("vlan")?"L2":"0"):null;}
@@ -131,51 +152,36 @@ export function projectSemanticZoom(model,level){
  if(level==="detail")return model;
  const byId=new Map(model.nodes.map(n=>[n.id,n])),adj=new Map(model.nodes.map(n=>[n.id,new Set()]));
  for(const e of model.edges){const [a,b]=e.ends.map(p=>p.node);if(a!==b){adj.get(a).add(b);adj.get(b).add(a);}}
- const preserve=n=>n.kind==="internet"||n.boundary;
- const infrastructure=n=>preserve(n)||n.switchLevel!=null||n.accessPoint;
+ const internet=new Set(model.nodes.filter(n=>n.kind==="internet").map(n=>n.id));
+ const direct=new Set(model.edges.filter(e=>e.ends.some(p=>internet.has(p.node))).flatMap(e=>e.ends.map(p=>p.node).filter(id=>!internet.has(id))));
+ const infrastructure=n=>direct.size>=2&&direct.has(n.id)||n.kind==="internet"||n.boundary||n.switchLevel!=null||n.accessPoint;
+ const preserve=infrastructure;
  const buckets=[],seen=new Set();
- if(level==="intermediate"){
+ const degree=new Map(model.nodes.map(n=>[n.id,0]));
+ for(const e of model.edges)for(const end of e.ends)degree.set(end.node,degree.get(end.node)+1);
+ {
   const candidates=new Map();
-  for(const n of model.nodes){if(infrastructure(n)||adj.get(n.id).size!==1)continue;const peer=[...adj.get(n.id)][0];if(!infrastructure(byId.get(peer)))continue;if(!candidates.has(peer))candidates.set(peer,[]);candidates.get(peer).push(n.id);}
-  for(const ids of candidates.values())if(ids.length>1)buckets.push(ids);
- }else{
+  for(const n of model.nodes){if(infrastructure(n)||degree.get(n.id)!==1||adj.get(n.id).size!==1)continue;const peer=[...adj.get(n.id)][0];if(!infrastructure(byId.get(peer)))continue;if(!candidates.has(peer))candidates.set(peer,[]);candidates.get(peer).push(n.id);}
+  for(const ids of candidates.values())if(ids.length>1){buckets.push(ids);for(const id of ids)seen.add(id);}
+ }
+ if(level==="overview"){
   for(const n of model.nodes){if(preserve(n)||seen.has(n.id))continue;const ids=[n.id];seen.add(n.id);for(let i=0;i<ids.length;i++)for(const p of adj.get(ids[i]))if(!seen.has(p)&&!preserve(byId.get(p))){seen.add(p);ids.push(p);}if(ids.length>1)buckets.push(ids);}
  }
- const membership=new Map(),groups=[];
- for(const ids of buckets){const members=ids.map(id=>byId.get(id));const id="archir:group:"+JSON.stringify([...ids].sort());for(const member of ids)membership.set(member,id);groups.push({id,kind:"group",name:members.length+" équipements",profile:level==="intermediate"?"Terminaux regroupés":"Groupe physique",switchLevel:null,ports:[],place:"",members});}
+ if(level==="overview"){
+  const isolated=model.nodes.filter(n=>!preserve(n)&&degree.get(n.id)===0).map(n=>n.id);
+  if(isolated.length>1)buckets.push(isolated);
+ }
+ const membership=new Map(),groups=[],groupById=new Map();
+ for(const ids of buckets){const members=[...ids].sort().map(id=>byId.get(id));const id="archir:group:"+JSON.stringify([...ids].sort());for(const member of ids)membership.set(member,id);const group={id,kind:"group",name:members.length+" équipements",profile:level==="intermediate"?"Terminaux regroupés":"Groupe physique",switchLevel:null,ports:[],place:"",members,internalEdges:[]};groups.push(group);groupById.set(id,group);}
  const nodes=[...model.nodes.filter(n=>!membership.has(n.id)),...groups],edgeMap=new Map();
- for(const e of model.edges){const ends=e.ends.map(p=>({...p,node:membership.get(p.node)??p.node}));const [a,b]=ends.map(p=>p.node);if(a===b&&e.ends[0].node!==e.ends[1].node)continue;
+ for(const e of model.edges){const ends=e.ends.map(p=>({...p,node:membership.get(p.node)??p.node}));const [a,b]=ends.map(p=>p.node);if(a===b&&groupById.has(a)){groupById.get(a).internalEdges.push(e);continue;}
   const grouped=ends.some((p,i)=>p.node!==e.ends[i].node);
   if(!grouped){edgeMap.set("individual:"+e.id,e);continue;}
-  const key=JSON.stringify([[a,b].sort(),e.kind??"wired",e.medium??null]);const existing=edgeMap.get(key);if(existing){existing.count++;continue;}
-  edgeMap.set(key,{...e,id:"archir:aggregate:"+key,ends,cableIds:[],aggregate:true,count:1});
+  const key=JSON.stringify([[a,b].sort(),e.kind??"wired",e.medium??null]);const existing=edgeMap.get(key);if(existing){existing.count++;existing.sourceEdges.push(e);continue;}
+  edgeMap.set(key,{...e,id:"archir:aggregate:"+key,ends,cableIds:[],aggregate:true,count:1,sourceEdges:[e]});
  }
  const edges=[...edgeMap.values()],neighbors=new Map(nodes.map(n=>[n.id,new Set()]));
  for(const e of edges){const [a,b]=e.ends.map(p=>p.node);neighbors.get(a).add(b);neighbors.get(b).add(a);}
  const components=[],visited=new Set();for(const n of nodes){if(visited.has(n.id))continue;const g=[n.id];visited.add(n.id);for(let i=0;i<g.length;i++)for(const id of neighbors.get(g[i]))if(!visited.has(id)){visited.add(id);g.push(id);}components.push(g);}
  return {...model,nodes,edges,groups:components};
-}
-
-/* Placement déterministe : optimisation locale bornée sur les liaisons observées.
- * Aucun changement de topologie ni routage graphique. */
-export function orderPhysicalGroup(group,edges,cols,w=212,h=100,gapX=38,gapY=38){
- if(group.length<3)return [...group];
- const n=group.length,ids=new Set(group),pairs=edges.map(e=>e.ends.map(p=>p.node)).filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b));
- if(!pairs.length)return [...group];
- const index=new Map(group.map((id,i)=>[id,i])),links=pairs.map(([a,b])=>[index.get(a),index.get(b)]);
- const adj=Array.from({length:n},()=>[]);for(const [a,b] of links){adj[a].push(b);adj[b].push(a);}
- const slots=Array.from({length:n},(_,i)=>({x:i%cols*(w+gapX),y:Math.floor(i/cols)*(h+gapY)}));
- const intersects=(a,b,c)=>{let lo=0,hi=1;for(const k of ["x","y"]){const d=b[k]-a[k],half=k==="x"?w/2:h/2;if(!d){if(Math.abs(a[k]-c[k])>half)return false;continue;}const l=(c[k]-half-a[k])/d,r=(c[k]+half-a[k])/d;lo=Math.max(lo,Math.min(l,r));hi=Math.min(hi,Math.max(l,r));if(lo>hi)return false;}return true;};
- const cross=(a,b,c,d)=>{const orient=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return orient(a,b,c)*orient(a,b,d)<0&&orient(c,d,a)*orient(c,d,b)<0;};
- const score=order=>{const pos=[];order.forEach((v,i)=>pos[v]=slots[i]);let cost=0;
-  for(let i=0;i<links.length;i++){const [a,b]=links[i],p=pos[a],q=pos[b];cost+=Math.hypot(p.x-q.x,p.y-q.y);
-   for(let j=0;j<n;j++)if(j!==a&&j!==b&&intersects(p,q,pos[j]))cost+=10000;
-   for(let j=0;j<i;j++){const [c,d]=links[j];if(a!==c&&a!==d&&b!==c&&b!==d&&cross(p,q,pos[c],pos[d]))cost+=1000;}
-  }return cost;};
- const degree=Array.from({length:n},(_,i)=>i).sort((a,b)=>adj[b].length-adj[a].length||a-b);
- // Sur les grands parcs, parcours par voisinage linéaire plutôt qu'une recherche quadratique.
- if(n>24){const visited=new Set(),out=[];for(const seed of degree){if(visited.has(seed))continue;visited.add(seed);const queue=[seed];for(let i=0;i<queue.length;i++){const a=queue[i];out.push(a);for(const b of adj[a])if(!visited.has(b)){visited.add(b);queue.push(b);}}}return out.map(i=>group[i]);}
- let best=Array.from({length:n},(_,i)=>i),cost=score(best);
- for(let pass=0;pass<3;pass++){let improved=false;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const candidate=[...best];[candidate[i],candidate[j]]=[candidate[j],candidate[i]];const next=score(candidate);if(next+0.001<cost){best=candidate;cost=next;improved=true;}}if(!improved)break;}
- return best.map(i=>group[i]);
 }

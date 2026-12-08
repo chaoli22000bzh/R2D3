@@ -1,3 +1,4 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 /*
  * Administration graphique des commutateurs L2/L3.
  * Vue et commandes seulement : aucun état métier propre à l'interface.
@@ -38,7 +39,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
  const table=(heads,rows)=>'<div class="table-scroll"><table class="admin-table"><thead><tr>'+
   heads.map(h=>'<th scope="col">'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>';
  const render=()=>{
-  const a=get(),ports=a.ports.filter(p=>p.type==="ethernet-rj45");
+  const a=get(),ports=a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
   const vlans=a.vlanConfig.vlans,mg=a.managementConfig,l3=a.networkCapabilities.includes("inter-vlan-routing");
   if(!ports.some(p=>p.id===selectedPort))selectedPort=ports[0]?.id??null;
   const menu=Object.entries(pages).filter(([key])=>key!=="routing"&&key!=="dhcp"||key==="routing"&&l3||key==="dhcp"&&a.networkCapabilities.includes("dhcp-server")).map(([key,label])=>'<button type="button" data-page="'+key+
@@ -95,9 +96,9 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
    const current=!newDhcpPool?conf.pools.find(p=>p.id===selectedDhcpPoolId):null;
    const editing=newDhcpPool||!!current;
    content='<section class="admin-panel dhcp-panel"><div class="dhcp-status-row"><h3>Serveur DHCP local</h3>'+
-    '<form data-form="dhcp-service" class="dhcp-status-form"><label class="check-label"><input type="checkbox" name="enabled"'+(conf.enabled?' checked':'')+(!conf.pools.length?' disabled':'')+'>Activer le serveur</label>'+
-    '<button class="primary" type="submit"'+(!conf.pools.length?' disabled':'')+'>Appliquer</button></form></div>'+
-    '<p class="dhcp-note">'+(conf.pools.length?'Service local du switch L3, distinct du relais IP Helper.':'Créez une plage DHCP avant d’activer le serveur.')+'</p></section>'+
+    '<form data-form="dhcp-service" class="dhcp-status-form"><label class="check-label"><input type="checkbox" name="enabled"'+(conf.enabled?' checked':'')+'>Activer le serveur</label>'+
+    '<button class="primary" type="submit"'+'>Appliquer</button></form></div>'+
+    '<p class="dhcp-note">'+(conf.pools.length?'Service local du switch L3, distinct du relais IP Helper.':'Aucune plage : le serveur ne distribue pas de bail.')+'</p></section>'+
     '<section class="admin-panel dhcp-panel"><div class="dhcp-heading"><h3>Plages DHCP</h3>'+
     '<button type="button" class="dhcp-add" data-dhcp-new>+ Nouvelle plage</button></div>'+
     (conf.pools.length?table(["VLAN","Début","Fin","Préfixe","Bail"],conf.pools.map(p=>
@@ -110,11 +111,11 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
      '<label class="dhcp-vlan">VLAN<select name="vlanNumber" required>'+opts(vlans.map(v=>[v.number,v.number+" · "+v.name]),current?.vlanNumber??vlans[0]?.number)+'</select></label>'+
      '<label class="dhcp-ip">Première IPv4<input name="start" inputmode="decimal" required value="'+esc(current?.start??'')+'"></label>'+
      '<label class="dhcp-ip">Dernière IPv4<input name="end" inputmode="decimal" required value="'+esc(current?.end??'')+'"></label>'+
-     '<label class="dhcp-prefix">Préfixe<input name="prefix" type="number" min="1" max="30" required value="'+esc(current?.prefix??24)+'"></label>'+
-     '<label class="dhcp-ip">Passerelle<input name="gateway" inputmode="decimal" required value="'+esc(current?.gateway??'')+'"></label>'+
+     '<label class="dhcp-prefix">Préfixe<input name="prefix" type="number" inputmode="numeric" min="1" max="30" required value="'+esc(current?.prefix??24)+'"></label>'+
+     '<label class="dhcp-ip">Passerelle<input name="gateway" inputmode="decimal" value="'+esc(current?.gateway??'')+'"></label>'+
      '<label class="dhcp-ip">DNS 1<input name="dns1" inputmode="decimal" value="'+esc(current?.dns?.[0]??'')+'"></label>'+
      '<label class="dhcp-ip">DNS 2<input name="dns2" inputmode="decimal" value="'+esc(current?.dns?.[1]??'')+'"></label>'+
-     '<label class="dhcp-lease">Bail (heures)<input name="leaseHours" type="number" step="any" min="0.016666666666666666" max="720" required value="'+esc(Number(((current?.leaseSeconds??86400)/3600).toFixed(6)))+'"></label>'+
+     '<label class="dhcp-lease">Bail (heures)<input name="leaseHours" type="number" inputmode="decimal" step="any" min="0.016666666666666666" max="720" required value="'+esc(Number(((current?.leaseSeconds??86400)/3600).toFixed(6)))+'"></label>'+
      '</div>'+
      '<div class="dhcp-advanced">'+
      '<details><summary>Exclusions ('+esc(current?.exclusions?.length??0)+')</summary>'+
@@ -156,7 +157,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
     '<div class="routing-field-group"><h4>Interface VLAN</h4><div class="routing-fields">'+
     '<label class="check-label"><input name="enabled" type="checkbox"'+(initialInterface?.enabled===false?'':' checked')+'>Interface activée</label>'+
     '<label>Adresse IPv4<input name="address" inputmode="decimal" required value="'+esc(initialInterface?.address??"")+'"></label>'+
-    '<label>Préfixe réseau<input name="prefix" type="number" min="1" max="30" required value="'+esc(initialInterface?.prefix??"")+'"></label>'+
+    '<label>Préfixe réseau<input name="prefix" type="number" inputmode="numeric" min="1" max="30" required value="'+esc(initialInterface?.prefix??"")+'"></label>'+
     '</div><div class="form-actions"><button class="primary" type="submit" name="applySection" value="interface">Appliquer au VLAN</button></div></div>'+
     (hasHelper?'<div class="routing-field-group helper-field-group"><h4>Relais DHCP (IP Helper)</h4><div class="routing-fields">'+
     '<label class="check-label"><input name="helperEnabled" type="checkbox"'+(currentHelper?.enabled?' checked':'')+'>Relais activé</label>'+
@@ -164,20 +165,16 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
     '</div><div class="form-actions"><button class="primary" type="submit" name="applySection" value="helper" formnovalidate>Appliquer le relais</button></div></div>':'')+
     '</form></section>';
   }else{
-   const fixed=mg.mode==="static",dns=mg.dns??[];
+   const fixed=mg.mode==="static";
    content='<section class="admin-panel edit-panel"><h3>Configuration IPv4</h3>'+
     '<form data-form="management" class="form-grid" id="switch-management">'+
     '<label>Mode d’adressage<select name="mode">'+opts([["dhcp","DHCP"],["static","Statique"]],mg.mode)+'</select></label>'+
-    '<label>Adresse IPv4<input name="address" value="'+esc(fixed?mg.address:"")+'"'+(!fixed?' disabled':'')+'></label>'+
-    '<label>Préfixe réseau<input name="prefix" type="number" min="1" max="30" value="'+esc(fixed?mg.prefix:"")+'"'+(!fixed?' disabled':'')+'></label>'+
-    '<label>Passerelle<input name="gateway" value="'+esc(fixed?mg.gateway:"")+'"'+(!fixed?' disabled':'')+'></label>'+
-    '<label>DNS principal<input name="dns1" value="'+esc(fixed?(dns[0]??""):"")+'"'+(!fixed?' disabled':'')+'></label>'+
-    '<label>DNS secondaire<input name="dns2" value="'+esc(fixed?(dns[1]??""):"")+'"'+(!fixed?' disabled':'')+'></label>'+
-    '<div class="form-actions"><button type="submit" class="primary">Appliquer</button></div></form></section>'+
-    '<section class="admin-panel compact-panel"><h3>Paramètres appliqués</h3>'+
-    '<dl class="device-details"><div><dt>Mode</dt><dd>'+esc(fixed?"Statique":"DHCP")+'</dd></div>'+
-    '<div><dt>Adresse</dt><dd>'+esc(mg.address?mg.address+"/"+mg.prefix:"Non attribuée")+'</dd></div>'+
-    '<div><dt>DNS</dt><dd>'+esc(dns.length?dns.join(" · "):"Aucun")+'</dd></div></dl></section>';
+    '<label>Adresse IPv4<input name="address" inputmode="decimal"'+(!fixed?' disabled':'')+'></label>'+
+    '<label>Préfixe réseau<input name="prefix" type="number" inputmode="numeric" min="1" max="30"'+(!fixed?' disabled':'')+'></label>'+
+    '<label>Passerelle<input name="gateway" inputmode="decimal"'+(!fixed?' disabled':'')+'></label>'+
+    '<label>DNS 1<input name="dns1" inputmode="decimal"'+(!fixed?' disabled':'')+'></label>'+
+    '<label>DNS 2<input name="dns2" inputmode="decimal"'+(!fixed?' disabled':'')+'></label>'+
+    '<div class="form-actions"><button type="submit" class="primary">Appliquer</button></div></form></section>';
   }
   root.innerHTML='<div class="switch-admin v4">'+
     '<div class="network-topbar"><span class="network-symbol" aria-hidden="true">◈</span><span class="network-product">Administration réseau</span></div>'+
@@ -187,6 +184,12 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
     '<main class="admin-content">'+
     (feedback?'<div role="status" class="feedback '+feedbackType+'">'+esc(feedback)+'</div>':"")+content+
     '</main></div>';
+  const form=root.querySelector?.('form[data-form="management"]');
+  if(form){
+   const fields=["address","prefix","gateway","dns1","dns2"].map(name=>form.elements.namedItem(name));
+   bindIpv4Mode(form.elements.namedItem("mode"),fields,{configured:mg,effective:mg});
+  }
+
  };
  const onClick=e=>{
   const nav=e.target.closest("[data-page]");
@@ -219,11 +222,6 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
    for(const input of form.querySelectorAll('[name="accessVlan"]'))input.disabled=field.value!=="access";
    for(const input of form.querySelectorAll('[name="trunkVlans"]'))input.disabled=field.value!=="trunk";
    return;
-  }
-  if(form?.dataset.form!=="management")return;
-  for(const name of ["address","prefix","gateway","dns1","dns2"]){
-   const input=form.elements.namedItem(name);
-   if(input)input.disabled=field.value==="dhcp";
   }
  };
  const onSubmit=e=>{
@@ -272,7 +270,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
     const pool={id:newDhcpPool?"pool-"+number:previous?.id,
      vlanNumber:Number(d.get("vlanNumber")),start:String(d.get("start")??"").trim(),
      end:String(d.get("end")??"").trim(),prefix:Number(d.get("prefix")),
-     gateway:String(d.get("gateway")??"").trim(),
+     gateway:String(d.get("gateway")??"").trim()||null,
      dns:[String(d.get("dns1")??"").trim(),String(d.get("dns2")??"").trim()].filter(Boolean),
      leaseSeconds:Math.round(Number(d.get("leaseHours"))*3600),exclusions,reservations};
     const pools=newDhcpPool?[...conf.pools,pool]:conf.pools.map(p=>p.id===selectedDhcpPoolId?pool:p);

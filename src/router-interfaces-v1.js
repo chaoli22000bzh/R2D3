@@ -6,7 +6,7 @@
 const bad=(code,message)=>({success:false,code,message});
 export function createRouter(registry,{name="RTR-01",ports=4}={}){
  if(!registry?.createProfile)return bad("invalid_registry","Registre R2 indisponible.");
- if(!Number.isInteger(ports)||ports<2||ports>128)return bad("invalid_port_count","Choisir de 2 à 128 ports Ethernet.");
+ if(!Number.isSafeInteger(ports)||ports<2||ports>0xffffffff)return bad("invalid_port_count","Choisir au moins deux ports Ethernet.");
  const p=registry.createProfile("Routeur générique • "+ports+" ports");
  if(!p.success)return p;
  const g=registry.addPortGroup(p.profile.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:ports});
@@ -21,13 +21,14 @@ export function getRouterConfig(registry,id){
  const a=registry?.getAsset?.(id);
  return a?.networkCapabilities?.includes("ipv4-router")?a.routerConfig:null;
 }
-export function configureRouterPort(registry,id,portId,{role,mode,address="",prefix=null,gateway=""}){
+export function configureRouterPort(registry,id,portId,{role,mode,address="",prefix=null,gateway="",dns}){
  const config=getRouterConfig(registry,id);
  if(!config?.interfaces?.[portId])return bad("port_missing","Interface du routeur introuvable.");
  if(!["wan","lan","dmz"].includes(role)||!["dhcp","static"].includes(mode))return bad("invalid_role","Rôle ou mode IPv4 invalide.");
  const old=config.interfaces[portId];
  const respondToPing=role===old.role?old.respondToPing:role!=="wan";
- config.interfaces[portId]={role,mode,address:mode==="dhcp"?"":String(address).trim(),prefix:mode==="dhcp"?null:Number(prefix),gateway:mode==="dhcp"?"":String(gateway).trim(),respondToPing};
+ config.interfaces[portId]={role,mode,address:mode==="dhcp"?"":String(address).trim(),prefix:mode==="dhcp"?null:Number(prefix),gateway:mode==="dhcp"?"":String(gateway).trim(),respondToPing,
+  ...(mode==="static"&&(dns??old.dns)!==undefined?{dns:dns??old.dns}:{})};
  return registry.setAssetRouterConfig(id,config);
 }
 export function configureRouterWanPing(registry,id,portId,enabled){

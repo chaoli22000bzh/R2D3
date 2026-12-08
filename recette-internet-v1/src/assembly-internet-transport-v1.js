@@ -61,6 +61,14 @@ export function publicDestination(registry,address){
 
 function boxWan(registry,a){
  const wan=registry.getBoxWanEffective(a.id);
+ if(registry.usesExplicitInternet()){
+  const portId=a.boxConfig.ports.wanPortId;
+  const segment=observeAssemblyLayer2(registry,portId,portId);
+  const points=registry.getInternet().ports.filter(p=>segment.sourcePorts?.includes(p.id));
+  if(segment.status!=="ok"||segment.storm||points.length!==1)return transportFailure("Raccordement WAN de la box indisponible");
+  return validAccessAddress({...wan,mode:a.boxConfig.wan.mode},points[0])?
+   proof(wan,points[0].id,{boxId:a.id,mode:a.boxConfig.mode,wanPortId:portId}):transportFailure("Configuration WAN de la box invalide");
+ }
  if(!validBoxInternetWan(wan)||!publicIpv4(wan?.address)||
     (a.boxConfig.wan.mode==="static"? !validAccessAddress(wan,a.boxConfig.wanDomain):
      a.boxConfig.wanDomain&&!validAccessAddress({...wan,mode:"dhcp"},a.boxConfig.wanDomain)))return transportFailure("Configuration WAN de la box invalide");
@@ -70,6 +78,15 @@ function boxWan(registry,a){
 function directAccess(registry,a,p,ip,domain){
  const points=registry.getInternet().ports.filter(point=>domain.sourcePorts.includes(point.id));
  const bridges=registry.listAssets().filter(b=>live(b)&&b.boxConfig?.mode==="bridge"&&domain.sourcePorts.includes(b.boxConfig.ports.lanPortIds[0]));
+ if(registry.usesExplicitInternet()&&bridges.length){
+  if(points.length!==1||bridges.length!==1)return transportFailure("Raccordement WAN Bridge indisponible");
+  const bridge=bridges[0],mode=bridge.boxConfig.wan.mode;
+  const wan=bridge.boxConfig.wan;
+  if(ip.mode!==mode||mode==="static"&&(!eq(ip.address,wan.address)||ip.prefix!==wan.prefix||!eq(ip.gateway,wan.gateway)))
+   return transportFailure("Configuration IPv4 du client incompatible avec le WAN Bridge");
+  return validAccessAddress(ip,points[0])?proof(ip,points[0].id,{boxId:bridge.id,mode:"bridge"}):
+   transportFailure("Adresse, préfixe ou passerelle WAN incorrects");
+ }
  if(points.length+bridges.length>1)return ambiguous("Plusieurs accès Internet sur le segment");
  if(points.length){
   if(!validAccessAddress(ip,points[0]))return transportFailure("Adresse, préfixe ou passerelle WAN incorrects");

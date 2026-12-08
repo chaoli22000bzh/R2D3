@@ -25,9 +25,9 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
  const dhcp=getRouterDhcpConfig(registry,routerId);
  if(!dhcp)return fail("dhcp_unavailable","Le routeur ne fournit pas de DHCP.");
  const pools=dhcp.pools.filter(p=>p.portId===port.id);
- if(pools.length!==1)return fail("missing_pool",pools.length?"Plusieurs plages DHCP sur l'interface.":"Aucune plage DHCP pour le réseau Wi-Fi.");
+ if(pools.length!==1&&dhcp.pools.length!==0)return fail("missing_pool",pools.length?"Plusieurs plages DHCP sur l'interface.":"Aucune plage DHCP pour le réseau Wi-Fi.");
  const pool=pools[0];
- if(pool.gateway!==iface.address||pool.prefix!==iface.prefix)return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
+ if(pool&&((pool.gateway!=null&&pool.gateway!==iface.address)||pool.prefix!==iface.prefix))return fail("invalid_pool","Passerelle ou préfixe DHCP incompatibles.");
  const coreRouter=createRouterDhcpCoreObject(registry,routerId);
  if(!coreRouter)return fail("missing_core_asset","Routeur absent du moteur DHCP.");
  const radios=client.ports.filter(p=>p.type==="wifi"&&(!clientPortId||p.id===clientPortId));
@@ -45,7 +45,7 @@ export function requestWifiRouterDhcp({registry,apId,routerId,clientId,ssidId="s
      endpoints:[{objectId:clientId,portId:"wifi-logical"},{objectId:routerId,portId:port.id}]}]});
  }catch(e){return fail("core_scenario_invalid",e.message);}
  const cmd=engine.dispatch({commandVersion:1,id:"wifi-dhcp-request",type:"dhcp.request",
-  targetId:clientId,params:{serverId:routerId,poolId:pool.id}});
+  targetId:clientId,params:{serverId:routerId,...(pool?{poolId:pool.id}:{})}});
  if(cmd.status!=="applied")return fail("core_rejected",cmd.message||cmd.code||"Requête DHCP refusée.");
  return formatWifiDhcpResult(engine.getSnapshot(),{clientId,apId,routerPortId:port.id});
 }

@@ -1,6 +1,8 @@
 /* A2.4.3 : sélection de l'autorité L3 par domaines L2 démontrés.
  * Les règles de routage restent dans les moteurs historiques.
  */
+import {assemblyInterfaceIp,observePublicTransport} from "./assembly-internet-transport-v1.js";
+import {publicIpv4} from "./internet-addressing-v1.js";
 import {checkAssemblyConflicts,conflictFailure} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {observeAssemblyLayer2,observeAssemblyEthernet,observeProvenEthernetIpv4} from "./assembly-network-ethernet-v1.js?v=1.3.0";
@@ -8,14 +10,14 @@ import {evaluateInterVlanLogicalEndpoints} from "./inter-vlan-routing-v01.js?v=1
 import {observeRouterPing,evaluateRouterLogicalEndpoints} from "./router-routing-v01.js?v=1.3.0";
 const unknown=reason=>({status:"unavailable",success:false,reason});
 const fail=reason=>({status:"ok",success:false,reason});
-const eth=p=>p.type==="ethernet-rj45";
+const eth=p=>["ethernet-rj45","ethernet-fibre"].includes(p.type);
 // Réponse locale ICMP du WAN : aucun transit, aucune translation.
 function observeRouterWanIcmp(registry,source,target){
  const router=registry.getAsset(target.assetId);
  const iface=router?.routerConfig?.interfaces?.[target.portId];
  if(!router?.networkCapabilities?.includes("ipv4-router")||iface?.role!=="wan")return null;
  const client=registry.getAsset(source.assetId);
- if(source.configurationDeferred||source.medium!=="ethernet-rj45"||target.medium!=="ethernet-rj45"||source.assetId===target.assetId)
+ if(source.configurationDeferred||!["ethernet-rj45","ethernet-fibre"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre"].includes(target.medium)||source.assetId===target.assetId)
   return unknown("Client Ethernet WAN explicite requis");
  if(client?.status!=="En service"||router.status!=="En service")return fail("Équipement hors service");
  if(iface.mode!=="static"||!iface.address)return unknown("Adresse WAN statique requise");
@@ -27,10 +29,14 @@ function observeRouterWanIcmp(registry,source,target){
  if(checkAssemblyConflicts(registry,[source,target]))return conflictFailure();
  return observeProvenEthernetIpv4(source,target,[ip,iface],l2);
 }
-export function observeAssemblyIp(registry,source,target){
+export function observeAssemblyIp(registry,source,target,{icmp=true}={}){
  if(!source||!target)return unknown("Interfaces clientes explicites requises");
- const wan=observeRouterWanIcmp(registry,source,target);
- if(wan)return wan;
+ const wan=icmp?observeRouterWanIcmp(registry,source,target):null;
+ if(wan?.success||source.assetId===target.assetId)return wan??fail("Interfaces d'un même hôte");
+ const targetAddress=assemblyInterfaceIp(registry,target)?.address;
+ const internetTarget=publicIpv4(targetAddress);
+ if(source.medium==="cellular"||target.medium==="cellular")
+  return observePublicTransport(registry,source,target,{icmp});
  const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
  const broken=paths.find(p=>!p.success);
  if(broken)return {status:broken.status,success:false,reason:broken.reason};
@@ -39,6 +45,9 @@ export function observeAssemblyIp(registry,source,target){
  const endpoints=paths.map(p=>p.endpoint);
  const l2=observeAssemblyLayer2(registry,...endpoints);
  const local=observeAssemblyEthernet(registry,source,target,l2);
+ if(l2.storm)return l2;
+ if(!l2.success&&internetTarget)return observePublicTransport(registry,source,target,{icmp});
+ if(wan)return wan;
  if(local.status!=="ok"||local.storm)return local;
  if(l2.success)return checkAssemblyConflicts(registry,[source,target])?conflictFailure():local;
  if(l2.status!=="ok"||l2.storm)return local;

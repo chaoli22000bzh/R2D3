@@ -18,6 +18,7 @@ const sameSubnet=(a,b,prefix)=>{
   (x&((0xffffffff<<(32-prefix))>>>0))===(y&((0xffffffff<<(32-prefix))>>>0));
 };
 const ports={http:80,https:443,dns:53};
+const ethernet=p=>["ethernet-rj45","ethernet-fibre"].includes(p.type);
 const clone=x=>JSON.parse(JSON.stringify(x));
 /* Validations communes, sans acquisition DHCP ni translation de ports. */
 export function validBoxInternetWan(wan){
@@ -101,7 +102,7 @@ export function createBoxInternetSession({registry,boxId,clients=[],services=[]}
   // Un PC peut disposer simultanément de RJ45 et de Wi-Fi : seul le
   // support choisi pour cette session doit servir à valider son accès.
   if(admission.medium==="ethernet"){
-   const cp=client.ports.filter(p=>p.type==="ethernet-rj45");
+   const cp=client.ports.filter(ethernet);
    const linked=cp.flatMap(port=>current.boxConfig.ports.lanPortIds.filter(p=>
      ethernetPortReachable(registry,port.id,p)).map(lanPortId=>({port,lanPortId})));
    if(linked.length!==1)
@@ -178,7 +179,7 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
   return {success:true};
  }
  if(wanMode==="dhcp"){
-  const initialPorts=(registry.getAsset(clientId)?.ports??[]).filter(p=>p.type==="ethernet-rj45"&&registry.explorePhysicalPath(p.id,firstLan1).connected);
+  const initialPorts=(registry.getAsset(clientId)?.ports??[]).filter(p=>ethernet(p)&&ethernetPortReachable(registry,p.id,firstLan1));
   if(initialPorts.length===1){const result=initializeDhcp(initialPorts[0]);if(!result.success)return result;}
  }
 
@@ -200,10 +201,10 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
   const client=registry.getAsset(clientId);
   if(!client||client.status!=="En service"||client.id===boxId)
    return fail("client_offline","PC ou routeur absent ou hors service.");
-  const cp=client.ports.filter(p=>p.type==="ethernet-rj45");
+  const cp=client.ports.filter(ethernet);
   if(!cp.length)return fail("client_port","Équipement sans port Ethernet.");
   const matches=cp.flatMap(port=>current.boxConfig.ports.lanPortIds.filter(id=>
-    registry.explorePhysicalPath(port.id,id).connected).map(lanPortId=>({port,lanPortId})));
+    ethernetPortReachable(registry,port.id,id)).map(lanPortId=>({port,lanPortId})));
   if(matches.length!==1)return fail(matches.length?"ambiguous_lan":"link_down",
     matches.length?"Plusieurs raccordements Ethernet vers la box.":"Aucun lien LAN valide.");
   if(matches[0].lanPortId!==firstLan1)
@@ -242,9 +243,7 @@ export function createBoxBridgeInternetSession({registry,boxId,clients=[],servic
      assigned.address!==wan.address||assigned.address===wan.gateway||
      assigned.gateway!==wan.gateway)
    return fail("client_network","Le PC doit utiliser l'adresse WAN, son préfixe et sa passerelle.");
-  if(!Array.isArray(assigned.dns)||assigned.dns.length!==wan.dns.length||
-      assigned.dns.some((x,i)=>ipNumber(x)===null||x!==wan.dns[i]))
-   return fail("client_dns","Les DNS du client doivent correspondre aux DNS WAN.");
+  // Une destination numérique ne dépend pas des DNS configurés sur le client.
   const endpoint=services.find(s=>s.address===targetAddress&&s.kind===service);
   if(!endpoint)return fail("service_unknown","Service Internet simulé inconnu.");
   if(!endpoint.available)return fail("service_offline","Service Internet simulé arrêté.");

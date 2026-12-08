@@ -75,11 +75,10 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
  function validate(){if([...sources.values(),...servers.values(),...receivers.values()].some(s=>!validMapping(s)))fail();}
  validate();
  function observation(receiver){
-  const server=servers.get(receiver.serverId),m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===server.assetId&&x.portId===server.portId);
-  const address=assembly.query({type:"network.snapshot"}).state.objectsById[m?.objectId]?.config?.ipv4?.address;
+  const server=servers.get(receiver.serverId);
   const dns=assembly.query({type:"network.dns.resolve",targetId:receiver.assetId,portId:receiver.portId,name:receiver.account.incomingHost,recordType:"A"});
-  if(!address||dns.status!=="ok"||!dns.found||dns.address!==address)return {status:"unavailable",success:false,reason:"Résolution DNS impossible."};
-  return assembly.query({type:"network.ping",sourceId:receiver.assetId,sourcePortId:receiver.portId,targetId:server.assetId,targetPortId:server.portId});
+  if(dns.status!=="ok"||!dns.found||!dns.address)return {status:"unavailable",success:false,reason:"Résolution DNS impossible."};
+  return assembly.query({type:"network.ping",sourceId:receiver.assetId,sourcePortId:receiver.portId,targetId:server.assetId,targetPortId:server.portId,targetAddress:dns.address});
  }
  for(const [key,a] of receivers){
   // La projection locale du client historique n'est pas une deuxième autorité.
@@ -94,8 +93,15 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   const [key,server]=entry,reference=server.scenario.accounts.find(a=>norm(a.email)===norm(account.email));
   if(reference.type!==account.type)return {success:false,code:"unknown_account",message:"Protocole incorrect."};
   const service=account.type==="m365"?"m365":direction==="incoming"?account.type:"smtp",host=account.type==="m365"?null:direction==="incoming"?account.incomingHost:account.outgoingHost;
-  if(host){const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===key&&x.portId===server.portId),address=assembly.query({type:"network.snapshot"}).state.objectsById[m?.objectId]?.config?.ipv4?.address;const dns=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.portId,name:host,recordType:"A"});if(!address||!dns.found||dns.address!==address)return {success:false,code:"mail_dns_failed",message:"Résolution DNS impossible."};}
-  const r=assembly.query({type:"network.applicationReachability",sourceId:assetId,sourcePortId:source.portId,targetId:key,targetPortId:server.portId,service});
+  let targetAddress;
+  if(host){
+   const dns=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.portId,name:host,recordType:"A"});
+   if(dns.status!=="ok"||!dns.found||!dns.address)return {success:false,code:"mail_dns_failed",message:"Résolution DNS impossible."};
+   targetAddress=dns.address;
+   const addressed=assembly.query({type:"network.ping",sourceId:assetId,sourcePortId:source.portId,targetId:key,targetPortId:server.portId,targetAddress});
+   if(!addressed.success)return {success:false,code:"mail_dns_failed",message:"Adresse DNS non joignable pour ce serveur."};
+  }
+  const r=assembly.query({type:"network.applicationReachability",sourceId:assetId,sourcePortId:source.portId,targetId:key,targetPortId:server.portId,service,...(targetAddress===undefined?{}:{targetAddress})});
   if(r.status!=="reachable")return {success:false,code:"mail_network_unreachable",message:"Service de messagerie inaccessible."};
   return {success:true,key};
  }

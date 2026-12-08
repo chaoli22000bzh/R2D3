@@ -1,3 +1,5 @@
+import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
+import {byAssetName} from "./asset-name-order.js";
 /* A2.2 : configuration explicite d'une interface, sans acquisition DHCP. */
 export function mountAssemblyNetwork({root,assembly,commandId}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -7,7 +9,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
  const button=(title,fn)=>{const n=el("button",title);n.type="button";n.onclick=fn;return n;};
  const body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(el("h2","Interfaces réseau"),body,notice);
- let assetId="",portId="";
+ let assetId="",portId="",vpnRouterId="";
  function act(type,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});
   let message=r.result?.message??r.message??r.code??"Commande appliquée.";
@@ -28,17 +30,19 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
    form.append(el("p","VPN connecté · "+tunnel.session.vpnAddress),
     button("Déconnecter le VPN",()=>act("network.vpn.remote.disconnect",{})));
   }else{
-   const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],"");
-   const address=input("network-vpn-ip","","16ch"),remotePort=input("network-vpn-port","","7ch");
-   remotePort.type="number";remotePort.min=1;remotePort.max=65535;
+   const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],vpnRouterId);
+   const address=input("network-vpn-ip","","16ch"),remotePort=input("network-vpn-port","","12ch");
+   remotePort.type="number";remotePort.inputMode="numeric";remotePort.min=1;remotePort.max=65535;
    const protocol=select("network-vpn-protocol",[["tcp","TCP"],["udp","UDP"]],"tcp");
    const username=input("network-vpn-user","","16ch"),password=input("network-vpn-password","","16ch");
    password.type="password";
-   router.onchange=()=>{
+   const populateServer=()=>{
     const server=candidates.find(a=>a.id===router.value),config=server?.routerConfig.remoteVpn;
-    address.value=server?.routerConfig.interfaces[config?.wanPortId]?.address??"";
+    address.value=server?assembly.query({type:"network.interfaces",targetId:server.id}).interfaces.find(p=>p.id===config?.wanPortId)?.ipv4?.address??"":"";
     remotePort.value=config?.transport?.port??"";protocol.value=config?.transport?.protocol??"tcp";
    };
+   router.onchange=()=>{vpnRouterId=router.value;populateServer();};
+   populateServer();
    form.append(label("Service VPN",router),label("Adresse distante",address),label("Protocole",protocol),
     label("Port distant",remotePort),label("Utilisateur",username),label("Mot de passe fictif",password),
     button("Connecter le VPN",()=>act("network.vpn.remote.connect",{routerId:router.value,clientPortId:portId,
@@ -48,10 +52,10 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   body.append(el("h3","VPN nomade"),form);
  }
  function render(){
-  const assets=assembly.query({type:"asset.list"}).assets;
+  const assets=[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
   if(!assets.some(a=>a.id===assetId))assetId="";
   const assetsSelect=select("network-asset",[["","Choisir un équipement"],...assets.map(a=>[a.id,a.name])],assetId);
-  assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";render();};
+  assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";vpnRouterId="";render();};
   body.replaceChildren(label("Équipement",assetsSelect));
   if(!assetId)return;
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
@@ -92,17 +96,17 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   if(m?.configurationDeferred){body.append(el("p","Configuration dédiée à un lot ultérieur."));return;}
   const v=port.ipv4,mode=select("network-mode",[["static","Statique"],["dhcp","DHCP"]],v?.mode??"dhcp");
   const fields=el("div");fields.className="park-fields";
-  const address=input("network-address",v?.address,"16ch"),prefix=input("network-prefix",v?.prefix,"5ch"),gateway=input("network-gateway",v?.gateway,"16ch"),dns1=input("network-dns1",v?.dns?.[0],"16ch"),dns2=input("network-dns2",v?.dns?.[1],"16ch");
-  prefix.inputMode="numeric";
+  const address=input("network-address","","16ch"),prefix=input("network-prefix","","5ch"),gateway=input("network-gateway","","16ch"),dns1=input("network-dns1","","16ch"),dns2=input("network-dns2","","16ch");
+  prefix.type="number";prefix.inputMode="numeric";prefix.min="1";prefix.max="30";prefix.step="1";
   const fixed=el("div");fixed.className="park-fields";fixed.append(label("IPv4",address),label("CIDR",prefix),label("Passerelle",gateway),label("DNS 1",dns1),label("DNS 2",dns2));
-  function modeChanged(){for(const n of [address,prefix,gateway,dns1,dns2])n.disabled=mode.value!=="static";}
-  mode.onchange=modeChanged;modeChanged();
+  bindIpv4Mode(mode,[address,prefix,gateway,dns1,dns2],{configured:v,effective:v});
   fields.append(label("Mode",mode),fixed,button("Enregistrer IPv4",()=>{
    const configuration=mode.value==="dhcp"?{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}:
     {mode:"static",status:"disconnected",address:address.value.trim(),prefix:prefix.value.trim()?Number(prefix.value):null,gateway:gateway.value.trim()||null,dns:[dns1.value.trim(),dns2.value.trim()].filter(Boolean)};
    act("network.ipv4.set",{portId,configuration});
   }),button("Retirer IPv4",()=>act("network.ipv4.set",{portId,configuration:null})));
-  body.append(fields,el("p",v?"Configuration enregistrée : "+(v.mode==="dhcp"?(v.address?"DHCP : "+v.address+"/"+v.prefix:"DHCP (sans adresse)"):v.address+"/"+v.prefix):"Aucun adressage configuré."));
+  body.append(fields);
+  if(!v)body.append(el("p","Aucun adressage configuré."));
   if(v?.mode==="dhcp"){
    body.append(button("Demander / renouveler le bail",()=>act("network.dhcp.request",{portId})),button("Libérer le bail",()=>act("network.dhcp.release",{portId})));
    const state=assembly.query({type:"network.snapshot"}).state;

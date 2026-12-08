@@ -1,18 +1,21 @@
+import {internationalScenario,referenceScenario} from "./archir-international-fixture.js?v=1.0.10";
+import {professionalParks, professionalScenario} from "./archir-professional-fixture.js?v=1.0.8";
+import {byAssetName} from "../src/asset-name-order.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js?v=1.4.14";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js?v=1.4.14";
 import {addRouterPatRule} from "../src/router-pat-v1.js?v=1.4.14";
 import {addBoxPatRule} from "../src/box-pat-v1.js?v=1.4.14";
-import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.4";
+import {prepareArchirFixture} from "./archir-fixture.js?v=1.4.14&archir=1.0.6";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js?v=1.4.14";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js?v=1.4.14";
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js?v=1.4.14";
-import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14";
-import {createAssembly} from "../src/assembly-v1.js?v=1.4.14";
-import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&archir=1.0.3";
+import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js?v=1.4.14&ports=13";
+import {createAssembly} from "../src/assembly-v1.js?v=1.4.14&ports=13&archir=1.0.10";
+import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js?v=1.4.14&ports=13";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js?v=1.4.14";
-import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.4";
-import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.4";
+import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js?v=1.4.14&archir=1.0.10";
+import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js?v=1.4.14&archir=1.0.10";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js?v=1.4.14";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js?v=1.4.14";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js?v=1.4.14";
@@ -23,7 +26,7 @@ import {mountAssemblyIpScanner} from "../src/assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js?v=1.4.14";
 import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js?v=1.4.14";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js?v=1.4.14";
-const registry=createAssetRegistry();const desktop=installDesktopProfile(registry);installScreenProfile(registry);
+const registry=createAssetRegistry(undefined,{explicitInternet:true,seedInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
 if(!ethernet.success)throw Error(ethernet.message);
 const wifi=registry.addPortGroup(desktop.profile.id,{type:"wifi",prefix:"WIFI",start:1,count:1,digits:1});if(!wifi.success)throw Error(wifi.message);
@@ -60,6 +63,7 @@ if(internetFixture){
  const port=a=>a.ports[0].id;
  const wire=(x,y,type="ethernet-rj45")=>must(registry.connectNewCable(x,y,Array(2).fill(type==="ethernet-fibre"?"lc-plug":"rj45-male")));
  const attach=(a,p=port(a),type="ethernet-rj45")=>wire(p,must(registry.addInternetPort(type)).port.id,type);
+ if(park!=="B")attach(box,box.boxConfig.ports.wanPortId);
  const ip=(a,address,prefix,gateway,p=port(a))=>must(registry.setAssetInterfaceIpv4(a.id,p,address?{mode:"static",status:"connected",address,prefix,gateway,dns:["80.10.246.2","80.10.246.129"]}:{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
  const host=(name,type="ethernet-rj45")=>{const p=must(registry.createProfile("Recette "+name)).profile;must(registry.addPortGroup(p.id,{type,prefix:type==="cellular"?"SIM":type==="ethernet-fibre"?"LC":"LAN",start:1,count:1}));return must(registry.createAsset(p.id,{name})).asset;};
  const rtr=(name,type="ethernet-rj45")=>{const p=must(registry.createProfile("Routeur "+name)).profile;must(registry.addPortGroup(p.id,{type,prefix:"WAN",start:1,count:1}));must(registry.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}));must(registry.setProfileNetworkCapability(p.id,"ipv4-router",true));return must(registry.createAsset(p.id,{name})).asset;};
@@ -71,7 +75,7 @@ if(internetFixture){
   const local=host("PC-ROUTEUR");wire(port(local),router.ports[1].id);ip(local,"192.168.10.10",24,"192.168.10.1");
   const copper=host("PC-CUIVRE"),fiber=host("SRV-FIBRE","ethernet-fibre");
   attach(copper);ip(copper);attach(fiber,port(fiber),"ethernet-fibre");ip(fiber,"94.81.10.20",24,"94.81.10.1");web(fiber);
-  const bridge=must(registry.createBoxComposite("BOX-BRIDGE")).asset;must(registry.setBoxMode(bridge.id,"bridge"));
+  const bridge=must(registry.createBoxComposite("BOX-BRIDGE")).asset;must(registry.setBoxMode(bridge.id,"bridge"));attach(bridge,bridge.boxConfig.ports.wanPortId);
   const client=host("PC-BRIDGE");wire(port(client),bridge.boxConfig.ports.lanPortIds[0]);ip(client);
   host("SMARTPHONE","cellular");
  }else if(park==="B"){
@@ -89,7 +93,18 @@ if(internetFixture){
   const internal=host("SRV-VPN-INTERNE");ip(internal,"192.168.50.10",24,"192.168.50.1");wire(port(internal),vpn.ports[1].id);
   for(const [a,network,p] of [[pub,"10.52.0.0",33188],[vpn,"10.66.0.0",37114]])must(configureRemoteVpn(registry,a.id,{wanPortId:port(a),lanPortId:a.ports[1].id,vpnNetwork:network,vpnPrefix:24,transport:{protocol:"udp",port:p},accounts:[{username:"user",password:"fictif",enabled:true}],enabled:true}));
   must(addBoxPatRule(registry,box.id,{protocol:"udp",externalPort:37115,internalAddress:"192.168.1.80",internalPort:37114}));
-  host("SMARTPHONE","cellular");
+  const mobile=host("SMARTPHONE","cellular");
+  if(new URLSearchParams(location.search).get("enrichi")==="1"){
+   for(const [a,b] of [
+    [port(dns),box.boxConfig.ports.lanPortIds[1]],
+    [port(physicalSwitch),box.boxConfig.ports.lanPortIds[2]],
+    [physicalSwitch.ports[1].id,port(pc)],
+    [physicalSwitch.ports[2].id,port(physicalAp)],
+    [physicalSwitch.ports[3].id,router.ports[1].id],
+   ])wire(a,b);
+   ri(router,0,"wan");attach(router);
+   must(registry.setAssetCellular(mobile.id,port(mobile),{sim:"5G",active:true}));
+  }
  }
  document.querySelector("h1").textContent="Recette Internet V1 • Parc "+park;
 }
@@ -181,9 +196,17 @@ const resolveSmbCredential=({login,password})=>{
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
  return null;
 };
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:internetFixture?"internet-manuel-"+park:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(internetFixture?{internetServices:[{id:"catalogue",address:"80.10.246.50",kind:"http",available:true}]}:{}),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
+const professionalKey=new URLSearchParams(location.search).get("archir");
+const reference=professionalKey==="v26"?referenceScenario():null;
+const professional=reference?.scenario??(professionalKey==="international"?internationalScenario():professionalScenario(professionalKey));
+if(professional)document.querySelector("h1").textContent=reference?"Parc de recette ArchirCore 1.0.12":professionalParks[professionalKey]?.label??"Entreprise internationale";
+const scenario=professional??{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:a4Mode?"a4-postes":globalMode?"a3-global":smtpMode?"a3-smtp":smbMode?"a3-smb":usbMode?"a3-usb":physicalFixture?(physicalParams.get("dense")==="1"?"archir-dense":"archir-multicable"):"a1-park",scenarioVersion:"1.0.0",registry:registry.exportState(),...(identity?{identity}:{}),...(mail?{mail}:{}),...(cloud?{cloud}:{}),...(usbMode?{storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}}:{})};
 let assembly=createAssembly({scenario,identityModule,resolveSmbCredential}),views=[],seq=0;
 const commandId=()=> "park-"+(++seq);
+for(const session of reference?.sessions??[]){
+ const result=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});
+ if(result.status!=="applied")throw Error(result.message);
+}
 for(const target of webHosts){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:target.assetId,params:{portId:target.portId,service:"http",enabled:true}});if(r.status!=="applied")throw Error(JSON.stringify(r));}
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","imap","pop3","m365"]:["smtp"])){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
@@ -200,7 +223,7 @@ function mountInternetDiagnostic(){
  out.style.whiteSpace="pre-wrap";out.style.overflowWrap="anywhere";out.setAttribute("role","status");
  const fill=()=>{for(const n of [src,dst]){
   const old=n.value;n.replaceChildren(new Option("Choisir une interface",""));
-  for(const a of assembly.query({type:"asset.list"}).assets)for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre","cellular","wifi"].includes(p.type)))n.add(new Option(a.name+" / "+p.name,JSON.stringify([a.id,p.id])));
+  for(const a of [...assembly.query({type:"asset.list"}).assets].sort(byAssetName))for(const p of a.ports.filter(p=>["ethernet-rj45","ethernet-fibre","cellular","wifi"].includes(p.type)))n.add(new Option(a.name+" / "+p.name,JSON.stringify([a.id,p.id])));
   n.value=old;
  }};
  const endpoint=(n)=>n.value?JSON.parse(n.value):null;
@@ -212,7 +235,8 @@ function mountInternetDiagnostic(){
  button("Activer HTTP sur destination",()=>{const t=endpoint(dst);if(t)show(assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:t[0],params:{portId:t[1],service:"http",enabled:true}}));}),
  button("Arrêter HTTP sur destination",()=>{const t=endpoint(dst);if(t)show(assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:t[0],params:{portId:t[1],service:"http",enabled:false}}));}));
  root.append(el("h2","Diagnostic Internet • banc de recette"),row,out);fill();
- return {destroy(){root.replaceChildren();}};
+ const unsubscribe=assembly.subscribe(fill);
+ return {destroy(){unsubscribe();root.replaceChildren();}};
 }
 function mount(){
  for(const v of views)v.destroy();

@@ -13,11 +13,11 @@ const ipNum=s=>typeof s==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(s)&&
 const network=(s,p)=>{const n=ipNum(s);return n===null||!Number.isInteger(p)||p<1||p>30?null:(n&((0xffffffff<<(32-p))>>>0))>>>0;};
 const isSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const router=(reg,id)=>{const a=reg?.getAsset?.(id);return a?.networkCapabilities?.includes("ipv4-router")?a:null;};
-const ethernet=a=>a.ports.filter(p=>p.type==="ethernet-rj45");
+const ethernet=a=>a.ports.filter(p=>["ethernet-rj45","ethernet-fibre"].includes(p.type));
 const connected=(reg,device,rt,portId)=>{
  const ports=ethernet(device).filter(p=>portId===undefined||p.id===portId);
- if(ports.length!==1)return fail("client_port","L'équipement nécessite un port RJ45 unique");
- const portsRouter=ethernet(rt).filter(p=>reg.explorePhysicalPath(ports[0].id,p.id).connected);
+ if(ports.length!==1)return fail("client_port","L'équipement nécessite un port Ethernet unique");
+ const portsRouter=ethernet(rt).filter(p=>p.type===ports[0].type&&reg.explorePhysicalPath(ports[0].id,p.id).connected);
  return portsRouter.length===1?{success:true,portId:portsRouter[0].id}:
   fail(portsRouter.length?"topology_ambiguous":"link_down",
    portsRouter.length?"Plusieurs interfaces candidates":"Câble Ethernet interrompu");
@@ -45,7 +45,7 @@ export function createRouterDhcpCoreObject(reg,routerId){
   config:{
    ...(iface?{ipv4:{interfaceId:ethernet(a).find(p=>a.routerConfig.interfaces[p.id]===iface)?.id,
     mode:"static",address:iface.address,prefix:iface.prefix}}:{}),
-   ...(conf.pools.length?{dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled}:{})
+   dhcpPools:corePools(conf.pools),dhcpEnabled:conf.enabled
   }};
 }
 export function requestRouterDhcp({registry,routerId,clientId,dhcpEngine,commandId}){
@@ -60,10 +60,10 @@ export function requestRouterDhcp({registry,routerId,clientId,dhcpEngine,command
  if(!port||!["lan","dmz"].includes(port.role)||port.mode!=="static")
   return fail("invalid_interface","Interface LAN ou DMZ statique requise");
  const matching=conf.pools.filter(p=>p.portId===path.portId);
- if(matching.length!==1)return fail(matching.length?"ambiguous_pool":"missing_pool",
+ if(matching.length!==1&&conf.pools.length!==0)return fail(matching.length?"ambiguous_pool":"missing_pool",
   matching.length?"Plages DHCP ambiguës":"Aucune plage DHCP pour cette interface");
  const pool=matching[0];
- if(network(pool.start,pool.prefix)!==network(port.address,port.prefix)||pool.prefix!==port.prefix||pool.gateway!==port.address)
+ if(pool&&(network(pool.start,pool.prefix)!==network(port.address,port.prefix)||pool.prefix!==port.prefix||(pool.gateway!=null&&pool.gateway!==port.address)))
   return fail("invalid_pool","Plage incompatible avec l'interface");
  const state=dhcpEngine.getSnapshot(),coreServer=state.objectsById?.[routerId],coreClient=state.objectsById?.[clientId];
  if(!coreServer||coreClient?.config?.ipv4?.mode!=="dhcp")return fail("missing_core_asset","Équipements absents du Core DHCP");
@@ -71,7 +71,7 @@ export function requestRouterDhcp({registry,routerId,clientId,dhcpEngine,command
  if(observed.status!=="ok"||observed.enabled!==conf.enabled||!isSame(observed.pools,corePools(conf.pools)))
   return fail("out_of_sync","Moteur DHCP et registre R2 non synchronisés");
  const result=dhcpEngine.dispatch({commandVersion:1,id:commandId||"router-dhcp-"+(state.revision+1),
-  type:"dhcp.request",targetId:clientId,params:{serverId:routerId,poolId:pool.id}});
+  type:"dhcp.request",targetId:clientId,params:{serverId:routerId,...(pool?{poolId:pool.id}:{})}});
  if(result.status!=="applied")return fail("core_rejected",result.message||"Requête refusée");
  const next=dhcpEngine.getSnapshot(),ip=next.objectsById[clientId].config.ipv4;
  return {success:next.runtime?.[clientId]?.dhcpStatus==="lease",code:next.runtime?.[clientId]?.dhcpStatus||"unknown",

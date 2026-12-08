@@ -1,0 +1,40 @@
+{"parc":"A","width":1366,"z":50,"changed":false,"links":8,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":60,"changed":false,"links":8,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":75,"changed":false,"links":8,"overlap":1,"examples":[["1 liaisons filaires","1 liaisons filaires",138]],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":80,"changed":false,"links":8,"overlap":1,"examples":[["1 liaisons filaires","1 liaisons filaires",138]],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":95,"changed":true,"links":8,"overlap":1,"examples":[["1 liaisons filaires","1 liaisons filaires",138]],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":100,"changed":false,"links":8,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":120,"changed":true,"links":8,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"A","width":1366,"z":150,"changed":true,"links":8,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":50,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":60,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":75,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":80,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":95,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":100,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":120,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":390,"z":150,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":50,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":60,"changed":true,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":75,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":80,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":95,"changed":true,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":100,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":120,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":768,"z":150,"changed":false,"links":9,"overlap":1,"examples":[["cuivre · cable-6 : WAN01 / LAN1","cuivre · cable-4 : WAN01 / RJ45_2",69]],"joins":5,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":50,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":60,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":75,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":80,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":95,"changed":true,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":100,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":120,"changed":true,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":1366,"z":150,"changed":true,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":50,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":60,"changed":false,"links":7,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":75,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":80,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":95,"changed":true,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":100,"changed":false,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":120,"changed":true,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}
+{"parc":"C","width":2560,"z":150,"changed":true,"links":9,"overlap":0,"examples":[],"joins":0,"crossings":0,"crossingExamples":[],"under":[]}

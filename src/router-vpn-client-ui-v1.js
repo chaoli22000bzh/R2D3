@@ -36,7 +36,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
    '<label>Mot de passe<input name="password" type="password" autocomplete="off" style="width:100%" required></label>'+
    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit">Se connecter</button>'+
    '<button type="button" data-vpn-action="disconnect">Se déconnecter</button></div></form>'+
-   '<p>État : <strong>'+ (connected()?"Connecté":"Déconnecté")+'</strong></p>'+
+   '<p>État : <strong>'+ (connected()?(ipHost?.getStatus&&!ipHost.getStatus(clientId).connected?"Interrompu (adresse réservée)":"Connecté"):"Déconnecté")+'</strong></p>'+
    '<p>IPv4 VPN : <strong>'+esc(connected()?session.vpnAddress:"Aucune")+'</strong></p>'+
    '<p>DNS reçu : <strong>'+esc(connected()?((session.dnsServers??(session.dnsServer?[session.dnsServer]:[])).join(" / ")||"Aucun"):"Aucun")+'</strong></p>'+
    (targetId?'<form data-vpn="ping" style="display:grid;gap:8px">'+
@@ -55,7 +55,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
   e.preventDefault();const f=e.target.elements;
   const credentials={serverAddress:f.serverAddress.value.trim(),username:f.username.value.trim(),password:f.password.value};
   const result=ipHost?ipHost.connect({routerId,clientId,credentials}):connectRemoteVpn(registry,routerId,clientId,addresses(),credentials);
-  session=result.success?result.session:null;
+  if(result.success){if(!ipHost&&session)disconnectRemoteVpn(session);session=result.session;}
   message=result.success?"VPN connecté":result.message;error=!result.success;render({clearPassword:result.success});
  };
  const doPing=e=>{
@@ -64,8 +64,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
   if(ipHost){
    if(f.mode.value==="name"){
     const answer=dnsEngine?.query({type:"dns.resolve",sourceId:networkSourceId,name:f.name.value.trim()});
-    const target=dnsEngine?.getSnapshot()?.objectsById?.[networkTargetId]?.config?.ipv4?.address;
-    result=answer?.found&&answer.address===target?ipHost.observe({sourceId:clientId,targetId,targetAddress:answer.address}):{success:false,reason:"Résolution DNS impossible ou destination incorrecte"};
+    result=answer?.found&&answer.address?ipHost.observe({sourceId:clientId,targetId,targetAddress:answer.address}):{success:false,reason:"Résolution DNS impossible ou destination incorrecte"};
    }else result=ipHost.observe({sourceId:clientId,targetId});
   }else result=f.mode.value==="name"?
    observeRemoteVpnPingName(registry,session,f.name.value.trim(),targetId,addresses(),{dnsEngine,dnsClientId,dnsAssetId}):

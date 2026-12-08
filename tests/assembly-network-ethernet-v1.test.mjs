@@ -205,3 +205,111 @@ test("A2.6.1 / V03 F : renumérotation locale et correspondance Trunk",()=>{
  ok(updateSwitchVlan(facade,w.id,vlanId(w.id),20,"PRO"));
  assert.equal(f.ping(h,f.a,f.b).success,true);
 });
+
+test("AUD-006 : interfaces explicites, brassage passif et redondance STP cuivre/LC",()=>{
+ const f=fixture(),r=f.reg;
+ const checked=result=>{ok(result);return result;};
+ const p=checked(r.createProfile("Switch VLAN mixte AUD-006")).profile;
+ checked(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:2}));
+ checked(r.addPortGroup(p.id,{type:"ethernet-fibre",prefix:"SFP",start:1,count:1}));
+ for(const cap of ["ethernet-switching","vlan"])checked(r.setProfileNetworkCapability(p.id,cap,true));
+ const a=checked(r.createAsset(p.id,{name:"SW-A"})).asset,b=checked(r.createAsset(p.id,{name:"SW-B"})).asset;
+ const copper=x=>x.ports.filter(q=>q.type==="ethernet-rj45"),lc=x=>x.ports.find(q=>q.type==="ethernet-fibre");
+ for(const sw of [a,b]){
+  ok(addSwitchVlan(r,sw.id,10,"VLAN10"));
+  ok(setSwitchAccessPort(r,sw.id,copper(sw)[0].id,10));
+  ok(setSwitchTrunkPort(r,sw.id,copper(sw)[1].id,[10]));
+  ok(setSwitchTrunkPort(r,sw.id,lc(sw).id,[10]));
+ }
+ const place=checked(r.createPlace({name:"Baie AUD-006"})).place;
+ const panel=checked(r.createPanel({name:"BRASSAGE",placeId:place.id,prefix:"P",start:1,count:1})).panel.ports[0];
+ const outlet=checked(r.createWallOutlet({name:"PRISE",location:"Salle AUD-006"})).outlet.ports[0];
+ f.wire(f.a.ports[0],copper(a)[0]);f.wire(f.b.ports[0],copper(b)[0]);
+ f.wire(f.a.ports[1],f.b.ports[1]);
+ f.wire(copper(a)[1],panel.front);
+ const permanent=f.wire(panel.back,outlet.back);
+ f.wire(outlet.front,copper(b)[1]);
+ const fiber=checked(r.connectNewCable(lc(a).id,lc(b).id,["lc-plug","lc-plug"])).cable;
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ const ping=(i=0,j=0)=>f.ping(h,f.a,f.b,i,j);
+ const command=(id,type,cable,params)=>assert.equal(h.dispatch({commandVersion:1,id,type,targetId:cable.id,params}).status,"applied");
+ const before=h.exportState(),initial=ping();
+ assert.equal(initial.success,true,JSON.stringify(initial));assert.equal(initial.loop,true);assert.equal(initial.storm,false);assert.equal(initial.blockedLinks.length,1);
+ assert.equal(ping(1,1).success,true);assert.equal(ping(0,1).success,false);assert.equal(ping(1,0).success,false);
+ assert.equal(h.query({type:"network.ping",sourceId:f.a.id,targetId:f.b.id}).status,"unavailable");
+ assert.deepEqual(h.exportState(),before);
+ command("cut-lc","cable.detach",fiber,{end:1});
+ assert.equal(ping().success,true);assert.equal(ping().loop,false);
+ command("restore-lc","cable.attach",fiber,{end:1,portId:lc(b).id});
+ command("cut-passive","cable.detach",permanent,{end:1});
+ assert.equal(ping().success,true);assert.equal(ping().loop,false);
+ command("cut-both","cable.detach",fiber,{end:1});
+ assert.equal(ping().success,false);assert.equal(ping(1,1).success,true);
+ command("restore-passive","cable.attach",permanent,{end:1,portId:outlet.back.id});
+ assert.equal(ping().success,true);
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});
+ assert.deepEqual(h.exportState(),saved);assert.equal(ping().success,true);assert.equal(ping(1,1).success,true);
+});
+
+test("AUD-018 : ARP des passerelles SVI, MAC de base commune, domaines et persistance",()=>{
+ const f=fixture(),r=f.reg;
+ const checked=result=>{ok(result);return result;};
+ const p=checked(r.createProfile("Switch L3 AUD-018")).profile;
+ checked(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:4}));
+ for(const cap of ["ethernet-switching","vlan","inter-vlan-routing"])ok(r.setProfileNetworkCapability(p.id,cap,true));
+ const sw=checked(r.createAsset(p.id,{name:"SW-L3-A",manufacturer:"Cisco"})).asset;
+ const other=checked(r.createAsset(p.id,{name:"SW-L3-B",manufacturer:"Cisco"})).asset;
+ for(const device of [sw,other]){
+  for(const n of [10,20]){
+   ok(addSwitchVlan(r,device.id,n,"VLAN"+n));
+   ok(setSwitchVlanInterface(r,device.id,n,"192.168."+n+".1",24,true));
+  }
+  ok(setSwitchInterVlanRouting(r,device.id,true));
+ }
+ const svi=(device,n)=>"svi:"+r.getAsset(device.id).vlanConfig.vlans.find(v=>v.number===n).id;
+ const base=r.getAssetInterfaceMac(sw.id,svi(sw,10));
+ assert.match(base,/^E8-0A-B9-(?:[0-9A-F]{2}-){2}[0-9A-F]{2}$/);
+ assert.equal(r.getAssetInterfaceMac(sw.id,svi(sw,20)),base);
+ assert.notEqual(r.getAssetInterfaceMac(other.id,svi(other,10)),base);
+ assert.equal(r.getAssetInterfaceMac(other.id,svi(other,10)),r.getAssetInterfaceMac(other.id,svi(other,20)));
+ assert.ok(!sw.ports.some(port=>port.macAddress===base));
+ assert.notEqual(r.getAssetInterfaceMac(sw.id,"management"),base);
+ assert.equal(r.getAssetInterfaceMac(sw.id,"svi:inconnue"),null);
+ const original=r.exportState(),legacy=structuredClone(original);
+ for(const a of legacy.assets)delete a.sviMacAddress;
+ const migrated=createAssetRegistry(legacy);
+ assert.equal(migrated.getAssetInterfaceMac(sw.id,svi(sw,10)),base);
+ assert.deepEqual(migrated.exportState(),original);
+ ok(updateSwitchVlan(r,sw.id,r.getAsset(sw.id).vlanConfig.vlans.find(v=>v.number===20).id,30,"VLAN30"));
+ // L'identité ne dépend pas du numéro du VLAN ni de son adresse.
+ assert.equal(r.getAssetInterfaceMac(sw.id,svi(sw,30)),base);
+ ok(setSwitchVlanInterface(r,sw.id,30,"192.168.20.1",24,true));
+ ok(setSwitchAccessPort(r,sw.id,sw.ports[0].id,10));ok(setSwitchAccessPort(r,sw.id,sw.ports[1].id,30));
+ const ip=(a,address,gateway)=>ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address,prefix:24,gateway,dns:[]}));
+ ip(f.a,"192.168.10.10","192.168.10.1");ip(f.b,"192.168.20.20","192.168.20.1");
+ f.wire(f.a.ports[0],sw.ports[0]);const cable=f.wire(f.b.ports[0],sw.ports[1]);
+ const scenario=f.scenario();let h=createAssembly({scenario});
+ let seq=0;const cmd=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"audit-svi-"+(++seq),type,targetId,params});
+ const table=(a,i=0)=>h.query({type:"network.arpTable",sourceId:a.id,sourcePortId:a.ports[i].id}).entries;
+ const learn=(a,b)=>cmd("network.arpLearn",a.id,{portId:a.ports[0].id,peerId:b.id,peerPortId:b.ports[0].id});
+ const applied=(type,target,params)=>assert.equal(cmd(type,target,params).status,"applied");
+ assert.equal(h.query({type:"network.layer2",sourceId:f.a.id,sourcePortId:f.a.ports[0].id,targetId:f.b.id,targetPortId:f.b.ports[0].id}).success,false);
+ assert.equal(f.ping(h,f.a,f.b).success,true);assert.equal(f.ping(h,f.b,f.a).success,true);
+ assert.equal(learn(f.a,f.b).status,"applied");assert.equal(learn(f.b,f.a).status,"applied");
+ const mac=base.toLowerCase(),entry=address=>[{address,mac,type:"dynamique"}];
+ assert.deepEqual(table(f.a),entry("192.168.10.1"));assert.deepEqual(table(f.b),entry("192.168.20.1"));assert.deepEqual(table(f.a,1),[]);
+ assert.notEqual(mac,r.getAssetInterfaceMac(f.b.id,f.b.ports[0].id).toLowerCase());
+ const saved=h.exportState();h=createAssembly({scenario,savedState:saved});assert.deepEqual(h.exportState(),saved);
+ assert.deepEqual(table(f.a),entry("192.168.10.1"));
+ applied("network.arpClear",f.a.id,{portId:f.a.ports[0].id});
+ assert.deepEqual(table(f.a),[]);assert.deepEqual(table(f.b),entry("192.168.20.1"));
+ applied("cable.detach",cable.id,{end:1});assert.equal(f.ping(h,f.a,f.b).success,false);
+ assert.equal(learn(f.a,f.b).status,"rejected");assert.deepEqual(table(f.a),[]);
+ applied("cable.attach",cable.id,{end:1,portId:sw.ports[1].id});
+ const facade=createAssemblyAdminRegistry({assembly:h,commandId:()=> "audit-svi-admin-"+(++seq)});
+ ok(setSwitchInterVlanRouting(facade,sw.id,false));assert.equal(learn(f.a,f.b).status,"rejected");
+ ok(setSwitchInterVlanRouting(facade,sw.id,true));assert.equal(learn(f.a,f.b).status,"applied");
+ assert.deepEqual(table(f.a),entry("192.168.10.1"));
+ assert.equal(h.query({type:"asset.get",targetId:sw.id}).asset.sviMacAddress,base);
+ assert.deepEqual(h.query({type:"asset.get",targetId:sw.id}).asset.ports.map(p=>p.macAddress),sw.ports.map(p=>p.macAddress));
+});

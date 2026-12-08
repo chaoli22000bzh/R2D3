@@ -9,13 +9,13 @@ function hostOptions({assembly,machines}){
  for(const m of machines){
   if(!m||typeof m.assetId!=="string"||typeof m.portId!=="string"||!kinds.has(m.kind)||entries.has(m.assetId))throw Error("Correspondance Identity Access invalide");
   const asset=assetRegistry.getAsset(m.assetId);
-  const p=mapping().find(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","wifi"].includes(p.medium));
+  const p=mapping().find(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));
   if(!asset||!p)throw Error("Interface Identity Access non projetée");
   entries.set(m.assetId,{...m,objectId:p.objectId});
  }
  const byObject=new Map([...entries.values()].map(m=>[m.objectId,m]));
  if(byObject.size!==entries.size)throw Error("Correspondance réseau non injective");
- const current=m=>m&&mapping().some(p=>p.objectId===m.objectId&&p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","wifi"].includes(p.medium));
+ const current=m=>m&&mapping().some(p=>p.objectId===m.objectId&&p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));
  const networkEngine={
   getSnapshot(){
    const state=assembly.query({type:"network.snapshot"}).state;
