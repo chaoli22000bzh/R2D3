@@ -109,7 +109,8 @@ test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du 
   {assetId:source.id,portId:sourcePort.id,ip:"192.168.10.10",mac:registry.getAssetInterfaceMac(source.id,sourcePort.id)},
   {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
- const scan=()=>scanNetwork({assembly,assetId:source.id,portId:sourcePort.id,range:"192.168.10.0/24"});
+ let seq=0;
+ const scan=()=>scanNetwork({assembly,assetId:source.id,portId:sourcePort.id,range:"192.168.10.0/24",commandId:()=> "scanner-fibre-arp-"+(++seq)});
  assert.equal(assembly.dispatch({commandVersion:1,id:"scanner-lc-cut",type:"cable.detach",targetId:created.cable.id,params:{end:1}}).status,"applied");
  const disconnected=scan();
  assert.equal(disconnected.success,true);
@@ -119,6 +120,7 @@ test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du 
  assert.equal(reconnected.success,true);
  assert.deepEqual(reconnected.rows,result.rows);
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
+ assert.equal(assembly.query({type:"network.arpTable",sourceId:source.id,sourcePortId:sourcePort.id}).entries.find(e=>e.address==="192.168.10.20")?.mac,peerMac.toLowerCase());
 });
 test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC canonique",()=>{
  const registry=createAssetRegistry();
@@ -168,7 +170,8 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.deepEqual(result.rows.map(row=>({assetId:row.assetId,portId:row.portId,ip:row.ip,mac:row.mac})),[
   {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
- const scan=()=>scanNetwork({assembly,assetId:client.id,portId:clientPort.id,range:"192.168.10.20"});
+ let seq=0;
+ const scan=()=>scanNetwork({assembly,assetId:client.id,portId:clientPort.id,range:"192.168.10.20",commandId:()=> "scanner-wifi-arp-"+(++seq)});
  const observe=()=>assembly.query({type:"network.wifi.association",targetId:client.id,portId:clientPort.id});
  const disconnect=assembly.dispatch({commandVersion:1,id:"scanner-wifi-disconnect",type:"network.wifi.disconnect",targetId:client.id,params:{portId:clientPort.id}});
  assert.equal(disconnect.status,"applied",JSON.stringify(disconnect));
@@ -176,6 +179,7 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  const disconnected=scan();
  assert.equal(disconnected.success,true);
  assert.deepEqual(disconnected.rows,[]);
+ assert.equal(seq,0);
  const reconnect=assembly.dispatch({commandVersion:1,id:"scanner-wifi-reconnect",type:"network.wifi.connect",targetId:client.id,params:{portId:clientPort.id,apId:ap.id,ssidId:ssid.id}});
  assert.equal(reconnect.status,"applied",JSON.stringify(reconnect));
  assert.equal(observe().success,true);
