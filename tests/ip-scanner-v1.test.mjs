@@ -185,7 +185,7 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
 });
 
-test("Scanner : interface choisie, réseaux isolés avec IPv4 identiques et cache ARP réel",()=>{
+test("Scanner : interface choisie et réseaux isolés avec IPv4 identiques",()=>{
  const registry=createAssetRegistry();
  const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
  const create=(name,count)=>{
