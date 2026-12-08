@@ -29,6 +29,10 @@ try{
   });
   const root=page.locator("#network-tools-fixture");
   const open=()=>root.locator(".c2win-icons [data-app=ip-scanner]").click();
+  const closeWindow=async()=>{
+   await root.locator(".c2win-window > header [data-close]").click();
+   await root.locator(".c2win-window").waitFor({state:"detached"});
+  };
   assert.equal(await root.locator(".c2win-icons [data-app=ip-scanner] .c2ico.ip-scanner").count(),1);
   await open();
   await root.locator("[name=scan-range]").fill("192.168.10.11-12");
@@ -42,6 +46,9 @@ try{
   await root.getByRole("button",{name:"Analyser",exact:true}).click();
   await root.getByText(/Analyse terminée : 2 interface/).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.scannerCache()),["192.168.10.11","192.168.10.12"]);
+  // Fermer la fenêtre active avant de cliquer sur un raccourci du bureau.
+  await closeWindow();
+  assert.deepEqual(await page.evaluate(()=>window.scannerCache()),["192.168.10.11","192.168.10.12"]);
   await root.locator(".c2win-icons [data-app=network-command]").click();
   await root.locator("[name=windows-network-command]").fill("arp -a");
   await root.getByRole("button",{name:"Exécuter",exact:true}).click();
@@ -49,9 +56,10 @@ try{
   await root.locator("[name=windows-network-command]").fill("arp -d *");
   await root.getByRole("button",{name:"Exécuter",exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>window.scannerCache()),[]);
+  await closeWindow();
   await open();await root.locator("[name=scan-range]").fill("192.168.10.11-12");
   await root.getByRole("button",{name:"Analyser",exact:true}).click();
-  await root.locator("[data-close]").click();
+  await closeWindow();
   const closed=await page.evaluate(()=>window.scannerCache());
   await page.waitForTimeout(500);assert.deepEqual(await page.evaluate(()=>window.scannerCache()),closed);
   assert.ok(closed.length<2);assert.deepEqual(errors,[]);
