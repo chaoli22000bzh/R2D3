@@ -184,3 +184,27 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.deepEqual(reconnected.rows,result.rows);
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
 });
+
+test("Scanner : interface choisie, réseaux isolés avec IPv4 identiques et cache ARP réel",()=>{
+ const registry=createAssetRegistry();
+ const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const create=(name,count)=>{
+  const p=registry.createProfile(name);ok(p);
+  ok(registry.addPortGroup(p.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count}));
+  const a=registry.createAsset(p.profile.id,{name,manufacturer:"Dell"});ok(a);return a.asset;
+ };
+ const pc=create("PC multicarte",2),a=create("Serveur A",1),b=create("Serveur B",1);
+ for(const [asset,port,address] of [[pc,pc.ports[0],"10.0.0.10"],[pc,pc.ports[1],"10.0.0.11"],[a,a.ports[0],"10.0.0.20"],[b,b.ports[0],"10.0.0.20"]]){
+  ok(registry.setAssetInterfaceIpv4(asset.id,port.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ }
+ for(const [p,q] of [[pc.ports[0],a.ports[0]],[pc.ports[1],b.ports[0]]]){
+  const c=registry.createCable();ok(c);
+  ok(registry.connectCableEnd(c.cable.id,0,p.id));ok(registry.connectCableEnd(c.cable.id,1,q.id));
+ }
+ const assembly=createAssembly({scenario:{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"scanner-multi",scenarioVersion:"1",registry:registry.exportState()}});
+ const scan=port=>scanNetwork({assembly,assetId:pc.id,portId:port.id,range:"10.0.0.20"});
+ for(const [p,peer] of [[pc.ports[0],a],[pc.ports[1],b]]){
+  const r=scan(p);assert.equal(r.success,true);
+  assert.deepEqual(r.rows.map(x=>[x.assetId,x.mac]),[[peer.id,registry.getAssetInterfaceMac(peer.id,peer.ports[0].id)]]);
+ }
+});
