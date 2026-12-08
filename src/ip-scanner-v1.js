@@ -18,7 +18,7 @@ export function parseScanRange(raw){
 }
 export function scanInterfaces(assembly,assetId){
  const mapping=assembly.query({type:"network.projection"}).mapping??[],state=assembly.query({type:"network.snapshot"}).state;
- return mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)).map(m=>({portId:m.portId,...state.objectsById[m.objectId]?.config?.ipv4})).filter(m=>ipv4Number(m.address)!==null&&Number.isInteger(m.prefix));
+ return mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&(!m.administrativeStatus||m.administrativeStatus==="En service")&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)).map(m=>({portId:m.portId,...state.objectsById[m.objectId]?.config?.ipv4})).filter(m=>ipv4Number(m.address)!==null&&Number.isInteger(m.prefix)&&m.prefix>=0&&m.prefix<=32);
 }
 // Préparation pure : aucune observation ICMP ni mutation du cache avant step().
 export function createIpScan({assembly,assetId,portId,range,commandId}){
@@ -48,7 +48,7 @@ export function createIpScan({assembly,assetId,portId,range,commandId}){
    const local=m.assetId===assetId&&m.portId===portId;
    const observation=local?{success:true}:assembly.query({type:"network.ping",sourceId:assetId,sourcePortId:portId,targetId:m.assetId,targetPortId:m.portId});
    let row=null,learning=null;
-   if(observation.success){
+   if(observation.success&&(!commandId||local||assembly.query({type:"network.pingAddress",sourceId:assetId,sourcePortId:portId,address:ip}).success)){
     const l2=local?{success:true}:sameSubnet(ip)?assembly.query({type:"network.layer2",sourceId:assetId,sourcePortId:portId,targetId:m.assetId,targetPortId:m.portId}):null;
     row={ip,status:"Actif",name:a.name,manufacturer:a.manufacturer??"",mac:l2?.success?config.macAddress??"":"",assetId:m.assetId,portId:m.portId};
     if(!local&&commandId){
