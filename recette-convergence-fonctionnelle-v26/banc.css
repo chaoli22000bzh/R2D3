@@ -14,3 +14,10 @@ main#parc { padding: .65rem; min-width: 0; }
 @media (max-width: 700px) {
  .banc-toolbar { flex: 1 1 100%; }
 }
+
+/* F07/F08 : champs natifs dans le contexte de la fiche. */
+.banc-network-context { min-width: 0; max-width: 100%; }
+.banc-network-context .park-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .75rem; margin-block: .5rem; min-width: 0; }
+.banc-network-context .park-fields label { display: flex; flex-direction: column; gap: .25rem; min-width: 0; max-width: 100%; font-size: .85rem; }
+.banc-network-context :is(input,select) { max-width: 100%; box-sizing: border-box; min-height: 2rem; padding: .3rem .45rem; border: 1px solid var(--ctp-field-border,GrayText); border-radius: 5px; background: var(--ctp-field-bg,Canvas); color: var(--ctp-field-text,CanvasText); font: inherit; }
+.banc-network-context button { min-height: 2rem; }

@@ -1,7 +1,7 @@
 import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 import {byAssetName} from "./asset-name-order.js";
 /* A2.2 : configuration explicite d'une interface, sans acquisition DHCP. */
-export function mountAssemblyNetwork({root,assembly,commandId}){
+export function mountAssemblyNetwork({root,assembly,commandId,assetId:fixedAssetId}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const label=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
  const select=(name,options,value)=>{const n=el("select");n.name=name;for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}if(options.some(([v])=>v===value))n.value=value;return n;};
@@ -9,7 +9,7 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
  const button=(title,fn)=>{const n=el("button",title);n.type="button";n.onclick=fn;return n;};
  const body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(el("h2","Interfaces réseau"),body,notice);
- let assetId="",portId="",vpnRouterId="";
+ let assetId=fixedAssetId??"",portId="",vpnRouterId="";
  function act(type,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});
   let message=r.result?.message??r.message??r.code??"Commande appliquée.";
@@ -53,18 +53,24 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
  }
  function render(){
   const assets=[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
-  if(!assets.some(a=>a.id===assetId))assetId="";
+  if(fixedAssetId!==undefined)assetId=fixedAssetId;
+   if(!assets.some(a=>a.id===assetId))assetId="";
   const assetsSelect=select("network-asset",[["","Choisir un équipement"],...assets.map(a=>[a.id,a.name])],assetId);
   assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";vpnRouterId="";render();};
-  body.replaceChildren(label("Équipement",assetsSelect));
-  if(!assetId)return;
+  body.replaceChildren();
+   if(fixedAssetId===undefined)body.append(label("Équipement",assetsSelect));
+  if(!assetId){if(fixedAssetId!==undefined)body.append(el("p","Équipement indisponible."));return;}
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
   const physical=assets.find(a=>a.id===assetId).ports;
   const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
   for(const p of physical.filter(p=>p.type==="cellular"&&!ports.some(q=>q.id===p.id)))ports.push(p);
   if(!ports.some(p=>p.id===portId))portId="";
+   if(fixedAssetId!==undefined&&ports.length===1)portId=ports[0].id;
+   if(fixedAssetId!==undefined&&!ports.length){body.append(el("p","Aucune interface configurable."));return;}
   const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":p.type==="cellular"?"Mobile":"Ethernet")+")"])],portId);
-  portSelect.onchange=()=>{portId=portSelect.value;render();};body.append(label("Interface",portSelect));
+  portSelect.onchange=()=>{portId=portSelect.value;render();};
+   if(fixedAssetId!==undefined&&ports.length===1)body.append(el("p","Interface : "+ports[0].name));
+   else body.append(label("Interface",portSelect));
   const mapping=new Map(assembly.query({type:"network.projection"}).mapping.map(m=>[m.portId,m]));
   const configured=new Map(ports.map(p=>[p.id,p]));
   for(const p of physical.filter(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type))){
@@ -123,5 +129,5 @@ export function mountAssemblyNetwork({root,assembly,commandId}){
   }
   renderVpn(assets);
  }
- const unsubscribe=assembly.subscribe(render);render();return {selectAsset(id){assetId=id;portId="";render();return assetId===id;},destroy(){unsubscribe();root.replaceChildren();}};
+ const unsubscribe=assembly.subscribe(render);render();return {selectAsset(id){if(fixedAssetId!==undefined&&id!==fixedAssetId)return false;assetId=id;portId="";render();return assetId===id;},destroy(){unsubscribe();root.replaceChildren();}};
 }

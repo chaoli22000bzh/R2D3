@@ -198,7 +198,7 @@ async function start() {
     root.append(details,button("Câblage",()=>view.select("Câbles")));
     let handle,desktop,disposed=false;
     details.ontoggle=()=>{
-     if(!disposed&&details.open&&!handle){handle=mountAssemblyNetwork(options(panel));handle.selectAsset?.(id);}
+     if(!disposed&&details.open&&!handle){panel.classList.add("banc-network-context");handle=mountAssemblyNetwork({...options(panel),assetId:id});}
     };
     const computerTypes=["PC fixe","PC portable","Tout-en-un"];
     if(actorId==="n1"&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
