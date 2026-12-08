@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 import {ARCHIR_UI_VERSION} from "../src/archir-ui-v1.js";
 
 const {chromium}=createRequire(import.meta.url)("playwright");
-const base=process.env.CONVERGENCE_URL ?? "http://127.0.0.1:3000/recette-convergence-fonctionnelle-v26/";
+const base=process.env.CONVERGENCE_URL ?? "http://127.0.0.1:3000/recette-convergence-fonctionnelle-v26/banc.html";
 const browser=await chromium.launch({
  ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {}),
  args:["--no-sandbox"]
@@ -37,7 +37,7 @@ try {
   assert.equal(response.status(),200);
   await visible(page.getByRole("link",{name:"PC01",exact:true}));
   assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"dark":"pure");
-  assert.match(await page.getByText("V26 · 1.0.0").textContent(),/1\.0\.0/);
+  assert.match(await page.getByText("V26 · 1.0.2").textContent(),/1\.0\.2/);
   assert.match(await page.evaluate(()=>window.Quill.version),/^2\./);
   await noOverflow();
   await nav("Architecture");
@@ -45,6 +45,24 @@ try {
   await noOverflow();
   await nav("Parc");
   await page.getByRole("link",{name:"PC01",exact:true}).click();
+  // Bureau natif du PC réel du banc, sans fixture de substitution.
+  const bureau=page.getByText("Bureau Windows",{exact:true});
+  await bureau.click();
+  const desktop=page.locator(".c2win");
+  await desktop.locator(".c2win-icons [data-app=ip-scanner]").click();
+  await desktop.locator("[name=scan-range]").fill("192.168.10.21-22");
+  await desktop.getByRole("button",{name:"Analyser",exact:true}).click();
+  await visible(desktop.getByText(/Analyse terminée : 2 interface/));
+  await desktop.locator("[data-close]").click();
+  await desktop.locator(".c2win-icons [data-app=network-command]").click();
+  await desktop.locator("[name=windows-network-command]").fill("arp -a");
+  await desktop.getByRole("button",{name:"Exécuter",exact:true}).click();
+  const arp=await desktop.getByRole("log").textContent();
+  assert.match(arp,/192\.168\.10\.21/);
+  assert.match(arp,/192\.168\.10\.22/);
+  await desktop.locator("[data-close]").click();
+  await bureau.click();
+  await desktop.waitFor({state:"detached"});
   await page.getByLabel("Nom",{exact:true}).fill("PC01 brouillon");
   await click("Supprimer");
   await visible(page.getByText(/Débrancher tous les câbles/));

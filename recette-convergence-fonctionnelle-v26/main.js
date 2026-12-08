@@ -9,6 +9,8 @@ import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js";
 import {mountArchirCore} from "../src/archir-ui-v1.js";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js";
+import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js";
+import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
@@ -190,15 +192,32 @@ async function start() {
     available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera),
     mount:({root,id})=>{const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin});handle.selectAsset(id);return handle;}
    },
-   technical:{mount:({root,id})=>{
+   technical:{mount:({root,id,detail})=>{
     const details=element("details"), panel=element("div");
     details.append(element("summary","Interfaces réseau"),panel);
     root.append(details,button("Câblage",()=>view.select("Câbles")));
-    let handle;
+    let handle,desktop,disposed=false;
     details.ontoggle=()=>{
-     if(details.open&&!handle){handle=mountAssemblyNetwork(options(panel));handle.selectAsset?.(id);}
+     if(!disposed&&details.open&&!handle){handle=mountAssemblyNetwork(options(panel));handle.selectAsset?.(id);}
     };
-    return {destroy(){handle?.destroy();root.replaceChildren();}};
+    const computerTypes=["PC fixe","PC portable","Tout-en-un"];
+    if(actorId==="n1"&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
+     const section=element("details"),surface=element("div");
+     section.append(element("summary","Bureau Windows"),surface);
+     root.append(section);
+     section.ontoggle=()=>{
+      if(disposed)return;
+      if(section.open&&!desktop){
+       const identityEnabled=scenario.identity.machines.some(m=>m.assetId===id&&m.kind==="computer");
+       const applications=identityEnabled?[
+        {id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},
+        {id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}
+       ]:[];
+       desktop=mountAssemblyDesktop({...options(surface),assetId:id,identityEnabled,remote:true,applications});
+      }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
+     };
+    }
+    return {destroy(){disposed=true;desktop?.destroy();handle?.destroy();root.replaceChildren();}};
    }}
   });
  }
