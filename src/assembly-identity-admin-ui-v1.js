@@ -1,6 +1,6 @@
 import {byAssetName} from "./asset-name-order.js";
 /* Administration pédagogique : les autorisations sont évaluées par Identity Access. */
-export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId}){
+export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId,accountId}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const q=request=>assembly.query({type:"identity.query",request}),items=type=>q({type}).data?.items??[];
  const notice=el("p");notice.setAttribute("role","status");
@@ -27,6 +27,13 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
   const principals=[...accountOptions,...groupOptions];
   function section(title){const d=el("section");d.append(el("h4",title));body.append(d);return d;}
   const ac=section("Comptes"),a=select(accountOptions),login=input(),scope=select([["local","Local"],...(domain?[["domain","Domaine"]]:[])]);
+  if(accountId&&accounts.some(account=>account.id===accountId)){
+   a.value=accountId;
+   const ids=q({type:"identity.groups",accountId,machineId:assetId}).data?.groupIds??[];
+   const memberships=el("ul");
+   for(const id of ids)memberships.append(el("li",groupOptions.find(([key])=>key===id)?.[1]??id));
+   ac.append(el("p","Groupes effectifs du compte associé"),memberships);
+  }
   ac.append(field("Compte",a),field("Identifiant",login),field("Portée",scope),button("Créer le compte",()=>command("account.create",{kind:scope.value,ownerId:scope.value==="domain"?domain.id:assetId,login:login.value})),button("Renommer",()=>command("account.rename",{accountId:a.value,login:login.value})),button("Activer",()=>command("account.setEnabled",{accountId:a.value,enabled:true})),button("Désactiver",()=>command("account.setEnabled",{accountId:a.value,enabled:false})),button("Verrouiller",()=>command("account.setLocked",{accountId:a.value,locked:true})),button("Déverrouiller",()=>command("account.setLocked",{accountId:a.value,locked:false})),button("Réinitialiser le secret",()=>command("account.resetCredential",{accountId:a.value})),button("Supprimer le compte",()=>command("account.delete",{accountId:a.value})));
   const gsec=section("Groupes"),g=select(groupOptions),name=input(),kind=select([["machine-local","Local machine"],...(domain?[["domain-global","Global domaine"],["domain-local","Local domaine"]]:[])]),member=select(principals);
   gsec.append(field("Groupe",g),field("Nom",name),field("Type",kind),button("Créer le groupe",()=>command("group.create",{kind:kind.value,ownerId:kind.value==="machine-local"?assetId:domain.id,name:name.value})),button("Renommer le groupe",()=>command("group.rename",{groupId:g.value,name:name.value})),button("Supprimer le groupe",()=>command("group.delete",{groupId:g.value})),field("Membre",member));

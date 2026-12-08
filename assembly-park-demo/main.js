@@ -175,7 +175,7 @@ function mount(){
  if(a4Mode){
   desktopRoot.replaceChildren();const title=document.createElement("h2");title.textContent="Prise en main à distance";desktopRoot.append(title);const hint=document.createElement("p");hint.textContent="Deux postes distincts peuvent être consultés et utilisés simultanément. Chaque bureau conserve sa propre session Windows.";desktopRoot.append(hint);
   const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
-  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"ip-scanner",label:"Scanner IP",icon:"network",mount:mountAssemblyIpScanner},{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
+  for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"ip-scanner",label:"Scanner IP",icon:"ip-scanner",mount:mountAssemblyIpScanner},{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
  }
  register("cabling",mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
 }

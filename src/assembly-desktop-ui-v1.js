@@ -1,5 +1,6 @@
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
 import "./windows-c2.js";
+import {mountAssemblyIpScanner} from "./assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.4.14";
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
@@ -8,7 +9,9 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
  const networkApp={id:"network-command",label:"Invite de commandes",icon:"settings",mount:mountAssemblyWindowsNetwork};
- const apps=applications.some(a=>a.id===networkApp.id)?applications:[...applications,networkApp];
+ const scannerApp={id:"ip-scanner",label:"Scanner IP",icon:"ip-scanner",mount:mountAssemblyIpScanner};
+ const apps=[...applications];
+ for(const app of [networkApp,scannerApp])if(!apps.some(a=>a.id===app.id))apps.push(app);
  const appMap=new Map(apps.map(a=>[a.id,a]));
  const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
  let desktop=null,signature=null,session=null,sessionView=null;

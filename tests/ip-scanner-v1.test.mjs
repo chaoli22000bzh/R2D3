@@ -4,7 +4,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
 import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
-import {parseScanRange,scanNetwork,ipv4Number,scanInterfaces} from "../src/ip-scanner-v1.js";
+import {parseScanRange,scanNetwork,ipv4Number,scanInterfaces,createIpScan} from "../src/ip-scanner-v1.js";
 test("Scanner : plages IPv4 libres et bornes",()=>{
  for(const [range,count] of [["10.0.0.1",1],["10.0.1.1-254",254],["172.16.0.250-172.16.1.5",12],["10.1.0.0/16",65536],["0.0.0.0/0",4294967296]])assert.equal(parseScanRange(range).count,count);
  for(const range of ["10.0.0.256","10.0.0.2-1","10.0.0.1/33","10.0.0.1/",""])assert.equal(parseScanRange(range),null);
@@ -109,7 +109,8 @@ test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du 
   {assetId:source.id,portId:sourcePort.id,ip:"192.168.10.10",mac:registry.getAssetInterfaceMac(source.id,sourcePort.id)},
   {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
- const scan=()=>scanNetwork({assembly,assetId:source.id,portId:sourcePort.id,range:"192.168.10.0/24"});
+ let seq=0;
+ const scan=()=>scanNetwork({assembly,assetId:source.id,portId:sourcePort.id,range:"192.168.10.0/24",commandId:()=> "scanner-fibre-arp-"+(++seq)});
  assert.equal(assembly.dispatch({commandVersion:1,id:"scanner-lc-cut",type:"cable.detach",targetId:created.cable.id,params:{end:1}}).status,"applied");
  const disconnected=scan();
  assert.equal(disconnected.success,true);
@@ -119,6 +120,7 @@ test("Scanner : découverte réelle par assemblage fibre LC et MAC canonique du 
  assert.equal(reconnected.success,true);
  assert.deepEqual(reconnected.rows,result.rows);
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
+ assert.equal(assembly.query({type:"network.arpTable",sourceId:source.id,sourcePortId:sourcePort.id}).entries.find(e=>e.address==="192.168.10.20")?.mac,peerMac.toLowerCase());
 });
 test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC canonique",()=>{
  const registry=createAssetRegistry();
@@ -168,7 +170,8 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.deepEqual(result.rows.map(row=>({assetId:row.assetId,portId:row.portId,ip:row.ip,mac:row.mac})),[
   {assetId:peer.id,portId:peerPort.id,ip:"192.168.10.20",mac:peerMac}
  ]);
- const scan=()=>scanNetwork({assembly,assetId:client.id,portId:clientPort.id,range:"192.168.10.20"});
+ let seq=0;
+ const scan=()=>scanNetwork({assembly,assetId:client.id,portId:clientPort.id,range:"192.168.10.20",commandId:()=> "scanner-wifi-arp-"+(++seq)});
  const observe=()=>assembly.query({type:"network.wifi.association",targetId:client.id,portId:clientPort.id});
  const disconnect=assembly.dispatch({commandVersion:1,id:"scanner-wifi-disconnect",type:"network.wifi.disconnect",targetId:client.id,params:{portId:clientPort.id}});
  assert.equal(disconnect.status,"applied",JSON.stringify(disconnect));
@@ -176,6 +179,7 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  const disconnected=scan();
  assert.equal(disconnected.success,true);
  assert.deepEqual(disconnected.rows,[]);
+ assert.equal(seq,0);
  const reconnect=assembly.dispatch({commandVersion:1,id:"scanner-wifi-reconnect",type:"network.wifi.connect",targetId:client.id,params:{portId:clientPort.id,apId:ap.id,ssidId:ssid.id}});
  assert.equal(reconnect.status,"applied",JSON.stringify(reconnect));
  assert.equal(observe().success,true);
@@ -183,4 +187,68 @@ test("Scanner : découverte Ethernet depuis un client Wi-Fi associé et MAC cano
  assert.equal(reconnected.success,true);
  assert.deepEqual(reconnected.rows,result.rows);
  assert.equal(reconnected.rows.find(row=>row.assetId===peer.id&&row.portId===peerPort.id).mac,peerMac);
+ assert.equal(assembly.query({type:"network.arpTable",sourceId:client.id,sourcePortId:clientPort.id}).entries.find(e=>e.address==="192.168.10.20")?.mac,peerMac.toLowerCase());
+});
+
+test("Scanner : interface choisie et réseaux isolés avec IPv4 identiques",()=>{
+ const registry=createAssetRegistry();
+ const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const create=(name,count)=>{
+  const p=registry.createProfile(name);ok(p);
+  ok(registry.addPortGroup(p.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count}));
+  const a=registry.createAsset(p.profile.id,{name,manufacturer:"Dell"});ok(a);return a.asset;
+ };
+ const pc=create("PC multicarte",2),a=create("Serveur A",1),b=create("Serveur B",1);
+ for(const [asset,port,address] of [[pc,pc.ports[0],"10.0.0.10"],[pc,pc.ports[1],"10.0.0.11"],[a,a.ports[0],"10.0.0.20"],[b,b.ports[0],"10.0.0.20"]]){
+  ok(registry.setAssetInterfaceIpv4(asset.id,port.id,{mode:"static",status:"connected",address,prefix:24,gateway:null,dns:[]}));
+ }
+ for(const [p,q] of [[pc.ports[0],a.ports[0]],[pc.ports[1],b.ports[0]]]){
+  const c=registry.createCable();ok(c);
+  ok(registry.connectCableEnd(c.cable.id,0,p.id));ok(registry.connectCableEnd(c.cable.id,1,q.id));
+ }
+ const assembly=createAssembly({scenario:{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"scanner-multi",scenarioVersion:"1",registry:registry.exportState()}});
+ let seq=0;
+ const scan=port=>scanNetwork({assembly,assetId:pc.id,portId:port.id,range:"10.0.0.20",commandId:()=>`scanner-multi-${++seq}`});
+ const cache=port=>assembly.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:port.id}).entries;
+ assert.deepEqual(cache(pc.ports[0]),[]);assert.deepEqual(cache(pc.ports[1]),[]);
+ for(const [p,peer] of [[pc.ports[0],a],[pc.ports[1],b]]){
+  const r=scan(p);assert.equal(r.success,true);
+  assert.deepEqual(r.rows.map(x=>[x.assetId,x.mac]),[[peer.id,registry.getAssetInterfaceMac(peer.id,peer.ports[0].id)]]);
+  assert.deepEqual(cache(p),[{address:"10.0.0.20",mac:registry.getAssetInterfaceMac(peer.id,peer.ports[0].id).toLowerCase(),type:"dynamique"}]);
+  if(p===pc.ports[0])assert.deepEqual(cache(pc.ports[1]),[]);
+ }
+});
+
+test("Scanner : préparation pure, annulation et révision propre sur un parc réel",()=>{
+ const registry=createAssetRegistry(),ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+ const create=(name,count)=>{
+  const p=registry.createProfile(name);ok(p);
+  ok(registry.addPortGroup(p.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count}));
+  const a=registry.createAsset(p.profile.id,{name,manufacturer:"Dell"});ok(a);return a.asset;
+ };
+ const pc=create("PC",1),a=create("A",1),b=create("B",1);
+ const profile=registry.createProfile("Switch");ok(profile);
+ ok(registry.addPortGroup(profile.profile.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:3}));
+ ok(registry.setProfileNetworkCapability(profile.profile.id,"ethernet-switching",true));
+ const s=registry.createAsset(profile.profile.id,{name:"SW"});ok(s);
+ for(const [i,host] of [pc,a,b].entries()){
+  ok(registry.setAssetInterfaceIpv4(host.id,host.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:null,dns:[]}));
+  const c=registry.createCable();ok(c);
+  ok(registry.connectCableEnd(c.cable.id,0,host.ports[0].id));ok(registry.connectCableEnd(c.cable.id,1,s.asset.ports[i].id));
+ }
+ const assembly=createAssembly({scenario:{format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"scanner-cancel",scenarioVersion:"1",registry:registry.exportState()}});
+ const portId=pc.ports[0].id,cache=()=>assembly.query({type:"network.arpTable",sourceId:pc.id,sourcePortId:portId}).entries;
+ let seq=0;
+ const start=()=>createIpScan({assembly,assetId:pc.id,portId,range:"192.168.10.11-12",commandId:()=> "scanner-cancel-"+(++seq)});
+ const scan=start();assert.equal(scan.success,true);assert.deepEqual(cache(),[]);assert.equal(seq,0);
+ const first=scan.step();assert.equal(first.row.ip,"192.168.10.11");assert.equal(first.learning.status,"applied");
+ assert.equal(scan.revision,assembly.getSnapshot().revision);
+ assert.deepEqual(cache().map(e=>e.address),["192.168.10.11"]);
+ scan.cancel();assert.equal(scan.step().cancelled,true);assert.equal(seq,1);
+ assert.deepEqual(cache().map(e=>e.address),["192.168.10.11"]);
+ const complete=start();assert.equal(complete.step().learning.status,"applied");assert.equal(complete.step().learning.status,"applied");assert.equal(complete.step().done,true);
+ assert.deepEqual(cache().map(e=>e.address),["192.168.10.11","192.168.10.12"]);
+ const stale=start();
+ assert.equal(assembly.dispatch({commandVersion:1,id:"external-purge",type:"network.arpClear",targetId:pc.id,params:{portId}}).status,"applied");
+ assert.equal(stale.step().stale,true);assert.deepEqual(cache(),[]);
 });

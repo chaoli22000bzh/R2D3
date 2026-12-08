@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createAssetRegistry,installColorMfcProfile,installMonochromePrinterProfile} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {createIpScan} from "../src/ip-scanner-v1.js";
+import {executeWindowsNetworkCommand} from "../src/assembly-windows-network-v1.js";
 import {createAssemblyVpn} from "../src/assembly-network-vpn-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {mountRouterAdmin} from "../src/router-admin-ui-v1.js";
@@ -1043,4 +1045,28 @@ test("MULTI-VPN A04/A06 : nomade LC, retrait réel de l'interface et réattribut
  assert.notEqual(p,lc);assert.equal(engine.status(client.id).connected,false);
  const last=yes(connect(p)).session;
  assert.notEqual(last.sessionId,first.sessionId);assert.equal(last.vpnAddress,first.vpnAddress);
+});
+
+test("Scanner et invite Windows : même cache ARP, prochain saut box sur destination fibre routée",()=>{
+ const f=fixture(),a=f.host("Client LAN"),b=f.host("Serveur public","ethernet-fibre"),box=yes(f.r.createBoxComposite("Box")).asset;
+ const lan=box.boxConfig.lan;
+ f.wire(port(a),box.boxConfig.ports.lanPortIds[0]);
+ f.ip(a,"192.168.1.110",24,lan.address);
+ const wan=f.attach(b,"ethernet-fibre");f.ip(b,"94.81.10.20",24,"94.81.10.1");
+ const h=f.assemble(),assembly=h.current();let seq=0;
+ const commandId=()=> "scanner-route-"+(++seq);
+ const scan=()=>createIpScan({assembly,assetId:a.id,portId:port(a),range:"94.81.10.20",commandId});
+ const table=()=>h.query("network.arpTable",{sourceId:a.id,sourcePortId:port(a)}).entries;
+ const cmd=command=>executeWindowsNetworkCommand({assembly,assetId:a.id,portId:port(a),commandId,command});
+ assert.deepEqual(table(),[]);
+ const run=scan();assert.equal(run.success,true);const result=run.step();
+ assert.equal(result.row.ip,"94.81.10.20");assert.equal(result.row.mac,"");assert.equal(result.learning.status,"applied");assert.equal(run.step().done,true);
+ const mac=f.r.getAssetInterfaceMac(box.id,box.boxConfig.components.router.lanPortId).toLowerCase();
+ assert.deepEqual(table(),[{address:lan.address,mac,type:"dynamique"}]);
+ assert.ok(cmd("arp -a").output.includes(mac));
+ assert.equal(cmd("arp -d *").success,true);assert.deepEqual(table(),[]);
+ h.act("cable.detach",wan.cable.id,{end:1});
+ const failed=scan().step();assert.equal(failed.row,null);assert.equal(failed.learning,null);assert.deepEqual(table(),[]);
+ h.act("cable.attach",wan.cable.id,{end:1,portId:wan.point.id});
+ assert.equal(scan().step().learning.status,"applied");assert.equal(table()[0].mac,mac);
 });
