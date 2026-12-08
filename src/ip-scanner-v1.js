@@ -20,25 +20,50 @@ export function scanInterfaces(assembly,assetId){
  const mapping=assembly.query({type:"network.projection"}).mapping??[],state=assembly.query({type:"network.snapshot"}).state;
  return mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)).map(m=>({portId:m.portId,...state.objectsById[m.objectId]?.config?.ipv4})).filter(m=>ipv4Number(m.address)!==null&&Number.isInteger(m.prefix));
 }
-export function scanNetwork({assembly,assetId,portId,range}){
+// Préparation pure : aucune observation ICMP ni mutation du cache avant step().
+export function createIpScan({assembly,assetId,portId,range,commandId}){
  const parsed=parseScanRange(range),source=scanInterfaces(assembly,assetId).find(p=>p.portId===portId);
  if(!parsed)return {success:false,code:"invalid_range",message:"Plage IPv4 invalide."};
  if(!source)return {success:false,code:"source_unavailable",message:"Interface IPv4 non configurée."};
  const {mapping}=assembly.query({type:"network.projection"}),state=assembly.query({type:"network.snapshot"}).state;
  const assets=assembly.query({type:"asset.list"}).assets;
  if(assets.find(a=>a.id===assetId)?.status!=="En service")return {success:false,code:"source_unavailable",message:"Poste hors service."};
+ const candidates=mapping.filter(m=>{
+  const n=ipv4Number(state.objectsById[m.objectId]?.config?.ipv4?.address);
+  return n!==null&&n>=parsed.first&&n<=parsed.last&&!m.configurationDeferred&&assets.some(a=>a.id===m.assetId&&a.status==="En service");
+ }).sort((a,b)=>ipv4Number(state.objectsById[a.objectId].config.ipv4.address)-ipv4Number(state.objectsById[b.objectId].config.ipv4.address)||a.portId.localeCompare(b.portId));
+ let index=0,revision=assembly.getSnapshot().revision,cancelled=false;
  const rows=[];
- for(const m of mapping){
-  const config=state.objectsById[m.objectId]?.config,ip=config?.ipv4?.address,n=ipv4Number(ip);
-  if(n===null||n<parsed.first||n>parsed.last||m.configurationDeferred)continue;
-  const a=assets.find(a=>a.id===m.assetId);if(!a||a.status!=="En service")continue;
-  const local=m.assetId===assetId&&m.portId===portId;
-  const observation=local?{success:true}:assembly.query({type:"network.ping",sourceId:assetId,sourcePortId:portId,targetId:m.assetId,targetPortId:m.portId});
-  if(!observation.success)continue;
-  // Une MAC distante n'est pas observable par une réponse ICMP routée.
-  const l2=local?{success:true}:assembly.query({type:"network.layer2",sourceId:assetId,sourcePortId:portId,targetId:m.assetId,targetPortId:m.portId});
-  rows.push({ip,status:"Actif",name:a.name,manufacturer:a.manufacturer??"",mac:l2?.success?config.macAddress??"":"",assetId:m.assetId,portId:m.portId});
- }
- rows.sort((a,b)=>ipv4Number(a.ip)-ipv4Number(b.ip)||a.portId.localeCompare(b.portId));
- return {success:true,range:parsed,rows,revision:assembly.getSnapshot().revision};
+ const sameSubnet=ip=>{
+  const size=2**(32-source.prefix);
+  return Math.floor(ipv4Number(ip)/size)===Math.floor(ipv4Number(source.address)/size);
+ };
+ return {success:true,range:parsed,total:candidates.length,rows,get revision(){return revision;},
+  cancel(){cancelled=true;},
+  step(){
+   if(cancelled)return {done:true,cancelled:true};
+   if(assembly.getSnapshot().revision!==revision){cancelled=true;return {done:true,stale:true};}
+   if(index===candidates.length)return {done:true};
+   const m=candidates[index++],config=state.objectsById[m.objectId].config,ip=config.ipv4.address,a=assets.find(a=>a.id===m.assetId);
+   const local=m.assetId===assetId&&m.portId===portId;
+   const observation=local?{success:true}:assembly.query({type:"network.ping",sourceId:assetId,sourcePortId:portId,targetId:m.assetId,targetPortId:m.portId});
+   let row=null,learning=null;
+   if(observation.success){
+    const l2=local?{success:true}:sameSubnet(ip)?assembly.query({type:"network.layer2",sourceId:assetId,sourcePortId:portId,targetId:m.assetId,targetPortId:m.portId}):null;
+    row={ip,status:"Actif",name:a.name,manufacturer:a.manufacturer??"",mac:l2?.success?config.macAddress??"":"",assetId:m.assetId,portId:m.portId};
+    if(!local&&commandId){
+     learning=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.arpLearn",targetId:assetId,params:{portId,peerAddress:ip}});
+     revision=assembly.getSnapshot().revision;
+    }
+    rows.push(row);
+   }
+   return {done:false,row,learning,processed:index};
+  }
+ };
+}
+// API historique synchrone, pure en l'absence de commandId.
+export function scanNetwork(options){
+ const scan=createIpScan(options);if(!scan.success)return scan;
+ for(;;){const result=scan.step();if(result.stale)return {success:false,code:"scan_stale",message:"Le parc a changé."};if(result.done)break;}
+ return {success:true,range:scan.range,rows:scan.rows,revision:scan.revision};
 }
