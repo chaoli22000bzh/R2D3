@@ -1,0 +1,29 @@
+name: Recette finale V26 - Lab Node
+on:
+  push:
+    branches: [recette/v26-lab-node-final]
+permissions:
+  contents: read
+jobs:
+  lab-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: r2d3-source
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: bdf991e276f261330560a36d80370f6c460d3c3c
+          path: C2-Lab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Convergence des distributions
+        working-directory: r2d3-source
+        run: node tests/convergence-a34.mjs lab ../C2-Lab
+      - name: Tests Node C2-Lab
+        working-directory: C2-Lab
+        env:
+          R2D3_SOURCE_ROOT: ${{ github.workspace }}/r2d3-source
+        run: node --experimental-default-type=module --test tests/*.test.mjs r2d3-v1/*.test.mjs vpn-app-v1/scenario.test.mjs identity-access-v1/tests/*.test.mjs identity-access-v1/tests/integration-real.mjs
