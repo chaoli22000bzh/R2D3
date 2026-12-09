@@ -12,15 +12,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Vérifier V1.0.2 sur GitHub Pages
+      - name: Vérifier V1.0.3 sur GitHub Pages
         run: |
-          URL=https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.2
+          URL=https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.3
           for i in $(seq 1 36); do
             if curl -fsS "$URL/recette-bibliotheque-profils-v27/" -o /tmp/bank.html && cmp -s /tmp/bank.html recette-bibliotheque-profils-v27/index.html &&
                curl -fsS "$URL/src/network-library-v1.js" -o /tmp/bank-library.js && cmp -s /tmp/bank-library.js src/network-library-v1.js &&
                curl -fsS "$URL/src/network-library-ui-v1.js" -o /tmp/bank-ui.js && cmp -s /tmp/bank-ui.js src/network-library-ui-v1.js &&
-               curl -fsS "$URL/src/parc-ui-v1.css" -o /tmp/bank.css && cmp -s /tmp/bank.css src/parc-ui-v1.css; then
-              echo "V1.0.2 publiée : HTML, bibliothèque, interface et CSS identiques à la recette"
+               curl -fsS "$URL/src/parc-ui-v1.css" -o /tmp/bank.css && cmp -s /tmp/bank.css src/parc-ui-v1.css &&
+               curl -fsS "$URL/src/assembly-v1.js" -o /tmp/bank-assembly.js && cmp -s /tmp/bank-assembly.js src/assembly-v1.js &&
+               curl -fsS "$URL/src/parc-core-v1.js" -o /tmp/bank-parc.js && cmp -s /tmp/bank-parc.js src/parc-core-v1.js &&
+               curl -fsS "$URL/src/assembly-cabling-ui-v1.js" -o /tmp/bank-cabling.js && cmp -s /tmp/bank-cabling.js src/assembly-cabling-ui-v1.js; then
+              echo "V1.0.3 publiée : HTML, bibliothèque, interface et CSS identiques à la recette"
               exit 0
             fi
             sleep 5
