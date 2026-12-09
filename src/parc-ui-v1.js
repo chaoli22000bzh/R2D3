@@ -2,6 +2,7 @@
 import {categories,generalColumns,categoryOf,sortRows,filterRows,displayValue,typedValue} from "./parc-core-v1.js";
 import {assetIcon,glyphs} from "./archir-icons-v1.js";
 import {warrantyEndDate} from "./asset-profiles.js";
+import {renderAssetExtensions} from "./network-library-ui-v1.js";
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const button=(text,fn)=>{const b=el("button",text);b.type="button";b.onclick=fn;return b;};
@@ -60,7 +61,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const wrap=el("div");wrap.className="parc-scroll";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Tableau du parc");
  const table=el("table");wrap.append(table);
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
- const profiles=()=>parc.profiles().filter(p=>compatible(p,category));
+ const profiles=()=>(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
  const profile=select([],""),name=input("");name.required=true;
  const submit=el("button","Créer");submit.type="submit";
  creation.append(label("Profil",profile),label("Nom",name),submit,button("Annuler",()=>{creation.hidden=true;creation.reset();}));
@@ -212,6 +213,10 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(!date.disabled)group("Garantie",[date,months,type],()=>({purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}),v=>parc.warranty(id,v));
   const tech=block("Technique"),wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
   const head=el("thead"),tr=el("tr");for(const t of ["Port","Type d'interface","Adresse MAC"]){const th=el("th",t);th.scope="col";tr.append(th);}head.append(tr);techTable.append(head);wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);refreshTech(d);
+  if(parc.addExtension&&parc.removeExtension){
+   const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
+   renderAssetExtensions({root:tech,asset:a,canAdd:parc.can("asset.extension.add",id),canRemove:parc.can("asset.extension.remove",id),add:g=>extensionAction(()=>parc.addExtension(id,g)),remove:extensionId=>extensionAction(()=>parc.removeExtension(id,extensionId))});
+  }
   if(technical?.mount){if(!technicalTarget){technicalTarget=el("div");technicalHandle=technical.mount({root:technicalTarget,id,detail:d});}tech.append(technicalTarget);}
   if(administration?.available?.(d)){
    if(!adminButton){adminButton=button("Administration",()=>{open=!open;adminRoot.hidden=!open;adminButton.setAttribute("aria-expanded",String(open));if(open&&!adminHandle)adminHandle=administration.mount({root:adminRoot,id,detail:parc.detail(id)})??{};});adminButton.className="parc-primary btn";adminButton.setAttribute("aria-expanded",String(open));}
