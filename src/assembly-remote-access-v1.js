@@ -21,6 +21,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   const t=copy(raw);
   if(!str(t.assetId)||configurations.has(t.assetId)||!asset(t.assetId)||!["computer","server"].includes(t.kind)||!Array.isArray(t.modes)||!t.modes.length||new Set(t.modes).size!==t.modes.length||
    t.modes.some(m=>!["teamviewer","rds","local"].includes(m)||(m==="teamviewer"&&t.kind!=="computer")||(m==="rds"&&t.kind!=="server")))throw Error("Cible accès invalide");
+  if(query({type:"identity.machine",machineId:t.assetId}).data?.machine?.kind!==t.kind)throw Error("Nature de la machine Identity Access incompatible");
   if(t.modes.some(m=>m==="teamviewer"||m==="local")&&!str(t.userSessionId))throw Error("Session utilisateur du scénario requise");
   if(t.modes.includes("teamviewer")&&(!digits(t.teamviewer?.partnerId)||!digits(t.teamviewer?.password)))throw Error("Codes TeamViewer fictifs requis");
   if(t.modes.includes("rds")&&(!Array.isArray(t.rdsGroupIds)||!t.rdsGroupIds.length||!t.rdsGroupIds.every(str)))throw Error("Groupes RDS natifs requis");
@@ -47,12 +48,12 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   if(!available(t.assetId)||!available(from.assetId))return {status:"ok",success:false,reason:"Équipement indisponible"};
   return assembly.query({type:"network.transportReachability",sourceId:from.assetId,sourcePortId:from.portId,targetId:t.assetId,targetPortId:t.portId,...(t.targetAddress?{targetAddress:t.targetAddress}:{})});
  }
- const reachable=t=>transport(t).status==="ok"&&transport(t).success===true;
+ const reachable=t=>{const r=transport(t);return r.status==="ok"&&r.success===true;};
  function snapshot(){
   return [...configurations.values()].map(t=>{
    const a=accesses.get(t.assetId);
    return {assetId:t.assetId,kind:t.kind,modes:[...t.modes],name:asset(t.assetId)?.name??t.assetId,poweredOn:assembly.query({type:"asset.power",targetId:t.assetId}).poweredOn??false,
-    authorized:grants.get(t.assetId)===true,mode:a?.mode??null,state:a?.state??"closed",sessionId:a?.sessionId??null,reason:a?.reason??null};
+    networkAvailable:t.modes.some(m=>m!=="local")?reachable(t):null,authorized:grants.get(t.assetId)===true,mode:a?.mode??null,state:a?.state??"closed",sessionId:a?.sessionId??null,reason:a?.reason??null};
   });
  }
  let previous="";
@@ -77,7 +78,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  function target(id,mode){const t=configurations.get(id);return t?.modes.includes(mode)&&allowed("open",t,{mode})?t:null;}
  function setTeamViewerAuthorization(id,allowedValue){
   const t=configurations.get(id);
-  if(disposed||!t?.modes.includes("teamviewer")||typeof allowedValue!=="boolean")return reject("invalid_authorization");
+  if(disposed||!t?.modes.includes("teamviewer")||typeof allowedValue!=="boolean"||!allowed("authorize",t,{mode:"teamviewer",allowed:allowedValue}))return reject("invalid_authorization");
   if(grants.get(id)!==allowedValue){attempts.delete(id);grants.set(id,allowedValue);if(!allowedValue&&accesses.get(id)?.mode==="teamviewer")closeAccess(id);}
   publish();return ok();
  }
@@ -180,6 +181,10 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  }
  // Action de l'utilisateur fictif autorisée par le scénario, distincte de
  // la session technicien. Le TP peut ne jamais exposer cette possibilité.
+ function setLocalPower(id,poweredOn){
+  const t=target(id,"local");if(!t||typeof poweredOn!=="boolean"||!allowed("physical",t,{mode:"local",type:"asset.power.set"}))return reject("physical_forbidden");
+  return issue("asset.power.set",id,{poweredOn});
+ }
  function userIntervention(id,type,targetId,params={}){
   const t=configurations.get(id),c={type,targetId,params};
   if(!t||!allowed("userIntervention",t,{type,command:c}))return reject("scenario_forbidden");
@@ -187,6 +192,6 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   if(!physical.has(type)||!localPhysical(t,c,"user"))return reject("physical_forbidden");
   return issue(type,targetId,params);
  }
- return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,setTeamViewerAuthorization,beginTeamViewer,connectTeamViewer,cancelTeamViewer,openLocal,openRds,rdsAccounts,close,scopedAssembly,restart,userIntervention,
+ return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,setTeamViewerAuthorization,beginTeamViewer,connectTeamViewer,cancelTeamViewer,openLocal,openRds,rdsAccounts,close,scopedAssembly,restart,setLocalPower,userIntervention,
   destroy(){if(disposed)return;disposed=true;unsub();attempts.clear();accesses.clear();grants.clear();listeners.clear();}});
 }

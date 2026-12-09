@@ -449,7 +449,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
    }
    case "identity.query":{
-    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","identity.administration","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","identity.machine","identity.administration","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
     if(q.request.type==="file.list"){
      if(!id(q.request.sessionId))return {status:"unavailable",code:"unsupported_query"};
      const session=smb.query({type:"session.profile",sessionId:q.request.sessionId});
