@@ -1,7 +1,7 @@
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
 import {renderProfileHardware} from "./network-library-ui-v1.js";
-import {networkCapabilityChoices,networkFamily} from "./network-library-v1.js";
+import {networkFamily} from "./network-library-v1.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[]}){
  if(!root||!assembly||typeof commandId!=="function"||!["inventory","places"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -74,7 +74,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
    }
    p.fields.forEach(fieldEditor);fieldEditor(null);
    if(onSaveNetworkProfile&&networkFamily(p)&&networkFamily(p)!=="box")section.append(btn("Enregistrer dans la bibliothèque de profils",()=>{try{onSaveNetworkProfile(p);notice.textContent="Modèle enregistré dans la bibliothèque de profils.";notice.dataset.success="true";}catch(e){notice.textContent=e.message;notice.dataset.success="false";}}));
-   if(allowNetworkProfileEditing&&(networkFamily(p)||(!p.processorInventory&&!p.netcamProfile&&p.networkCapabilities.every(c=>networkCapabilityChoices.some(([id])=>id===c)))))renderProfileHardware({root:section,profile:p,perform:(op,params)=>{act("profile."+op,p.id,params);render();}});
+   if(allowNetworkProfileEditing&&networkFamily(p))renderProfileHardware({root:section,profile:p,perform:(op,params)=>{act("profile."+op,p.id,params);render();}});
   }
   body.append(section);
  }
