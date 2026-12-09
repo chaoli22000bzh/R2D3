@@ -3,6 +3,7 @@ import {observeArchirIpv4} from "./archir-ipv4-v1.js";
 import {observeArchirEthernet} from "./archir-ethernet-v1.js";
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
+import {instantiateLibraryAsset} from "./network-library-v1.js";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3.0";
 import {createEngine,restoreEngine,ipv4ToInt} from "./r2d3-core.js?v=1.3.0";
@@ -900,6 +901,27 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "profile.field.move":
     if(!id(p.key)||!Number.isInteger(p.position))break;
     run=()=>registry.moveField(target,p.key,p.position);break;
+   case "profile.port.add":
+    if(!obj(p.group))break;
+    run=()=>registry.addPortGroup(target,p.group);break;
+   case "profile.port.remove":
+    if(!id(p.groupId))break;
+    run=()=>registry.removePortGroup(target,p.groupId);break;
+   case "profile.capability":
+    if(!id(p.capability)||typeof p.enabled!=="boolean")break;
+    run=()=>registry.setProfileNetworkCapability(target,p.capability,p.enabled);break;
+   case "profile.poe":
+    if(typeof p.enabled!=="boolean")break;
+    run=()=>registry.setProfilePoe(target,p.enabled);break;
+   case "asset.extension.add":
+    if(!obj(p.group))break;
+    run=()=>registry.addExtension(target,p.group);break;
+   case "asset.extension.remove":
+    if(!id(p.extensionId))break;
+    run=()=>registry.removeExtension(target,p.extensionId);break;
+   case "asset.library.create":
+    if(target!=="registry"||!obj(p.profile)||!obj(p.info))break;
+    run=()=>instantiateLibraryAsset(registry,p);break;
    case "place.create":
     if(target!=="registry"||typeof p.name!=="string"||(p.parentId!=null&&!id(p.parentId)))break;
     run=()=>registry.createPlace(p);break;
@@ -1049,8 +1071,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       network=acquired.state;
       result={...result,configuration:acquired.configuration,dhcpStatus:acquired.dhcpStatus,lease:acquired.lease};
      }
-     if(["asset.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
-      const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create";
+     if(["asset.create","asset.library.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
+      const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create"||c.type==="asset.library.create";
       network=acquireInternet(network,candidate,c.id,affected);
      }
      // Répercuter seulement les états DHCP modifiés par la réconciliation.
