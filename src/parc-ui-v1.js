@@ -3,6 +3,7 @@ import {categories,generalColumns,categoryOf,sortRows,filterRows,displayValue,ty
 import {assetIcon,glyphs} from "./archir-icons-v1.js";
 import {warrantyEndDate} from "./asset-profiles.js";
 import {renderAssetExtensions} from "./network-library-ui-v1.js";
+import {networkFamily} from "./network-library-v1.js";
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const button=(text,fn)=>{const b=el("button",text);b.type="button";b.onclick=fn;return b;};
@@ -134,7 +135,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    const mobile=p.type==="cellular",sim=a.cellularConfig?.[p.id]?.sim;
    const tr=el("tr");
    const mac=iface?.macAddress??p.macAddress;
-   tr.append(el("td",p.name??p.label??("Port "+(i+1))),el("td",type+(mobile&&sim?" ("+sim+")":"")),el("td",mac??(mobile?"Sans objet":"Non renseignée")));
+   tr.append(el("td",(p.name??p.label??("Port "+(i+1)))+(a.boxConfig?.internalPortIds?.includes(p.id)?" (interne)":"")),el("td",type+(mobile&&sim?" ("+sim+")":"")),el("td",mac??(mobile?"Sans objet":"Non renseignée")));
    body.append(tr);
   }
   if(!ports.length){const tr=el("tr"),td=el("td","Aucun port");td.colSpan=3;tr.append(td);body.append(tr);}
@@ -179,10 +180,11 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
   const identity=block("Identification"),g=grid(),n=input(a.name);n.required=true;
   const common=[["name","Nom",n],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)]];
+  if(parc.saveAssetModel&&networkFamily(a)){const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
   for(const [k,t,c] of common)addField(g,t,c,"asset.update",k==="name"||k==="model");
   const place=addField(g,"Lieu",select([["","Sans lieu"],...d.places.map(x=>[x.id,placePath(d.places,x)])],a.placeId),"asset.move",true);
   identity.append(g);
-  if(parc.can("asset.update",id))group("Identification",common.map(x=>x[2]),()=>Object.fromEntries(common.map(([k,,c])=>[k,c.value])),(v,old)=>parc.update(id,Object.fromEntries(Object.entries(v).filter(([k,x])=>x!==old[k]))));
+  if(parc.can("asset.update",id))group("Identification",common.map(x=>x[2]),()=>Object.fromEntries(common.map(([k,,c])=>[k,c.type==="checkbox"?c.checked:c.value])),(v,old)=>parc.update(id,Object.fromEntries(Object.entries(v).filter(([k,x])=>x!==old[k]))));
   if(!place.disabled)group("Lieu",[place],()=>place.value,v=>parc.move(id,v||null));
   const associated=el("p","Utilisateurs : "+(d.users.map(personName).join(", ")||"Non renseigné"));associated.className="parc-muted";identity.append(associated);
   if(users?.open&&d.users.length){
@@ -217,6 +219,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
    renderAssetExtensions({root:tech,asset:a,canAdd:parc.can("asset.extension.add",id),canRemove:parc.can("asset.extension.remove",id),add:g=>extensionAction(()=>parc.addExtension(id,g)),remove:extensionId=>extensionAction(()=>parc.removeExtension(id,extensionId))});
   }
+  if(parc.saveAssetModel&&networkFamily(a)&&parc.can("asset.library.create","registry"))tech.append(button("Enregistrer comme modèle d’actif",()=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications avant de créer le modèle."],true);return;}const r=parc.saveAssetModel(id);setNotice([message(r)],r.status!=="applied");}));
   if(technical?.mount){if(!technicalTarget){technicalTarget=el("div");technicalHandle=technical.mount({root:technicalTarget,id,detail:d});}tech.append(technicalTarget);}
   if(administration?.available?.(d)){
    if(!adminButton){adminButton=button("Administration",()=>{open=!open;adminRoot.hidden=!open;adminButton.setAttribute("aria-expanded",String(open));if(open&&!adminHandle)adminHandle=administration.mount({root:adminRoot,id,detail:parc.detail(id)})??{};});adminButton.className="parc-primary btn";adminButton.setAttribute("aria-expanded",String(open));}
