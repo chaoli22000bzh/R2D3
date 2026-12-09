@@ -1,0 +1,205 @@
+/* Shared Outlook-like UI v0.3.0. All rules scoped to .ou-app. */
+.ou-app{--ou-blue:#0f6cbd;--ou-bg:#f4f6fb;--ou-border:#e2e6ed;--ou-text:#242834;font:14px/1.45 "Segoe UI",Arial,sans-serif;color:var(--ou-text);background:white;border:1px solid #d2dae6;border-radius:9px;overflow:hidden;min-height:590px;position:relative;box-shadow:0 6px 24px #0c27451a}
+.ou-app *{box-sizing:border-box}.ou-app button,.ou-app input,.ou-app select,.ou-app textarea{font:inherit}.ou-app button{cursor:pointer}.ou-app button:focus-visible,.ou-app input:focus-visible,.ou-app select:focus-visible,.ou-app textarea:focus-visible{outline:2px solid #ff9d00;outline-offset:1px}
+.ou-top{background:#0f6cbd;color:white;display:flex;align-items:center;gap:18px;padding:8px 14px;min-height:49px}.ou-waffle{font-size:23px}.ou-top strong{font-size:16px;font-weight:600}.ou-search{margin-left:auto;margin-right:auto;background:#ffffff26;border-radius:5px;padding:7px 14px;width:min(420px,36%);color:white}.ou-gear{color:white;background:none;border:0;font-size:24px}.ou-avatar{background:#d9e2ee;color:#163d6d;border-radius:50%;width:29px;height:29px;display:grid;place-items:center;font-size:11px;font-weight:bold}
+.ou-shell{display:flex;min-height:540px;background:var(--ou-bg)}.ou-rail{width:51px;background:#edf2fa;border-right:1px solid var(--ou-border);display:flex;flex-direction:column;gap:10px;padding:10px 5px;flex-shrink:0}.ou-rail button{border:0;background:transparent;color:#526276;font-size:23px;border-radius:5px;height:40px}.ou-rail button.current{color:var(--ou-blue);background:#d9eafb;border-left:3px solid var(--ou-blue)}
+.ou-folders{width:208px;flex-shrink:0;padding:14px 9px;border-right:1px solid var(--ou-border);background:#f8f9fd}.ou-new,.ou-primary{background:var(--ou-blue);color:#fff;border:0;border-radius:5px;padding:9px 12px;font-weight:600}.ou-new{width:100%;text-align:left}.ou-folder-title{font-weight:650;margin:23px 8px 12px}.ou-folder{border:0;background:transparent;width:100%;text-align:left;border-radius:5px;padding:9px 10px;color:#2c3c50;display:flex;gap:8px;align-items:center}.ou-folder.selected{background:#e3edf9;color:#104e86;font-weight:600}.ou-folder small{margin-left:auto;color:#6c7789}.ou-check{display:block;padding:10px;font-size:13px}
+.ou-list{width:305px;flex-shrink:0;background:white;border-right:1px solid var(--ou-border)}.ou-list-title{display:flex;justify-content:space-between;align-items:center;padding:18px 14px;border-bottom:1px solid var(--ou-border)}.ou-list-title b{font-size:18px}.ou-list-title small{color:#66758a}.ou-message{width:100%;display:flex;gap:9px;text-align:left;border:0;border-bottom:1px solid #eceff3;background:white;padding:12px 10px;position:relative}.ou-message.active{background:#eaf3fe;border-left:3px solid var(--ou-blue)}.ou-message>span:nth-child(2){flex:1;min-width:0}.ou-message strong,.ou-message b,.ou-message small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ou-message b{font-weight:600}.ou-message small{color:#6c7789}.ou-message time{position:absolute;right:9px;top:11px;font-size:10px;color:#78889b}.ou-initial{flex-shrink:0;background:#d7e6f6;color:#235685;border-radius:50%;width:35px;height:35px;display:grid;place-items:center;font-weight:bold}.ou-empty{color:#738095;padding:22px}.ou-reading{flex:1;min-width:0;background:white;padding:22px 25px}.ou-reading h2{margin:4px 0 22px;font-size:21px;font-weight:600}.ou-from{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--ou-border);padding-bottom:16px}.ou-from small{display:block;color:#748095}.ou-letter{padding:24px 0;line-height:1.7;white-space:normal}.ou-reply{background:white;border:1px solid #bac9d8;border-radius:5px;padding:8px 15px}.ou-placeholder{color:#7c8796;text-align:center;margin-top:100px}
+.ou-other{background:white;flex:1;padding:20px;min-width:0}.ou-headline{display:flex;justify-content:space-between;align-items:center}.ou-headline h2{font-size:21px}.ou-cal{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--ou-border);margin-top:20px}.ou-cal>div{background:#f0f3f9;text-align:center;padding:12px;border-right:1px solid var(--ou-border)}.ou-cal>section{height:260px;border-top:1px solid var(--ou-border);border-right:1px solid var(--ou-border);padding:8px;font-size:11px;color:#9ca5b3}.ou-cal span{display:block;background:#d9ebfd;border-left:3px solid var(--ou-blue);color:#16446c;padding:8px;border-radius:3px;margin-top:16px}.ou-cal span.shared{background:#eee4fa;border-color:#8553af;color:#553682}.ou-person{display:flex;gap:12px;padding:12px;border-bottom:1px solid var(--ou-border);align-items:center}.ou-person small{display:block;color:#778398}
+.ou-shade{position:absolute;inset:49px 0 0;background:#25314365;z-index:4}.ou-settings{position:absolute;right:0;top:49px;bottom:0;width:min(510px,100%);z-index:5;background:white;box-shadow:-6px 0 20px #0002;overflow:auto}.ou-settings header,.ou-compose header{display:flex;align-items:center;justify-content:space-between;background:#f8fafd;border-bottom:1px solid var(--ou-border);padding:12px 20px}.ou-settings header h2{font-size:19px;margin:0}.ou-settings header button,.ou-compose header button{border:0;background:none;font-size:25px}.ou-setting-body{padding:17px 25px}.ou-setting-body h3{font-size:18px}.ou-setting-body h4{margin-bottom:12px}.ou-setting-body form label{display:block;font-size:13px;margin-bottom:13px}.ou-setting-body form input,.ou-setting-body form select{display:block;width:100%;margin-top:5px;border:1px solid #9eaec0;border-radius:4px;padding:8px;background:#fff;color:#222}.ou-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ou-actions{text-align:right}.ou-result{margin:12px 0;color:#225780;font-size:13px;min-height:18px}.ou-compose{position:absolute;right:15px;bottom:0;width:min(560px,calc(100% - 30px));height:440px;z-index:3;background:#fff;border:1px solid #c1cad4;box-shadow:0 0 25px #0003;display:flex;flex-direction:column}.ou-compose form{padding:0 15px;display:flex;flex-direction:column;flex:1}.ou-compose-toolbar{padding:10px 0}.ou-compose form label{display:flex;align-items:center;gap:10px;border-bottom:1px solid #e2e5eb;padding:8px}.ou-compose form input{border:0;outline:none;flex:1;min-width:0}.ou-compose form textarea{resize:none;border:0;outline:0;flex:1;padding:15px 5px}
+.ou-app [hidden]{display:none!important}
+@media(max-width:840px){.ou-folders{width:175px}.ou-list{width:245px}.ou-reading{padding:15px}.ou-search{width:28%}}@media(max-width:640px){.ou-app{min-height:490px}.ou-shell{min-height:440px}.ou-rail{width:42px}.ou-folders{width:130px;padding:8px 4px}.ou-new{font-size:12px;padding:8px}.ou-list{width:calc(100% - 172px)}.ou-reading{display:none}.ou-top{gap:9px}.ou-search{display:none}.ou-gear{margin-left:auto}.ou-fields{grid-template-columns:1fr}.ou-settings{top:49px}.ou-compose{width:calc(100% - 8px);right:4px}.ou-cal{font-size:9px}}
+
+/* Outlook account settings v0.2.0 */
+.ou-settings{width:min(690px,100%)}
+.ou-settings-frame{display:flex;min-height:calc(100% - 53px)}
+.ou-settings-nav{width:165px;flex-shrink:0;background:#f4f6fb;border-right:1px solid var(--ou-border);padding:19px 8px}
+.ou-settings-nav-section{font-weight:650;padding:8px 12px}
+.ou-settings-nav-active{background:#e3edf9;border-left:3px solid var(--ou-blue);padding:9px 12px;border-radius:3px;font-weight:600}
+.ou-settings .ou-setting-body{min-width:0;flex:1;padding:18px 27px}
+.ou-settings .ou-setting-body h3{font-size:21px;margin:2px 0 17px;font-weight:600}
+.ou-account-identity{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--ou-border);border-radius:7px;background:#fafcff;margin-bottom:19px}
+.ou-account-identity b,.ou-account-identity small{display:block}.ou-account-identity small{color:#6b788a;margin-top:3px}
+.ou-account-symbol{width:39px;height:39px;background:#dcebf9;color:#175996;border-radius:50%;display:grid;place-items:center;font-size:20px}
+.ou-settings .ou-setting-body h4{font-size:15px;font-weight:600;margin:18px 0 12px}
+.ou-settings .ou-setting-body .ou-subheading{border-bottom:1px solid #e6eaf0;padding:0 0 7px;margin-top:25px}
+.ou-settings .ou-setting-body .ou-field{display:block;font-size:13px;color:#34435a;font-weight:500;margin-bottom:13px}
+.ou-settings .ou-setting-body .ou-field input,.ou-settings .ou-setting-body .ou-field select{display:block;width:100%;margin-top:5px;border:1px solid #adb9c8;border-radius:4px;padding:9px 10px;background:white;color:#263347;min-height:38px}
+.ou-settings .ou-setting-body .ou-field input:focus,.ou-settings .ou-setting-body .ou-field select:focus{border-color:var(--ou-blue)}
+.ou-settings .ou-setting-body .ou-primary:disabled{opacity:.65;cursor:default}
+.ou-settings .ou-info{padding:12px 14px;border-radius:5px;background:#f3f6fa;color:#45556b;margin:15px 0}
+.ou-settings .ou-result{min-height:0;margin-top:17px;line-height:1.5}
+.ou-settings .ou-result:not(:empty){padding:11px 13px;border:1px solid #d1dae4;border-radius:4px;background:#f3f6fa}
+.ou-settings .ou-result-success{background:#eef8f0!important;border-color:#a5d1ad!important;color:#17592b}
+.ou-settings .ou-result-error{background:#fff4f2!important;border-color:#e9b1a9!important;color:#8a2f25}
+@media(max-width:650px){.ou-settings-nav{width:102px;padding:12px 3px;font-size:12px}.ou-settings-nav-section,.ou-settings-nav-active{padding:9px 5px}.ou-settings .ou-setting-body{padding:15px}.ou-settings .ou-fields{grid-template-columns:1fr}.ou-account-identity b{overflow-wrap:anywhere}}
+
+/* v0.3 : comptes multiples, rédaction et courriels */
+.ou-app .ou-gear{font-size:34px;line-height:1;min-width:46px;min-height:42px;display:grid;place-items:center;border-radius:5px}
+.ou-app .ou-gear:hover{background:#ffffff30}
+.ou-account-switch{width:100%;padding:9px 7px;margin-bottom:12px;border:0;border-radius:5px;background:#e7eff9;color:#174675;font-weight:600;font-size:12px;text-align:left;overflow-wrap:anywhere}
+.ou-account-list{display:grid;gap:6px;margin-bottom:20px;border-bottom:1px solid #dde4ec;padding-bottom:17px}
+.ou-account-choice,.ou-account-add{padding:10px 12px;border:1px solid transparent;border-radius:5px;text-align:left;background:#f7f9fc;color:#33445a;overflow-wrap:anywhere}
+.ou-account-choice.selected{background:#e6f0fc;border-color:#98bfdf;color:#145989;font-weight:600}
+.ou-account-add{color:#0f6cbd;background:#fff;border-color:#c6d4e2;font-weight:600}
+.ou-reading-actions{display:flex;gap:9px;flex-wrap:wrap}
+.ou-compose{width:min(670px,calc(100% - 30px));height:min(530px,calc(100% - 70px))}
+.ou-compose .ou-compose-toolbar{display:flex;align-items:center;gap:10px}
+.ou-compose .ou-secondary{background:#fff;border:1px solid #b7c9da;color:#26537a;border-radius:5px;padding:8px 10px}
+.ou-compose .ou-trash{background:transparent;border:0;color:#66788b;margin-left:auto;font-size:23px}
+.ou-compose .ou-compose-row{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;border-bottom:1px solid #e2e5eb;padding:4px 6px}
+.ou-compose .ou-compose-row label{border:0;padding:8px;color:#647184}
+.ou-compose .ou-compose-row input{border:0;width:100%;padding:8px;color:#222}
+.ou-compose .ou-compose-row input:focus{outline:0;border-bottom:1px solid #0f6cbd}
+.ou-compose form textarea{font:14px/1.6 "Segoe UI",Arial,sans-serif}
+.ou-compose .ou-result{margin:4px 0 10px}
+@media(max-width:640px){.ou-account-switch{font-size:11px;padding:7px 4px}.ou-compose{width:calc(100% - 6px);height:min(530px,calc(100% - 56px));right:3px}.ou-compose .ou-compose-toolbar{gap:5px}.ou-compose .ou-secondary{font-size:11px;padding:7px}.ou-app .ou-gear{font-size:32px;min-width:40px}}
+
+/* Avatar commun : photo C² ou initiales, image du cours en dernier recours. */
+.ou-app .ou-avatar{overflow:hidden;flex-shrink:0;display:grid;place-items:center;width:35px;height:35px;font-size:12px}
+.ou-app .ou-avatar-photo{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+
+/* v0.3.3 : messages non lus */
+.ou-app .ou-message.ou-unread{background:#f2f7fd;border-left:3px solid #0f6cbd;padding-left:calc(12px - 3px)}
+.ou-app .ou-message.ou-unread .ou-msg-summary strong,
+.ou-app .ou-message.ou-unread .ou-msg-summary b{font-weight:750;color:#142c48}
+.ou-app .ou-message.ou-unread time{color:#0f6cbd;font-weight:700}
+.ou-app .ou-message.ou-unread .ou-initial{background:#d5eaff;color:#15568d}
+.ou-app .ou-message.ou-unread.active{background:#e2edf9}
+.ou-app .ou-folder.selected small{font-weight:750;color:#0f6cbd}
+
+/* Icône Paramètres SVG indépendante des polices système. */
+.ou-app .ou-gear svg{display:block;width:28px;height:28px;flex-shrink:0}
+.ou-app .ou-gear{display:grid;place-items:center;line-height:1}
+
+/* v0.4 : ajout et suppression de comptes, sauvegarde pédagogique et restauration */
+.ou-app .ou-settings-nav-item{display:block;width:100%;padding:10px 7px;border:0;border-radius:5px;background:transparent;color:#35465b;text-align:left;font-weight:500}
+.ou-app .ou-settings-nav-item:hover{background:#ebf2fb}
+.ou-app .ou-settings-nav-item.ou-settings-nav-active{background:#e3eefb;color:#0e5ca2;font-weight:700}
+.ou-app .ou-danger{border:1px solid #ce8989;background:#fff4f3;color:#9a2929;border-radius:5px;padding:9px 12px;font-weight:650}
+.ou-app .ou-danger:hover{background:#ffdfdd}
+.ou-app .ou-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.ou-app .ou-warning{border:1px solid #e1a3a0;background:#fff3f2;border-radius:6px;padding:12px;margin:13px 0;color:#6d2b2b}
+.ou-app .ou-warning p{margin:8px 0}
+.ou-app .ou-backup-section{margin:15px 0;padding:14px 16px;border:1px solid #d7e0ec;background:#fff;border-radius:7px}
+.ou-app .ou-backup-section h4{font-size:15px;margin:0 0 7px}
+.ou-app .ou-backup-section p{color:#566578;line-height:1.5;margin:4px 0 12px}
+.ou-app .ou-backup-section .ou-field{display:block;margin-bottom:12px}
+.ou-app .ou-backup-section select,.ou-app .ou-backup-section input[type=file]{display:block;width:100%;max-width:480px;min-height:38px;margin-top:6px;padding:7px;border:1px solid #aebdcc;border-radius:4px;background:white;color:#263347}
+.ou-app .ou-backup-section .ou-secondary{background:#fff;border:1px solid #aebdcc;border-radius:5px;padding:9px 12px;color:#2c5274}
+@media(max-width:650px){.ou-app .ou-backup-section{padding:10px}.ou-app .ou-settings-nav-item{font-size:12px}}
+
+/* v0.4.2 : suppression visible immédiatement sous le compte sélectionné */
+.ou-app .ou-account-management{margin:5px 0 16px;display:flex;justify-content:flex-start}
+.ou-app .ou-account-management:empty{display:none}
+
+/* v0.4.3 : adresse et chevron sur une seule ligne, sans retour parasite */
+.ou-app .ou-account-switch{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;text-align:left;overflow:hidden}
+.ou-app .ou-account-email{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
+.ou-app .ou-account-chevron{display:block;flex:none;width:16px;height:16px}
+
+/* Outlook v0.4.11 : horodatage au-dessus de l'expéditeur, sans chevauchement. */
+.ou-app .ou-message{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:9px;row-gap:3px;align-items:start}
+.ou-app .ou-message>.ou-initial{grid-column:1;grid-row:1 / span 2;align-self:center}
+.ou-app .ou-message>.ou-msg-summary{grid-column:2;grid-row:2;min-width:0}
+.ou-app .ou-message>time{position:static;grid-column:2;grid-row:1;display:block;min-width:0;text-align:right;white-space:nowrap;font-size:10px;line-height:1.35}
+
+/* Outlook v0.5.0 : aide discrète sur les ports configurables. */
+.ou-app .ou-port-hint{margin:2px 0 13px;font-size:12px;line-height:1.4;color:#596d81}
+
+/* Outlook v0.6.1 : le titre de rédaction ne doit pas hériter du texte blanc des en-têtes de R2D3/C². */
+.ou-app .ou-compose > header{color:#24334a;background:#f8fafd}
+.ou-app .ou-compose > header > b{color:#24334a;opacity:1}
+.ou-app .ou-compose > header > button{color:#182c43}
+
+/* Outlook v0.6.3 : comptes et dossiers visibles simultanément, sans sélecteur. */
+.ou-app .ou-folders{overflow-y:auto;overflow-x:hidden}
+.ou-app .ou-mail-account{margin:0 0 13px;min-width:0}
+.ou-app .ou-mail-account-name{padding:7px 8px 5px;font-size:12px;font-weight:700;color:#21466e;overflow-wrap:anywhere;line-height:1.3}
+.ou-app .ou-mail-account .ou-folder{padding:7px 8px;gap:6px;min-width:0;font-size:12px}
+.ou-app .ou-mail-account .ou-folder-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ou-app .ou-mail-account .ou-folder small{flex:none}
+.ou-app .ou-mail-account + .ou-mail-account{border-top:1px solid #dce4ef;padding-top:10px}
+.ou-app .ou-folder-title{margin-top:16px;margin-bottom:6px}
+
+/* Outlook v0.6.5 : expéditeur sélectionnable lors de la rédaction multicomptes. */
+.ou-app .ou-compose .ou-compose-row select{width:100%;min-width:0;border:0;border-radius:3px;background:#fff;color:#222;padding:8px;font:inherit;cursor:pointer}
+.ou-app .ou-compose .ou-compose-row select:focus-visible{outline:2px solid #0f6cbd;outline-offset:-2px}
+
+/* Outlook v0.6.6 : confirmation de configuration visible sans défiler le formulaire. */
+.ou-app .ou-settings-feedback{position:sticky;top:0;z-index:7;margin:0;padding:12px 18px;border-bottom:1px solid #d1dae4;background:#f3f6fa;color:#225780;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.ou-app .ou-settings-feedback.ou-result-success{background:#eef8f0!important;border-color:#a5d1ad!important;color:#17592b}
+.ou-app .ou-settings-feedback.ou-result-error{background:#fff4f2!important;border-color:#e9b1a9!important;color:#8a2f25}
+
+/* Outlook V0.8.2 : navigation mobile réelle, sans modifier les vues PC. */
+.ou-app .ou-mobile-folders-toggle,.ou-app .ou-mobile-back,.ou-app .ou-mobile-current{display:none}
+@media(max-width:640px){
+  .ou-app{width:100%;min-width:0;min-height:600px;overflow:hidden}
+  .ou-app .ou-top{gap:10px;padding:9px 12px}
+  .ou-app .ou-shell{min-height:550px;position:relative}
+  .ou-app .ou-rail{width:42px;flex:none}
+  .ou-app .ou-folders{display:none;width:calc(100% - 42px);min-width:0;max-width:none;flex:1;padding:12px 14px;overflow-y:auto;max-height:75vh}
+  .ou-app.ou-mobile-folders-open .ou-folders{display:block}
+  .ou-app.ou-mobile-folders-open .ou-list,.ou-app.ou-mobile-folders-open .ou-reading{display:none}
+  .ou-app .ou-new{font-size:14px;padding:12px 14px}
+  .ou-app .ou-mail-account-name{font-size:14px}
+  .ou-app .ou-mail-account .ou-folder{font-size:14px;min-height:38px}
+  .ou-app .ou-mail-account .ou-folder-label{overflow:visible;text-overflow:clip}
+  .ou-app .ou-list{display:block;flex:1;width:auto;min-width:0;border-right:0}
+  .ou-app .ou-list-title{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--ou-border)}
+  .ou-app .ou-list-title .ou-mobile-folders-toggle{display:inline-flex;align-items:center;background:#e3edf9;color:#17548b;border:1px solid #bad0e7;border-radius:5px;padding:8px 10px;white-space:nowrap;font-size:13px}
+  .ou-app .ou-list-heading{min-width:0;flex:1}
+  .ou-app .ou-list-title b{display:block;font-size:17px;line-height:1.25}
+  .ou-app .ou-mobile-current{display:block;font-size:11px;color:#5a6b7f;overflow-wrap:anywhere;margin-top:3px}
+  .ou-app .ou-desktop-filter{display:none}
+  .ou-app .ou-message{padding:12px 10px;grid-template-columns:34px minmax(0,1fr)}
+  .ou-app .ou-reading{display:none}
+  .ou-app.ou-mobile-reading-open .ou-list{display:none}
+  .ou-app.ou-mobile-reading-open .ou-reading{display:block;width:calc(100% - 42px);flex:1;min-width:0;padding:16px;overflow-wrap:anywhere}
+  .ou-app .ou-mobile-back{display:inline-block;background:#e3edf9;border:0;border-radius:5px;color:#15558c;padding:9px 13px;margin-bottom:17px;font-size:14px}
+  .ou-app .ou-reading h2{font-size:19px;overflow-wrap:anywhere}
+  .ou-app .ou-from{min-width:0}
+  .ou-app .ou-from>div:last-child{min-width:0;overflow-wrap:anywhere}
+  .ou-app .ou-from b,.ou-app .ou-from small{overflow-wrap:anywhere}
+  .ou-app .ou-settings{width:100%;max-width:none;left:0;right:0;top:49px;overflow-y:auto}
+  .ou-app .ou-settings-frame{display:flex;flex-direction:column;min-height:0}
+  .ou-app .ou-settings-nav{display:flex;flex-wrap:wrap;gap:5px;width:100%;border-right:0;border-bottom:1px solid var(--ou-border);padding:9px 12px}
+  .ou-app .ou-settings-nav-section{display:none}
+  .ou-app .ou-settings-nav-item{width:auto;flex:1 1 auto;text-align:center;padding:10px 9px;min-width:120px;font-size:13px}
+  .ou-app .ou-settings .ou-setting-body{padding:15px 14px;min-width:0}
+  .ou-app .ou-account-identity{overflow-wrap:anywhere}
+  .ou-app .ou-settings .ou-setting-body .ou-field input,
+  .ou-app .ou-settings .ou-setting-body .ou-field select{max-width:100%}
+  .ou-app .ou-compose{left:3px;right:3px;width:calc(100% - 6px);height:min(540px,calc(100% - 54px));max-width:none}
+  .ou-app .ou-compose .ou-compose-toolbar{flex-wrap:wrap}
+}
+
+/* Outlook : suggestions des contacts dans le champ destinataire. */
+.ou-app .ou-compose .ou-recipient-field{position:relative;min-width:0}
+.ou-app .ou-compose .ou-recipient-field #ou-to{width:100%;min-width:0}
+.ou-app .ou-compose .ou-contact-suggestions{position:absolute;top:100%;left:0;right:0;z-index:10;max-height:195px;overflow-y:auto;border:1px solid #a9bfd5;border-radius:5px;background:#fff;color:#24334a;box-shadow:0 5px 18px #12233b24}
+.ou-app .ou-compose .ou-contact-suggestions[hidden]{display:none}
+.ou-app .ou-compose .ou-contact-suggestion{display:flex;width:100%;flex-direction:column;align-items:flex-start;gap:2px;border:0;border-bottom:1px solid #e9eef5;background:#fff;color:#24334a;padding:8px 10px;text-align:left;font-size:13px;cursor:pointer}
+.ou-app .ou-compose .ou-contact-suggestion:last-child{border-bottom:0}
+.ou-app .ou-compose .ou-contact-suggestion strong{font-weight:600}
+.ou-app .ou-compose .ou-contact-suggestion small{font-size:12px;color:#526a82;overflow-wrap:anywhere}
+.ou-app .ou-compose .ou-contact-suggestion:hover,.ou-app .ou-compose .ou-contact-suggestion:focus-visible{background:#e8f2ff;outline:2px solid #0f6cbd;outline-offset:-2px}
+
+/* Confirmation non bloquante après enregistrement réussi du compte. */
+.ou-app .ou-account-notice{position:absolute;top:55px;left:12px;right:12px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #81b69b;border-radius:6px;background:#eaf8ef;color:#185b37;box-shadow:0 3px 12px #122a3a24;font-size:13px}
+.ou-app .ou-account-notice button{border:0;background:transparent;color:inherit;font-size:21px;line-height:1;padding:2px 5px}
+
+/* Pièces jointes fictives, interface partagée. */
+.ou-app .ou-attachments,.ou-app .ou-attachment-picker{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:10px 0}
+.ou-app .ou-attachment{display:inline-flex;max-width:100%;align-items:center;border:1px solid var(--ou-border);border-radius:6px;overflow:hidden}
+.ou-app .ou-attachment button{overflow-wrap:anywhere;white-space:normal;min-width:0;color:inherit;background:transparent;border:0;padding:7px}
+.ou-app .ou-attachment-picker select{min-width:0;max-width:100%;font:inherit}
+.ou-app .ou-attachment-preview{position:absolute;z-index:20;inset:10% max(10px,15%);background:var(--ou-bg);color:var(--ou-text);border:1px solid var(--ou-border);border-radius:10px;overflow:auto;padding:20px;box-shadow:0 0 0 100vmax #0006}
+.ou-app .ou-preview-paper{background:white;color:#222;max-width:300px;min-height:180px;padding:20px;margin:12px auto;border:1px solid #ccc}
+.ou-app .ou-compose form{overflow-y:auto;min-height:0}
+
+/* Isoler les contrôles Outlook clairs du color-scheme et des couleurs de l'hôte. */
+.ou-app{color-scheme:light}
+.ou-app .ou-message,.ou-app .ou-reply{color:var(--ou-text)}
+.ou-app .ou-reply:hover{background:#eaf3fe}
+.ou-app .ou-reply:disabled{opacity:.55;cursor:default}
