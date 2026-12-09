@@ -240,3 +240,9 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui form.netlib-editor .netlib-create-notice[data-error=true]{color:var(--parc-bad);font-weight:600}
 .parc-ui .netlib-list-row .netlib-actions{flex:0 1 auto}
 .parc-ui form.netlib-editor .netlib-actions{margin-top:0}
+
+/* V1.0.3 : densité du tableau, sans réduction de lisibilité ni suppression de colonnes. */
+.parc-ui .parc-inventory-table{table-layout:auto;width:max-content;min-width:100%}
+.parc-ui .parc-inventory-table th,.parc-ui .parc-inventory-table td{padding:.25rem .4rem;white-space:nowrap;overflow-wrap:normal}
+.parc-ui .parc-inventory-table td[data-column="ipv4"]{white-space:pre-line;font-variant-numeric:tabular-nums}
+.parc-ui .parc-inventory-table td[data-column="name"]{min-width:8rem}
