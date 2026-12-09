@@ -1084,6 +1084,15 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create"||c.type==="asset.library.create";
       network=acquireInternet(network,candidate,c.id,affected);
      }
+     // À la création, lancer une première demande réelle de gestion DHCP.
+     // Ne jamais réacquérir les baux des actifs déjà présents ou restaurés.
+     if(["asset.create","asset.library.create"].includes(c.type)&&result.asset?.status==="En service"){
+      const m=candidate.mapping.find(x=>x.assetId===result.asset.id&&x.medium==="management");
+      if(m&&network.objectsById[m.objectId]?.config.ipv4?.mode==="dhcp"&&!network.objectsById[m.objectId].config.ipv4.address){
+       const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:m.assetId,portId:m.portId,commandId:c.id+"/management-init"});
+       if(acquired.success)network=acquired.state;
+      }
+     }
      // Répercuter seulement les états DHCP modifiés par la réconciliation.
      for(const m of candidate.mapping){
       const ip=network.objectsById[m.objectId]?.config.ipv4;
