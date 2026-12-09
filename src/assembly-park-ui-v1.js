@@ -1,6 +1,6 @@
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
-import {renderProfileHardware} from "./network-library-ui-v1.js";
+import {renderProfileHardware,groupEditor} from "./network-library-ui-v1.js";
 import {networkFamily} from "./network-library-v1.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[]}){
  if(!root||!assembly||typeof commandId!=="function"||!["inventory","places","profiles","warranties"].includes(mode))throw Error("Vue de parc invalide");
@@ -44,7 +44,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
  }
  function renderProfiles(profiles){
   const section=el("details");section.append(el("summary","Profils d'équipements"));
-  section.open=!!profileSelection;
+  section.open=mode==="profiles"||!!profileSelection;
   const newName=input("profile-new-name");
   section.append(label("Nouveau profil",newName),btn("Créer le profil",()=>{
    const r=act("profile.create","registry",{name:newName.value});
@@ -75,6 +75,11 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
    p.fields.forEach(fieldEditor);fieldEditor(null);
    if(onSaveNetworkProfile&&networkFamily(p)&&networkFamily(p)!=="box")section.append(btn("Enregistrer dans la bibliothèque de profils",()=>{try{onSaveNetworkProfile(p);notice.textContent="Modèle enregistré dans la bibliothèque de profils.";notice.dataset.success="true";}catch(e){notice.textContent=e.message;notice.dataset.success="false";}}));
    if(allowNetworkProfileEditing&&networkFamily(p))renderProfileHardware({root:section,profile:p,perform:(op,params)=>{act("profile."+op,p.id,params);render();}});
+   else if(allowNetworkProfileEditing){
+    const ports=el("section");ports.append(el("h3","Connectique du profil"));
+    for(const g of p.portGroups){const row=el("div");row.className="park-fields";row.append(el("span",g.type+" : "+g.prefix+" · "+g.count),btn("Retirer le groupe",()=>{if(window.confirm("Retirer ce groupe pour les futurs actifs ?"))act("profile.port.remove",p.id,{groupId:g.id});}));ports.append(row);}
+    ports.append(groupEditor(group=>act("profile.port.add",p.id,{group})));section.append(ports);
+   }
   }
   body.append(section);
  }
