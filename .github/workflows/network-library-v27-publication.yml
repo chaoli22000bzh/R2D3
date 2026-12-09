@@ -1,0 +1,28 @@
+name: Contrôle publication bibliothèques réseau V27
+on:
+  push:
+    branches: [feat/v27-bibliotheque-profils]
+    paths:
+      - '.github/workflows/network-library-v27-publication.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publication:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier V1.0.1 sur GitHub Pages
+        run: |
+          URL=https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.1
+          for i in $(seq 1 36); do
+            if curl -fsS "$URL/recette-bibliotheque-profils-v27/" -o /tmp/bank.html && cmp -s /tmp/bank.html recette-bibliotheque-profils-v27/index.html &&
+               curl -fsS "$URL/src/network-library-v1.js" -o /tmp/bank-library.js && cmp -s /tmp/bank-library.js src/network-library-v1.js &&
+               curl -fsS "$URL/src/network-library-ui-v1.js" -o /tmp/bank-ui.js && cmp -s /tmp/bank-ui.js src/network-library-ui-v1.js &&
+               curl -fsS "$URL/src/parc-ui-v1.css" -o /tmp/bank.css && cmp -s /tmp/bank.css src/parc-ui-v1.css; then
+              echo "V1.0.1 publiée : HTML, bibliothèque, interface et CSS identiques à la recette"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
