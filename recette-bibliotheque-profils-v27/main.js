@@ -2,7 +2,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createParc} from "../src/parc-core-v1.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
-import {createNetworkLibrary,createLibraryParc} from "../src/network-library-v1.js";
+import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "../src/network-library-v1.js";
 import {mountNetworkLibrary} from "../src/network-library-ui-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
@@ -41,7 +41,7 @@ function mount(){
  const views={
   "Bibliothèque de profils":({root})=>mountNetworkLibrary({root,library,mode:"profiles",canEdit:can}),
   "Bibliothèque d’actifs":({root})=>mountNetworkLibrary({root,library,mode:"assets",canEdit:can}),
-  "Profils du parc":({root})=>mountParkView({...opts(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true}),
+  "Profils du parc":({root})=>mountParkView({...opts(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}}),
   "Lieux":({root})=>mountParkView({...opts(root),mode:"places"}),
   "Équipements passifs":({root})=>mountAssemblyCabling(opts(root)),
   "Câbles":({root})=>mountAssemblyCabling(opts(root)),
