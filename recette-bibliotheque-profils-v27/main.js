@@ -28,7 +28,7 @@ function start(saved){
 }
 function mount(){
  view?.destroy();
- const parc=createLibraryParc({parc:createParc({assembly,can,commandId}),assembly,library,commandId});
+ const parc=createLibraryParc({parc:createParc({assembly,can,commandId}),assembly,library,commandId,enforceModelPolicy:true});
  const opts=root=>({root,assembly,commandId});
  function savings({root}){
   const block=el("section");block.className="parc-block";
