@@ -81,7 +81,7 @@ async function start() {
  const {assembly,users,tickets,adapters,permits} = bank;
  // Teacher-only library, separate from the bank export/reset and all student instances.
  const library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});
- const parc=createLibraryParc({parc:bank.parc,assembly,library});
+ const parc=createLibraryParc({parc:bank.parc,assembly,library,enforceModelPolicy:true});
  const options = root => ({root,assembly,commandId:()=>crypto.randomUUID()});
  let view, userToOpen, activeUser;
  const root = get("parc");
