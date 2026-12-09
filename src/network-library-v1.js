@@ -111,6 +111,8 @@ export function canonicalModelProfile(profile){
 }
 export function modelNeedsConformity(profile){
  if(!networkFamily(profile))return false;
+ // Une Box native contient ses ports internes, sa définition portable reste fixe.
+ if(networkFamily(profile)==="box")return false;
  return JSON.stringify(normalizeNetworkProfile(profile))!==JSON.stringify(canonicalModelProfile(profile));
 }
 // UI operation accepts final counts in one transaction, including replacement of
