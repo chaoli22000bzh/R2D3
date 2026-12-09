@@ -906,7 +906,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>registry.addPortGroup(target,p.group);break;
    case "profile.port.remove":
     if(!id(p.groupId))break;
-    run=()=>registry.removePortGroup(target,p.groupId);break;
+    run=()=>{
+     // Check the native removal and restoration contract before touching the live registry.
+     const preview=validateRegistry(registry.exportState()),r=preview.removePortGroup(target,p.groupId);
+     if(!r.success)return r;
+     try{validateRegistry(preview.exportState());}catch(e){return {success:false,code:"invalid_profile",message:e.message};}
+     return registry.removePortGroup(target,p.groupId);
+    };break;
    case "profile.capability":
     if(!id(p.capability)||typeof p.enabled!=="boolean")break;
     run=()=>registry.setProfileNetworkCapability(target,p.capability,p.enabled);break;
