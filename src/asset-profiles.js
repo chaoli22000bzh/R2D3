@@ -488,7 +488,8 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   return {purchaseDate,warrantyMonths,warrantyTypeId};
  }
  for(const a of s.assets){
-  const data=warrantyData(a);if(!data)throw Error("Garantie d'équipement invalide");
+   if(Object.hasOwn(a,'poweredOn')&&typeof a.poweredOn!=='boolean')throw Error('État alimentation invalide');
+   const data=warrantyData(a);if(!data)throw Error("Garantie d'équipement invalide");
   if(["purchaseDate","warrantyMonths","warrantyTypeId"].some(k=>Object.hasOwn(a,k)))Object.assign(a,data);
   if(Object.hasOwn(a,"warrantyEndDate"))throw Error("Fin de garantie calculée, non stockée");
  }
@@ -1610,7 +1611,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    for(const slot of obj.ports)link(slot.front.id,slot.back.id,"passage",slot.id);
   if(s.explicitInternet)for(const a of s.assets){
    const c=a.boxConfig;
-   if(c?.mode==="bridge"&&a.status==="En service")link(c.ports.lanPortIds[0],c.ports.wanPortId,"passage",a.id);
+   if(c?.mode==="bridge"&&a.status==="En service"&&a.poweredOn!==false)link(c.ports.lanPortIds[0],c.ports.wanPortId,"passage",a.id);
   }
   // Les deux bouts doivent être raccordés : câble à bout libre = pas de liaison.
   for(const cable of s.cables)
@@ -2117,6 +2118,13 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   a.printerConsumables=color?{toner:levels.toner,cyan:levels.cyan,magenta:levels.magenta,yellow:levels.yellow,drum:levels.drum}:{toner:levels.toner,drum:levels.drum};s.revision++;
   return result(true,"consumables_updated","Consommables enregistrés.",{consumables:clone(a.printerConsumables)});
  }
+ function setAssetPower(id,poweredOn){
+  const a=getA(id);if(!a)return result(false,"not_found","Matériel introuvable.");
+  if(typeof poweredOn!=="boolean")return result(false,"invalid_power","État alimentation invalide.");
+  if((a.poweredOn!==false)===poweredOn)return result(true,"unchanged","État inchangé.",{poweredOn});
+  a.poweredOn=poweredOn;bumpVpn(id);s.revision++;
+  return result(true,"power_updated",poweredOn?"Équipement allumé.":"Équipement éteint.",{poweredOn});
+ }
  function updateAsset(id,info){
   const a=getA(id);if(!a)return result(false,"not_found","Matériel introuvable.");
   if(!info||typeof info!=="object")return result(false,"invalid_asset","Données de matériel invalides.");
@@ -2127,7 +2135,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
  replenishInternet(Object.keys(internetPlug));
- return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnPortEpoch:(id,port)=>vpnPortEpochs.get(portEpochKey(id,port))??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,checkpointAssetRemoval,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnPortEpoch:(id,port)=>vpnPortEpochs.get(portEpochKey(id,port))??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,checkpointAssetRemoval,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,setAssetPower,
  usesExplicitInternet:()=>s.explicitInternet===true,getInternet,addInternetPort,removeInternetPort,internetReservedAddresses,setAssetCellular,syncBoxWanLease,listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 

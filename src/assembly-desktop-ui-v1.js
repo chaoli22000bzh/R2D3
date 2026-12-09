@@ -5,7 +5,7 @@ import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
-export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false}){
+export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false,fixedSessionId=null}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
  const networkApp={id:"network-command",label:"Invite de commandes",icon:"settings",mount:mountAssemblyWindowsNetwork};
@@ -15,7 +15,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  const appMap=new Map(apps.map(a=>[a.id,a]));
  const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
  let desktop=null,signature=null,session=null,sessionView=null;
- const surface=doc.createElement('div'),sessionRoot=doc.createElement('div');root.replaceChildren();if(identityEnabled)root.append(sessionRoot);root.append(surface);
+ const surface=doc.createElement('div'),sessionRoot=doc.createElement('div');root.replaceChildren();if(identityEnabled&&!fixedSessionId)root.append(sessionRoot);root.append(surface);
  function openApplication(id,host){
   if(id==="explorer"){
    const readers=doc.createElement("div"),files=doc.createElement("div");
@@ -32,13 +32,19 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   return null;
  }
  function refresh(){
-  const a=asset(),next=JSON.stringify(a?[a.name,a.status,session?.id,session?.label]:null);
+  if(fixedSessionId){
+   const q=request=>assembly.query({type:"identity.query",request});
+   const current=q({type:"session.list",machineId:assetId}).data?.items?.find(s=>s.id===fixedSessionId&&s.active);
+   const account=q({type:"account.list"}).data?.items?.find(a=>a.id===current?.accountId);
+   session=current&&account?.enabled&&!account.locked?{...current,label:account.displayName??account.login}:null;
+  }
+  const a=asset(),next=JSON.stringify(a?[a.name,a.status,a.poweredOn!==false,session?.id,session?.label]:null);
   if(next===signature)return;
   signature=next;desktop?.destroy();desktop=null;
-  if(!a||a.status!=="En service"){surface.textContent=a?a.name+" : "+a.status:"Poste indisponible.";return;}
+  if(!a||a.status!=="En service"||a.poweredOn===false||(fixedSessionId&&!session)){surface.textContent=!a?"Poste indisponible.":a.poweredOn===false?"Équipement éteint.":fixedSessionId&&!session?"Session indisponible.":a.name+" : "+a.status;return;}
   desktop=new window.C2Windows11(surface,{computer:a.name,apps:apps.map(({id,label,icon})=>({id,label,icon})),host:{modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
- if(identityEnabled)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
+ if(identityEnabled&&!fixedSessionId)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
  const unsubscribe=assembly.subscribe(refresh);refresh();
  return {destroy(){unsubscribe();sessionView?.destroy();desktop?.destroy();root.replaceChildren();}};
 }
