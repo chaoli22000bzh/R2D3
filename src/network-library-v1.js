@@ -49,7 +49,7 @@ function checkDefinition(p,{draft=false}={}){
  if(!obj(p)||!str(p.name)||!p.name.trim()||!Array.isArray(p.fields)||!Array.isArray(p.portGroups)||
  !Array.isArray(p.networkCapabilities)||new Set(p.networkCapabilities).size!==p.networkCapabilities.length||typeof p.poe!=="boolean")throw Error("Définition de profil invalide.");
  if(p.networkCapabilities.includes("box-internet")){
-  if(JSON.stringify(profileDefinition(p))!==JSON.stringify(boxDefinition()))throw Error("La composition native de la box est fixe.");
+  if(networkFamily(p)!=="box"||JSON.stringify(profileDefinition(p))!==JSON.stringify(boxDefinition()))throw Error("La composition native de la box est fixe.");
   return;
  }
  if(p.networkCapabilities.some(c=>!networkCapabilityChoices.some(([id])=>id===c)))throw Error("Capacité hors lot réseau.");
@@ -89,7 +89,7 @@ export function editNetworkProfile(p,operation,params={}){
  };
  if(!Object.hasOwn(methods,operation))throw Error("Commande de profil inconnue.");
  need(methods[operation]());
- return profileDefinition(registry.getProfile(id));
+ return normalizeNetworkProfile(profileDefinition(registry.getProfile(id)),{draft:true});
 }
 export function draftRegistry(p){
  const registry=createAssetRegistry(),profile=install(registry,p,p.name,{draft:true});
@@ -110,8 +110,13 @@ function applyAsset(registry,p,info,values,extensions){
   created=need(registry.createBoxComposite(info.name,null,info.manufacturer));
   need(registry.updateAsset(created.asset.id,info));
  }else{
-  const comparable=registry.listProfiles().filter(q=>!q.processorInventory&&!q.netcamProfile);
-  let profile=comparable.find(q=>JSON.stringify(profileDefinition(q))===JSON.stringify(p));
+  const comparable=registry.listProfiles().filter(q=>!q.processorInventory&&!q.netcamProfile&&networkFamily(q)===networkFamily(p));
+  // Reuse only an exact definition, including a prior disambiguated name.
+  let profile=comparable.find(q=>{
+   const d=profileDefinition(q),suffix=d.name.slice(p.name.length);
+   if(d.name!==p.name&&!(d.name.startsWith(p.name)&&/^ \\([2-9][0-9]*\\)$/.test(suffix)))return false;
+   return JSON.stringify({...d,name:p.name})===JSON.stringify(p);
+  });
   if(!profile){
    const names=new Set(registry.listProfiles().map(q=>q.name));let name=p.name,n=2;
    while(names.has(name))name=p.name+" ("+n++ +")";
@@ -177,7 +182,8 @@ export function createNetworkLibrary({saved,storage,key="r2d3-library-v1"}={}){
  }
  function putAsset({profile,info,values={},extensions=[]},id){
   return change(s=>{
-   const e={id:id??"model-"+s.nextId++,profile,info,values,extensions};
+   const metadata=normalizedInfo(info);delete metadata.serialNumber;delete metadata.location;
+   const e={id:id??"model-"+s.nextId++,profile:normalizeNetworkProfile(profile),info:metadata,values:copy(values),extensions:copy(extensions)};
    if(id){const i=s.assets.findIndex(x=>x.id===id);if(i<0)throw Error("Modèle d’actif inconnu.");s.assets[i]=e;}else s.assets.push(e);
    return e;
   });
