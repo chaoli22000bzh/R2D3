@@ -41,15 +41,15 @@ jobs:
       - run: |
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
-      - name: Vérifier la publication du banc versionné
+      - name: Servir la version candidate V1.0.1
         run: |
-          URL=https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.0
-          for i in $(seq 1 36); do
-            if curl -fsS "$URL/recette-bibliotheque-profils-v27/" -o /tmp/bank.html && curl -fsS "$URL/src/network-library-v1.js" -o /tmp/bank-library.js && cmp -s /tmp/bank-library.js src/network-library-v1.js; then exit 0; fi
-            sleep 5
+          python3 -m http.server 8766 --bind 127.0.0.1 > /tmp/network-library-v27-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8766/recette-bibliotheque-profils-v27/ > /dev/null; then exit 0; fi
+            sleep 1
           done
           exit 1
-      - name: Chromium clair et sombre sur la publication
+      - name: Chromium clair et sombre sur la candidate
         env:
-          NETWORK_LIBRARY_URL: https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.0/recette-bibliotheque-profils-v27/
+          NETWORK_LIBRARY_URL: http://127.0.0.1:8766/recette-bibliotheque-profils-v27/
         run: node tests/browser-network-library-v27.mjs
