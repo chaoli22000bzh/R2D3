@@ -2,7 +2,7 @@
 import {categories,generalColumns,categoryOf,sortRows,filterRows,displayValue,typedValue} from "./parc-core-v1.js";
 import {assetIcon,glyphs} from "./archir-icons-v1.js";
 import {warrantyEndDate} from "./asset-profiles.js";
-import {renderAssetExtensions} from "./network-library-ui-v1.js";
+import {renderAssetExtensions,mountNetworkAssetCreation} from "./network-library-ui-v1.js";
 import {networkFamily} from "./network-library-v1.js";
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
@@ -64,19 +64,29 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
  const profiles=()=>(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
  const profile=select([],""),name=input("");name.required=true;
+ const direct=el("div");let directHandle=null,creationDirty=false;
  const submit=el("button","Créer");submit.type="submit";
- creation.append(label("Profil",profile),label("Nom",name),submit,button("Annuler",()=>{creation.hidden=true;creation.reset();}));
- if(parc.can("asset.create","registry")){const add=button("Ajouter",()=>{profile.replaceChildren(...profiles().map(p=>{const o=el("option",p.label??p.name);o.value=p.id;return o;}));creation.hidden=false;name.focus();});add.className="parc-primary btn";toolbar.append(add);}
- creation.onsubmit=e=>{e.preventDefault();const p=profiles().find(p=>p.id===profile.value);if(!p||!name.value.trim())return;
+ const ordinary=el("div");ordinary.className="parc-fields";ordinary.append(label("Nom",name),submit,button("Annuler",closeCreation));
+ creation.append(label("Profil",profile),ordinary);
+ function closeCreation(){creation.hidden=true;direct.replaceChildren();directHandle=null;creationDirty=false;creation.reset();}
+ function selectCreation(){
+  directHandle?.destroy();directHandle=null;creationDirty=false;
+  const definition=parc.creationDefinition?.(profile.value);ordinary.hidden=!!definition;name.required=!definition;
+  if(definition){directHandle=mountNetworkAssetCreation({root:direct,parc,profileId:profile.value,onDirty:()=>{creationDirty=true;},onCancel:closeCreation,onCreated:id=>{closeCreation();draw();onCreated?.(id);}});directHandle.focus();}
+  else name.focus();
+ }
+ let selectedProfile="";profile.onchange=()=>{if(creationDirty&&!confirm("Abandonner la saisie de cet équipement ?")){profile.value=selectedProfile;return;}selectedProfile=profile.value;selectCreation();};
+ if(parc.can("asset.create","registry")){const add=button("Ajouter",()=>{profile.replaceChildren(...profiles().map(p=>{const o=el("option",p.label??p.name);o.value=p.id;return o;}));creation.hidden=false;selectedProfile=profile.value;selectCreation();});add.className="parc-primary btn";toolbar.append(add);}
+ creation.onsubmit=e=>{e.preventDefault();if(directHandle)return;const p=profiles().find(p=>p.id===profile.value);if(!p||!name.value.trim())return;
  // Le profil Ordinateur est commun aux smartphones: la commande native de champ est explicite.
  const r=parc.create(p.id,name.value.trim());notice.textContent=message(r);if(r.status!=="applied")return;
  const id=r.result?.asset?.id;
  if(category==="Smartphones"&&id&&p.fields?.some(f=>f.key==="type_ordinateur")){
  const typed=parc.field(id,"type_ordinateur","Smartphone");if(typed.status!=="applied")notice.textContent="Actif créé, type Smartphone non enregistré : "+message(typed);
  }
- creation.hidden=true;creation.reset();draw();if(id)onCreated?.(id);
+ closeCreation();draw();if(id)onCreated?.(id);
  };
- toolbar.append(label("Rechercher",searchInput),label("Statut",statusInput));root.append(toolbar,creation,notice,count,wrap);
+ toolbar.append(label("Rechercher",searchInput),label("Statut",statusInput));root.append(toolbar,creation,direct,notice,count,wrap);
  function draw(){
  const source=parc.rows(category),details=new Map(source.map(r=>[r.id,parc.detail(r.id)]));
  const ps=category?parc.profiles().filter(p=>compatible(p,category)):[],cols=parcColumns(category,ps);
@@ -91,10 +101,10 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  table.replaceChildren(head,body);
  }
  searchInput.oninput=()=>{search=searchInput.value;draw();};statusInput.onchange=()=>{status=statusInput.value;draw();};draw();
- const unsubscribe=parc.subscribe(draw);return {refresh:draw,destroy(){unsubscribe?.();root.replaceChildren();}};
+ const unsubscribe=parc.subscribe(draw);return {canLeave:()=>!creationDirty||confirm("Abandonner la saisie de cet équipement ?"),refresh:draw,destroy(){directHandle?.destroy();unsubscribe?.();root.replaceChildren();}};
 }
 function placePath(places,p){const names=[],seen=new Set();while(p&&!seen.has(p.id)){seen.add(p.id);names.unshift(p.name);p=places.find(x=>x.id===p.parentId);}return names.join(" / ");}
-const portTypes={"ethernet-rj45":"Ethernet RJ45","ethernet-fibre":"Ethernet fibre",wifi:"Wi-Fi",cellular:"Réseau mobile","usb-a":"USB-A","usb-c":"USB-C",hdmi:"HDMI",displayport:"DisplayPort",vga:"VGA",audio:"Audio","rj45":"RJ45"};
+const portTypes={"ethernet-rj45":"Ethernet RJ45","ethernet-fibre":"Ethernet fibre (LC)",wifi:"Wi-Fi",bluetooth:"Bluetooth",cellular:"Réseau mobile","usb-a":"USB-A","usb-b":"USB-B","usb-c":"USB-C",hdmi:"HDMI",displayport:"DisplayPort","mini-displayport":"Mini DisplayPort",vga:"VGA",dvi:"DVI",db9:"DB9 (série)",audio:"Audio","rj45":"RJ45"};
 const personName=u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||"Utilisateur";
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export function mountParcDetail({root,parc,id,administration,users,technical,onClose}){
@@ -180,7 +190,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
   const identity=block("Identification"),g=grid(),n=input(a.name);n.required=true;
   const common=[["name","Nom",n],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)]];
-  if(parc.saveAssetModel&&networkFamily(a)){const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
+  if((parc.createFromProfile||parc.saveAssetModel)&&networkFamily(a)){const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
   for(const [k,t,c] of common)addField(g,t,c,"asset.update",k==="name"||k==="model");
   const place=addField(g,"Lieu",select([["","Sans lieu"],...d.places.map(x=>[x.id,placePath(d.places,x)])],a.placeId),"asset.move",true);
   identity.append(g);
@@ -213,7 +223,8 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   const end=el("output");const refresh=()=>{end.textContent=warrantyEndDate(date.value,months.value===""?null:Number(months.value))??"Non renseignée";};
   date.addEventListener("input",refresh);months.addEventListener("input",refresh);refresh();wg.append(label("Fin de garantie",end));warranty.append(wg);blocks.push(warranty);
   if(!date.disabled)group("Garantie",[date,months,type],()=>({purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}),v=>parc.warranty(id,v));
-  const tech=block("Technique"),wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
+  const tech=block("Technique");if(networkFamily(a)?.startsWith("switch-")){const specs=el("dl");specs.className="netlib-specs";specs.append(el("dt","PoE"),el("dd",a.poe?"Oui":"Non"));tech.append(specs);}
+  const wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
   const head=el("thead"),tr=el("tr");for(const t of ["Port","Type d'interface","Adresse MAC"]){const th=el("th",t);th.scope="col";tr.append(th);}head.append(tr);techTable.append(head);wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);refreshTech(d);
   if(parc.addExtension&&parc.removeExtension){
    const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
