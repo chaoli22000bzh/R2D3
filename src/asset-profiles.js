@@ -1680,15 +1680,29 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    toEnds:terminalPoints(right).map(describe)
   });
  }
- function createAsset(profileId,info){
+ function createAsset(profileId,info,hardware=null){
   const p=getP(profileId);if(!p)return result(false,"not_found","Profil introuvable.");
   if(p.networkCapabilities.includes("box-internet"))
    return createBoxComposite(info?.name,profileId,info?.manufacturer);
   const name=trim(info?.name);if(!name)return result(false,"invalid_name","Nom de matériel obligatoire.");
   const status=info.status||"En service";
   if(!["En service","Hors service","En stock"].includes(status))return result(false,"invalid_status","Statut incorrect.");
-  const beforeAsset=s.nextAsset,beforePort=s.nextPort;
-  const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(p.portGroups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe:p.poe};
+  const beforeAsset=s.nextAsset,beforePort=s.nextPort,beforeGroup=s.nextPortGroup;
+  let groups=p.portGroups,poe=p.poe;
+  // La définition descriptive reste commune ; les ports intégrés et le PoE appartiennent à chaque actif.
+  if(hardware!==null){
+   if(!Array.isArray(hardware.portGroups)||typeof hardware.poe!=="boolean"||p.networkCapabilities.includes("wifi-ap")||hardware.poe&&!p.networkCapabilities.includes("ethernet-switching"))return result(false,"invalid_hardware","Composition matérielle incompatible.");
+   const names=new Set(),validated=[];
+   for(const raw of hardware.portGroups){
+    const g={type:raw?.type,prefix:trim(raw?.prefix),start:Number(raw?.start),count:Number(raw?.count),digits:Number(raw?.digits??2)};
+    if(!portGroupValid(g)||!Number.isInteger(g.digits)||g.digits<1||g.digits>5)return result(false,"invalid_port_group","Groupe de ports invalide.");
+    for(const n of portNames(g)){if(names.has(n))return result(false,"port_name_exists","Nom de port en double.");names.add(n);}
+    validated.push(g);
+   }
+   if((p.networkCapabilities.includes("ethernet-switching")||p.networkCapabilities.includes("ipv4-router"))&&validated.filter(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type)).reduce((n,g)=>n+g.count,0)<2)return result(false,"capability_requires_ports","Deux ports Ethernet au minimum sont nécessaires.");
+   groups=validated.map(g=>p.portGroups.find(q=>["type","prefix","start","count","digits"].every(k=>q[k]===g[k]))??{...g,id:"portgroup-"+s.nextPortGroup++});poe=hardware.poe;
+  }
+  const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(groups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe};
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
   if(p.name==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
@@ -1709,7 +1723,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   if(a.networkCapabilities.includes("ipv4-router"))a.routerConfig=routerDefaults(a);
    if(a.networkCapabilities.includes("wifi-ap")){a.wifiConfig=wifiDefault(a);a.managementConfig??=managementDefault(a);}
    try{assignNewMacs(a,a.ports,{management:true});}catch(e){
-    s.nextAsset=beforeAsset;s.nextPort=beforePort;
+    s.nextAsset=beforeAsset;s.nextPort=beforePort;s.nextPortGroup=beforeGroup;
     return result(false,"mac_allocation_failed",e.message);
    }
    s.assets.push(a);s.revision++;return result(true,"asset_created","Matériel créé.",{asset:clone(a)});
