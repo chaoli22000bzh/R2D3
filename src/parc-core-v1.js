@@ -53,7 +53,7 @@ export function inventoryIpv4(asset,interfaces=[]){
    add(p.name+" ("+cfg.role.toUpperCase()+")",cfg.mode==="static"?cfg:interfaces.find(i=>i.id===p.id)?.ipv4);
   }
  }else{
-  for(const p of interfaces)if(p.ipv4)add(p.name,p.ipv4);
+  for(const p of interfaces)if(p.ipv4||["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type))add(p.name,p.ipv4);
  }
  if(!entries.length)return "Sans objet";
  return entries.map(([name,value])=>entries.length>1?name+" : "+value:value).join("\n");
