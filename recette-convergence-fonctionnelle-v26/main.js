@@ -81,14 +81,14 @@ async function start() {
  const {assembly,users,tickets,adapters,permits} = bank;
  // Teacher-only library, separate from the bank export/reset and all student instances.
  const library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});
- const parc=createLibraryParc({parc:bank.parc,assembly,library,enforceModelPolicy:true});
+ const parc=createLibraryParc({parc:bank.parc,assembly,library,enforceModelPolicy:true,singleLibrary:true});
  const options = root => ({root,assembly,commandId:()=>crypto.randomUUID()});
  let view, userToOpen, activeUser;
  const root = get("parc");
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
-  if (["Lieux","Bibliothèque de profils","Bibliothèque d’actifs","Profils du parc"].includes(name)) return actorId==="n1";
+  if (["Lieux","Bibliothèque de profils"].includes(name)) return actorId==="n1";
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
  };
@@ -167,9 +167,7 @@ async function start() {
    };
   },
   "Lieux":({root})=>mountParkView({...options(root),mode:"places"}),
-  "Bibliothèque de profils":({root})=>mountNetworkLibrary({root,library,mode:"profiles",canEdit:()=>actorId==="n1"}),
-  "Bibliothèque d’actifs":({root})=>mountNetworkLibrary({root,library,mode:"assets",canEdit:()=>actorId==="n1"}),
-  "Profils du parc":({root})=>mountParkView({...options(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}}),
+  "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:()=>actorId==="n1",mountLocalProfiles:root=>mountParkView({...options(root),mode:"profiles",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}})}),
   "Sauvegardes":mountSaving,
   "Équipements passifs":({root})=>mountAssemblyCabling(options(root)),
   "Câbles":({root})=>{
@@ -189,7 +187,7 @@ async function start() {
   get("actor-role").textContent="Technicien "+actor.role;
   get("actor-avatar").textContent=actor.label.split(" ").map(w=>w[0]).join("");
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Bibliothèque d’actifs","Profils du parc","Sauvegardes"],
+   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
