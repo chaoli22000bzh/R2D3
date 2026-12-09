@@ -449,7 +449,27 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
    }
    case "identity.query":{
-    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","identity.machine","identity.administration","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    if(smb&&q.request?.type==="identity.machine"){
+     const m=definition.identity.machines.find(m=>m.assetId===q.request.machineId);
+     const mapped=m&&projection.mapping.some(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));
+     return mapped&&registry.getAsset(m.assetId)?{success:true,data:{machine:{id:m.assetId,kind:m.kind}}}:{success:false,code:"machine_unknown"};
+    }
+    if(smb&&q.request?.type==="identity.administration"){
+     // Lecture seule des affectations natives et des groupes effectifs calculés
+     // par Identity Access. Pas de modification de la distribution épinglée.
+     // Même règle machine que adminFor du moteur Identity Access 1.0.0.
+     const {accountId,machineId}=q.request,state=smb.exportIdentity();
+     const account=state.accounts.find(a=>a.id===accountId),machine=query({type:"identity.query",request:{type:"identity.machine",machineId}});
+     if(!machine.success||!account)return {success:false,code:"identity_unknown"};
+     if(!account.enabled||account.locked||account.kind==="local"&&account.ownerId!==machineId)return {success:true,data:{allowed:false}};
+     const groups=smb.query({type:"identity.groups",accountId,machineId});
+     if(!groups.success)return {success:false,code:"identity_unknown"};
+     const principals=new Set([accountId,...groups.data.groupIds]);
+     const domainAdmin=account.kind==="domain"&&state.machineMemberships.some(m=>m.machineId===machineId&&m.joined)&&state.administratorAssignments.some(a=>a.scope==="domain"&&principals.has(a.principalId));
+     const machineAdmin=state.administratorAssignments.some(a=>a.scope==="machine"&&a.machineId===machineId&&principals.has(a.principalId));
+     return {success:true,data:{allowed:domainAdmin||machineAdmin}};
+    }
+    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
     if(q.request.type==="file.list"){
      if(!id(q.request.sessionId))return {status:"unavailable",code:"unsupported_query"};
      const session=smb.query({type:"session.profile",sessionId:q.request.sessionId});

@@ -124,7 +124,7 @@ test("T04 : modification IPv4 logicielle effectivement appliquée puis session s
   assert.equal(c.observe().find(t=>t.assetId===x.pc.assetId).state,"suspended");
   assert.equal(x.assembly.query({type:"network.interfaces",targetId:x.pc.assetId}).interfaces.find(p=>p.id===x.pc.portId).ipv4.address,config.address);
   assert.equal(scoped.dispatch(command(x,"network.ipv4.set",x.pc.assetId,{portId:x.pc.portId,configuration:{...config,address:"192.168.10.20"}})).code,"access_unavailable");
-  applied(x.dispatch("network.ipv4.set",x.pc.assetId,{portId:x.pc.portId,configuration:{...config,address:"192.168.10.20"}}));
+  applied(c.userIntervention(x.pc.assetId,"network.ipv4.set",x.pc.assetId,{portId:x.pc.portId,configuration:{...config,address:"192.168.10.20"}}));
   assert.equal(c.observe().find(t=>t.assetId===x.pc.assetId).state,"connected");
  }finally{c?.destroy();x.destroy();}
 });

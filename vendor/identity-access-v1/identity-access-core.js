@@ -339,9 +339,6 @@ function buildEngine(initial,host){let s=initial;
     return success('ok',{items:q.type==='file.list'?items.map(({content,...metadata})=>metadata):items},rev);
    }
    case 'domain.status':{const dc=domainReady(s,host,p.sourceMachineId);return success('ok',{domain:copy(s.domain),directoryAvailable:dc.ok,code:dc.ok?'ok':dc.code,controllerAssetId:dc.controllerAssetId??null},rev);}
-   // Read-only projection of the native authorization calculation (no second ACL).
-   case 'identity.machine':{const machine=lookupMachine(host,p.machineId);return machine.ok?success('ok',{machine:machine.machine},rev):fail(machine.code,{},rev);}
-   case 'identity.administration':{const a=getAccount(s,p.accountId);if(!a)return fail('account_not_found',{},rev);const machine=lookupMachine(host,p.machineId);if(!machine.ok)return fail(machine.code,{},rev);return success('ok',{allowed:adminFor(s,a.id,p.machineId,'machine')},rev);}
    case 'identity.groups':{const a=getAccount(s,p.accountId);if(!a)return fail('account_not_found',{},rev);return success('ok',{accountId:a.id,groupIds:applicableGroups(s,a.id,p.machineId)},rev);}
    case 'group.members':{if(!getGroup(s,p.groupId))return fail('group_not_found',{},rev);return success('ok',{members:s.groupMemberships.filter(x=>x.groupId===p.groupId)},rev);}
    case 'ntfs.effectivePermission':{const x=effectiveNtfs(s,p.accountId,p.folderId);return x.ok?success('ok',x,rev):fail(x.code,{},rev);}

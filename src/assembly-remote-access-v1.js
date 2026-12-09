@@ -6,9 +6,9 @@ const ok=(data={})=>({status:"ok",...data});
 const str=x=>typeof x==="string"&&x.length>0;
 const copy=x=>structuredClone(x);
 const digits=x=>typeof x==="string"&&/^[0-9 ]+$/.test(x)?x.replace(/ /g,""):null;
-const physical=new Set(["cable.detach","cable.attach","storage.usb.mount","storage.usb.remove"]);
+const physical=new Set(["cable.detach","cable.attach","cable.connect","cable.remove","cable.update","storage.usb.mount","storage.usb.remove","component.add","component.update","component.remove","asset.move"]);
 const normal=new Set(["network.arpLearn","network.dns.clientResolve","network.wifi.connect","network.wifi.disconnect","outlook.profile.save","outlook.operation","mail.markRead"]);
-const privileged=new Set(["network.arpClear","network.dns.flushCache","network.ipv4.set","network.dhcp.request","network.dhcp.release","network.dhcp.configure","network.dns.configure","network.setApplicationService","network.wifi.set","network.vpn.remote.connect","network.vpn.remote.disconnect","storage.volume.setReader"]);
+const privileged=new Set(["network.arpClear","network.dns.flushCache","network.ipv4.set","network.dhcp.request","network.dhcp.release","network.dhcp.configure","network.dns.configure","network.setApplicationService","network.admin.configure","network.wifi.set","network.vpn.remote.connect","network.vpn.remote.disconnect","storage.volume.setReader"]);
 export function createAssemblyRemoteAccess({assembly,commandId,source,targets,can=()=>false}={}){
  if(!assembly?.query||!assembly?.dispatch||!assembly?.subscribe||typeof commandId!=="function"||!Array.isArray(targets)||typeof can!=="function")throw Error("Contexte accès distant invalide");
  const configurations=new Map(),accesses=new Map(),grants=new Map(),attempts=new Map(),listeners=new Set();
@@ -129,29 +129,41 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  function issue(type,targetId,params){return assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params});}
  function localCable(t,c){
   const ports=new Set(asset(t.assetId)?.ports.map(p=>p.id)??[]);
+  if(c.type==="cable.connect")return c.targetId==="registry"&&(ports.has(c.params.fromPortId)||ports.has(c.params.toPortId));
   const cable=assembly.query({type:"cable.list"}).cables?.find(x=>x.id===c.targetId);
   if(c.type==="cable.detach")return !!cable&&ports.has(cable.ends[c.params.end]?.portId);
   if(c.type==="cable.attach")return !!cable&&ports.has(c.params.portId);
+  if(c.type==="cable.remove"||c.type==="cable.update")return !!cable&&cable.ends.some(e=>ports.has(e?.portId));
   return false;
  }
  function localPhysical(t,c,mode){
   if(!allowed("physical",t,{mode,type:c.type,command:c}))return false;
-  if(c.type==="cable.detach"||c.type==="cable.attach")return localCable(t,c);
+  if(c.type.startsWith("cable."))return localCable(t,c);
   return c.targetId===t.assetId;
  }
- function guardedDispatch(t,a,c){
-  if(disposed||accesses.get(t.assetId)!==a||a.state!=="connected"||!c?.params)return reject("access_unavailable");
-  const s=session(t,a.sessionId);if(!s)return reject("session_unavailable");
-  if(!allowed("command",t,{mode:a.mode,type:c.type,command:c}))return reject("scenario_forbidden");
-  if(physical.has(c.type)){
-   if(a.mode!=="local"||!localPhysical(t,c,a.mode))return reject("physical_forbidden");
-  }else if(c.type==="identity.command"){
+ function softwarePermission(t,s,c){
+  if(c.type==="identity.command"){
    const request=c.params.request;
    if(c.targetId!=="identity"||!request||request.actorSessionId!==s.id||["session.open","session.close"].includes(request.type))return reject("session_context_forbidden");
+  }else if(c.type==="print.submit"){
+   if(c.params.sourceAssetId!==t.assetId)return reject("target_forbidden");
   }else{
    if(c.targetId!==t.assetId)return reject("target_forbidden");
    if(c.type.startsWith("outlook.")&&c.params.sessionId!==s.id)return reject("session_context_forbidden");
    if(!normal.has(c.type)&&!(privileged.has(c.type)&&isAdmin(t,s)))return reject("operation_forbidden");
+  }
+  return null;
+ }
+ function guardedDispatch(t,a,c){
+  if(disposed||accesses.get(t.assetId)!==a||a.state!=="connected"||!c?.params||!allowed("open",t,{mode:a.mode}))return reject("access_unavailable");
+  const s=session(t,a.sessionId);if(!s)return reject("session_unavailable");
+  if(a.mode==="local"?!available(t.assetId):!reachable(t))return reject("access_unavailable");
+  if(a.mode==="teamviewer"&&grants.get(t.assetId)!==true||a.mode==="rds"&&!authorizedRds(t,s.accountId))return reject("access_unavailable");
+  if(!allowed("command",t,{mode:a.mode,type:c.type,command:c}))return reject("scenario_forbidden");
+  if(physical.has(c.type)){
+   if(a.mode!=="local"||!localPhysical(t,c,a.mode))return reject("physical_forbidden");
+  }else{
+   const denied=softwarePermission(t,s,c);if(denied)return denied;
   }
   return assembly.dispatch(c);
  }
@@ -190,7 +202,9 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   const t=configurations.get(id),c={type,targetId,params};
   if(!t||!allowed("userIntervention",t,{type,command:c}))return reject("scenario_forbidden");
   if(type==="asset.power.set"&&targetId===id&&typeof params.poweredOn==="boolean")return issue(type,targetId,params);
-  if(!physical.has(type)||!localPhysical(t,c,"user"))return reject("physical_forbidden");
+  if(physical.has(type)){if(!localPhysical(t,c,"user"))return reject("physical_forbidden");return issue(type,targetId,params);}
+  const s=session(t,t.userSessionId);if(!s||!available(id))return reject("user_session_unavailable");
+  const denied=softwarePermission(t,s,c);if(denied)return denied;
   return issue(type,targetId,params);
  }
  return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,setTeamViewerAuthorization,beginTeamViewer,connectTeamViewer,cancelTeamViewer,openLocal,openRds,rdsAccounts,close,scopedAssembly,restart,setLocalPower,userIntervention,
