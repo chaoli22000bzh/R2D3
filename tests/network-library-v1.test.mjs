@@ -208,3 +208,54 @@ test("Capture d'actif : conserve le matériel réellement installé malgré l'é
  assert.equal(b.ports.length,10);assert.ok(b.poe);assert.equal(b.serialNumber,"");
  assert.deepEqual(b.vlanConfig.vlans,[{id:"vlan-1",number:1,name:"Défaut"}]);
 });
+
+test("Les six familles : modèles personnalisés, export et instanciation dans deux parcs indépendants",()=>{
+ const library=createNetworkLibrary(),first=fixture(),second=fixture();
+ const models=[];
+ for(const family of ["switch-simple","switch-l2","switch-l3","router","box","wifi"]){
+  let p=profile(family),values={};
+  if(family!=="box"){
+   p=editNetworkProfile(p,"rename",{name:"Modèle "+family});
+   p=editNetworkProfile(p,"field.add",{field:{key:"reference",label:"Référence",type:"text"}});
+   values={reference:"REF-"+family};
+   if(family==="wifi"){
+    p=editNetworkProfile(p,"port.add",{group:group("ethernet-fibre","LC",1)});
+    const {profile:materialized}=draftRegistry(p);
+    p=editNetworkProfile(p,"port.remove",{groupId:materialized.portGroups.find(g=>g.type==="ethernet-rj45").id});
+   }else{
+    p=editNetworkProfile(p,"port.add",{group:group("ethernet-fibre","LC",2)});
+   }
+   if(family.startsWith("switch-"))p=editNetworkProfile(p,"poe",{enabled:!p.poe});
+   p=library.putProfile(p).profile;
+  }
+  models.push(library.putAsset({profile:p,info:{name:"Matériel "+family,manufacturer:"Fabricant "+family,model:"Série "+family},values}));
+ }
+ const portable=library.exportState();
+ const imported=createNetworkLibrary({saved:portable});
+ assert.deepEqual(imported.exportState(),portable);
+ for(const [f,lib] of [[first,library],[second,imported]]){
+  assert.equal(f.h.query({type:"asset.list"}).assets.length,0);
+  const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library:lib,commandId:f.commandId});
+  for(const entry of models){
+   const family=networkFamily(entry.profile),a=applied(parc.create("library:asset:"+entry.id,"Actif "+family)).asset;
+   assert.equal(networkFamily(a),family);
+   assert.equal(a.manufacturer,"Fabricant "+family);
+   assert.equal(a.model,"Série "+family);
+   assert.equal(a.poe,entry.profile.poe);
+   if(family==="box"){
+    assert.equal(a.ports.length,10);
+    assert.equal(a.boxConfig.internalCableIds.length,2);
+   }else{
+    assert.equal(a.values.reference,"REF-"+family);
+    assert.deepEqual(a.ports.map(q=>[q.type,q.name]),entry.profile.portGroups.flatMap(g=>Array.from({length:g.count},(_,i)=>[g.type,g.prefix+String(g.start+i).padStart(g.digits,"0")])));
+   }
+  }
+  assert.equal(f.h.query({type:"asset.list"}).assets.length,6);
+  assert.deepEqual(lib.exportState(),portable);
+ }
+ const before=second.h.exportState();
+ const a=first.h.query({type:"asset.list"}).assets.find(x=>networkFamily(x)==="switch-simple");
+ applied(first.send("asset.field",a.id,{key:"reference",value:"MODIFICATION-LOCALE"}));
+ assert.deepEqual(second.h.exportState(),before);
+ assert.deepEqual(library.exportState(),portable);
+});
