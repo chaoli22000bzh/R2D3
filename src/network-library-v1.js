@@ -91,6 +91,50 @@ export function editNetworkProfile(p,operation,params={}){
  need(methods[operation]());
  return normalizeNetworkProfile(profileDefinition(registry.getProfile(id)),{draft:true});
 }
+// Model editor policy: family capabilities are assigned, never selected by the teacher.
+export function modelPortChoices(profile){
+ const family=networkFamily(profile);
+ if(family==="box"||family==="wifi")return [];
+ return portChoices.filter(([type])=>["ethernet-rj45","ethernet-fibre","usb-a","usb-b","usb-c","db9"].includes(type));
+}
+export function canonicalModelProfile(profile){
+ const family=networkFamily(profile),base=defaultNetworkProfiles().find(p=>networkFamily(p)===family);
+ if(!base)throw Error("Choisir une famille réseau.");
+ if(family==="box")return boxDefinition();
+ const p=profileDefinition(profile);
+ p.networkCapabilities=base.networkCapabilities;
+ if(family==="wifi"){
+  p.portGroups=base.portGroups;
+  p.poe=false;
+ }
+ return normalizeNetworkProfile(p);
+}
+export function modelNeedsConformity(profile){
+ if(!networkFamily(profile))return false;
+ return JSON.stringify(normalizeNetworkProfile(profile))!==JSON.stringify(canonicalModelProfile(profile));
+}
+// UI operation accepts final counts in one transaction, including replacement of
+// the last RJ45 group by fibre. Native validation owns names and constraints.
+export function updateModelHardware(registry,id,{groups,poe}={}){
+ const current=registry.getProfile(id),family=networkFamily(current);
+ if(!family||["box","wifi"].includes(family))return bad("Composition fixe ou profil hors lot réseau.");
+ if(!Array.isArray(groups)||family.startsWith("switch-")&&typeof poe!=="boolean"||
+    !family.startsWith("switch-")&&poe!==undefined)return bad("Caractéristiques matérielles invalides.");
+ const allowed=new Set(modelPortChoices(current).map(([type])=>type));
+ if(groups.some(g=>!allowed.has(g?.type)&&!current.portGroups.some(old=>old.id===g?.id&&old.type===g.type)))return bad("Connectique non proposée pour cette famille.");
+ // Validate both operations on a disposable registry before applying.
+ const preview=createAssetRegistry(registry.exportState());
+ const result=preview.replaceProfilePortGroups(id,groups);if(!result.success)return result;
+ if(poe!==undefined){const checked=preview.setProfilePoe(id,poe);if(!checked.success)return checked;}
+ const updated=registry.replaceProfilePortGroups(id,groups);if(!updated.success)return updated;
+ if(poe!==undefined){const changed=registry.setProfilePoe(id,poe);if(!changed.success)return changed;}
+ return ok({code:"hardware_updated",message:"Caractéristiques du modèle enregistrées.",profile:registry.getProfile(id)});
+}
+export function editModelHardware(profile,params){
+ const {registry,profile:p}=draftRegistry(canonicalModelProfile(profile));
+ need(updateModelHardware(registry,p.id,params));
+ return profileDefinition(registry.getProfile(p.id));
+}
 export function draftRegistry(p){
  const registry=createAssetRegistry(),profile=install(registry,p,p.name,{draft:true});
  return {registry,profile};
