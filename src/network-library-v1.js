@@ -196,6 +196,49 @@ export function createNetworkLibrary({saved,storage,key="r2d3-library-v1"}={}){
  exportState:()=>copy(state),restore:raw=>commit(raw),
  subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 }
+// Capture physical definitions only. Live network configuration, MACs, cables,
+// serial number, location and accounts remain in the source park.
+export function captureNetworkProfile(profile){
+ if(!networkFamily(profile)||profile.processorInventory||profile.netcamProfile)throw Error("Profil hors lot réseau.");
+ if(networkFamily(profile)==="box")return boxDefinition();
+ return normalizeNetworkProfile(profileDefinition(profile));
+}
+function capturedGroups(ports,known=[]){
+ const groups=new Map();
+ for(const p of ports){if(!groups.has(p.groupId))groups.set(p.groupId,[]);groups.get(p.groupId).push(p);}
+ const matches=(g,ps)=>g&&g.count===ps.length&&ps.every((p,i)=>p.type===g.type&&p.name===g.prefix+String(g.start+i).padStart(g.digits,"0"));
+ return [...groups].map(([id,ps])=>{
+  const g=known.find(q=>q.id===id);
+  if(g&&matches(g,ps))return {type:g.type,prefix:g.prefix,start:g.start,count:g.count,digits:g.digits};
+  const first=ps[0].name;
+  // Recover a lossless numbering group from actual ports, not a possibly
+  // modified source profile. Native validation still owns the new definition.
+  for(let cut=1;cut<first.length;cut++){
+   const prefix=first.slice(0,cut),suffix=first.slice(cut);
+   if(!/^[A-Za-z][A-Za-z0-9_-]{0,19}$/.test(prefix)||!/^[0-9]+$/.test(suffix))continue;
+   const start=Number(suffix);
+   if(start>9999)continue;
+   for(let digits=1;digits<=5;digits++){
+    const candidate={type:ps[0].type,prefix,start,count:ps.length,digits};
+    if(matches(candidate,ps))return candidate;
+   }
+  }
+  throw Error("Numérotation de ports non reproductible : "+first);
+ });
+}
+export function captureNetworkAsset(asset,profile){
+ if(!networkFamily(asset)||!profile)throw Error("Actif hors lot réseau.");
+ const info={name:asset.name,manufacturer:asset.manufacturer??"",model:asset.model??"",status:asset.status,reservable:!!asset.reservable};
+ if(networkFamily(asset)==="box"){
+  if(profile.fields?.length)throw Error("La composition Box est fixe ; les champs spécifiques du parc ne sont pas transférables.");
+  return {profile:boxDefinition(),info,values:{},extensions:[]};
+ }
+ const p=profileDefinition({...profile,networkCapabilities:asset.networkCapabilities,poe:asset.poe});
+ p.portGroups=capturedGroups(asset.ports.filter(q=>q.origin==="integrated"),profile.portGroups);
+ const values=Object.fromEntries(p.fields.map(f=>[f.key,asset.values?.[f.key]??null]));
+ const extensions=capturedGroups(asset.ports.filter(q=>q.origin==="extension"));
+ return {profile:normalizeNetworkProfile(p),info,values,extensions};
+}
 export function libraryChoices(library){
  return [...library.listProfiles().map(e=>({id:"library:profile:"+e.id,name:e.profile.name,label:e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e})),
  ...library.listAssets().map(e=>({id:"library:asset:"+e.id,name:e.info.name+" · "+e.profile.name,label:e.info.name+" · "+e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e}))];
@@ -211,6 +254,11 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
   return send("asset.library.create","registry",{profile:e.profile,info:{...e.info,name},values:e.values??{},extensions:e.extensions??[]});
  },
  addExtension:(id,group)=>send("asset.extension.add",id,{group}),
- removeExtension:(id,extensionId)=>send("asset.extension.remove",id,{extensionId})
+ removeExtension:(id,extensionId)=>send("asset.extension.remove",id,{extensionId}),
+ saveAssetModel(id){
+  if(!parc.can("asset.library.create","registry"))return {status:"rejected",code:"forbidden",message:"Action non autorisée."};
+  try{const d=parc.detail(id);if(!d)throw Error("Actif introuvable.");const entry=library.putAsset(captureNetworkAsset(d.asset,d.profile));return {status:"applied",result:{entry,message:"Modèle matériel enregistré dans la bibliothèque d’actifs."}};}
+  catch(e){return {status:"rejected",code:"invalid_library",message:e.message};}
+ }
  };
 }
