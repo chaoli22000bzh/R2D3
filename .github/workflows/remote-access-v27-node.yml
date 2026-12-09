@@ -2,6 +2,13 @@ name: Recette Node accès distants V27
 on:
   push:
     branches: [feat/v27-acces-distant]
+    paths:
+      - 'src/**'
+      - 'vendor/**'
+      - 'recette-acces-distant-v27/**'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/remote-access-v27-node.yml'
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,25 @@
+name: Recette Chromium accès distants V27
+on:
+  push:
+    branches: [feat/v27-acces-distant]
+    paths:
+      - '.github/workflows/remote-access-v27-browser.yml'
+      - 'tests/browser-remote-access-v27.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Recetter le banc versionné publié
+        env:
+          REMOTE_ACCESS_URL: https://chaoli22000bzh.github.io/R2D3/recette-acces-distant-v27/v1.0.0/recette-acces-distant-v27/
+        run: node tests/browser-remote-access-v27.mjs
