@@ -86,7 +86,8 @@ export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty
  root.append(s);return {read};
 }
 export function renderAssetExtensions({root,asset,add,remove,canAdd=true,canRemove=true}){
- if(!networkFamily(asset)||asset.boxConfig||asset.wifiConfig)return;
+ if(!networkFamily(asset)||asset.boxConfig)return;
+ if(asset.wifiConfig&&!asset.ports.some(p=>p.origin==="extension"))return;
  const s=block("Extensions matérielles");
  const groups=new Map();
  for(const p of asset.ports.filter(p=>p.origin==="extension")){
@@ -98,7 +99,7 @@ export function renderAssetExtensions({root,asset,add,remove,canAdd=true,canRemo
   if(canRemove)d.append(btn("Retirer l’extension",()=>remove(id)));
   s.append(d);
  }
- if(canAdd)s.append(groupEditor(add,"Ajouter une extension",modelPortChoices(asset).filter(([t])=>!asset.routerConfig||!ethTypes.includes(t))));
+ if(canAdd&&!asset.wifiConfig)s.append(groupEditor(add,"Ajouter une extension",modelPortChoices(asset).filter(([t])=>!asset.routerConfig||!ethTypes.includes(t))));
  if(asset.routerConfig)s.append(el("p","Le nombre de ports Ethernet du routeur est fixe. Le registre contrôle les extensions autorisées."));
  root.append(s);
 }
@@ -123,6 +124,7 @@ export function mountNetworkLibrary({root,library,mode="profiles",canEdit=()=>tr
    const name=el("div");name.className="netlib-list-name";name.append(el("strong",e.profile.name));
    const family=familyNames[networkFamily(e.profile)];
    if(e.profile.name!==family)name.append(el("small",family));
+   if(modelNeedsConformity(e.profile))name.append(el("small","Ancien modèle à mettre en conformité"));
    d.append(name);
    const actions=compactActions(btn(networkFamily(e.profile)==="box"?"Consulter":e.builtin?"Personnaliser":"Modifier",()=>{if(canLeave())chooseProfile(e);}));
    if(!e.builtin&&allowed()){
@@ -184,7 +186,7 @@ export function mountNetworkLibrary({root,library,mode="profiles",canEdit=()=>tr
   const sync=()=>{for(const [k,c] of Object.entries(controls))info[k]=c.type==="checkbox"?c.checked:c.value;for(const [field,c] of fieldControls)assetDraft.values[field.key]=readValue(field,c);};
   const details=row();for(const [k,c] of Object.entries(controls)){c.oninput=()=>{sync();dirty=true;};details.append(label(labels[k],c));}
   for(const [field,c] of fieldControls){c.oninput=()=>{sync();dirty=true;};details.append(label(field.label+(field.unit?" ("+field.unit+")":""),c));}f.append(details);
-  if(modelNeedsConformity(p))f.append(el("p","Modèle ancien : l’enregistrement applique la composition et les fonctions de sa famille. Les parcs existants sont conservés."));
+  if(modelNeedsConformity(p)||networkFamily(p)==="wifi"&&assetDraft.extensions.length)f.append(el("p","Modèle ancien : l’enregistrement applique la composition et les fonctions de sa famille. Les parcs existants sont conservés."));
   const material=renderProfileHardware({root:f,profile:["box","wifi"].includes(networkFamily(p))?canonicalModelProfile(p):draftRegistry(canonicalModelProfile(p)).profile,defer:true,can:allowed,onDirty:()=>{dirty=true;}});
   const syncMaterial=()=>{const data=material.read();assetDraft.profile=data?editModelHardware(p,data):canonicalModelProfile(p);if(networkFamily(p)==="wifi"&&assetDraft.extensions.length)throw Error("Ce modèle ancien contient des extensions. Créez un nouveau modèle de borne conforme ; l’ancien reste intact.");};
   if(!["box","wifi"].includes(networkFamily(p))){
