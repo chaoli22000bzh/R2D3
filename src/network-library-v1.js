@@ -308,6 +308,14 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
  const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
  const choices=()=>libraryChoices(library).filter(p=>!singleLibrary||p.id.startsWith("library:profile:"));
  const availableProfiles=()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?choices():[])];
+ const visibleProfiles=()=>{
+  const all=availableProfiles();if(!singleLibrary)return all;
+  const portable=all.filter(p=>p.entry).map(p=>p.entry.profile);
+  return all.filter(p=>p.entry||!networkFamily(p)||!portable.some(q=>{
+   if(q.name!==p.name||networkFamily(q)!==networkFamily(p))return false;
+   try{return JSON.stringify(canonicalModelProfile(q))===JSON.stringify(canonicalModelProfile(p));}catch{return false;}
+  }));
+ };
  function creationDefinition(profileId){
   if(!parc.can("asset.library.create","registry")||!parc.can("asset.create","registry"))return null;
   const entry=availableProfiles().find(p=>p.id===profileId);
@@ -328,7 +336,7 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
   }catch(e){return {status:"rejected",code:"invalid_library",message:e.message};}
  }
  return {...parc,
- creationProfiles:availableProfiles,creationDefinition,createFromProfile,
+ creationProfiles:visibleProfiles,creationDefinition,createFromProfile,
  create(profileId,name){
   if(!profileId.startsWith("library:"))return parc.create(profileId,name);
   const e=choices().find(x=>x.id===profileId)?.entry;
