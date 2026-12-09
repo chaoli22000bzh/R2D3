@@ -190,7 +190,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
   const identity=block("Identification"),g=grid(),n=input(a.name);n.required=true;
   const common=[["name","Nom",n],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)]];
-  if(true){const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
+  {const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
   for(const [k,t,c] of common)addField(g,t,c,"asset.update",k==="name"||k==="model");
   const place=addField(g,"Lieu",select([["","Sans lieu"],...d.places.map(x=>[x.id,placePath(d.places,x)])],a.placeId),"asset.move",true);
   identity.append(g);
