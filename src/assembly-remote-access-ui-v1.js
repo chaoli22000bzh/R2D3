@@ -41,12 +41,12 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
  // modifier le protocole ou les sources du composant historique.
  function updateTeamViewer(){
   if(!frameLoaded||!frame)return;
-  const key=String(last.authorized)+":"+String(last.networkAvailable);
+  const key=String(last.authorized)+":"+String(last.networkAvailable)+":"+String(last.userSessionAvailable);
   if(frameGrant===key)return;
   activeGrant=null;
   if(attempt)controller.cancelTeamViewer(attempt);
   attempt=null;frameGrant=key;
-  const r=last.authorized&&last.networkAvailable?controller.beginTeamViewer(assetId):null;
+  const r=last.authorized&&last.networkAvailable&&last.userSessionAvailable?controller.beginTeamViewer(assetId):null;
   if(r?.status==="ok"){activeGrant=r;attempt=r.attempt;}
   frame.contentWindow.postMessage({type:"teamviewer:authorization",allowed:!!attempt,partnerId:attempt?r.partnerId:"",password:attempt?r.password:""},url.origin);
   if(last.authorized&&!last.networkAvailable)notice.textContent=messages.network_unavailable;
@@ -73,7 +73,7 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
    if(t.state==="connected")actions.append(button("Redémarrer",()=>show(controller.restart(assetId))));
   }else{
    for(const m of t.modes)actions.append(button(({teamviewer:"TeamViewer",rds:"Bureau à distance",local:"Sur place"})[m],()=>{
-    notice.textContent="";if(m==="local"){show(controller.openLocal(assetId));return;}if(mode!==m){mode=m;clear();render(controller.observe());}
+    notice.textContent="";if(m==="local"){show(controller.openLocal(assetId));return;}mode=m;clear();render(controller.observe());
    }));
   }
   if(t.state==="connected"){
@@ -85,11 +85,12 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
    if(viewKey!=="suspended"){clear();viewKey="suspended";body.append(el("p","Connexion interrompue. En attente de la disponibilité de l’équipement."));}notice.textContent=t.reason??"";
   }else{
    if(mode==="teamviewer"&&t.modes.includes(mode)){
-    if(viewKey!=="teamviewer"){clear();viewKey="teamviewer";mountTeamViewer();}
+    const key="teamviewer:"+t.authorized+":"+t.networkAvailable+":"+t.userSessionAvailable;
+    if(viewKey!==key){clear();viewKey=key;mountTeamViewer();}
     updateTeamViewer();
    }else if(mode==="rds"&&t.modes.includes(mode)){
     // Recalcul des comptes au changement d'habilitation sans conserver de secret.
-    const key="rds:"+JSON.stringify(controller.rdsAccounts(assetId));
+    const key="rds:"+JSON.stringify(t.rdsAccounts);
     if(viewKey!==key){clear();viewKey=key;mountRds();}
    }else if(viewKey!=="idle"){clear();viewKey="idle";body.append(el("p","Choisir un mode d’intervention."));}
   }

@@ -53,7 +53,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   return [...configurations.values()].map(t=>{
    const a=accesses.get(t.assetId);
    return {assetId:t.assetId,kind:t.kind,modes:[...t.modes],name:asset(t.assetId)?.name??t.assetId,poweredOn:assembly.query({type:"asset.power",targetId:t.assetId}).poweredOn??false,
-    networkAvailable:t.modes.some(m=>m!=="local")?reachable(t):null,authorized:grants.get(t.assetId)===true,mode:a?.mode??null,state:a?.state??"closed",sessionId:a?.sessionId??null,reason:a?.reason??null};
+    networkAvailable:t.modes.some(m=>m!=="local")?reachable(t):null,userSessionAvailable:t.userSessionId?!!session(t,t.userSessionId):null,rdsAccounts:t.modes.includes("rds")?rdsAccounts(t.assetId):[],authorized:grants.get(t.assetId)===true,mode:a?.mode??null,state:a?.state??"closed",sessionId:a?.sessionId??null,reason:a?.reason??null};
   });
  }
  let previous="";
@@ -71,7 +71,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
    if(a.state==="suspended"){a.state="connected";a.reason=null;}
   }
   // Une tentative non authentifiée doit rester liée à sa fenêtre et à son autorisation.
-  for(const [id,a] of attempts){const t=configurations.get(id);if(!allowed("open",t,{mode:"teamviewer"})||grants.get(id)!==true||!reachable(t))attempts.delete(id);}
+  for(const [id,a] of attempts){const t=configurations.get(id);if(!allowed("open",t,{mode:"teamviewer"})||grants.get(id)!==true||!session(t,t.userSessionId)||!reachable(t))attempts.delete(id);}
   publish();
  }
  const unsub=assembly.subscribe(refresh);

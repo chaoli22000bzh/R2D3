@@ -1039,7 +1039,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(registryChanged){
      const next=printStateFor(registry,printCandidate??printState);
      for(const a of before.assets){
-      if(a.status==="En service"&&registry.getAsset(a.id)?.status!=="En service"&&own(next,a.id)){
+      if(a.status==="En service"&&a.poweredOn!==false&&registry.getAsset(a.id)?.status!=="En service"&&own(next,a.id)){
        const spool=printEngine(a.id,next[a.id]);spool.syncPrinterState();next[a.id]=spool.exportState();
       }
      }
