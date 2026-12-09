@@ -10,6 +10,8 @@ export function createCablingAdapter(assembly,commandId){
   getInternet:()=>query("internet.object").internet,
   listPlaces:()=>query("place.list").places,listAssets:()=>query("asset.list").assets,
   listPanels:()=>query("infrastructure.list").panels,listWallOutlets:()=>query("infrastructure.list").outlets,
+  createWallOutlet:p=>act("outlet.create","registry",p),createPanel:p=>act("panel.create","registry",p),
+  movePanelToPlace:(id,placeId)=>act("panel.move",id,{placeId}),removePanel:id=>act("panel.remove",id,{}),
   listCables:()=>query("cable.list").cables,listCablePoints:()=>query("cable.points").points,
   cableConnectors:()=>query("cable.connectors").connectors,
   explorePhysicalPath:(fromPortId,toPortId)=>query("cable.path",{fromPortId,toPortId}),
@@ -21,12 +23,46 @@ export function createCablingAdapter(assembly,commandId){
   deleteCable:id=>act("cable.remove",id,{})
  };
 }
-export function mountAssemblyCabling({root,assembly,commandId}){
+export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=()=>true}){
  const registry=createCablingAdapter(assembly,commandId);
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const button=(text,action)=>{const b=el("button",text);b.type="button";b.onclick=action;return b;};
  const title=el("h2","Câblage"),controls=el("div"),status=el("p"),availability=el("p"),visual=el("div"),front=el("div");
  controls.className="park-fields";status.setAttribute("role","status");
+ // Reprise des formulaires du laboratoire historique asset-profiles.html :
+ // prises (nom/lieu texte), panneaux (lieu hiérarchique, numérotation), déplacement/retrait.
+ const infra=el("details");infra.className="parc-block";
+ infra.append(el("summary","Prises murales et panneaux de brassage"));
+ const label=(title,c)=>{const l=el("label",title);c.setAttribute("aria-label",title);l.append(c);return l;};
+ const input=(name,value="",type="text")=>{const c=el("input");c.name=name;c.value=value;c.type=type;return c;};
+ const select=(name)=>{const c=el("select");c.name=name;return c;};
+ const submit=(title)=>{const b=el("button",title);b.type="submit";return b;};
+ const form=()=>{const f=el("form");f.className="park-fields";return f;};
+ const outlet=form(),outletName=input("name"),outletLocation=input("location");outletName.required=outletLocation.required=true;
+ outlet.append(label("Nom de la prise",outletName),label("Lieu de la prise",outletLocation),submit("Créer la prise"));
+ outlet.onsubmit=e=>{e.preventDefault();const r=registry.createWallOutlet({name:outletName.value,location:outletLocation.value});say(r);if(r.success)outletName.value="";refresh();};
+ const create=form(),panelName=input("name"),place=select("placeId"),start=input("start","1","number"),count=input("count","12","number"),prefix=input("prefix");
+ panelName.required=place.required=start.required=count.required=true;
+ start.min="0";start.max="9999";start.step="1";count.min="1";count.max="512";count.step="1";prefix.maxLength=20;
+ create.append(label("Nom du panneau",panelName),label("Lieu du panneau",place),label("Premier numéro",start),label("Nombre de ports",count),label("Préfixe des ports",prefix),submit("Créer le panneau"));
+ create.onsubmit=e=>{e.preventDefault();const r=registry.createPanel(Object.fromEntries(new FormData(create)));say(r);if(r.success)panelName.value="";refresh();if(r.success)panelChoice.value=r.panel.id;};
+ const manage=form(),panelChoice=select("panelId"),destination=select("placeId");
+ panelChoice.required=destination.required=true;
+ manage.append(label("Panneau",panelChoice),label("Déplacer vers le lieu",destination),submit("Déplacer le panneau"),button("Supprimer le panneau",()=>{if(panelChoice.value&&window.confirm("Supprimer ce panneau ?")){say(registry.removePanel(panelChoice.value));refresh();}}));
+ manage.onsubmit=e=>{e.preventDefault();say(registry.movePanelToPlace(panelChoice.value,destination.value));refresh();};
+ const list=el("ul");
+ infra.append(el("h3","Créer une prise murale"),outlet,el("h3","Créer un panneau de brassage"),create,el("h3","Gérer un panneau"),manage,list);
+ const replaceOptions=(select,options)=>{const current=select.value;select.replaceChildren(...options.map(([value,name])=>{const o=el("option",name);o.value=value;return o;}));if(options.some(([id])=>id===current))select.value=current;};
+ function refreshInfrastructure(){
+  const places=registry.listPlaces(),panels=registry.listPanels(),outlets=registry.listWallOutlets();
+  const path=id=>{const names=[],seen=new Set();while(id&&!seen.has(id)){seen.add(id);const p=places.find(x=>x.id===id);if(!p)break;names.unshift(p.name);id=p.parentId;}return names.join(" / ");};
+  const options=places.map(p=>[p.id,path(p.id)]);
+  replaceOptions(place,[["","Choisir un lieu"],...options]);replaceOptions(destination,[["","Choisir un lieu"],...options]);replaceOptions(panelChoice,[["","Choisir un panneau"],...panels.map(p=>[p.id,path(p.placeId)+" / "+p.name])]);
+  list.replaceChildren(...outlets.map(p=>el("li",p.location+" / "+p.name+" (prise murale)")),...panels.map(p=>el("li",path(p.placeId)+" / "+p.name+" ("+p.ports.length+" ports)")));
+  if(!outlets.length&&!panels.length)list.append(el("li","Aucune prise ni panneau"));
+  for(const [f,action] of [[outlet,"outlet.create"],[create,"panel.create"],[manage,"panel.move"]])f.hidden=!canInfrastructure(action);
+  for(const c of create.querySelectorAll("input,select,button"))c.disabled=!options.length;
+ }
  const connectors=[el("select"),el("select")];
  for(let i=0;i<2;i++){
   const s=connectors[i];s.setAttribute("aria-label","Connecteur "+(i?"B":"A"));
@@ -37,6 +73,7 @@ export function mountAssemblyCabling({root,assembly,commandId}){
  function say(r){status.textContent=r.message;status.dataset.success=String(r.success);}
  function refresh(){
   if(disposed)return;
+  refreshInfrastructure();
   const points=registry.listCablePoints(),cables=registry.listCables();
   availability.textContent=(registry.getInternet().unavailable??[]).map(item=>item.message).join(" ");
   availability.hidden=!availability.textContent;
@@ -62,7 +99,7 @@ export function mountAssemblyCabling({root,assembly,commandId}){
  button("Retirer le point Internet sélectionné",()=>{if(selectedPort){say(registry.removeInternetPort(selectedPort));refresh();}}),
  button("Annuler la sélection",()=>{pending=null;selectedPort=null;selectedCable=null;refresh();}));
  visual.id="cabling-visual";front.id="cabling-frontpanel";
- root.replaceChildren(title,controls,status,availability,visual,el("h3","Façade de brassage"),front);
+ root.replaceChildren(title,infra,controls,status,availability,visual,el("h3","Façade de brassage"),front);
  const panel=mountCablingFrontpanel({root:front,registry,showCableList:true});
  // Notifications synchrones : le composant ayant lancé l'action termine d'abord son traitement.
  const unsub=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refresh();panel.refresh();}}));
