@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Tests ciblés V1.0.2
+      - name: Tests ciblés V1.0.3
         run: node --test tests/network-library-v1.test.mjs
       - name: Suite complète Node
         if: always()
