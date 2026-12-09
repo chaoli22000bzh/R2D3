@@ -114,7 +114,9 @@ function applyAsset(registry,p,info,values,extensions){
   // Reuse only an exact definition, including a prior disambiguated name.
   let profile=comparable.find(q=>{
    const d=profileDefinition(q),suffix=d.name.slice(p.name.length);
-   if(d.name!==p.name&&!(d.name.startsWith(p.name)&&/^ \\([2-9][0-9]*\\)$/.test(suffix)))return false;
+   const ordinal=suffix.startsWith(" (")&&suffix.endsWith(")")?suffix.slice(2,-1):"";
+   const disambiguated=d.name.startsWith(p.name)&&/^[1-9][0-9]*$/.test(ordinal)&&Number(ordinal)>=2;
+   if(d.name!==p.name&&!disambiguated)return false;
    return JSON.stringify({...d,name:p.name})===JSON.stringify(p);
   });
   if(!profile){
