@@ -18,8 +18,8 @@ export function parcIcon(kind){
  s.setAttribute("viewBox",kind==="switch"?"0 0 43 24":"0 0 24 24");s.setAttribute("aria-hidden","true");s.classList.add("parc-icon");
  p.setAttribute("d",glyphs[kind]??glyphs.device);p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.5");s.append(p);return s;
 }
-const categoryIcons=["computer","phone","switch","printer","camera","panel","device","group"];
-const external=new Set(["Équipements passifs","Câbles","Architecture","Tickets","Utilisateurs","Lieux","Bibliothèque de profils"]);
+const categoryIcons=["computer","phone","switch","printer","camera","panel","group"];
+const external=new Set(["Câblage","Architecture","Tickets","Utilisateurs","Lieux","Bibliothèque de profils"]);
 export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],available=()=>true}){
  root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map(),sections=new Map();
  root.setAttribute("aria-label","Navigation principale");
@@ -43,13 +43,13 @@ export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministr
  section("Administration","group",[["Utilisateurs","group"],["Lieux","panel"],["Bibliothèque de profils","device"],...extraAdministration.map(name=>[name,"device"])]);
  choose(active);return {select:choose,destroy:()=>root.replaceChildren()};
 }
-const baseKeys=["name","type","status","manufacturer","model","serialNumber","place","users"];
+const baseKeys=generalColumns.map(([key])=>key);
 // Les colonnes spécialisées ne sont ajoutées que si les profils les déclarent.
 export function parcColumns(category,profiles){
  const cols=generalColumns.map(c=>[...c]);if(!category)return cols;
- const seen=new Set(baseKeys);
+ const last=cols.pop(),seen=new Set(baseKeys);
  for(const p of profiles)for(const f of p.fields??[]){const key="field:"+f.key;if(f.key==="type_ordinateur"||seen.has(key))continue;seen.add(key);cols.push([key,f.label+(f.unit?" ("+f.unit+")":"")]);}
- return cols;
+ cols.push(last);return cols;
 }
 function compatible(p,c){return !c||categoryOf({values:{},networkCapabilities:p.networkCapabilities??[]},p)===c||c==="Smartphones"&&p.fields?.some(f=>f.key==="type_ordinateur"&&f.options?.includes("Smartphone"));}
 function message(r){return r?.result?.message??r?.message??r?.code??"Action indisponible.";}
@@ -60,7 +60,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const searchInput=input("","search"),statusInput=select([["","Tous les statuts"],...["En service","Hors service","En stock"].map(x=>[x,x])],"");
  const count=el("p");count.setAttribute("aria-live","polite");
  const wrap=el("div");wrap.className="parc-scroll";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Tableau du parc");
- const table=el("table");wrap.append(table);
+ const table=el("table");table.className="parc-inventory-table";wrap.append(table);
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
  const profiles=()=>(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
  const profile=select([],""),name=input("");name.required=true;
@@ -96,7 +96,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  count.textContent=rows.length+" / "+source.length+" équipements";
  const head=el("thead"),tr=el("tr"),body=el("tbody");
  for(const [k,t] of cols){const th=el("th");th.scope="col";th.setAttribute("aria-sort",k===key?(direction===1?"ascending":"descending"):"none");th.append(button(t+(k===key?(direction===1?" ↑":" ↓"):""),()=>{direction=key===k?-direction:1;key=k;draw();}));tr.append(th);}head.append(tr);
- for(const r of rows){const row=el("tr");for(const [k] of cols){const td=el("td");if(k==="name"){const d=details.get(r.id),b=el("a",r.name);b.href="#equipement";b.className="parc-asset-link";b.onclick=e=>{e.preventDefault();onOpen?.(r.id);};if(d)b.prepend(parcIcon(assetIcon(d.asset,d.profile)));td.append(b);}else if(k==="status"){const pill=el("span",displayValue(r[k]));pill.className="parc-status";pill.dataset.status=r[k];td.append(pill);}else td.textContent=displayValue(r[k]);row.append(td);}body.append(row);}
+ for(const r of rows){const row=el("tr");for(const [k] of cols){const td=el("td");td.dataset.column=k;if(k==="name"){const d=details.get(r.id),b=el("a",r.name);b.href="#equipement";b.className="parc-asset-link";b.onclick=e=>{e.preventDefault();onOpen?.(r.id);};if(d)b.prepend(parcIcon(assetIcon(d.asset,d.profile)));td.append(b);}else if(k==="status"){const pill=el("span",displayValue(r[k]));pill.className="parc-status";pill.dataset.status=r[k];td.append(pill);}else td.textContent=displayValue(r[k]);row.append(td);}body.append(row);}
  if(!rows.length){const row=el("tr"),td=el("td","Aucun équipement");td.colSpan=cols.length;row.append(td);body.append(row);}
  table.replaceChildren(head,body);
  }
@@ -190,7 +190,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
   const identity=block("Identification"),g=grid(),n=input(a.name);n.required=true;
   const common=[["name","Nom",n],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)]];
-  if((parc.createFromProfile||parc.saveAssetModel)&&networkFamily(a)){const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
+  if(true){const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
   for(const [k,t,c] of common)addField(g,t,c,"asset.update",k==="name"||k==="model");
   const place=addField(g,"Lieu",select([["","Sans lieu"],...d.places.map(x=>[x.id,placePath(d.places,x)])],a.placeId),"asset.move",true);
   identity.append(g);
@@ -245,8 +245,8 @@ export function mountParcView({root,parc,views={},administration,users,technical
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;
  const release=()=>{handle?.destroy?.();main.replaceChildren();};
  function show(id){if(!available("Parc")||!parc.detail(id)||handle?.canLeave?.()===false)return false;if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});return true;}
- function choose(name,confirmed=false){if(!available(name))return false;if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return false;}current=name;release();navigation.select(name);const section=name==="Tickets"?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
- if(external.has(name)||extraAdministration.includes(name)){const mount=views[name];if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
+ function choose(name,confirmed=false){if(name==="Câbles"||name==="Équipements passifs")name="Câblage";if(!available(name))return false;if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return false;}current=name;release();navigation.select(name);const section=name==="Tickets"?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
+ if(external.has(name)||extraAdministration.includes(name)){const mount=views[name]??(name==="Câblage"?(views["Câbles"]??views["Équipements passifs"]):null);if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
  else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,category:name==="Parc"?null:name,onOpen:show});}return true;}
  const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration,available,initial});choose(initial);
  return {open:show,select:choose,destroy(){release();navigation.destroy();root.replaceChildren();}};
