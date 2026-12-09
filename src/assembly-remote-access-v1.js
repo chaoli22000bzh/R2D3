@@ -52,15 +52,16 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  function snapshot(){
   return [...configurations.values()].map(t=>{
    const a=accesses.get(t.assetId);
-   return {assetId:t.assetId,kind:t.kind,modes:[...t.modes],name:asset(t.assetId)?.name??t.assetId,poweredOn:assembly.query({type:"asset.power",targetId:t.assetId}).poweredOn??false,
+   return {assetId:t.assetId,kind:t.kind,modes:t.modes.filter(mode=>allowed("open",t,{mode})),canRestart:!!a&&a.state==="connected"&&allowed("restart",t,{mode:a.mode}),localPowerAllowed:t.modes.includes("local")&&allowed("open",t,{mode:"local"})&&allowed("physical",t,{mode:"local",type:"asset.power.set"}),name:asset(t.assetId)?.name??t.assetId,poweredOn:assembly.query({type:"asset.power",targetId:t.assetId}).poweredOn??false,
     networkAvailable:t.modes.some(m=>m!=="local")?reachable(t):null,userSessionAvailable:t.userSessionId?!!session(t,t.userSessionId):null,rdsAccounts:t.modes.includes("rds")?rdsAccounts(t.assetId):[],authorized:grants.get(t.assetId)===true,mode:a?.mode??null,state:a?.state??"closed",sessionId:a?.sessionId??null,reason:a?.reason??null};
   });
  }
  let previous="";
  function publish(){const data=snapshot(),key=JSON.stringify(data);if(key===previous)return;previous=key;for(const fn of [...listeners])try{fn(copy(data));}catch{/* Observateur isolé */}}
  function closeAccess(id){attempts.delete(id);accesses.delete(id);}
- function refresh(){
+ function refresh(event){
   if(disposed)return;
+  if(event?.type==="convergence.restore"){attempts.clear();accesses.clear();grants.clear();publish();return;}
   for(const [id,a] of [...accesses]){
    const t=configurations.get(id),s=session(t,a.sessionId);
    if(!s||!allowed("open",t,{mode:a.mode})||(a.mode==="teamviewer"&&grants.get(id)!==true)||(a.mode==="rds"&&!authorizedRds(t,s.accountId))){
@@ -100,7 +101,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   if(!session(t,t.userSessionId))return reject("user_session_unavailable");
   attempts.delete(id);accesses.set(id,{mode:"teamviewer",sessionId:t.userSessionId,state:"connected",reason:null});publish();return ok();
  }
- function cancelTeamViewer(attempt){if(attempts.get(attempt?.assetId)===attempt)attempts.delete(attempt.assetId);}
+ function cancelTeamViewer(attempt){if(attempt&&attempts.get(attempt.assetId)===attempt)attempts.delete(attempt.assetId);}
  function openLocal(id){
   const t=target(id,"local");if(!t)return reject("mode_forbidden");
   if(accesses.has(id))return reject("session_already_open");
@@ -182,7 +183,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  // Action de l'utilisateur fictif autorisée par le scénario, distincte de
  // la session technicien. Le TP peut ne jamais exposer cette possibilité.
  function setLocalPower(id,poweredOn){
-  const t=target(id,"local");if(!t||typeof poweredOn!=="boolean"||!allowed("physical",t,{mode:"local",type:"asset.power.set"}))return reject("physical_forbidden");
+  const t=target(id,"local");if(!t||typeof poweredOn!=="boolean"||(accesses.has(id)&&accesses.get(id).mode!=="local")||!allowed("physical",t,{mode:"local",type:"asset.power.set"}))return reject("physical_forbidden");
   return issue("asset.power.set",id,{poweredOn});
  }
  function userIntervention(id,type,targetId,params={}){

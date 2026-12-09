@@ -49,7 +49,8 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   const r=last.authorized&&last.networkAvailable&&last.userSessionAvailable?controller.beginTeamViewer(assetId):null;
   if(r?.status==="ok"){activeGrant=r;attempt=r.attempt;}
   frame.contentWindow.postMessage({type:"teamviewer:authorization",allowed:!!attempt,partnerId:attempt?r.partnerId:"",password:attempt?r.password:""},url.origin);
-  if(last.authorized&&!last.networkAvailable)notice.textContent=messages.network_unavailable;
+  if(last.authorized&&!last.userSessionAvailable)notice.textContent=messages.user_session_unavailable;
+  else if(last.authorized&&!last.networkAvailable)notice.textContent=messages.network_unavailable;
   else if(r&&r.status!=="ok")show(r);else notice.textContent="";
  }
  function mountRds(){
@@ -70,12 +71,13 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   root.dataset.state=t.state;actions.replaceChildren();
   if(t.state!=="closed"){
    actions.append(button("Déconnecter",()=>{mode=null;show(controller.close(assetId));}));
-   if(t.state==="connected")actions.append(button("Redémarrer",()=>show(controller.restart(assetId))));
+   if(t.canRestart)actions.append(button("Redémarrer",()=>show(controller.restart(assetId))));
   }else{
    for(const m of t.modes)actions.append(button(({teamviewer:"TeamViewer",rds:"Bureau à distance",local:"Sur place"})[m],()=>{
     notice.textContent="";if(m==="local"){show(controller.openLocal(assetId));return;}mode=m;clear();render(controller.observe());
    }));
   }
+  if(t.localPowerAllowed&&(t.mode==="local"||t.state==="closed"&&!t.poweredOn))actions.append(button(t.poweredOn?"Éteindre sur place":"Allumer sur place",()=>show(controller.setLocalPower(assetId,!t.poweredOn))));
   if(t.state==="connected"){
    const key="desktop:"+t.mode+":"+t.sessionId;
    if(viewKey===key)return;clear();viewKey=key;notice.textContent="";

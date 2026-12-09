@@ -2,10 +2,10 @@ import {createRemoteBank,teamviewer} from "./scenario.js";
 import {mountAssemblyRemoteAccess} from "../src/assembly-remote-access-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js";
 const $=id=>document.getElementById(id);
-let bank,views=[],saved=null,template;
+let bank,views=[],saved=null,template,unControls;
 const report=r=>{$("result").textContent=r.status==="rejected"?r.code:"Action appliquée.";};
 function mount(state){
- for(const v of views)v.destroy();bank?.destroy();
+ unControls?.();for(const v of views)v.destroy();bank?.destroy();
  bank=createRemoteBank(template,state);
  const {pc,srv,controller,commandId,assembly}=bank;
  const applications=[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin}];
@@ -18,6 +18,9 @@ function mount(state){
  $("join").onclick=()=>report(controller.userIntervention(pc.assetId,"cable.attach",pcCable.id,{end,portId:pc.portId}));
  $("off").onclick=()=>report(controller.userIntervention(pc.assetId,"asset.power.set",pc.assetId,{poweredOn:false}));
  $("on").onclick=()=>report(controller.userIntervention(pc.assetId,"asset.power.set",pc.assetId,{poweredOn:true}));
+ const local=(type,params)=>{const a=controller.scopedAssembly(pc.assetId);report(a?a.dispatch({commandVersion:1,id:commandId(),type,targetId:pcCable.id,params}):{status:"rejected",code:"access_unavailable"});};
+ $("local-cut").onclick=()=>local("cable.detach",{end});$("local-join").onclick=()=>local("cable.attach",{end,portId:pc.portId});
+ unControls=controller.subscribe(rows=>{const p=rows.find(x=>x.assetId===pc.assetId);$("local-cut").disabled=$("local-join").disabled=p.mode!=="local"||p.state!=="connected";});
  $("save").onclick=()=>{saved=assembly.exportState();$("restore").disabled=false;$("result").textContent="État assemblé capturé en mémoire.";};
  $("restore").onclick=()=>{if(saved){mount(saved);$("result").textContent="État restauré. Les accès doivent être réouverts."; }};
  $("reset").onclick=()=>{mount();$("result").textContent="Nouvelle recette.";};
