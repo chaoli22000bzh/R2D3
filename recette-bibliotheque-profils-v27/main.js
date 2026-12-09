@@ -28,7 +28,7 @@ function start(saved){
 }
 function mount(){
  view?.destroy();
- const parc=createLibraryParc({parc:createParc({assembly,can,commandId}),assembly,library,commandId,enforceModelPolicy:true});
+ const parc=createLibraryParc({parc:createParc({assembly,can,commandId}),assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
  const opts=root=>({root,assembly,commandId});
  function savings({root}){
   const block=el("section");block.className="parc-block";
@@ -39,17 +39,15 @@ function mount(){
   block.append(file,btn("Nouveau parc vide",()=>{if(can()&&confirm("Créer un parc vide ? La bibliothèque est conservée."))start();}));root.append(block);return {destroy(){root.replaceChildren();}};
  }
  const views={
-  "Bibliothèque de profils":({root})=>mountNetworkLibrary({root,library,mode:"profiles",canEdit:can}),
-  "Bibliothèque d’actifs":({root})=>mountNetworkLibrary({root,library,mode:"assets",canEdit:can}),
-  "Profils du parc":({root})=>mountParkView({...opts(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}}),
+  "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:can,mountLocalProfiles:root=>mountParkView({...opts(root),mode:"profiles",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}})}),
   "Lieux":({root})=>mountParkView({...opts(root),mode:"places"}),
   "Équipements passifs":({root})=>mountAssemblyCabling(opts(root)),
   "Câbles":({root})=>mountAssemblyCabling(opts(root)),
   "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen}),
   "Sauvegardes":savings
  };
- const available=name=>!["Ordinateurs","Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Bibliothèque d’actifs","Profils du parc","Sauvegardes","Lieux","Équipements passifs","Câbles"].includes(name)||can());
- view=mountParcView({root,parc,views,initial:"Parc",available,extraAdministration:["Bibliothèque d’actifs","Profils du parc","Sauvegardes"],
+ const available=name=>!["Ordinateurs","Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Équipements passifs","Câbles"].includes(name)||can());
+ view=mountParcView({root,parc,views,initial:"Parc",available,extraAdministration:["Sauvegardes"],
  administration:{available:({asset:a})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig),mount:({root,id})=>{const h=mountAssemblyAdmin(opts(root));h.selectAsset(id);return h;}},
  technical:{mount:({root,id})=>{const d=el("details"),panel=el("div");d.append(el("summary","Interfaces réseau"),panel);root.append(d);let h;d.ontoggle=()=>{if(d.open&&!h){h=mountAssemblyNetwork(opts(panel));h.selectAsset?.(id);}};return {destroy(){d.ontoggle=null;h?.destroy();root.replaceChildren();}};}}});
  status.textContent="";
