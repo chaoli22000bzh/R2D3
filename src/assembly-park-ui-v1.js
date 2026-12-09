@@ -3,13 +3,13 @@ import {warrantyEndDate} from "./asset-profiles.js";
 import {renderProfileHardware} from "./network-library-ui-v1.js";
 import {networkFamily} from "./network-library-v1.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[]}){
- if(!root||!assembly||typeof commandId!=="function"||!["inventory","places"].includes(mode))throw Error("Vue de parc invalide");
+ if(!root||!assembly||typeof commandId!=="function"||!["inventory","places","profiles"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const label=(title,control)=>{const l=el("label",title+" ");l.append(control);return l;};
  const input=(name,value="")=>{const n=el("input");n.name=name;n.value=value;return n;};
  const select=(name,options,value)=>{const n=el("select");n.name=name;for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}if(options.some(([v])=>v===value))n.value=value;return n;};
  const btn=(title,action)=>{const b=el("button",title);b.type="button";b.addEventListener("click",action);return b;};
- const title=el("h2",mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
+ const title=el("h2",mode==="profiles"?"Profils du parc":mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(title,body,notice);
  let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection="",searchText="",sortKey="name",sortDirection=1,warrantyOpen=false;
  function act(type,targetId,params){
@@ -175,6 +175,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
  function render(){
   const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
   body.replaceChildren();
+  if(mode==="profiles"){renderProfiles(profiles);return;}
   const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,placePath(places,p.id)])];
   if(mode==="inventory"){
    const name=input("new-name"),profile=select("new-profile",profiles.map(p=>[p.id,p.name]));
