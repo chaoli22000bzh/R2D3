@@ -157,27 +157,31 @@ function normalizedInfo(info){
  if(info.reservable!==undefined){if(typeof info.reservable!=="boolean")throw Error("Réservable invalide.");out.reservable=info.reservable;}
  return out;
 }
-function applyAsset(registry,p,info,values,extensions){
+function applyAsset(registry,p,info,values,extensions,base=null){
  let created;
  if(networkFamily(p)==="box"){
   created=need(registry.createBoxComposite(info.name,null,info.manufacturer));
   need(registry.updateAsset(created.asset.id,info));
  }else{
   const comparable=registry.listProfiles().filter(q=>!q.processorInventory&&!q.netcamProfile&&networkFamily(q)===networkFamily(p));
-  // Reuse only an exact definition, including a prior disambiguated name.
+  // Pour la création directe, le profil définit les champs communs ; le matériel est individuel.
+  // Les anciennes API d’import et de modèles conservent leur réutilisation exacte.
+  const definition=base??p;
+  const individual=!!base&&["switch-simple","switch-l2","switch-l3","router"].includes(networkFamily(p));
   let profile=comparable.find(q=>{
-   const d=profileDefinition(q),suffix=d.name.slice(p.name.length);
+   const d=profileDefinition(q),suffix=d.name.slice(definition.name.length);
    const ordinal=suffix.startsWith(" (")&&suffix.endsWith(")")?suffix.slice(2,-1):"";
-   const disambiguated=d.name.startsWith(p.name)&&/^[1-9][0-9]*$/.test(ordinal)&&Number(ordinal)>=2;
-   if(d.name!==p.name&&!disambiguated)return false;
-   return JSON.stringify({...d,name:p.name})===JSON.stringify(p);
+   const disambiguated=d.name.startsWith(definition.name)&&/^[1-9][0-9]*$/.test(ordinal)&&Number(ordinal)>=2;
+   if(d.name!==definition.name&&!disambiguated)return false;
+   if(individual)return JSON.stringify(d.fields)===JSON.stringify(definition.fields)&&JSON.stringify(d.networkCapabilities)===JSON.stringify(definition.networkCapabilities);
+   return JSON.stringify({...d,name:definition.name})===JSON.stringify(definition);
   });
   if(!profile){
-   const names=new Set(registry.listProfiles().map(q=>q.name));let name=p.name,n=2;
-   while(names.has(name))name=p.name+" ("+n++ +")";
-   profile=install(registry,p,name);
+   const names=new Set(registry.listProfiles().map(q=>q.name));let name=definition.name,n=2;
+   while(names.has(name))name=definition.name+" ("+n++ +")";
+   profile=install(registry,definition,name);
   }
-  created=need(registry.createAsset(profile.id,info));
+  created=need(registry.createAsset(profile.id,info,individual?{portGroups:p.portGroups,poe:p.poe}:null));
  }
  const id=created.asset.id;
  for(const [key,value] of Object.entries(values))need(registry.setAssetField(id,key,value));
@@ -186,13 +190,15 @@ function applyAsset(registry,p,info,values,extensions){
 }
 // Called only within the assembly transaction. Validate in isolation first so bad
 // definitions never allocate identities or mutate the live registry.
-export function instantiateLibraryAsset(registry,{profile,info,values={},extensions=[],placeId=null}={}){
+export function instantiateLibraryAsset(registry,{profile,baseProfile=null,info,values={},extensions=[],placeId=null}={}){
  try{
-  const p=normalizeNetworkProfile(profile),metadata=normalizedInfo(info);
+  const p=normalizeNetworkProfile(profile),metadata=normalizedInfo(info),base=baseProfile===null?null:normalizeNetworkProfile(baseProfile);
+  if(base&&(base.name!==p.name||JSON.stringify(base.fields)!==JSON.stringify(p.fields)||JSON.stringify(base.networkCapabilities)!==JSON.stringify(p.networkCapabilities)))throw Error("La personnalisation matérielle ne change pas la définition descriptive du profil.");
+  if(base&&["box","wifi"].includes(networkFamily(base))&&JSON.stringify(base)!==JSON.stringify(p))throw Error("Composition matérielle fixe.");
   if(!obj(values)||!Array.isArray(extensions))throw Error("Caractéristiques du modèle invalides.");
   if(placeId!==null&&(!str(placeId)||!registry.getPlace(placeId)))throw Error("Lieu introuvable.");
-  applyAsset(createAssetRegistry(undefined,{explicitInternet:true}),p,metadata,values,extensions);
-  const asset=applyAsset(registry,p,metadata,values,extensions);
+  applyAsset(createAssetRegistry(undefined,{explicitInternet:true}),p,metadata,values,extensions,base);
+  const asset=applyAsset(registry,p,metadata,values,extensions,base);
   if(placeId!==null)need(registry.moveAssetToPlace(asset.id,placeId));
   return ok({code:"library_asset_created",message:"Équipement créé depuis la bibliothèque.",asset:registry.getAsset(asset.id)});
  }catch(e){return bad(e.message);}
@@ -318,7 +324,7 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
    const family=networkFamily(base);
    if(hardware&&["box","wifi"].includes(family))throw Error("Composition matérielle fixe.");
    const profile=hardware?editModelHardware(base,hardware):base;
-   return send("asset.library.create","registry",{profile,info,values,placeId});
+   return send("asset.library.create","registry",{profile,baseProfile:base,info,values,placeId});
   }catch(e){return {status:"rejected",code:"invalid_library",message:e.message};}
  }
  return {...parc,
