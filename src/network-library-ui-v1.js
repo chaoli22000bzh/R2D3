@@ -27,7 +27,7 @@ function fixedHardware(s,family,profile){
  ]:[["Ethernet","1 port RJ45"],["Wi-Fi","1 interface radio"]];
  for(const [k,v] of entries)list.append(el("dt",k),el("dd",v));
  s.append(list,el("p","Composition matérielle fixe. Les réglages réseau se font dans l’administration de l’actif."));
- if(family==="wifi"&&profile?.portGroups&&profile.portGroups.some(g=>!["ethernet-rj45","wifi"].includes(g.type)||g.count!==1)){
+ if(family==="wifi"&&profile?.portGroups&&(profile.portGroups.length!==2||profile.portGroups.some(g=>!["ethernet-rj45","wifi"].includes(g.type)||g.count!==1))){
   s.append(el("p","Ancien profil : les ports du parc existant restent inchangés. Créez un modèle conforme dans la bibliothèque."));
  }
 }
@@ -184,13 +184,14 @@ export function mountNetworkLibrary({root,library,mode="profiles",canEdit=()=>tr
   const sync=()=>{for(const [k,c] of Object.entries(controls))info[k]=c.type==="checkbox"?c.checked:c.value;for(const [field,c] of fieldControls)assetDraft.values[field.key]=readValue(field,c);};
   const details=row();for(const [k,c] of Object.entries(controls)){c.oninput=()=>{sync();dirty=true;};details.append(label(labels[k],c));}
   for(const [field,c] of fieldControls){c.oninput=()=>{sync();dirty=true;};details.append(label(field.label+(field.unit?" ("+field.unit+")":""),c));}f.append(details);
+  if(modelNeedsConformity(p))f.append(el("p","Modèle ancien : l’enregistrement applique la composition et les fonctions de sa famille. Les parcs existants sont conservés."));
   const material=renderProfileHardware({root:f,profile:["box","wifi"].includes(networkFamily(p))?canonicalModelProfile(p):draftRegistry(canonicalModelProfile(p)).profile,defer:true,can:allowed,onDirty:()=>{dirty=true;}});
-  const syncMaterial=()=>{const data=material.read();assetDraft.profile=data?editModelHardware(p,data):canonicalModelProfile(p);};
+  const syncMaterial=()=>{const data=material.read();assetDraft.profile=data?editModelHardware(p,data):canonicalModelProfile(p);if(networkFamily(p)==="wifi"&&assetDraft.extensions.length)throw Error("Ce modèle ancien contient des extensions. Créez un nouveau modèle de borne conforme ; l’ancien reste intact.");};
   if(!["box","wifi"].includes(networkFamily(p))){
    for(const [i,g] of assetDraft.extensions.entries()){
     const d=row();d.append(el("span",g.type+" · "+g.prefix+" · "+g.count),btn("Retirer l’extension",()=>act(()=>{sync();syncMaterial();assetDraft.extensions.splice(i,1);dirty=true;})));f.append(d);
    }
-   f.append(groupEditor(g=>act(()=>{sync();syncMaterial();assetDraft.extensions.push(g);dirty=true;}),"Ajouter une extension au modèle"));
+   f.append(groupEditor(g=>act(()=>{sync();syncMaterial();assetDraft.extensions.push(g);dirty=true;}),"Ajouter une extension au modèle",modelPortChoices(p).filter(([t])=>networkFamily(p)!=="router"||!ethTypes.includes(t))));
   }
   const save=btn("Enregistrer le modèle d’actif",()=>act(()=>{sync();syncMaterial();const e=library.putAsset(assetDraft,selected);selected=e.id;assetDraft=e;dirty=false;}));save.className="parc-primary";f.append(compactActions(save,btn("Annuler",()=>{assetDraft=null;selected=null;dirty=false;draw();})));
   body.append(f);
