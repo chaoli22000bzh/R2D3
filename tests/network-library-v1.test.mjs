@@ -1,0 +1,193 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
+import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
+import {createParc} from "../src/parc-core-v1.js";
+import {createNetworkLibrary,defaultNetworkProfiles,networkFamily,normalizeNetworkProfile,editNetworkProfile,draftRegistry,createLibraryParc,libraryChoices} from "../src/network-library-v1.js";
+
+const clone=v=>JSON.parse(JSON.stringify(v));
+const applied=r=>{assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
+const success=r=>{assert.equal(r.success,true,JSON.stringify(r));return r;};
+const profile=family=>defaultNetworkProfiles().find(p=>networkFamily(p)===family);
+const group=(type,prefix,count=1)=>({type,prefix,count,start:1,digits:2});
+function fixture(registry=createAssetRegistry(undefined,{explicitInternet:true})){
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-library-test",scenarioVersion:"1",registry:registry.exportState()};
+ let h=createAssembly({scenario}),n=0;
+ const send=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"command-"+(++n),type,targetId,params,expectedRevision:h.getSnapshot().revision});
+ const add=(p,name="Équipement",extra={})=>applied(send("asset.library.create","registry",{profile:p,info:{name},...extra})).asset;
+ const restore=saved=>{h=createAssembly({scenario,savedState:saved});return h;};
+ return {get h(){return h;},send,add,restore,scenario,commandId:()=>"command-"+(++n)};
+}
+
+test("B01/B02 : six familles indépendantes, aucune création implicite dans le parc",()=>{
+ const f=fixture(),before=f.h.exportState(),library=createNetworkLibrary();
+ assert.equal(library.listProfiles().length,6);
+ assert.deepEqual(new Set(library.listProfiles().map(e=>networkFamily(e.profile))),new Set(["switch-simple","switch-l2","switch-l3","router","box","wifi"]));
+ assert.equal(library.listAssets().length,0);
+ assert.equal(f.h.query({type:"profile.list"}).profiles.length,0);
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,0);
+ assert.deepEqual(f.h.exportState(),before);
+});
+
+test("B01 : les six familles sont instanciées par la véritable transaction d'assemblage",()=>{
+ const f=fixture();
+ const assets=defaultNetworkProfiles().map((p,i)=>f.add(p,"NET"+i));
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,6);
+ assert.equal(f.h.query({type:"profile.list"}).profiles.length,6);
+ const [simple,l2,l3,router,box,wifi]=assets;
+ assert.ok(!simple.vlanConfig&&!simple.managementConfig);
+ assert.ok(l2.vlanConfig&&l2.managementConfig&&!l2.routingConfig);
+ assert.ok(l2.poe);
+ assert.ok(l3.routingConfig&&!l3.routingConfig.routingEnabled&&l3.dhcpServerConfig&&l3.ipHelperConfig);
+ assert.equal(l3.ports.filter(p=>p.type==="ethernet-fibre").length,12);
+ assert.ok(l3.ports.every(p=>l3.vlanConfig.ports[p.id].mode==="access"));
+ assert.ok(router.routerConfig&&router.dhcpServerConfig&&router.ipHelperConfig);
+ assert.equal(Object.keys(router.routerConfig.interfaces).length,4);
+ assert.ok(box.boxConfig&&box.boxConfig.mode==="router");
+ assert.equal(box.ports.length,10);
+ assert.equal(box.boxConfig.ports.lanPortIds.length,4);
+ assert.equal(box.boxConfig.internalCableIds.length,2);
+ assert.ok(wifi.wifiConfig&&wifi.managementConfig&&!wifi.dhcpServerConfig);
+ assert.deepEqual(wifi.ports.map(p=>p.type),["ethernet-rj45","wifi"]);
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+});
+
+test("B03 : édition native des groupes, champs, PoE et capacités ; pas de modification rétroactive",()=>{
+ const f=fixture(),p=profile("switch-l2"),first=f.add(p,"SW1"),id=first.profileId;
+ applied(f.send("profile.port.add",id,{group:group("ethernet-fibre","SFP",2)}));
+ applied(f.send("profile.poe",id,{enabled:false}));
+ applied(f.send("profile.capability",id,{capability:"inter-vlan-routing",enabled:true}));
+ applied(f.send("profile.capability",id,{capability:"ip-helper",enabled:true}));
+ applied(f.send("profile.capability",id,{capability:"dhcp-server",enabled:true}));
+ applied(f.send("profile.field.add",id,{field:{key:"debit",label:"Débit",type:"number",unit:"Gb/s"}}));
+ const old=f.h.query({type:"asset.get",targetId:first.id}).asset;
+ assert.equal(old.ports.length,8);assert.equal(old.poe,true);assert.ok(!old.routingConfig);assert.equal(old.values.debit,null);
+ const next=applied(f.send("asset.create","registry",{profileId:id,info:{name:"SW2"}})).asset;
+ assert.equal(next.ports.length,10);assert.equal(next.poe,false);assert.ok(next.routingConfig&&next.ipHelperConfig&&next.dhcpServerConfig);
+ assert.equal(next.ports.filter(p=>p.type==="ethernet-fibre").length,2);
+ const current=f.h.query({type:"profile.list"}).profiles.find(p=>p.id===id);
+ const fibre=current.portGroups.find(g=>g.type==="ethernet-fibre");
+ applied(f.send("profile.port.remove",id,{groupId:fibre.id}));
+ assert.equal(f.h.query({type:"asset.get",targetId:next.id}).asset.ports.length,10);
+});
+
+test("B03 : groupes et capacités incompatibles refusés sans mutation",()=>{
+ const f=fixture(),a=f.add(profile("switch-l2")),before=f.h.exportState();
+ for(const [type,params] of [
+  ["profile.capability",{capability:"ip-helper",enabled:true}],
+  ["profile.capability",{capability:"ipv4-router",enabled:true}],
+  ["profile.port.add",{group:group("ethernet-rj45","LAN",2)}],
+  ["profile.capability",{capability:"ethernet-switching",enabled:false}]
+ ]){
+  assert.equal(f.send(type,a.profileId,params).status,"rejected");assert.deepEqual(f.h.exportState(),before);
+ }
+});
+
+test("B03/B04 : extensions natives, retrait protégé par le câblage, routeur et Box fixes",()=>{
+ const f=fixture(),a=f.add(profile("switch-l2")),b=f.add(profile("switch-simple"));
+ const ext=applied(f.send("asset.extension.add",a.id,{group:group("ethernet-rj45","EXT",1)}));
+ const c=applied(f.send("cable.create","registry",{})).cable;
+ applied(f.send("cable.attach",c.id,{end:0,portId:ext.ports[0].id}));
+ applied(f.send("cable.attach",c.id,{end:1,portId:b.ports[0].id}));
+ const before=f.h.exportState();
+ assert.equal(f.send("asset.extension.remove",a.id,{extensionId:ext.extensionId}).status,"rejected");assert.deepEqual(f.h.exportState(),before);
+ const router=f.add(profile("router")),box=f.add(profile("box"));
+ assert.equal(f.send("asset.extension.add",router.id,{group:group("ethernet-rj45","EX",1)}).status,"rejected");
+ assert.equal(f.send("asset.extension.add",box.id,{group:group("usb-a","USB",1)}).status,"rejected");
+});
+
+test("B05 : deux Box natives indépendantes ; profil réservé réutilisé sans actif fantôme",()=>{
+ const f=fixture(),p=profile("box"),a=f.add(p,"BOX1"),b=f.add(p,"BOX2");
+ assert.equal(a.profileId,b.profileId);assert.notEqual(a.id,b.id);
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,2);
+ assert.equal(f.h.getSnapshot().registry.cables.filter(c=>c.internalBoxId===a.id).length,2);
+ assert.equal(f.h.getSnapshot().registry.cables.filter(c=>c.internalBoxId===b.id).length,2);
+ const admin=createAssemblyAdminRegistry({assembly:f.h,commandId:f.commandId});
+ success(admin.setBoxMode(a.id,"bridge"));
+ assert.equal(f.h.query({type:"asset.get",targetId:a.id}).asset.boxConfig.mode,"bridge");
+ assert.equal(f.h.query({type:"asset.get",targetId:b.id}).asset.boxConfig.mode,"router");
+ success(admin.setBoxMode(a.id,"router"));
+ assert.equal(f.h.query({type:"asset.get",targetId:a.id}).asset.boxConfig.lan.address,"192.168.1.1");
+});
+
+test("B01 : collision de nom, réutilisation exacte, modèles indépendants dans deux parcs",()=>{
+ const f=fixture(),g=fixture(),library=createNetworkLibrary();
+ let p=profile("switch-l2");
+ p=editNetworkProfile(p,"field.add",{field:{key:"debit",label:"Débit",type:"number",unit:"Gb/s"}});
+ p=editNetworkProfile(p,"port.add",{group:group("ethernet-fibre","SFP",2)});
+ const e=library.putProfile(p);
+ const model=library.putAsset({profile:e.profile,info:{name:"Modèle laboratoire",manufacturer:"Cisco",model:"Exemple",serialNumber:"NE-PAS-COPIER",location:"NE-PAS-COPIER"},values:{debit:0},extensions:[group("usb-a","USB",1)]});
+ assert.ok(!Object.hasOwn(library.listAssets()[0].info,"serialNumber"));assert.ok(!Object.hasOwn(library.listAssets()[0].info,"location"));
+ f.add(profile("switch-l2"),"Original");
+ const a=f.add(model.profile,"A",{info:{...model.info,name:"A"},values:model.values,extensions:model.extensions});
+ const b=f.add(model.profile,"B",{info:{...model.info,name:"B"},values:model.values,extensions:model.extensions});
+ const c=g.add(model.profile,"C",{info:{...model.info,name:"C"},values:model.values,extensions:model.extensions});
+ assert.equal(a.profileId,b.profileId);assert.equal(f.h.query({type:"profile.list"}).profiles.length,2);
+ assert.equal(c.values.debit,0);assert.equal(a.manufacturer,"Cisco");assert.equal(a.ports.length,11);assert.equal(c.ports.length,11);
+ assert.ok(a.serialNumber==="");
+ const before=f.h.exportState();
+ library.putProfile({...e.profile,name:"Nouveau modèle"},e.id);
+ assert.equal(library.listAssets()[0].profile.name,model.profile.name);
+ assert.deepEqual(f.h.exportState(),before);
+});
+
+test("Portabilité : bibliothèque séparée, export/import, restauration atomique et stockage injecté",()=>{
+ const memory=new Map(),storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
+ const lib=createNetworkLibrary({storage});
+ const e=lib.putProfile(profile("router"));
+ lib.putAsset({profile:e.profile,info:{name:"Routeur type",manufacturer:"Exemple"}});
+ const snapshot=lib.exportState();
+ assert.deepEqual(createNetworkLibrary({storage}).exportState(),snapshot);
+ assert.deepEqual(createNetworkLibrary({saved:snapshot}).exportState(),snapshot);
+ const corrupt=clone(snapshot);corrupt.profiles[0].profile.portGroups=[];
+ assert.throws(()=>lib.restore(corrupt));
+ assert.deepEqual(lib.exportState(),snapshot);
+ assert.deepEqual(createNetworkLibrary({storage}).exportState(),snapshot);
+ const f=fixture();f.add(profile("router"));f.restore(f.h.exportState());
+ assert.deepEqual(lib.exportState(),snapshot);
+});
+
+test("B04 : révision périmée, modèle invalide et habilitations ne mutent pas le parc",()=>{
+ const f=fixture(),before=f.h.exportState(),lib=createNetworkLibrary();
+ const invalid=profile("wifi");invalid.portGroups=[];
+ assert.equal(f.send("asset.library.create","registry",{profile:invalid,info:{name:"AP invalide"}}).status,"rejected");
+ assert.deepEqual(f.h.exportState(),before);
+ const wrong=profile("box");wrong.portGroups=[group("ethernet-rj45","X")];
+ assert.equal(f.send("asset.library.create","registry",{profile:wrong,info:{name:"BOX invalide"}}).status,"rejected");
+ assert.deepEqual(f.h.exportState(),before);
+ const denied=createLibraryParc({parc:createParc({assembly:f.h,can:()=>false,commandId:f.commandId}),assembly:f.h,library:lib,commandId:f.commandId});
+ assert.equal(denied.creationProfiles().length,0);
+ assert.equal(denied.create(libraryChoices(lib)[0].id,"Interdit").status,"rejected");
+ assert.deepEqual(f.h.exportState(),before);
+ const allowed=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library:lib,commandId:f.commandId});
+ assert.equal(allowed.creationProfiles().length,6);
+ applied(allowed.create(libraryChoices(lib)[0].id,"Autorisé"));
+ assert.equal(f.h.dispatch({commandVersion:1,id:"obsolete",type:"asset.library.create",targetId:"registry",params:{profile:profile("router"),info:{name:"Obsolète"}},expectedRevision:0}).code,"revision_conflict");
+});
+
+test("B06 : administration native de L2 et AP via la façade, sans état parallèle",()=>{
+ const f=fixture(),l2=f.add(profile("switch-l2")),ap=f.add(profile("wifi"));
+ const admin=createAssemblyAdminRegistry({assembly:f.h,commandId:f.commandId});
+ const v=admin.getAsset(l2.id).vlanConfig;
+ v.vlans.push({id:"vlan-2",number:10,name:"Administration"});v.nextVlanId=3;
+ success(admin.setAssetVlanConfig(l2.id,v));
+ const w=admin.getAsset(ap.id).wifiConfig;
+ w.ssids[0].name="PRO";w.ssids[0].vlanNumber=10;w.ssids[0].security="wpa2-personal";w.ssids[0].password="exemple123";
+ success(admin.setAssetWifiConfig(ap.id,w));
+ assert.equal(f.h.query({type:"asset.get",targetId:l2.id}).asset.vlanConfig.vlans[1].number,10);
+ assert.equal(f.h.query({type:"asset.get",targetId:ap.id}).asset.wifiConfig.ssids[0].name,"PRO");
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+});
+
+test("Éditeur portable : conservation du type, de zéro et de false, refus du retrait des ports requis",()=>{
+ let p=profile("wifi");
+ p=editNetworkProfile(p,"field.add",{field:{key:"test",label:"Test",type:"boolean"}});
+ const {profile:materialized}=draftRegistry(p);
+ const radio=materialized.portGroups.find(g=>g.type==="wifi");
+ assert.throws(()=>editNetworkProfile(p,"port.remove",{groupId:radio.id}));
+ assert.deepEqual(normalizeNetworkProfile(p),p);
+ const lib=createNetworkLibrary();
+ lib.putAsset({profile:p,info:{name:"AP type"},values:{test:false}});
+ assert.equal(lib.listAssets()[0].values.test,false);
+});
