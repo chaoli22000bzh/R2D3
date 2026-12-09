@@ -186,3 +186,48 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-layout{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
 .parc-fields label.parc-field-check { overflow-wrap: anywhere; }
 .parc-fields label.parc-field-check input[type="checkbox"] { flex: 0 0 1.15rem; order: -1; padding: 0; }
+
+
+/* V27: compact model forms, scoped to the library and local hardware editor. */
+.parc-ui .netlib-list-row{display:flex;align-items:center;justify-content:space-between;gap:.45rem 1rem;padding:.42rem 0;border-bottom:1px solid var(--parc-line);min-width:0}
+.parc-ui .netlib-list-row:last-child{border-bottom:0}
+.parc-ui .netlib-list-name{display:flex;flex-direction:column;gap:.15rem;min-width:0;overflow-wrap:anywhere}
+.parc-ui .netlib-list-name small{color:var(--parc-muted);font-size:.82rem}
+.parc-ui .netlib-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-start;gap:.35rem;margin:.5rem 0}
+.parc-ui .netlib-list-row .netlib-actions{flex:0 0 auto;margin:0}
+.parc-ui .netlib-actions button{width:auto;min-width:0;max-width:100%;padding:.35rem .65rem;white-space:normal}
+.parc-ui .netlib-editor{margin-top:.65rem;display:grid;gap:.65rem;min-width:0}
+.parc-ui .netlib-editor>h3{margin:0;font-size:1.05rem}
+.parc-ui .netlib-name{max-width:28rem}
+.parc-ui .netlib-name input{width:100%;box-sizing:border-box}
+.parc-ui .netlib-section{border:0;padding:0;min-width:0}
+.parc-ui .netlib-section>p{font-size:.83rem;color:var(--parc-muted);margin:.45rem 0}
+.parc-ui .netlib-hardware-grid{display:flex;align-items:end;gap:.7rem 1.15rem;flex-wrap:wrap}
+.parc-ui .netlib-hardware-grid label{flex:0 1 9rem}
+.parc-ui .netlib-hardware-grid input[type=number]{width:7rem;box-sizing:border-box}
+.parc-ui .netlib-check{display:flex;flex-direction:row;align-items:center;gap:.45rem;min-height:2.15rem}
+.parc-ui .netlib-check input{order:-1;width:1.15rem;height:1.15rem;min-height:0;margin:0;accent-color:var(--parc-accent)}
+.parc-ui .netlib-advanced{margin:.65rem 0;padding:.5rem 0;border-top:1px solid var(--parc-line)}
+.parc-ui .netlib-advanced summary{cursor:pointer;color:var(--parc-accent);font-size:.88rem}
+.parc-ui .netlib-group,.parc-ui .netlib-field{margin:.55rem 0;padding:.5rem 0;border-bottom:1px solid var(--parc-line)}
+.parc-ui .netlib-numbering{display:flex;flex-wrap:wrap;gap:.5rem}
+.parc-ui .netlib-numbering label{flex:0 1 10rem}
+.parc-ui .netlib-numbering input{width:100%;box-sizing:border-box}
+.parc-ui .netlib-advanced .parc-fields{display:flex;align-items:end;flex-wrap:wrap;gap:.5rem}
+.parc-ui .netlib-advanced .parc-fields label{flex:0 1 9rem}
+.parc-ui .netlib-advanced .parc-fields button{flex:0 0 auto;width:auto}
+.parc-ui .netlib-specs{display:grid;grid-template-columns:minmax(0,10rem) minmax(0,1fr);gap:.35rem .65rem;font-size:.9rem;margin:.45rem 0}
+.parc-ui .netlib-specs dt{font-weight:600}
+.parc-ui .netlib-specs dd{margin:0;overflow-wrap:anywhere}
+.parc-ui .netlib-transfers{margin-top:.65rem}
+.parc-ui .netlib-transfers>label{margin-top:.5rem;max-width:25rem}
+.parc-ui .netlib [role=status][data-error=true],.netlib [role=status][data-error=true]{color:var(--parc-bad);font-weight:600}
+.parc-ui .netlib [hidden],.netlib [hidden]{display:none!important}
+@media(max-width:600px){
+ .parc-ui .netlib-list-row{align-items:flex-start;flex-wrap:wrap}
+ .parc-ui .netlib-list-row .netlib-actions{flex:0 1 auto}
+ .parc-ui .netlib-hardware-grid{gap:.65rem}
+ .parc-ui .netlib-hardware-grid label{flex:1 1 7rem}
+ .parc-ui .netlib-numbering label{flex:1 1 7rem}
+ .parc-ui .netlib-specs{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+}
