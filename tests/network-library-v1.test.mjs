@@ -4,7 +4,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {createParc} from "../src/parc-core-v1.js";
-import {createNetworkLibrary,defaultNetworkProfiles,networkFamily,normalizeNetworkProfile,editNetworkProfile,draftRegistry,createLibraryParc,libraryChoices,captureNetworkAsset} from "../src/network-library-v1.js";
+import {createNetworkLibrary,defaultNetworkProfiles,networkFamily,normalizeNetworkProfile,editNetworkProfile,draftRegistry,createLibraryParc,libraryChoices,captureNetworkAsset,canonicalModelProfile,modelNeedsConformity,editModelHardware} from "../src/network-library-v1.js";
 
 const clone=v=>JSON.parse(JSON.stringify(v));
 const applied=r=>{assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
@@ -258,4 +258,75 @@ test("Les six familles : modèles personnalisés, export et instanciation dans d
  applied(first.send("asset.field",a.id,{key:"reference",value:"MODIFICATION-LOCALE"}));
  assert.deepEqual(second.h.exportState(),before);
  assert.deepEqual(library.exportState(),portable);
+});
+
+test("V1.0.1 : les capacités intrinsèques sont fixées par la famille, DHCP et Helper systématiques sur L3 et routeur",()=>{
+ const f=fixture();
+ for(const family of ["switch-simple","switch-l2","switch-l3","router","box","wifi"]){
+  const legacy=profile(family);
+  if(["switch-l3","router"].includes(family))legacy.networkCapabilities=legacy.networkCapabilities.filter(c=>!["ip-helper","dhcp-server"].includes(c));
+  if(family==="wifi")legacy.portGroups[0].type="ethernet-fibre";
+  const canonical=canonicalModelProfile(legacy),base=canonicalModelProfile(profile(family));
+  assert.deepEqual(canonical.networkCapabilities,base.networkCapabilities);
+  assert.equal(modelNeedsConformity(canonical),false);
+  if(["switch-l3","router","wifi"].includes(family))assert.equal(modelNeedsConformity(legacy),true);
+  const a=f.add(canonical,"Modèle "+family);
+  if(["switch-l3","router"].includes(family)){
+   assert.ok(a.dhcpServerConfig);assert.equal(a.dhcpServerConfig.enabled,false);
+   assert.ok(a.ipHelperConfig);
+  }
+  if(family==="wifi")assert.deepEqual(a.ports.map(p=>[p.type,p.name]),[["ethernet-rj45","ETH01"],["wifi","RADIO01"]]);
+  if(family==="box")assert.equal(a.boxConfig.internalCableIds.length,2);
+ }
+});
+
+test("V1.0.1 : nombre de ports modifié directement, groupe conservé, actifs et connexions existants intacts",()=>{
+ const f=fixture(),a=f.add(profile("switch-l2"),"Original"),id=a.profileId;
+ const before=f.h.query({type:"asset.get",targetId:a.id}).asset;
+ const p=f.h.query({type:"profile.list"}).profiles.find(p=>p.id===id);
+ const first=p.portGroups[0];
+ applied(f.send("profile.hardware",id,{groups:[{...first,count:24},group("ethernet-fibre","SFP",4)],poe:false}));
+ const changed=f.h.query({type:"profile.list"}).profiles.find(p=>p.id===id);
+ assert.equal(changed.portGroups[0].id,first.id);assert.equal(changed.portGroups[0].count,24);
+ assert.equal(changed.portGroups[1].count,4);assert.equal(changed.poe,false);
+ assert.deepEqual(f.h.query({type:"asset.get",targetId:a.id}).asset,before);
+ const b=applied(f.send("asset.create","registry",{profileId:id,info:{name:"Nouveau"}})).asset;
+ assert.equal(b.ports.length,28);assert.equal(b.poe,false);
+ const snapshot=f.h.exportState();
+ assert.equal(f.send("profile.hardware",id,{groups:[{...first,count:1}],poe:true}).status,"rejected");
+ assert.deepEqual(f.h.exportState(),snapshot);
+ assert.equal(f.send("profile.hardware",id,{groups:[{...first,count:2},group("ethernet-fibre",first.prefix,2)],poe:true}).status,"rejected");
+ assert.deepEqual(f.h.exportState(),snapshot);
+ applied(f.send("profile.hardware",id,{groups:[{...changed.portGroups[1],count:8}],poe:true}));
+ const onlyFibre=applied(f.send("asset.create","registry",{profileId:id,info:{name:"Tout fibre"}})).asset;
+ assert.equal(onlyFibre.ports.length,8);assert.ok(onlyFibre.ports.every(p=>p.type==="ethernet-fibre"));
+ assert.equal(f.h.query({type:"asset.get",targetId:b.id}).asset.ports.length,28);
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+});
+
+test("V1.0.1 : édition de matériel portable sans interrupteurs de capacités, contrôle des compositions fixes",()=>{
+ for(const family of ["switch-simple","switch-l2","switch-l3","router"]){
+  const p=profile(family),{profile:materialized}=draftRegistry(p);
+  const groups=materialized.portGroups.map(g=>g.type==="ethernet-rj45"?{...g,count:6}:g);
+  if(!groups.some(g=>g.type==="ethernet-fibre"))groups.push(group("ethernet-fibre","SFP",2));
+  const updated=editModelHardware(p,{groups,...(family.startsWith("switch")?{poe:true}:{})});
+  assert.deepEqual(updated.networkCapabilities,canonicalModelProfile(p).networkCapabilities);
+  assert.equal(updated.portGroups.find(g=>g.type==="ethernet-rj45").count,6);
+ }
+ assert.throws(()=>editModelHardware(profile("wifi"),{groups:[group("ethernet-fibre","LC",1),group("wifi","RADIO",1)]}));
+ assert.throws(()=>editModelHardware(profile("box"),{groups:[]}));
+});
+
+test("V1.0.1 : les définitions historiques restent intactes et sont mises en conformité explicitement avant réutilisation",()=>{
+ const f=fixture(),lib=createNetworkLibrary(),legacy=profile("wifi");
+ legacy.portGroups[0].type="ethernet-fibre";
+ const e=lib.putProfile(legacy),snapshot=lib.exportState();
+ const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library:lib,commandId:f.commandId,enforceModelPolicy:true});
+ const choice="library:profile:"+e.id;
+ assert.equal(parc.create(choice,"Refus").code,"legacy_model");
+ assert.deepEqual(lib.exportState(),snapshot);
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,0);
+ lib.putProfile(canonicalModelProfile(e.profile),e.id);
+ const a=applied(parc.create(choice,"Borne conforme")).asset;
+ assert.deepEqual(a.ports.map(p=>p.type),["ethernet-rj45","wifi"]);
 });
