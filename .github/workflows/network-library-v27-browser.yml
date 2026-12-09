@@ -1,0 +1,55 @@
+name: Recette Chromium et Identity bibliothèques réseau V27
+on:
+  push:
+    branches: [feat/v27-bibliotheque-profils]
+    paths:
+      - '.github/workflows/network-library-v27-browser.yml'
+      - 'tests/browser-network-library-v27.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: R2D3
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: 6bbe295aa67fcf4bd782447029153c490821aee8
+          path: identity-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vérifier la distribution native épinglée
+        working-directory: R2D3
+        run: node tests/convergence-a34.mjs native ../identity-source
+      - name: Non-régression Identity Access
+        working-directory: R2D3
+        env:
+          IDENTITY_ACCESS_SOURCE_ROOT: ../identity-source/identity-access-v1
+        run: node --test tests-integration/identity-access.test.mjs
+  chromium:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Vérifier la publication du banc versionné
+        run: |
+          URL=https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.0
+          for i in $(seq 1 36); do
+            if curl -fsS "$URL/recette-bibliotheque-profils-v27/" -o /tmp/bank.html && curl -fsS "$URL/src/network-library-v1.js" -o /tmp/bank-library.js && cmp -s /tmp/bank-library.js src/network-library-v1.js; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Chromium clair et sombre sur la publication
+        env:
+          NETWORK_LIBRARY_URL: https://chaoli22000bzh.github.io/R2D3/recette-bibliotheque-profils-v27/v1.0.0/recette-bibliotheque-profils-v27/
+        run: node tests/browser-network-library-v27.mjs
