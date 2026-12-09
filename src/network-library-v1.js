@@ -184,13 +184,15 @@ function applyAsset(registry,p,info,values,extensions){
 }
 // Called only within the assembly transaction. Validate in isolation first so bad
 // definitions never allocate identities or mutate the live registry.
-export function instantiateLibraryAsset(registry,{profile,info,values={},extensions=[]}={}){
+export function instantiateLibraryAsset(registry,{profile,info,values={},extensions=[],placeId=null}={}){
  try{
   const p=normalizeNetworkProfile(profile),metadata=normalizedInfo(info);
   if(!obj(values)||!Array.isArray(extensions))throw Error("Caractéristiques du modèle invalides.");
+  if(placeId!==null&&(!str(placeId)||!registry.getPlace(placeId)))throw Error("Lieu introuvable.");
   applyAsset(createAssetRegistry(undefined,{explicitInternet:true}),p,metadata,values,extensions);
   const asset=applyAsset(registry,p,metadata,values,extensions);
-  return ok({code:"library_asset_created",message:"Équipement créé depuis la bibliothèque.",asset});
+  if(placeId!==null)need(registry.moveAssetToPlace(asset.id,placeId));
+  return ok({code:"library_asset_created",message:"Équipement créé depuis la bibliothèque.",asset:registry.getAsset(asset.id)});
  }catch(e){return bad(e.message);}
 }
 const FORMAT="r2d3-network-library";
@@ -294,23 +296,44 @@ export function libraryChoices(library){
  return [...library.listProfiles().map(e=>({id:"library:profile:"+e.id,name:e.profile.name,label:e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e})),
  ...library.listAssets().map(e=>({id:"library:asset:"+e.id,name:e.info.name+" · "+e.profile.name,label:e.info.name+" · "+e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e}))];
 }
-export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID(),enforceModelPolicy=false}){
+export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID(),enforceModelPolicy=false,singleLibrary=false}){
  const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
+ const choices=()=>libraryChoices(library).filter(p=>!singleLibrary||p.id.startsWith("library:profile:"));
+ const availableProfiles=()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?choices():[])];
+ function creationDefinition(profileId){
+  if(!parc.can("asset.library.create","registry")||!parc.can("asset.create","registry"))return null;
+  const entry=availableProfiles().find(p=>p.id===profileId);
+  const p=entry?.entry?.profile??entry;
+  if(!networkFamily(p)||p.processorInventory||p.netcamProfile)return null;
+  return canonicalModelProfile(p);
+ }
+ function createFromProfile(profileId,{hardware=null,info,values={},placeId=null}={}){
+  if(!parc.can("asset.create","registry")||!parc.can("asset.library.create","registry"))return {status:"rejected",code:"forbidden",message:"Action non autorisée."};
+  try{
+   const base=creationDefinition(profileId);
+   if(!base)throw Error("Profil réseau introuvable.");
+   if(placeId!==null&&!parc.places().some(p=>p.id===placeId))throw Error("Lieu introuvable.");
+   const family=networkFamily(base);
+   if(hardware&&["box","wifi"].includes(family))throw Error("Composition matérielle fixe.");
+   const profile=hardware?editModelHardware(base,hardware):base;
+   return send("asset.library.create","registry",{profile,info,values,placeId});
+  }catch(e){return {status:"rejected",code:"invalid_library",message:e.message};}
+ }
  return {...parc,
- creationProfiles:()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?libraryChoices(library):[])],
+ creationProfiles:availableProfiles,creationDefinition,createFromProfile,
  create(profileId,name){
   if(!profileId.startsWith("library:"))return parc.create(profileId,name);
-  const e=libraryChoices(library).find(x=>x.id===profileId)?.entry;
+  const e=choices().find(x=>x.id===profileId)?.entry;
   if(!e)return {status:"rejected",code:"not_found",message:"Modèle introuvable."};
   if(enforceModelPolicy&&(modelNeedsConformity(e.profile)||networkFamily(e.profile)==="wifi"&&e.extensions?.length))return {status:"rejected",code:"legacy_model",message:"Ancien modèle : enregistrez un modèle conforme dans la bibliothèque avant de l’utiliser."};
   return send("asset.library.create","registry",{profile:e.profile,info:{...e.info,name},values:e.values??{},extensions:e.extensions??[]});
  },
  addExtension:(id,group)=>send("asset.extension.add",id,{group}),
  removeExtension:(id,extensionId)=>send("asset.extension.remove",id,{extensionId}),
- saveAssetModel(id){
+ ...(singleLibrary?{}:{saveAssetModel(id){
   if(!parc.can("asset.library.create","registry"))return {status:"rejected",code:"forbidden",message:"Action non autorisée."};
   try{const d=parc.detail(id);if(!d)throw Error("Actif introuvable.");const entry=library.putAsset(captureNetworkAsset(d.asset,d.profile));return {status:"applied",result:{entry,message:"Modèle matériel enregistré dans la bibliothèque d’actifs."}};}
   catch(e){return {status:"rejected",code:"invalid_library",message:e.message};}
- }
+ }})
  };
 }
