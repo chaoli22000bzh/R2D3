@@ -1,9 +1,9 @@
 /* R2 V1: projection du registre unique, sans stockage métier. */
 import {warrantyEndDate} from "./asset-profiles.js";
 import {networkFamily} from "./network-library-v1.js";
-export const categories=Object.freeze(["Ordinateurs","Smartphones","Matériels réseau","Imprimantes","Caméras IP","Équipements passifs","Câbles","Architecture"]);
+export const categories=Object.freeze(["Ordinateurs","Smartphones","Matériels réseau","Imprimantes","Caméras IP","Câblage","Architecture"]);
 export const generalColumns=Object.freeze([
- ["name","Nom"],["type","Type"],["status","Statut"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["place","Lieu"],["users","Utilisateur"]
+ ["name","Nom"],["type","Type"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["ipv4","IPv4/CIDR"],["place","Lieu"],["users","Utilisateur"],["status","Statut"]
 ]);
 export function categoryOf(asset,profile){
  const n=profile?.name??"",t=asset.values?.type_ordinateur;
@@ -32,6 +32,32 @@ export function typedValue(field,raw){
  if(field.type==="number"){const n=Number(raw);if(!Number.isFinite(n))throw Error("Nombre invalide.");return n;}
  return String(raw);
 }
+// Projection descriptive uniquement : aucun calcul ni attribution d’adresse.
+export function inventoryIpv4(asset,interfaces=[]){
+ const entries=[];
+ const add=(name,ip)=>entries.push([name,ip?.address&&Number.isInteger(ip.prefix)?ip.address+"/"+ip.prefix:"Non attribuée"]);
+ const family=networkFamily(asset);
+ if(family==="switch-simple")return "Sans objet";
+ if(asset.boxConfig){
+  const b=asset.boxConfig;
+  if(b.mode!=="bridge"){
+   add("LAN",b.lan);
+   const wan=interfaces.find(p=>p.id===b.ports.wanPortId);
+   add("WAN",b.wan.mode==="static"?b.wan:wan?.ipv4??b.wanDhcpLease);
+  }
+ }else if(asset.managementConfig){
+  add("Gestion",asset.managementConfig);
+ }else if(asset.routerConfig){
+  for(const p of asset.ports??[]){
+   const cfg=asset.routerConfig.interfaces[p.id];if(!cfg)continue;
+   add(p.name+" ("+cfg.role.toUpperCase()+")",cfg.mode==="static"?cfg:interfaces.find(i=>i.id===p.id)?.ipv4);
+  }
+ }else{
+  for(const p of interfaces)if(p.ipv4)add(p.name,p.ipv4);
+ }
+ if(!entries.length)return "Sans objet";
+ return entries.map(([name,value])=>entries.length>1?name+" : "+value:value).join("\n");
+}
 export function createParc({assembly,users,can=()=>false,commandId=()=>globalThis.crypto.randomUUID()}){
  if(!assembly?.query||!assembly?.dispatch)throw Error("Assemblage requis.");
  const query=(type,params={})=>assembly.query({type,...params});
@@ -49,7 +75,7 @@ export function createParc({assembly,users,can=()=>false,commandId=()=>globalThi
  return assets().flatMap(a=>{
  const p=ps.find(p=>p.id===a.profileId),c=categoryOf(a,p);
  if(category&&category!==c)return [];
- return [{id:a.id,name:a.name,type:a.values?.type_ordinateur??p?.name,status:a.status,manufacturer:a.manufacturer,model:a.model,serialNumber:a.serialNumber,place:placeName(a.placeId,ls)||a.location,users:(users?.listForAsset(a.id)??[]).map(u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||u.id),category:c}];
+ return [{id:a.id,name:a.name,type:a.values?.type_ordinateur??p?.name,status:a.status,manufacturer:a.manufacturer,model:a.model,serialNumber:a.serialNumber,ipv4:inventoryIpv4(a,query("network.interfaces",{targetId:a.id})?.interfaces??[]),place:placeName(a.placeId,ls)||a.location,users:(users?.listForAsset(a.id)??[]).map(u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||u.id),category:c}];
  });
  }
  function detail(id){
