@@ -1,7 +1,7 @@
 import {makeConvergenceScenario} from "./scenario.js";
 import {createConvergence} from "../src/functional-host-v26.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
-import {createNetworkLibrary,createLibraryParc} from "../src/network-library-v1.js";
+import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "../src/network-library-v1.js";
 import {mountNetworkLibrary} from "../src/network-library-ui-v1.js";
 import {mountUsers} from "../src/users-ui-v1.js";
 import {mountD3} from "../src/d3-ui-v1.js";
@@ -169,7 +169,7 @@ async function start() {
   "Lieux":({root})=>mountParkView({...options(root),mode:"places"}),
   "Bibliothèque de profils":({root})=>mountNetworkLibrary({root,library,mode:"profiles",canEdit:()=>actorId==="n1"}),
   "Bibliothèque d’actifs":({root})=>mountNetworkLibrary({root,library,mode:"assets",canEdit:()=>actorId==="n1"}),
-  "Profils du parc":({root})=>mountParkView({...options(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true}),
+  "Profils du parc":({root})=>mountParkView({...options(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}}),
   "Sauvegardes":mountSaving,
   "Équipements passifs":({root})=>mountAssemblyCabling(options(root)),
   "Câbles":({root})=>{
