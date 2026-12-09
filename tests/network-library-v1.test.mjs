@@ -4,6 +4,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {createParc} from "../src/parc-core-v1.js";
+import {createCablingAdapter} from "../src/assembly-cabling-ui-v1.js";
 import {createNetworkLibrary,defaultNetworkProfiles,networkFamily,normalizeNetworkProfile,editNetworkProfile,draftRegistry,createLibraryParc,libraryChoices,captureNetworkAsset,canonicalModelProfile,modelNeedsConformity,editModelHardware} from "../src/network-library-v1.js";
 
 const clone=v=>JSON.parse(JSON.stringify(v));
@@ -403,4 +404,70 @@ test("V1.0.2 : routeur, Box et borne créés directement, compositions fixes, fo
  assert.equal(denied.creationDefinition("library:profile:builtin:switch-l2"),null);
  assert.equal(denied.createFromProfile("library:profile:builtin:switch-l2",{info:{name:"Interdit"}}).code,"forbidden");
  assert.equal(f.h.query({type:"asset.list"}).assets.length,3);
+});
+
+
+test("V27-C07/C08/C09 : les compositions individuelles partagent le profil descriptif et ses champs",()=>{
+ const f=fixture(),library=createNetworkLibrary();
+ const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library,commandId:f.commandId,singleLibrary:true,enforceModelPolicy:true});
+ const key="library:profile:builtin:switch-l3";
+ const base=parc.creationDefinition(key),{profile:materialized}=draftRegistry(base);
+ const make=(name,count,poe)=>applied(parc.createFromProfile(key,{hardware:{groups:materialized.portGroups.map(g=>g.type==="ethernet-rj45"?{...g,count}:g),poe},info:{name}})).asset;
+ const a=make("SW1",8,true),b=make("SW2",24,false);
+ assert.equal(a.profileId,b.profileId);
+ assert.equal(f.h.query({type:"profile.list"}).profiles.length,1);
+ assert.equal(a.poe,true);assert.equal(b.poe,false);
+ assert.equal(a.ports.filter(p=>p.type==="ethernet-rj45").length,8);
+ assert.equal(b.ports.filter(p=>p.type==="ethernet-rj45").length,24);
+ const field=applied(f.send("profile.field.add",a.profileId,{field:{key:"mesure",label:"Mesure",type:"number"}})).field;
+ assert.equal(parc.detail(a.id).asset.values[field.key],null);
+ assert.equal(parc.detail(b.id).asset.values[field.key],null);
+ applied(parc.field(a.id,field.key,0));
+ assert.equal(f.send("profile.field.remove",a.profileId,{key:field.key}).status,"rejected");
+ assert.equal(f.send("profile.field.edit",a.profileId,{key:field.key,patch:{type:"text"}}).status,"rejected");
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+});
+
+test("V27-C10 : deux Box successives, y compris depuis le profil natif local",()=>{
+ const f=fixture(),library=createNetworkLibrary();
+ const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library,commandId:f.commandId,singleLibrary:true,enforceModelPolicy:true});
+ const a=applied(parc.createFromProfile("library:profile:builtin:box",{info:{name:"BOX01"}})).asset;
+ const local=f.h.query({type:"profile.list"}).profiles.find(p=>p.id===a.profileId);
+ assert.equal(modelNeedsConformity(local),false);
+ const b=applied(parc.createFromProfile(local.id,{info:{name:"BOX02"}})).asset;
+ assert.equal(a.profileId,b.profileId);assert.notEqual(a.id,b.id);
+ assert.equal(a.boxConfig.internalCableIds.length,2);assert.equal(b.boxConfig.internalCableIds.length,2);
+});
+
+test("V27-C14/C21 : DHCP de gestion initial et IPv4/CIDR réels sans action de la console",()=>{
+ const f=fixture(),parc=createParc({assembly:f.h,can:()=>true,commandId:f.commandId});
+ for(const family of ["switch-l2","switch-l3","wifi"]){
+  const a=f.add(profile(family),family);
+  const mg=parc.detail(a.id).asset.managementConfig;
+  assert.match(mg.address,/^169\.254\./);assert.equal(mg.prefix,16);
+  assert.equal(mg.gateway,null);assert.deepEqual(mg.dns,[]);assert.equal(mg.lease,null);
+  assert.equal(parc.rows().find(r=>r.id===a.id).ipv4,mg.address+"/16");
+ }
+ const unmanaged=f.add(profile("switch-simple"),"SW0");
+ assert.equal(parc.rows().find(r=>r.id===unmanaged.id).ipv4,"Sans objet");
+ const stored=f.add(profile("switch-l3"),"STOCK",{info:{name:"STOCK",status:"En stock"}});
+ assert.equal(parc.detail(stored.id).asset.managementConfig.address,null);
+ assert.equal(parc.rows().find(r=>r.id===stored.id).ipv4,"Non attribuée");
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+});
+
+test("V27-C16/C17 : infrastructure permanente seule, façade et reprise du parc",()=>{
+ const f=fixture(),cabling=createCablingAdapter(f.h,f.commandId);
+ const room=applied(f.send("place.create","registry",{name:"Salle 101",parentId:null})).place;
+ const rack=applied(f.send("place.create","registry",{name:"Baie 01",parentId:null})).place;
+ const outlet=success(cabling.createWallOutlet({name:"B12",location:room.name})).outlet;
+ const panel=success(cabling.createPanel({name:"P1",placeId:rack.id,count:12,start:1,prefix:""})).panel;
+ const fixed=success(cabling.connectNewCable(outlet.ports[0].back.id,panel.ports[11].back.id));
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,0);
+ assert.ok(cabling.explorePhysicalPath(outlet.ports[0].front.id,panel.ports[11].front.id).connected);
+ assert.equal(cabling.movePanelToPlace(panel.id,room.id).success,false);
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+ const restored=createCablingAdapter(f.h,f.commandId);
+ assert.ok(restored.explorePhysicalPath(outlet.ports[0].front.id,panel.ports[11].front.id).connected);
+ assert.ok(restored.listCables().some(c=>c.id===fixed.cableId));
 });
