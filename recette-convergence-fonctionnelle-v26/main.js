@@ -88,7 +88,7 @@ async function start() {
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
-  if (["Lieux","Bibliothèque de profils"].includes(name)) return actorId==="n1";
+  if (["Lieux","Bibliothèque de profils","Types de garantie"].includes(name)) return actorId==="n1";
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
  };
@@ -169,15 +169,15 @@ async function start() {
   "Lieux":({root})=>mountParkView({...options(root),mode:"places"}),
   "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:()=>actorId==="n1",mountLocalProfiles:root=>mountParkView({...options(root),mode:"profiles",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}})}),
   "Sauvegardes":mountSaving,
-  "Équipements passifs":({root})=>mountAssemblyCabling(options(root)),
-  "Câbles":({root})=>{
-   const cabling=mountAssemblyCabling(options(root));
+  "Types de garantie":({root})=>mountParkView({...options(root),mode:"warranties"}),
+  "Câblage":({root})=>{
+   const cabling=mountAssemblyCabling({...options(root),canInfrastructure:action=>permits(action,"registry")});
    if(pendingCable){cabling.selectCable(pendingCable);pendingCable=null;}
    return cabling;
   },
   "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen,onOpenCable:id=>{
    pendingCable=id;
-   view.select("Câbles");
+   if(!view.select("Câblage"))pendingCable=null;
   }})
  };
  function mount(initial="Parc") {
@@ -187,7 +187,7 @@ async function start() {
   get("actor-role").textContent="Technicien "+actor.role;
   get("actor-avatar").textContent=actor.label.split(" ").map(w=>w[0]).join("");
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Sauvegardes"],
+   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Types de garantie","Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
