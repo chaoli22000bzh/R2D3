@@ -61,53 +61,93 @@ try{
   assert.equal(await editor.getByLabel("Ports RJ45",{exact:true}).inputValue(),"10");
   assert.equal(await editor.getByLabel("Ports fibre (LC)",{exact:true}).inputValue(),"2");
   assert.equal(await editor.getByLabel("PoE",{exact:true}).isChecked(),false);
-  await nav("Bibliothèque d’actifs").click();
-  await surface.getByLabel("Profil de départ",{exact:true}).selectOption({label:"Switch L2 mixte"});
-  await surface.getByRole("button",{name:"Créer un modèle d’actif",exact:true}).click();
-  await surface.getByLabel("Nom du modèle",{exact:true}).fill("Switch de réserve");
-  await surface.getByLabel("Fabricant",{exact:true}).fill("Cisco");
-  await surface.getByLabel("Modèle commercial",{exact:true}).fill("Exemple");
-  await surface.getByRole("button",{name:"Enregistrer le modèle d’actif",exact:true}).click();
-  await surface.locator(".netlib-list-row").getByText("Switch de réserve",{exact:true}).waitFor();
-  await surface.locator(".netlib-list-row").getByText("Cisco · Exemple · Switch L2 mixte",{exact:true}).waitFor();
-  async function create(label,name){
+  assert.equal(await nav("Bibliothèque d’actifs").count(),0);
+  assert.equal(await nav("Profils du parc").count(),0);
+  async function finishCreation(name,customize){
+   const form=surface.locator("form.netlib-editor");
+   await form.getByLabel("Nom",{exact:true}).fill(name);
+   if(customize)await customize(form);
+   await form.getByRole("button",{name:"Créer",exact:true}).click();
+   await surface.getByRole("heading",{name,exact:true}).waitFor();
+   assert.equal(await surface.getByRole("button",{name:"Enregistrer comme modèle d’actif",exact:true}).count(),0);
+  }
+  async function create(label,name,customize){
    await nav("Matériels réseau").click();
    await surface.getByRole("button",{name:"Ajouter",exact:true}).click();
    await surface.getByLabel("Profil",{exact:true}).selectOption({label});
-   await surface.getByLabel("Nom",{exact:true}).fill(name);
-   await surface.getByRole("button",{name:"Créer",exact:true}).click();
-   await surface.getByRole("heading",{name,exact:true}).waitFor();
+   await finishCreation(name,customize);
+  }
+  async function createFromLibrary(family,name,customize){
+   await nav("Bibliothèque de profils").click();
+   await surface.locator('[data-profile-id="builtin:'+family+'"]').getByRole("button",{name:"Créer un actif",exact:true}).click();
+   await finishCreation(name,customize);
   }
   async function consoleHas(tabs){
    await surface.getByRole("button",{name:"Administration",exact:true}).click();
    for(const tab of tabs)await surface.getByRole("button",{name:tab,exact:true}).waitFor();
   }
-  await create("Modèle switch-simple · Bibliothèque","SW0");
+  async function setPoe(form,yes){
+   const field=form.getByLabel("PoE",{exact:true});await field.waitFor();await field.setChecked(yes);
+  }
+  async function checkPoe(yes){
+   const specs=surface.locator(".netlib-specs").filter({has:page.getByText("PoE",{exact:true})});
+   await specs.getByText(yes?"Oui":"Non",{exact:true}).waitFor();
+   assert.equal(await surface.getByLabel("PoE",{exact:true}).count(),0);
+  }
+  await createFromLibrary("switch-simple","SW0",async form=>{
+   await form.getByLabel("Ports RJ45",{exact:true}).fill("6");
+   await form.getByLabel("Ports fibre (LC)",{exact:true}).fill("2");
+   await setPoe(form,true);
+  });
+  await checkPoe(true);
   await surface.getByText("SFP02",{exact:true}).waitFor();
   assert.equal(await surface.getByRole("button",{name:"Administration",exact:true}).count(),0);
-  await create("Switch L2 administrable · Bibliothèque","SW2");
+  await create("Switch non administrable · Bibliothèque","SW0-NON",form=>setPoe(form,false));await checkPoe(false);
+  await create("Switch L2 administrable · Bibliothèque","SW2",form=>setPoe(form,true));await checkPoe(true);
   await consoleHas(["Ports","VLAN","IPv4 de gestion"]);
   assert.equal(await surface.getByRole("button",{name:"Routage inter-VLAN",exact:true}).count(),0);
-  await create("Modèle switch-l3 · Bibliothèque","SW3");
+  await create("Switch L2 administrable · Bibliothèque","SW2-NON",form=>setPoe(form,false));await checkPoe(false);
+  await create("Modèle switch-l3 · Bibliothèque","SW3",form=>setPoe(form,true));await checkPoe(true);
   await consoleHas(["Ports","VLAN","IPv4 de gestion","Routage inter-VLAN","Serveur DHCP"]);
-  await create("Modèle router · Bibliothèque","RTR");
+  await create("Modèle switch-l3 · Bibliothèque","SW3-NON",form=>setPoe(form,false));await checkPoe(false);
+  await create("Modèle router · Bibliothèque","RTR",async form=>{assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);});
   await consoleHas(["Ports et IPv4","Serveur DHCP","IP Helper","PAT entrant","VPN nomade","VPN site à site"]);
-  await create("Box Internet · Bibliothèque","BOX");
+  await createFromLibrary("box","BOX",async form=>{
+   assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);
+   await form.getByText("4 ports RJ45 externes (LAN1 à LAN4)",{exact:true}).waitFor();
+  });
   await consoleHas(["LAN et DHCP","Internet (WAN)","PAT entrant","Wi-Fi"]);
-  await create("Borne fixe · Bibliothèque","AP");
+  await create("Borne fixe · Bibliothèque","AP",async form=>{
+   await form.getByText("1 port RJ45",{exact:true}).waitFor();
+   assert.equal(await form.locator('input[type="number"]').count(),0);
+  });
   await surface.getByText("ETH01",{exact:true}).waitFor();
   await surface.getByText("RADIO01",{exact:true}).waitFor();
   await consoleHas(["LAN / IPv4","Réseaux Wi-Fi","Radios"]);
-  await create("Switch de réserve · Switch L2 mixte · Bibliothèque","SW-PERSONNALISÉ");
+  await create("Switch L2 mixte · Bibliothèque","SW-PERSONNALISÉ",async form=>{
+   await form.getByLabel("Fabricant",{exact:true}).fill("Cisco");
+   await form.getByLabel("Modèle",{exact:true}).fill("Exemple");
+   await form.getByLabel("N° de série",{exact:true}).fill("SN-001");
+   await form.getByLabel("Réservable",{exact:true}).check();
+   await setPoe(form,true);
+  });
+  await checkPoe(true);
   await surface.getByText("LAN10",{exact:true}).waitFor();
   await surface.getByText("SFP01",{exact:true}).waitFor();
   await surface.getByText("SFP02",{exact:true}).waitFor();
   assert.equal(await surface.getByLabel("Fabricant",{exact:true}).inputValue(),"Cisco");
+  assert.equal(await surface.getByLabel("Modèle",{exact:true}).inputValue(),"Exemple");
+  assert.equal(await surface.getByLabel("N° de série",{exact:true}).inputValue(),"SN-001");
+  assert.equal(await surface.getByLabel("Réservable",{exact:true}).isChecked(),true);
   await nav("Sauvegardes").click();
   page.once("dialog",d=>d.accept());await surface.getByRole("button",{name:"Nouveau parc vide",exact:true}).click();
-  await nav("Bibliothèque d’actifs").click();await surface.locator(".netlib-list-row").getByText("Switch de réserve",{exact:true}).waitFor();
-  await create("Switch de réserve · Switch L2 mixte · Bibliothèque","SW-SECOND-PARC");
+  await nav("Bibliothèque de profils").click();await surface.locator(".netlib-list-row").getByText("Switch L2 mixte",{exact:true}).waitFor();
+  await create("Switch L2 mixte · Bibliothèque","SW-SECOND-PARC",async form=>{
+   assert.equal(await form.getByLabel("Fabricant",{exact:true}).inputValue(),"");
+   assert.equal(await form.getByLabel("PoE",{exact:true}).isChecked(),false);
+  });
   await surface.getByText("SFP02",{exact:true}).waitFor();
+  await checkPoe(false);
   await page.reload();await nav("Bibliothèque de profils").click();
   await surface.locator(".netlib-list-row").getByText("Switch L2 mixte",{exact:true}).waitFor();
   await page.locator("#role").selectOption("reader");
