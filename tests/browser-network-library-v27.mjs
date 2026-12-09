@@ -113,7 +113,7 @@ try{
   await nav("Parc").click();
   const columns=await surface.locator(".parc-inventory-table thead th").allTextContents();
   assert.deepEqual(columns.map(s=>s.replace(/ [↑↓]$/,"")),["Nom","Type","Fabricant","Modèle","N° de série","IPv4/CIDR","Lieu","Utilisateur","Statut"]);
-  const sw3row=surface.locator(".parc-inventory-table tbody tr").filter({has:surface.getByRole("link",{name:"SW3",exact:true})});
+  const sw3row=surface.locator(".parc-inventory-table tbody tr").filter({has:page.getByRole("link",{name:"SW3",exact:true})});
   assert.match(await sw3row.locator('[data-column="ipv4"]').textContent(),/^169\.254\.\d+\.\d+\/16$/);
   await nav("Lieux").click();
   await surface.getByLabel("Nom du lieu",{exact:true}).fill("Baie recette");
@@ -121,7 +121,7 @@ try{
   assert.equal(await nav("Équipements passifs").count(),0);
   assert.equal(await nav("Câbles").count(),0);
   await nav("Câblage").click();
-  const infra=surface.locator("details").filter({has:surface.getByText("Prises murales et panneaux de brassage",{exact:true})});
+  const infra=surface.locator("details").filter({has:page.getByText("Prises murales et panneaux de brassage",{exact:true})});
   await infra.getByText("Prises murales et panneaux de brassage",{exact:true}).click();
   await infra.getByLabel("Nom de la prise",{exact:true}).fill("B12");
   await infra.getByLabel("Lieu de la prise",{exact:true}).fill("Salle 101");
