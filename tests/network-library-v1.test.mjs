@@ -330,3 +330,77 @@ test("V1.0.1 : les définitions historiques restent intactes et sont mises en co
  const a=applied(parc.create(choice,"Borne conforme")).asset;
  assert.deepEqual(a.ports.map(p=>p.type),["ethernet-rj45","wifi"]);
 });
+
+test("V1.0.2 : bibliothèque unique, création directe des trois catégories de switch, PoE propre à chaque actif",()=>{
+ const f=fixture(),library=createNetworkLibrary();
+ const archived=library.putAsset({profile:profile("switch-l2"),info:{name:"Ancien modèle commercial",manufacturer:"Archive"}});
+ const snapshot=library.exportState();
+ const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library,commandId:f.commandId,singleLibrary:true,enforceModelPolicy:true});
+ assert.equal(parc.creationProfiles().length,6);
+ assert.ok(!parc.saveAssetModel);
+ assert.equal(parc.creationDefinition("library:asset:"+archived.id),null);
+ for(const family of ["switch-simple","switch-l2","switch-l3"]){
+  const key="library:profile:builtin:"+family,p=parc.creationDefinition(key),{profile:materialized}=draftRegistry(p);
+  for(const poe of [true,false]){
+   const groups=materialized.portGroups.map(g=>g.type==="ethernet-rj45"?{...g,count:6}:g);
+   const asset=applied(parc.createFromProfile(key,{hardware:{groups,poe},info:{name:family+" "+poe,manufacturer:"Constructeur",model:"Modèle",serialNumber:family+"-"+poe,reservable:true}})).asset;
+   assert.equal(networkFamily(asset),family);
+   assert.equal(asset.poe,poe);
+   assert.equal(asset.ports.filter(q=>q.type==="ethernet-rj45").length,6);
+   assert.equal(parc.detail(asset.id).asset.poe,poe);
+   assert.equal(asset.manufacturer,"Constructeur");
+   assert.equal(asset.model,"Modèle");
+   assert.equal(asset.serialNumber,family+"-"+poe);
+   assert.equal(asset.reservable,true);
+   assert.deepEqual(parc.creationDefinition(key),p);
+  }
+ }
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,6);
+ assert.deepEqual(library.exportState(),snapshot);
+ assert.equal(parc.create("library:asset:"+archived.id,"Interdit").status,"rejected");
+});
+
+test("V1.0.2 : création directe depuis profil personnalisé, valeurs, emplacement et réutilisation indépendante",()=>{
+ const library=createNetworkLibrary();
+ const p=editNetworkProfile(profile("switch-l2"),"field.add",{field:{key:"debit",label:"Débit",type:"number",unit:"Gb/s"}});
+ const entry=library.putProfile(p),key="library:profile:"+entry.id,saved=library.exportState();
+ for(const f of [fixture(),fixture()]){
+  const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library,commandId:f.commandId,singleLibrary:true,enforceModelPolicy:true});
+  const place=applied(f.send("place.create","registry",{name:"Salle réseau",parentId:null})).place;
+  const {profile:materialized}=draftRegistry(parc.creationDefinition(key));
+  const groups=[...materialized.portGroups,group("ethernet-fibre","SFP",2),group("db9","CONSOLE",1)];
+  const before=f.h.exportState();
+  assert.equal(parc.createFromProfile(key,{hardware:{groups,poe:true},info:{name:"Refus"},values:{debit:0},placeId:"absent"}).status,"rejected");
+  assert.deepEqual(f.h.exportState(),before);
+  const a=applied(parc.createFromProfile(key,{hardware:{groups,poe:true},info:{name:"SW",manufacturer:"Cisco",model:"Exemple",serialNumber:"SN",status:"En stock",reservable:true},values:{debit:0},placeId:place.id})).asset;
+  assert.equal(a.placeId,place.id);assert.equal(a.values.debit,0);assert.equal(a.status,"En stock");
+  assert.equal(a.ports.filter(q=>q.type==="db9").length,1);
+  assert.equal(a.ports.filter(q=>q.type==="ethernet-fibre").length,2);
+  assert.equal(a.poe,true);assert.equal(a.serialNumber,"SN");
+  assert.deepEqual(library.exportState(),saved);
+  const local=parc.creationDefinition(a.profileId);assert.equal(local.poe,true);
+  const b=applied(parc.createFromProfile(a.profileId,{info:{name:"SW2"},values:{debit:4}})).asset;
+  assert.equal(a.profileId,b.profileId);assert.equal(b.values.debit,4);
+  const persisted=f.h.exportState();assert.deepEqual(f.restore(persisted).exportState(),persisted);
+ }
+});
+
+test("V1.0.2 : routeur, Box et borne créés directement, compositions fixes, fonctions intrinsèques et droits",()=>{
+ const f=fixture(),library=createNetworkLibrary();
+ const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library,commandId:f.commandId,singleLibrary:true,enforceModelPolicy:true});
+ for(const family of ["router","box","wifi"]){
+  const key="library:profile:builtin:"+family,p=parc.creationDefinition(key);
+  const {profile:materialized}=family==="box"?{profile:p}:draftRegistry(p);
+  const hardware=family==="router"?{groups:materialized.portGroups.map(g=>({...g,count:6}))}:null;
+  const a=applied(parc.createFromProfile(key,{hardware,info:{name:family,manufacturer:"Marque",model:"Référence",serialNumber:"N-"+family}})).asset;
+  assert.equal(a.model,"Référence");assert.equal(a.serialNumber,"N-"+family);
+  if(family==="router"){assert.equal(a.ports.length,6);assert.ok(a.dhcpServerConfig&&!a.dhcpServerConfig.enabled&&a.ipHelperConfig);}
+  if(family==="box")assert.equal(a.boxConfig.internalCableIds.length,2);
+  if(family==="wifi")assert.deepEqual(a.ports.map(q=>q.type),["ethernet-rj45","wifi"]);
+  if(family!=="router")assert.equal(parc.createFromProfile(key,{hardware:{groups:[]},info:{name:"Refus"}}).status,"rejected");
+ }
+ const denied=createLibraryParc({parc:createParc({assembly:f.h,can:type=>type==="asset.library.create",commandId:f.commandId}),assembly:f.h,library,singleLibrary:true});
+ assert.equal(denied.creationDefinition("library:profile:builtin:switch-l2"),null);
+ assert.equal(denied.createFromProfile("library:profile:builtin:switch-l2",{info:{name:"Interdit"}}).code,"forbidden");
+ assert.equal(f.h.query({type:"asset.list"}).assets.length,3);
+});
