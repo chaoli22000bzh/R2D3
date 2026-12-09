@@ -20,9 +20,9 @@ test("R01: catégories issues des profils réels",()=>{
 });
 test("R02: colonnes, recherche et tri sans mutation",()=>{
  const {parc:p}=setup();
- assert.deepEqual(generalColumns.map(c=>c[0]),["name","type","status","manufacturer","model","serialNumber","place","users"]);
+ assert.deepEqual(generalColumns.map(c=>c[0]),["name","type","manufacturer","model","serialNumber","ipv4","place","users","status"]);
  assert.deepEqual(parcColumns(null,p.profiles()),generalColumns);
- assert.ok(parcColumns("Ordinateurs",p.profiles().filter(x=>x.name==="Ordinateur")).length>=8);
+ assert.ok(parcColumns("Ordinateurs",p.profiles().filter(x=>x.name==="Ordinateur")).length>=9);
  assert.equal(filterRows(p.rows(),"DEMO-001")[0].name,"PC01");
  const rows=[{x:10},{x:0},{x:null},{x:2}];
  assert.deepEqual(sortRows(rows,"x").map(r=>r.x),[0,2,10,null]);
