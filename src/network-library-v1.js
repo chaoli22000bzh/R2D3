@@ -197,8 +197,8 @@ export function createNetworkLibrary({saved,storage,key="r2d3-library-v1"}={}){
  subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 }
 export function libraryChoices(library){
- return [...library.listProfiles().map(e=>({id:"library:profile:"+e.id,name:e.profile.name,networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e})),
- ...library.listAssets().map(e=>({id:"library:asset:"+e.id,name:e.info.name+" · "+e.profile.name,networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e}))];
+ return [...library.listProfiles().map(e=>({id:"library:profile:"+e.id,name:e.profile.name,label:e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e})),
+ ...library.listAssets().map(e=>({id:"library:asset:"+e.id,name:e.info.name+" · "+e.profile.name,label:e.info.name+" · "+e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e}))];
 }
 export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID()}){
  const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
