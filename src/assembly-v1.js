@@ -1112,6 +1112,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       }
      }
      validateDirectState(registry,candidate,network);
+     if(["asset.create","asset.library.create"].includes(c.type)&&result.asset)result={...result,asset:registry.getAsset(result.asset.id)};
      projection=candidate;
      if(smb&&(registryChanged||identityTransaction))smb.validate();
      if(cloud&&registryChanged)cloud.validate();
