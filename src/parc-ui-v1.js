@@ -65,7 +65,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const profile=select([],""),name=input("");name.required=true;
  const submit=el("button","Créer");submit.type="submit";
  creation.append(label("Profil",profile),label("Nom",name),submit,button("Annuler",()=>{creation.hidden=true;creation.reset();}));
- if(parc.can("asset.create","registry")){const add=button("Ajouter",()=>{profile.replaceChildren(...profiles().map(p=>{const o=el("option",p.name);o.value=p.id;return o;}));creation.hidden=false;name.focus();});add.className="parc-primary btn";toolbar.append(add);}
+ if(parc.can("asset.create","registry")){const add=button("Ajouter",()=>{profile.replaceChildren(...profiles().map(p=>{const o=el("option",p.label??p.name);o.value=p.id;return o;}));creation.hidden=false;name.focus();});add.className="parc-primary btn";toolbar.append(add);}
  creation.onsubmit=e=>{e.preventDefault();const p=profiles().find(p=>p.id===profile.value);if(!p||!name.value.trim())return;
  // Le profil Ordinateur est commun aux smartphones: la commande native de champ est explicite.
  const r=parc.create(p.id,name.value.trim());notice.textContent=message(r);if(r.status!=="applied")return;
