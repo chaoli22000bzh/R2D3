@@ -4,7 +4,7 @@ import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createAssemblyAdminRegistry} from "../src/assembly-network-admin-v1.js";
 import {createParc} from "../src/parc-core-v1.js";
-import {createNetworkLibrary,defaultNetworkProfiles,networkFamily,normalizeNetworkProfile,editNetworkProfile,draftRegistry,createLibraryParc,libraryChoices} from "../src/network-library-v1.js";
+import {createNetworkLibrary,defaultNetworkProfiles,networkFamily,normalizeNetworkProfile,editNetworkProfile,draftRegistry,createLibraryParc,libraryChoices,captureNetworkAsset} from "../src/network-library-v1.js";
 
 const clone=v=>JSON.parse(JSON.stringify(v));
 const applied=r=>{assert.equal(r.status,"applied",JSON.stringify(r));return r.result;};
@@ -190,4 +190,21 @@ test("Éditeur portable : conservation du type, de zéro et de false, refus du r
  const lib=createNetworkLibrary();
  lib.putAsset({profile:p,info:{name:"AP type"},values:{test:false}});
  assert.equal(lib.listAssets()[0].values.test,false);
+});
+
+test("Capture d'actif : conserve le matériel réellement installé malgré l'évolution du profil, sans copier l'exploitation",()=>{
+ const f=fixture(),library=createNetworkLibrary();
+ const a=f.add(profile("switch-l2"),"SW-CAPTURE",{info:{name:"SW-CAPTURE",manufacturer:"Cisco",model:"Exemple",serialNumber:"SERIE-UNIQUE",location:"Lieu du premier parc"}});
+ const id=a.profileId;
+ applied(f.send("profile.port.add",id,{group:group("ethernet-fibre","SFP",2)}));
+ applied(f.send("profile.poe",id,{enabled:false}));
+ applied(f.send("asset.extension.add",a.id,{group:group("ethernet-rj45","EXT",2)}));
+ const real=f.h.query({type:"asset.get",targetId:a.id}).asset,p=f.h.query({type:"profile.list"}).profiles.find(p=>p.id===id);
+ const captured=captureNetworkAsset(real,p),e=library.putAsset(captured);
+ assert.equal(e.profile.poe,true);assert.equal(e.profile.portGroups.length,1);assert.equal(e.extensions.length,1);
+ assert.ok(!Object.hasOwn(e.info,"serialNumber"));assert.ok(!Object.hasOwn(e.info,"location"));
+ const other=fixture(),b=other.add(e.profile,"SW-NOUVEAU",{info:{...e.info,name:"SW-NOUVEAU"},values:e.values,extensions:e.extensions});
+ assert.deepEqual(b.ports.map(p=>[p.name,p.type,p.origin]),real.ports.map(p=>[p.name,p.type,p.origin]));
+ assert.equal(b.ports.length,10);assert.ok(b.poe);assert.equal(b.serialNumber,"");
+ assert.deepEqual(b.vlanConfig.vlans,[{id:"vlan-1",number:1,name:"Défaut"}]);
 });
