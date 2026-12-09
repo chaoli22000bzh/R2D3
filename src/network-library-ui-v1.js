@@ -7,7 +7,7 @@ const select=(options,value)=>{const n=el("select");for(const [v,t] of options)n
 const label=(title,n)=>{const l=el("label",title);n.setAttribute("aria-label",title);if(n.type==="checkbox")l.className="parc-field-check netlib-check";l.append(n);return l;};
 const row=()=>{const n=el("div");n.className="parc-fields";return n;};
 const block=(title)=>{const n=el("section");n.className="parc-block";n.append(el("h3",title));return n;};
-function groupEditor(callback,title="Ajouter le groupe de ports",choices=portChoices){
+export function groupEditor(callback,title="Ajouter le groupe de ports",choices=portChoices){
  const d=row(),type=select(choices,choices[0]?.[0]),prefix=input("LAN"),start=input(1,"number"),count=input(1,"number"),digits=input(2,"number");
  start.min=0;start.max=9999;count.min=1;digits.min=1;digits.max=5;
  d.append(label("Type de port",type),label("Préfixe",prefix),label("Premier numéro",start),label("Quantité",count),label("Chiffres de numérotation",digits),
@@ -216,7 +216,7 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
  file.disabled=!allowed();
  file.onchange=async()=>{try{const f=file.files[0];if(!f||!allowed()||!canLeave()||!confirm("Remplacer les modèles de cette bibliothèque ? Les parcs restent inchangés."))return;const data=JSON.parse(await f.text());if(disposed||!allowed())return;library.restore(data);draft=null;creating=null;selected=null;dirty=false;notice.textContent="Bibliothèque importée.";draw();}catch(e){notice.textContent=e.message;}finally{file.value="";}};
  root.append(transfers);
- if(mountLocalProfiles){const local=el("details");local.className="parc-block netlib-transfers";local.append(el("summary","Profils utilisés dans le parc"));const target=el("div");local.append(target);local.ontoggle=()=>{if(local.open&&!localHandle)localHandle=mountLocalProfiles(target);else if(!local.open&&localHandle&&!dirty)draw();};root.append(local);}
+ if(mountLocalProfiles){const local=el("details");local.className="parc-block netlib-transfers";local.append(el("summary","Profils du parc : créer un profil libre ou modifier ses champs communs"));const target=el("div");local.append(target);local.ontoggle=()=>{if(local.open&&!localHandle)localHandle=mountLocalProfiles(target);else if(!local.open&&localHandle&&!dirty)draw();};root.append(local);}
  draw();
  return {canLeave,destroy(){disposed=true;localHandle?.destroy?.();root.replaceChildren();root.classList.remove("netlib");}};
 }
