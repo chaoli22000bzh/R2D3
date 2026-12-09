@@ -1,6 +1,8 @@
 import {makeConvergenceScenario} from "./scenario.js";
 import {createConvergence} from "../src/functional-host-v26.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
+import {createNetworkLibrary,createLibraryParc} from "../src/network-library-v1.js";
+import {mountNetworkLibrary} from "../src/network-library-ui-v1.js";
 import {mountUsers} from "../src/users-ui-v1.js";
 import {mountD3} from "../src/d3-ui-v1.js";
 import {mountC2Editor} from "../src/c2-editor-v1.js";
@@ -76,14 +78,17 @@ async function start() {
    {payload:{title:"Accès au poste PC01",description:"La personne signale une difficulté d’accès au poste.",requester:"user-2",asset:pc.id,assignee:"n1"},context:{actorId:"n1",provenance:"system"}}
   ]}
  });
- const {assembly,parc,users,tickets,adapters,permits} = bank;
+ const {assembly,users,tickets,adapters,permits} = bank;
+ // Teacher-only library, separate from the bank export/reset and all student instances.
+ const library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});
+ const parc=createLibraryParc({parc:bank.parc,assembly,library});
  const options = root => ({root,assembly,commandId:()=>crypto.randomUUID()});
  let view, userToOpen, activeUser;
  const root = get("parc");
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
-  if (name==="Lieux" || name==="Bibliothèque de profils") return actorId==="n1";
+  if (["Lieux","Bibliothèque de profils","Bibliothèque d’actifs","Profils du parc"].includes(name)) return actorId==="n1";
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
  };
@@ -162,7 +167,9 @@ async function start() {
    };
   },
   "Lieux":({root})=>mountParkView({...options(root),mode:"places"}),
-  "Bibliothèque de profils":({root})=>mountParkView({...options(root),mode:"inventory",allowProfileEditing:true}),
+  "Bibliothèque de profils":({root})=>mountNetworkLibrary({root,library,mode:"profiles",canEdit:()=>actorId==="n1"}),
+  "Bibliothèque d’actifs":({root})=>mountNetworkLibrary({root,library,mode:"assets",canEdit:()=>actorId==="n1"}),
+  "Profils du parc":({root})=>mountParkView({...options(root),mode:"inventory",allowProfileEditing:true,allowNetworkProfileEditing:true}),
   "Sauvegardes":mountSaving,
   "Équipements passifs":({root})=>mountAssemblyCabling(options(root)),
   "Câbles":({root})=>{
@@ -182,7 +189,7 @@ async function start() {
   get("actor-role").textContent="Technicien "+actor.role;
   get("actor-avatar").textContent=actor.label.split(" ").map(w=>w[0]).join("");
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Sauvegardes"],
+   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Bibliothèque d’actifs","Profils du parc","Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
