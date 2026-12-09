@@ -122,12 +122,19 @@ export function updateModelHardware(registry,id,{groups,poe}={}){
     !family.startsWith("switch-")&&poe!==undefined)return bad("Caractéristiques matérielles invalides.");
  const allowed=new Set(modelPortChoices(current).map(([type])=>type));
  if(groups.some(g=>!allowed.has(g?.type)&&!current.portGroups.some(old=>old.id===g?.id&&old.type===g.type)))return bad("Connectique non proposée pour cette famille.");
- // Validate both operations on a disposable registry before applying.
+ // The old registry remains a generic API, including previously saved definitions.
+ // When editing a family model, required functions are always restored for future assets.
+ function apply(target){
+  const result=target.replaceProfilePortGroups(id,groups);if(!result.success)return result;
+  if(poe!==undefined){const checked=target.setProfilePoe(id,poe);if(!checked.success)return checked;}
+  if(["switch-l3","router"].includes(family))for(const capability of ["ip-helper","dhcp-server"]){
+   const checked=target.setProfileNetworkCapability(id,capability,true);if(!checked.success)return checked;
+  }
+  return result;
+ }
  const preview=createAssetRegistry(registry.exportState());
- const result=preview.replaceProfilePortGroups(id,groups);if(!result.success)return result;
- if(poe!==undefined){const checked=preview.setProfilePoe(id,poe);if(!checked.success)return checked;}
- const updated=registry.replaceProfilePortGroups(id,groups);if(!updated.success)return updated;
- if(poe!==undefined){const changed=registry.setProfilePoe(id,poe);if(!changed.success)return changed;}
+ const checked=apply(preview);if(!checked.success)return checked;
+ const updated=apply(registry);if(!updated.success)return updated;
  return ok({code:"hardware_updated",message:"Caractéristiques du modèle enregistrées.",profile:registry.getProfile(id)});
 }
 export function editModelHardware(profile,params){
@@ -287,7 +294,7 @@ export function libraryChoices(library){
  return [...library.listProfiles().map(e=>({id:"library:profile:"+e.id,name:e.profile.name,label:e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e})),
  ...library.listAssets().map(e=>({id:"library:asset:"+e.id,name:e.info.name+" · "+e.profile.name,label:e.info.name+" · "+e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e}))];
 }
-export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID()}){
+export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID(),enforceModelPolicy=false}){
  const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
  return {...parc,
  creationProfiles:()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?libraryChoices(library):[])],
@@ -295,6 +302,7 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
   if(!profileId.startsWith("library:"))return parc.create(profileId,name);
   const e=libraryChoices(library).find(x=>x.id===profileId)?.entry;
   if(!e)return {status:"rejected",code:"not_found",message:"Modèle introuvable."};
+  if(enforceModelPolicy&&(modelNeedsConformity(e.profile)||networkFamily(e.profile)==="wifi"&&e.extensions?.length))return {status:"rejected",code:"legacy_model",message:"Ancien modèle : enregistrez un modèle conforme dans la bibliothèque avant de l’utiliser."};
   return send("asset.library.create","registry",{profile:e.profile,info:{...e.info,name},values:e.values??{},extensions:e.extensions??[]});
  },
  addExtension:(id,group)=>send("asset.extension.add",id,{group}),
