@@ -451,7 +451,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "identity.query":{
     if(smb&&q.request?.type==="identity.machine"){
      const m=definition.identity.machines.find(m=>m.assetId===q.request.machineId);
-     const mapped=m&&projection.mapping.some(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));
+     const mapped=m&&["computer","server"].includes(m.kind)&&projection.mapping.some(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));
      return mapped&&registry.getAsset(m.assetId)?{success:true,data:{machine:{id:m.assetId,kind:m.kind}}}:{success:false,code:"machine_unknown"};
     }
     if(smb&&q.request?.type==="identity.administration"){

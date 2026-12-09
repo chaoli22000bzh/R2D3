@@ -79,7 +79,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  function target(id,mode){const t=configurations.get(id);return t?.modes.includes(mode)&&allowed("open",t,{mode})?t:null;}
  function setTeamViewerAuthorization(id,allowedValue){
   const t=configurations.get(id);
-  if(disposed||!t?.modes.includes("teamviewer")||typeof allowedValue!=="boolean"||!allowed("authorize",t,{mode:"teamviewer",allowed:allowedValue}))return reject("invalid_authorization");
+  if(disposed||!t?.modes.includes("teamviewer")||typeof allowedValue!=="boolean"||(allowedValue&&!allowed("authorize",t,{mode:"teamviewer",allowed:true})))return reject("invalid_authorization");
   if(grants.get(id)!==allowedValue){attempts.delete(id);grants.set(id,allowedValue);if(!allowedValue&&accesses.get(id)?.mode==="teamviewer")closeAccess(id);}
   publish();return ok();
  }
@@ -188,7 +188,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  // de rallumer physiquement un équipement déjà éteint.
  function restart(id){
   const t=configurations.get(id),a=accesses.get(id);
-  if(!t||!a||a.state!=="connected"||!allowed("restart",t,{mode:a.mode}))return reject("restart_forbidden");
+  if(!t||!a||a.state!=="connected"||!session(t,a.sessionId)||!allowed("open",t,{mode:a.mode})||!allowed("restart",t,{mode:a.mode})||(a.mode==="local"?!available(id):!reachable(t)))return reject("restart_forbidden");
   const off=issue("asset.power.set",id,{poweredOn:false});if(off.status!=="applied")return off;
   return issue("asset.power.set",id,{poweredOn:true});
  }

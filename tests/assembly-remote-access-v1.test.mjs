@@ -128,3 +128,14 @@ test("T04 : modification IPv4 logicielle effectivement appliquée puis session s
   assert.equal(c.observe().find(t=>t.assetId===x.pc.assetId).state,"connected");
  }finally{c?.destroy();x.destroy();}
 });
+
+test("AD01 : origine réelle, interface et destination IPv4 non substituables",()=>{
+ const x=createRemoteBank(template);try{
+  const args={type:"network.transportReachability",sourceId:x.source.assetId,sourcePortId:x.source.portId,targetId:x.pc.assetId,targetPortId:x.pc.portId};
+  assert.equal(x.assembly.query({...args,sourcePortId:"port-inexistant"}).success,false);
+  assert.equal(x.assembly.query({...args,targetAddress:"192.168.10.22"}).success,false);
+  connect(x);applied(x.dispatch("asset.power.set",x.source.assetId,{poweredOn:false}));
+  assert.equal(row(x).state,"suspended");assert.equal(x.assembly.query(args).success,false);
+  applied(x.dispatch("asset.power.set",x.source.assetId,{poweredOn:true}));assert.equal(row(x).state,"connected");
+ }finally{x.destroy();}
+});
