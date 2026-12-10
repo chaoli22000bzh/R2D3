@@ -4,6 +4,7 @@ on:
     branches: ['feat/v27-techniciens']
     paths:
       - '.github/workflows/techniciens-v27-chromium.yml'
+      - 'tests/browser-convergence-v26.mjs'
   workflow_dispatch:
 permissions:
   contents: read

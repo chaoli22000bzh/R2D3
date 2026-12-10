@@ -178,7 +178,10 @@ try {
   await nav("Tickets");
   await click("＋ Ajouter");
   await page.getByLabel("Titre",{exact:true}).fill("Recette N2 au niveau 1");
-  const assignment=page.getByLabel("Technicien",{exact:true});
+  const selectFor=label=>page.locator("form label").filter({has:page.locator("span").filter({hasText:new RegExp("^"+label+"$")})}).locator("select");
+  const assignment=selectFor("Technicien");
+  await visible(assignment);
+  assert.equal(await assignment.count(),1);
   assert.deepEqual((await assignment.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value))).filter(Boolean).sort(),["user-4","user-5","user-6"]);
   await click("Créer");
   await click(/M’attribuer le ticket/);
@@ -187,7 +190,9 @@ try {
   assert.deepEqual(await techCells("user-6"),["Lina Petit","Niveau 2","Occupé","1"]);
   await nav("Tickets");await click("Recette N2 au niveau 1");
   await click(/Escalade/);
-  const escalation=page.getByLabel("Technicien N2",{exact:true});
+  const escalation=selectFor("Technicien N2");
+  await visible(escalation);
+  assert.equal(await escalation.count(),1);
   assert.deepEqual((await escalation.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value))).filter(Boolean),["user-5"]);
   await escalation.selectOption("user-5");await click("Transmettre");
   await nav("Techniciens");
