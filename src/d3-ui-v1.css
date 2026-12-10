@@ -122,3 +122,6 @@
 .d3-fiche .d3-note-add button,.d3-fiche .d3-note-edit button{min-height:36px;padding:6px 9px;font-size:14px}
 .d3-fiche .d3-signal-form{margin-top:5px}
 @media(max-width:700px){.d3-fiche .d3-history-header{align-items:flex-start}.d3-fiche .d3-treatment-bar{gap:5px}.d3-fiche button.d3-treatment-button{white-space:normal;text-align:left}}
+
+/* D11 : tableau compact, dans la surface Parc et ses thèmes existants. */
+.d3-technicians table{table-layout:fixed}.parc-ui .d3-technicians th{white-space:normal;overflow-wrap:anywhere}.d3-technicians th:first-child{width:34%}

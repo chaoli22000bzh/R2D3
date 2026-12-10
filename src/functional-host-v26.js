@@ -22,6 +22,7 @@ export function createFunctionalHost({
  const instanceScope = {studentId:scope.studentId, tpId:scope.tpId};
  const definition = copy(scenario);
  const people = copy(initialUsers);
+ if (d3.actors?.length) throw Error("Définition D3 incompatible : les techniciens doivent être déclarés dans Users.");
  const systemActors = copy(d3.systemActors ?? []);
  const initialTickets = copy(d3.initialTickets ?? []);
  const listeners = new Set();

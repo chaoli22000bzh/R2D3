@@ -2,7 +2,7 @@ import {makeConvergenceScenario} from "./scenario.js";
 import {createConvergence} from "../src/functional-host-v26.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
 import {mountUsers} from "../src/users-ui-v1.js";
-import {mountD3} from "../src/d3-ui-v1.js";
+import {mountD3,mountD3Technicians} from "../src/d3-ui-v1.js";
 import {mountC2Editor} from "../src/c2-editor-v1.js";
 import {mountParkView} from "../src/assembly-park-ui-v1.js";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js";
@@ -27,10 +27,7 @@ const button = (text, handler) => {
  control.onclick = handler;
  return control;
 };
-const actors = [
- {id:"n1", role:"N1", label:"Camille Martin"},
- {id:"n2", role:"N2", label:"Noa Leroy"}
-];
+const primaryActorId="user-4", secondaryActorId="user-5";
 const role = get("demo-role");
 const theme = get("demo-theme");
 const media = matchMedia("(prefers-color-scheme: dark)");
@@ -54,26 +51,28 @@ async function start() {
  const scenario = makeConvergenceScenario(await response.json());
  const pc = scenario.registry.assets.find(a=>a.name==="PC01");
  const mobile = scenario.registry.assets.find(a=>a.name==="MOBILE01");
- let actorId = actors[0].id;
- const d3 = {actors,prioritySort:true,allowImpossible:true};
+ let actorId = primaryActorId;
+ const d3 = {prioritySort:true,allowImpossible:true};
  const bank = createConvergence({
   scenario,identityModule,resolveSmbCredential:()=>null,
   scope:{studentId:"eleve-recette",tpId:"convergence-fonctionnelle-v26"},
   clock:()=>new Date().toISOString(),
-  getContext:()=>({actorId,provenance:"student",identitySessionId:actorId==="n1"?"session-1":null}),
-  can:(action,_target,context)=>context.actorId==="n1" || [
+  getContext:()=>({actorId,provenance:"student",identitySessionId:actorId===primaryActorId?"session-1":null}),
+  can:(action,_target,context)=>context.actorId===primaryActorId || [
    "d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return"
   ].includes(action),
   initialUsers:{
-   format:"r2d3-users",version:1,nextId:4,
+   format:"r2d3-users",version:1,nextId:6,
    services:[{id:"service-1",name:"Support"}],
    users:[
     {id:"user-2",firstName:"Julie",lastName:"Bernard",email:"julie@example.test",active:true,serviceIds:["service-1"],assetIds:[pc.id],accountRefs:[{engine:"identity-access",context:"domain-1",id:"account-2"}]},
-    {id:"user-3",firstName:"Julie",lastName:"Bernard",email:"julie.accueil@example.test",active:true,serviceIds:[],assetIds:[mobile.id],accountRefs:[]}
+    {id:"user-3",firstName:"Julie",lastName:"Bernard",email:"julie.accueil@example.test",active:true,serviceIds:[],assetIds:[mobile.id],accountRefs:[]},
+    {id:primaryActorId,firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
+    {id:secondaryActorId,firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]}
    ]
   },
   d3:{...d3,initialTickets:[
-   {payload:{title:"Accès au poste PC01",description:"La personne signale une difficulté d’accès au poste.",requester:"user-2",asset:pc.id,assignee:"n1"},context:{actorId:"n1",provenance:"system"}}
+   {payload:{title:"Accès au poste PC01",description:"La personne signale une difficulté d’accès au poste.",requester:"user-2",asset:pc.id,assignee:primaryActorId},context:{actorId:primaryActorId,provenance:"system"}}
   ]}
  });
  const {assembly,parc,users,tickets,adapters,permits} = bank;
@@ -83,7 +82,7 @@ async function start() {
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
-  if (name==="Lieux" || name==="Bibliothèque de profils") return actorId==="n1";
+  if (name==="Lieux" || name==="Bibliothèque de profils") return actorId===primaryActorId;
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
  };
@@ -102,7 +101,7 @@ async function start() {
    const blob = new Blob([JSON.stringify(bank.exportState(),null,2)],{type:"application/json"});
    const url = URL.createObjectURL(blob), download = element("a");
    download.href=url;
-   download.download="convergence-v26.json";
+   download.download="techniciens-v27.json";
    download.click();
    setTimeout(()=>URL.revokeObjectURL(url),1000);
   },"Sauvegarde exportée.")));
@@ -130,6 +129,7 @@ async function start() {
   return {destroy:()=>section.remove()};
  }
  const views = {
+  "Techniciens":({root})=>mountD3Technicians(root,{core:tickets}),
   "Tickets":({root})=>mountD3(root,{
    core:tickets,adapters,...d3,getContext:bank.context,mountEditor:mountC2Editor,
    canAct:(action,payload)=>permits("d3."+action,payload),
@@ -175,12 +175,20 @@ async function start() {
    view.select("Câbles");
   }})
  };
+ function refreshActor(){
+  const actor=tickets.getActor(actorId);
+  get("actor-name").textContent=actor?.label??actorId;
+  get("actor-role").textContent=actor?.supportLevel?"Technicien support · N"+actor.supportLevel:"Utilisateur";
+  get("actor-avatar").textContent=(actor?.label??actorId).split(" ").map(w=>w[0]).join("");
+  for(const option of role.options){
+   const a=tickets.getActor(option.value);
+   option.textContent=a?.label??option.value;
+  }
+ }
+ tickets.subscribe(refreshActor);
  function mount(initial="Parc") {
   view?.destroy();
-  const actor = actors.find(a=>a.id===actorId);
-  get("actor-name").textContent=actor.label;
-  get("actor-role").textContent="Technicien "+actor.role;
-  get("actor-avatar").textContent=actor.label.split(" ").map(w=>w[0]).join("");
+  refreshActor();
   view=mountParcView({
    root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Sauvegardes"],
    users:{
@@ -201,7 +209,7 @@ async function start() {
      if(!disposed&&details.open&&!handle){handle=mountAssemblyNetwork(options(panel));handle.selectAsset?.(id);}
     };
     const computerTypes=["PC fixe","PC portable","Tout-en-un"];
-    if(actorId==="n1"&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
+    if(actorId===primaryActorId&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Bureau Windows"),surface);
      root.append(section);

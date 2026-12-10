@@ -17,8 +17,8 @@ export function parcIcon(kind){
  p.setAttribute("d",glyphs[kind]??glyphs.device);p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.5");s.append(p);return s;
 }
 const categoryIcons=["computer","phone","switch","printer","camera","panel","device","group"];
-const external=new Set(["Équipements passifs","Câbles","Architecture","Tickets","Utilisateurs","Lieux","Bibliothèque de profils"]);
-export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],available=()=>true}){
+const external=new Set(["Équipements passifs","Câbles","Architecture","Tickets","Techniciens","Utilisateurs","Lieux","Bibliothèque de profils"]);
+export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],extraAssistance=[],available=()=>true}){
  root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map(),sections=new Map();
  root.setAttribute("aria-label","Navigation principale");
  function choose(value){active=value;for(const [k,b] of buttons){const selected=k===active;b.setAttribute("aria-pressed",String(selected));if(selected){b.setAttribute("aria-current","page");const section=sections.get(k);if(section)section.open=true;}else b.removeAttribute("aria-current");}}
@@ -37,7 +37,7 @@ export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministr
  }
  root.replaceChildren();
  section("Parc","group",categories.map((c,i)=>[c,categoryIcons[i]]),available("Parc"));
- section("Assistance","device",[["Tickets","device"]]);
+ section("Assistance","device",[["Tickets","device"],...extraAssistance.map(name=>[name,"group"])]);
  section("Administration","group",[["Utilisateurs","group"],["Lieux","panel"],["Bibliothèque de profils","device"],...extraAdministration.map(name=>[name,"device"])]);
  choose(active);return {select:choose,destroy:()=>root.replaceChildren()};
 }
@@ -226,9 +226,9 @@ export function mountParcView({root,parc,views={},administration,users,technical
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;
  const release=()=>{handle?.destroy?.();main.replaceChildren();};
  function show(id){if(!available("Parc")||!parc.detail(id)||handle?.canLeave?.()===false)return false;if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});return true;}
- function choose(name,confirmed=false){if(!available(name))return false;if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return false;}current=name;release();navigation.select(name);const section=name==="Tickets"?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
+ function choose(name,confirmed=false){if(!available(name))return false;if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return false;}current=name;release();navigation.select(name);const section=["Tickets","Techniciens"].includes(name)?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
  if(external.has(name)||extraAdministration.includes(name)){const mount=views[name];if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
  else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,category:name==="Parc"?null:name,onOpen:show});}return true;}
- const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration,available,initial});choose(initial);
+ const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration,extraAssistance:views.Techniciens?["Techniciens"]:[],available,initial});choose(initial);
  return {open:show,select:choose,destroy(){release();navigation.destroy();root.replaceChildren();}};
 }

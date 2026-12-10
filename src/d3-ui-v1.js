@@ -4,8 +4,8 @@ const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
 export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate}){
  let selected=null,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
  const ctx=()=>getContext(), name=id=>core.getActor(id)?.label??id??'Non attribué';
- const technicians=()=>core.listTechnicians().map(a=>({...a,label:a.label+' (N'+a.supportLevel+')'}));
- const ordinary=(id,t)=>technicians().some(a=>a.id===id)&&t?.escalation?.n2!==id;
+ const technicians=()=>{const list=core.listTechnicians();return list.map(a=>({...a,label:a.label+' (N'+a.supportLevel+')'+(list.some(b=>b.id!==a.id&&b.label===a.label&&b.supportLevel===a.supportLevel)?' · '+a.id:'')}));};
+ const ordinary=(id,t)=>{const a=core.getActor(id);return a?.active&&[1,2].includes(a.supportLevel)&&t?.escalation?.n2!==id;};
  let editors=[],running=false,alert,submitting;
  const drafts=new Set();
  const canLeave=()=>!drafts.size||window.confirm('Abandonner les modifications non enregistrées ?');
@@ -164,4 +164,33 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
  const unsubscribe=core.subscribe(()=>{if(!running&&!drafts.size)render();});
  render();
  return {render,canLeave,destroy(){unsubscribe();for(const editor of editors)editor.destroy();root.replaceChildren();root.classList.remove('d3','d3-home','d3-fiche');}};
+}
+
+
+// D11 : projection de consultation. Aucun état de disponibilité n'est stocké.
+export function mountD3Technicians(root,{core}){
+ const section=el('section');section.className='parc-block d3-technicians';
+ function render(){
+  const state=core.observe();
+  const people=core.listTechnicians().sort((a,b)=>a.label.localeCompare(b.label,'fr')||a.id.localeCompare(b.id));
+  const title=el('h2','Techniciens');
+  if(!people.length){section.replaceChildren(title,el('p','Aucun technicien actif.'));return;}
+  const surface=el('div');surface.className='parc-scroll';
+  const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
+  for(const label of ['Nom','Niveau','Disponibilité','Tickets affectés (non clôturés)']){
+   const cell=el('th',label);cell.scope='col';row.append(cell);
+  }
+  head.append(row);
+  for(const person of people){
+   const tr=el('tr');tr.dataset.userId=person.id;
+   const name=person.label+(people.some(a=>a.id!==person.id&&a.label===person.label)?' · '+person.id:'');
+   const count=state.tickets.filter(t=>t.status!=='Clôturé'&&t.assignee===person.id).length;
+   for(const value of [name,'Niveau '+person.supportLevel,core.isBusy(person.id)?'Occupé':'Disponible',String(count)])tr.append(el('td',value));
+   body.append(tr);
+  }
+  table.append(head,body);surface.append(table);section.replaceChildren(title,surface);
+ }
+ root.replaceChildren(section);
+ const unsubscribe=core.subscribe(render);render();
+ return {destroy(){unsubscribe();section.remove()}};
 }
