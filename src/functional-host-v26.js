@@ -129,7 +129,7 @@ export function createFunctionalHost({
    const levelChange = method === "updateUser" && Object.hasOwn(value,"supportLevel") && value.supportLevel !== before.supportLevel;
    const deactivation = method === "setActive" && value === false && before.active;
    if ((levelChange || deactivation) && current.tickets.hasOpenResponsibility(id)) {
-    throw Error("Technicien lié à un ticket non clôturé ou à une escalade active.");
+    throw Error((levelChange?"Modification du niveau impossible : ":"Désactivation impossible : ")+"technicien lié à un ticket non clôturé ou à une escalade active.");
    }
   }
   const result = current.users[method](...args);
@@ -175,6 +175,8 @@ export function createFunctionalHost({
   getActor: id => current.tickets.getActor(id),
   listTechnicians: () => current.tickets.listTechnicians(),
   hasOpenResponsibility: id => current.tickets.hasOpenResponsibility(id),
+  assignmentRoute: (id,destination) => current.tickets.assignmentRoute(id,destination,context()),
+  assignedCount: id => current.tickets.assignedCount(id),
   subscribe(listener) {
    let unsubscribe = current.tickets.subscribe(listener);
    const onReplace = ({type}) => {

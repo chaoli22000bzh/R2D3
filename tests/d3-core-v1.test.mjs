@@ -16,7 +16,7 @@ test('restore atomic, no replay, reset, isolation and immutable observations',()
 test('read-only adapters, homonyms, absent providers',()=>{const list=[{id:'u1',label:'Martin',secret:'x'},{id:'u2',label:'Martin'}];const a=createD3Adapters({users:{get:id=>list.find(x=>x.id===id),search:()=>list}});assert.equal(a.users.search('Martin').length,2);assert.equal(a.users.get('u1').secret,undefined);assert.equal(a.users.get('gone').available,false);assert.equal(a.assets.get('x').available,false);assert.equal(a.users.get(null),null)});
 
 test('scope mismatch refuses restoration without mutation',()=>{const a=setup({scope:'tp1/eleve1'}),b=setup({scope:'tp1/eleve2'});a.create();refuses(b.core,()=>b.core.restore(a.core.export()))});
-test('N1 occupation on restitution and N2 occupation on escalation',()=>{const {core,run,create}=setup();const a=create({assignee:'user-1'}),b=create({assignee:'user-1'}),c=create({assignee:'user-2'});run('start',{ticketId:a.id});run('escalate',{ticketId:a.id,n2:'user-3'});run('start',{ticketId:c.id},'user-2');refuses(core,()=>run('escalate',{ticketId:c.id,n2:'user-3'},'user-2'));run('start',{ticketId:b.id});refuses(core,()=>run('return',{ticketId:a.id},'user-3'));run('resolve',{ticketId:b.id});run('return',{ticketId:a.id},'user-3');assert.equal(core.isBusy('user-1'),true);assert.equal(core.isBusy('user-3'),false)});
+test('N1 occupation on restitution and N2 occupation on escalation',()=>{const {core,run,create}=setup();const a=create({assignee:'user-1',urgency:3,impact:3}),b=create({assignee:'user-1'}),c=create({assignee:'user-2'});run('start',{ticketId:a.id});run('escalate',{ticketId:a.id,n2:'user-3'});run('start',{ticketId:c.id},'user-2');refuses(core,()=>run('escalate',{ticketId:c.id,n2:'user-3'},'user-2'));run('start',{ticketId:b.id});const returned=run('return',{ticketId:a.id},'user-3');assert.equal(returned.status,'En attente');assert.equal(returned.waitReason,'Technicien indisponible');assert.equal(returned.assignee,'user-1');assert.equal(returned.priority,a.priority);assert.equal(returned.createdAt,a.createdAt);assert.equal(core.observe().tickets.find(x=>x.id===b.id).status,'En cours');assert.equal(core.isBusy('user-3'),false);assert.equal(core.isBusy('user-1'),true);refuses(core,()=>run('resume',{ticketId:a.id}));run('resolve',{ticketId:b.id});assert.equal(core.isBusy('user-1'),false);assert.equal(core.observe().tickets.find(x=>x.id===a.id).status,'En attente');run('resume',{ticketId:a.id});assert.equal(core.isBusy('user-1'),true)});
 test('impossible without external wait requires explicit closure',()=>{const {core,run,create}=setup({allowImpossible:true});const t=create({assignee:'user-1'}),p={ticketId:t.id};run('start',p);run('impossible',p);assert.equal(core.observe().tickets[0].status,'En cours');run('close',p);assert.equal(core.observe().tickets[0].status,'Clôturé')});
 test('host guard and authorization refuse without mutation',()=>{const {core,run,create}=setup({authorize:a=>a!=='assign',guard:a=>a!=='resolve'});const t=create({assignee:'user-1'});refuses(core,()=>run('assign',{ticketId:t.id,assignee:'user-2'}));run('start',{ticketId:t.id});refuses(core,()=>run('resolve',{ticketId:t.id}))});
 
@@ -73,4 +73,37 @@ test('V27 : refus explicite D3 V1 et références humaines historiques',()=>{
  assert.deepEqual(core.export(),saved);
  const bad=structuredClone(saved);bad.tickets[0].escalations[0].n2='ancienne-reference';
  refuses(core,()=>core.restore(bad));
+});
+
+test('V1.0.1 menu unique : affectation, escalade, transmission N2, restitution, compteur et historique',()=>{
+ const {core,run,create,users}=setup();
+ const t=create({urgency:2,impact:3}),p={ticketId:t.id},menu=(assignee,actorId='user-1')=>run('assign.menu',{...p,assignee},actorId);
+ menu('user-1');assert.equal(core.assignedCount('user-1'),1);assert.equal(core.isBusy('user-1'),false);
+ run('start',p);menu('user-3');assert.equal(core.assignedCount('user-1'),1);assert.equal(core.assignedCount('user-3'),0);
+ assert.equal(core.isBusy('user-3'),true);
+ refuses(core,()=>menu('user-2','user-3'));refuses(core,()=>menu('user-4','user-2'));refuses(core,()=>menu('user-3','user-3'));
+ menu('user-4','user-3');
+ const trans=core.observe().tickets[0];assert.equal(trans.assignee,'user-1');assert.equal(trans.escalation.n2,'user-4');assert.equal(trans.escalations[0].transferredTo,'user-4');assert.equal(core.assignedCount('user-3'),0);assert.equal(core.assignedCount('user-4'),0);assert.equal(core.isBusy('user-3'),false);assert.equal(core.isBusy('user-4'),true);
+ assert.equal(core.hasOpenResponsibility('user-3'),false);assert.equal(core.hasOpenResponsibility('user-4'),true);
+ users.setActive('user-3',false);core.restore(core.export());
+ menu('user-1','user-4');
+ const result=core.observe().tickets[0];assert.equal(result.assignee,'user-1');assert.equal(result.escalation,null);assert.equal(result.priority,t.priority);assert.equal(result.createdAt,t.createdAt);assert.equal(result.escalations.length,2);
+ assert.deepEqual(core.observe().events.filter(e=>['assign','escalate','return'].includes(e.action)).map(e=>[e.action,e.actor]),[['assign','user-1'],['escalate','user-1'],['escalate','user-3'],['return','user-4']]);
+ assert.equal(core.isBusy('user-1'),true);assert.equal(core.isBusy('user-4'),false);
+ run('resolve',p);run('close',p);assert.equal(core.assignedCount('user-1'),0);
+});
+test('V1.0.1 restitution résolue au titulaire occupé, tri et aucune reprise automatique',()=>{
+ const {core,run,create}=setup({allowN2Finish:true});
+ const first=create({assignee:'user-1',urgency:3,impact:3}),same=create({assignee:'user-1',urgency:3,impact:3}),mid=create({assignee:'user-1',urgency:2,impact:2}),low=create({assignee:'user-1',urgency:1,impact:1}),none=create({assignee:'user-1'});
+ run('start',{ticketId:first.id});run('escalate',{ticketId:first.id,n2:'user-3'});run('start',{ticketId:same.id});
+ run('resolve',{ticketId:first.id},'user-3');const ret=run('assign.menu',{ticketId:first.id,assignee:'user-1'},'user-3');
+ assert.equal(ret.status,'Résolu');assert.equal(ret.priority,first.priority);assert.equal(ret.createdAt,first.createdAt);assert.equal(core.isBusy('user-1'),true);assert.equal(core.isBusy('user-3'),false);
+ assert.deepEqual(core.list({sort:'priority',assignee:'user-1'}).map(x=>x.id),[first.id,same.id,mid.id,low.id,none.id]);
+ run('resolve',{ticketId:same.id});assert.equal(core.isBusy('user-1'),false);assert.equal(core.observe().tickets.find(x=>x.id===mid.id).status,'Nouveau');
+});
+test('V1.0.1 menu respecte autorisations et garde de l’opération réelle',()=>{
+ const {core,run,create}=setup({authorize:a=>a!=='escalate',guard:a=>a!=='return'});
+ const t=create({assignee:'user-1'});run('start',{ticketId:t.id});
+ refuses(core,()=>run('assign.menu',{ticketId:t.id,assignee:'user-3'}));
+ const x=setup({guard:a=>a!=='return'}),u=x.create({assignee:'user-1'});x.run('start',{ticketId:u.id});x.run('escalate',{ticketId:u.id,n2:'user-3'});refuses(x.core,()=>x.run('assign.menu',{ticketId:u.id,assignee:'user-1'},'user-3'));
 });

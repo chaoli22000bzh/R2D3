@@ -246,3 +246,17 @@ test("V27 : compétence, droits hôte et notifications restent distincts",()=>{
  assert.throws(()=>bank.users.updateUser(id,{supportLevel:1}),/non autorisée/);
  stop();
 });
+
+test("V1.0.1 A03 et A01 après transmission : seul le titulaire est compté, ancien N2 libéré",()=>{
+ let actorId="user-1";const bank=host({getContext:()=>({actorId,provenance:"student"})});
+ const {tickets,users}=bank;
+ const extra=users.addUser({firstName:"Lina",lastName:"Petit",supportLevel:2});
+ const t=tickets.command("create",{title:"Transmission",assignee:"user-1"}),p={ticketId:t.id};
+ tickets.command("start",p);tickets.command("assign.menu",{...p,assignee:"user-2"});
+ actorId="user-2";tickets.command("assign.menu",{...p,assignee:extra});
+ assert.equal(tickets.assignedCount("user-1"),1);assert.equal(tickets.assignedCount("user-2"),0);assert.equal(tickets.assignedCount(extra),0);
+ assert.equal(tickets.isBusy("user-2"),false);assert.equal(tickets.isBusy(extra),true);
+ assert.throws(()=>users.setActive(extra,false),/Désactivation impossible.*ticket non clôturé/);
+ assert.throws(()=>users.updateUser("user-1",{supportLevel:2}),/Modification du niveau impossible.*ticket non clôturé/);
+ users.setActive("user-2",false);const saved=bank.exportState();bank.restore(saved);assert.deepEqual(bank.exportState(),saved);
+});

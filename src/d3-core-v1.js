@@ -17,7 +17,31 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
  const tech=(id,min=1)=>{if(!eligible(actor(id),min))fail('Technicien invalide ou inactif');return id};
  const historicalTech=id=>{if(actor(id)?.kind!=='user')fail('Référence technicien invalide');};
  const openResponsibility=(s,id)=>s.tickets.some(t=>t.status!=='Clôturé'&&(t.assignee===id||t.escalation?.n2===id));
+ // One destination menu, with no authority of its own. Existing business permissions
+ // and the scenario guard are checked on the actual operation.
+ function assignmentRoute(ticketId,destination,ctx={}){
+  const t=state.tickets.find(x=>x.id===ticketId),who=actor(ctx.actorId);
+  if(!t||t.status==='Clôturé'||!who?.active)return null;
+  if(destination===active(t))return null;
+  if(t.escalation){
+   if(active(t)!==who.id||!['En cours','En attente','Résolu'].includes(t.status))return null;
+   if(destination===t.assignee)return {action:'return',payload:{ticketId}};
+   if(t.status==='En cours'&&eligible(actor(destination),2))return {action:'escalate',payload:{ticketId,n2:destination}};
+   return null;
+  }
+  if(!['Nouveau','En cours','En attente'].includes(t.status))return null;
+  if(destination==null)return t.status==='Nouveau'?{action:'assign',payload:{ticketId,assignee:null}}:null;
+  if(!eligible(actor(destination)))return null;
+  if(t.status==='En cours'&&active(t)===who.id&&eligible(who)&&eligible(actor(destination),2))
+   return {action:'escalate',payload:{ticketId,n2:destination}};
+  return {action:'assign',payload:{ticketId,assignee:destination}};
+ }
  function command(action,p={},ctx={}) {
+  if(action==='assign.menu'){
+   const route=assignmentRoute(p.ticketId,p.assignee??null,ctx);
+   if(!route)fail('Destination ou affectation impossible dans ce contexte');
+   return command(route.action,route.payload,ctx);
+  }
   const who=actor(ctx.actorId); if(!who||!who.active)fail('Acteur inconnu ou inactif'); if(!['actor','student','simulated','system'].includes(ctx.provenance??'actor'))fail('Provenance invalide');
   if(!authorize(action,copy(p),copy(ctx)))fail('Action non autorisée');
   if(!guard(action,copy(p),copy(ctx),copy(state)))fail('Condition du TP non remplie');
@@ -61,8 +85,14 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
     case 'start':status('Nouveau');current();available(who.id);t.startedAt=now;change('En cours');break;
     case 'wait':status('En cours');current();t.waitReason=required(p.reason);change('En attente');break;
     case 'resume':status('En attente');current();available(who.id);t.waitReason=null;t.issue=null;change('En cours');break;
-    case 'escalate':status('En cours');current();if(!eligible(who)||t.escalation||p.n2===who.id)fail('Escalade interdite');{const n2=tech(p.n2,2);available(n2);t.escalation={n1:who.id,n2,at:now,returnedAt:null};}break;
-    case 'return':status('En cours','En attente','Résolu');current();if(!t.escalation)fail('Aucune escalade');if(t.status==='En cours')available(t.escalation.n1);t.escalations.push({...t.escalation,returnedAt:now});t.escalation=null;break;
+    case 'escalate':status('En cours');current();if(!eligible(who)||p.n2===who.id||p.n2===t.assignee)fail('Escalade interdite');{
+     const n2=tech(p.n2,2);available(n2);
+     if(t.escalation)t.escalations.push({...t.escalation,transferredAt:now,transferredTo:n2});
+     t.escalation={n1:t.assignee,n2,at:now,returnedAt:null};
+    }break;
+    case 'return':status('En cours','En attente','Résolu');current();if(!t.escalation)fail('Aucune escalade');
+     if(t.status!=='Résolu'&&busy(s,t.assignee,t.id)){t.waitReason='Technicien indisponible';change('En attente');}
+     t.escalations.push({...t.escalation,returnedAt:now});t.escalation=null;break;
     case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:validateC2EditorContent(p.text,{required:true}),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
     case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');n.text=validateC2EditorContent(p.text,{required:true});n.modifiedAt=now;}break;
     case 'resolve':status('En cours');finish();t.issue='fixed';change('Résolu');break;
@@ -73,7 +103,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
    }
    t.updatedAt=now;
   }
-  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?{noteId:action==='note.add'?t.notes.at(-1).id:p.noteId}:copy(p)});
+  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?{noteId:action==='note.add'?t.notes.at(-1).id:p.noteId}:action==='return'?{...copy(p),assignee:t.assignee,...(t.status==='En attente'?{reason:t.waitReason}: {})}:copy(p)});
   state=s;emit();return t?copy(t):null;
  }
  function restore(raw){
@@ -97,7 +127,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
    for(const k of ['source','category'])if(t[k]!=null&&!s.catalogs[k].some(x=>x.id===t[k]))fail('Catalogue référencé absent');
    if(t.previous!=null&&!s.tickets.some(x=>x.id===t.previous&&x.id!==t.id&&x.status==='Clôturé'))fail('Lien invalide');
    if(t.escalation){tech(t.escalation.n1);tech(t.escalation.n2,2);if(t.escalation.n1!==t.assignee||t.escalation.n2===t.assignee||t.status==='Clôturé')fail('Escalade invalide')}
-   for(const e of t.escalations){historicalTech(e.n1);historicalTech(e.n2);if(e.n1===e.n2)fail('Escalade historique invalide');}
+   for(const e of t.escalations){historicalTech(e.n1);historicalTech(e.n2);if(e.n1===e.n2)fail('Escalade historique invalide');if(e.transferredTo!=null){historicalTech(e.transferredTo);if(e.transferredTo===e.n1||e.transferredTo===e.n2||!date(e.transferredAt))fail('Transmission historique invalide');}}
    for(const n of t.notes){unique(n.id,'N');if(!actor(n.author)||!date(n.createdAt)||!optionalDate(n.modifiedAt)||!provenance(n.provenance))fail('Suivi invalide');validateC2EditorContent(n.text,{required:true})}
    if(![null,'fixed','impossible'].includes(t.issue)||t.status==='Résolu'&&t.issue!=='fixed'||t.status==='Clôturé'&&!t.issue)fail('Issue invalide');
   }
@@ -112,7 +142,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
  }
  for(const entry of initialTickets)command('create',entry.payload,entry.context);
  const initial=copy(state);
- return {command,getActor:id=>{const a=actor(id);return a?copy(a):null},listTechnicians:()=>copy(actorSource.listTechnicians()),hasOpenResponsibility:id=>openResponsibility(state,id),observe:()=>copy(state),export:()=>copy(state),restore,reset:()=>{state=copy(initial);emit()},subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},isBusy:id=>busy(state,id),list:({sort='newest',status=null,assignee=null,query=''}={})=>{
+ return {command,getActor:id=>{const a=actor(id);return a?copy(a):null},listTechnicians:()=>copy(actorSource.listTechnicians()),hasOpenResponsibility:id=>openResponsibility(state,id),assignmentRoute,assignedCount:id=>state.tickets.filter(t=>t.status!=='Clôturé'&&t.assignee===id).length,observe:()=>copy(state),export:()=>copy(state),restore,reset:()=>{state=copy(initial);emit()},subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},isBusy:id=>busy(state,id),list:({sort='newest',status=null,assignee=null,query=''}={})=>{
  if(sort==='priority'&&!prioritySort)fail('Tri indisponible');
  return copy(state.tickets.filter(t=>(!status||t.status===status)&&(!assignee||t.assignee===assignee)&&(''+t.number+' '+t.title+' '+c2EditorPlainText(t.description)).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='priority'?(b.priority??0)-(a.priority??0)||a.createdAt.localeCompare(b.createdAt)||a.number-b.number:sort==='oldest'?a.createdAt.localeCompare(b.createdAt)||a.number-b.number:b.createdAt.localeCompare(a.createdAt)||b.number-a.number));
  }};

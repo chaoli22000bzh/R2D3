@@ -64,7 +64,7 @@ async function start() {
     "d3.create","d3.assign","d3.qualify","d3.start","d3.wait","d3.resume","d3.escalate","d3.return",
     "d3.note.add","d3.note.edit","d3.resolve","d3.impossible","d3.reject","d3.close"
    ].includes(action)) ||
-   (context.actorId===secondaryActorId && ["d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return"].includes(action)),
+   (context.actorId===secondaryActorId && ["d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return","d3.escalate"].includes(action)),
   initialUsers:{
    format:"r2d3-users",version:1,nextId:7,
    services:[{id:"service-1",name:"Support"}],

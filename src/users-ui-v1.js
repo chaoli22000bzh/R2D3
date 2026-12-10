@@ -3,8 +3,8 @@ import {accountReferenceKey as key} from "./users-core-v1.js";
 export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,openAgdlp,onNavigate}){
  const doc=root.ownerDocument;
  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n};
- const button=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=()=>guard(fn);return b};
- const guard=fn=>{try{notice.textContent="";fn()}catch(e){notice.textContent=e.message}};
+ const button=(label,fn,target)=>{const b=el("button",label);b.type="button";b.onclick=()=>guard(fn,target);return b};
+ const guard=(fn,target=notice)=>{try{notice.textContent="";target.textContent="";fn()}catch(e){target.textContent=e.message;if(target!==notice){target.focus();target.scrollIntoView({block:"nearest"});}}};
  const field=(label,input)=>{const l=el("label");input.setAttribute("aria-label",label);l.append(el("span",label),input);return l};
  const input=(value="",type="text")=>{const n=el("input");n.type=type;n.value=value;return n};
  let dirty=false;
@@ -55,12 +55,14 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   const c=checks("Comptes informatiques",cc,u.accountRefs,key,(x,ok)=>ok?x.label:x.engine+" / "+x.context+" / "+x.id+" (indisponible)");
   a.node.disabled=c.node.disabled=!can("users.associate");
   form.append(s.node,a.node,c.node);
-  const save=el("button","Enregistrer");save.type="submit";if(editable)form.append(save);
+  const errorNotice=()=>{const n=el("p");n.className="users-action-error";n.setAttribute("role","alert");n.tabIndex=-1;return n};
+  const saveError=errorNotice(),statusError=errorNotice();
+  const save=el("button","Enregistrer");save.type="submit";if(editable)form.append(save,saveError);
   else for(const control of form.querySelectorAll("input,select,button,fieldset"))control.disabled=true;
   form.append(button("Annuler",()=>{dirty=false;panel.replaceChildren();onNavigate?.(null)}));
-  form.onsubmit=e=>{e.preventDefault();if(pending)return;guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{supportLevel:Number(support.value),photo,serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."})};
+  form.onsubmit=e=>{e.preventDefault();if(pending)return;guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{supportLevel:Number(support.value),photo,serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."},saveError)};
   panel.replaceChildren(el("h3",id?"Fiche utilisateur":"Nouvel utilisateur"),form);
-  if(id){if(can("users.setActive",id))panel.append(button(u.active?"Désactiver":"Réactiver",()=>{if(!canLeave())return;engine.setActive(id,!u.active);refresh();edit(id);notice.textContent="Statut modifié."}));
+  if(id){if(can("users.setActive",id))panel.append(button(u.active?"Désactiver":"Réactiver",()=>{if(!canLeave())return;engine.setActive(id,!u.active);refresh();edit(id);notice.textContent="Statut modifié."},statusError),statusError);
    if(openAsset)for(const id of u.assetIds){
     const asset=aa.find(a=>a.id===id);
     if(asset)panel.append(button("Ouvrir "+asset.label,()=>openAsset(id)));

@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/techniciens-v27-chromium.yml'
       - 'tests/browser-convergence-v26.mjs'
+      - 'src/**'
+      - 'recette-convergence-fonctionnelle-v26/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,26 +16,22 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: 4d538f8d6c06bc42be4e58d8377e1449425342e9
-          path: published
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Installer Playwright (Chrome préinstallé)
         run: npm install --no-save --package-lock=false --fetch-retries=1 --fetch-timeout=90000 playwright@1.58.2
-      - name: Servir le snapshot versionné publié
+      - name: Servir le banc candidat V1.0.1
         run: |
-          python3 -m http.server 8766 --bind 127.0.0.1 --directory published > /tmp/techniciens-http.log 2>&1 &
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory . > /tmp/techniciens-http.log 2>&1 &
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8766/recette-techniciens-v27/v1.0.0/recette-convergence-fonctionnelle-v26/ > /dev/null; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html > /dev/null; then exit 0; fi
             sleep 1
           done
           exit 1
       - name: Recette complète PC clair et smartphone sombre
         env:
-          CONVERGENCE_URL: http://127.0.0.1:8766/recette-techniciens-v27/v1.0.0/recette-convergence-fonctionnelle-v26/
+          CONVERGENCE_URL: http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html
         run: |
           export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
           test -x "$CHROMIUM_PATH"
