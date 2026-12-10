@@ -27,7 +27,7 @@ const button = (text, handler) => {
  control.onclick = handler;
  return control;
 };
-const primaryActorId="user-4", secondaryActorId="user-5";
+const primaryActorId="user-4", secondaryActorId="user-5", ordinaryN2Id="user-6";
 const role = get("demo-role");
 const theme = get("demo-theme");
 const media = matchMedia("(prefers-color-scheme: dark)");
@@ -58,17 +58,22 @@ async function start() {
   scope:{studentId:"eleve-recette",tpId:"convergence-fonctionnelle-v26"},
   clock:()=>new Date().toISOString(),
   getContext:()=>({actorId,provenance:"student",identitySessionId:actorId===primaryActorId?"session-1":null}),
-  can:(action,_target,context)=>context.actorId===primaryActorId || [
-   "d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return"
-  ].includes(action),
+  // Les droits sont propres au scénario et non déduits de la compétence Users.
+  can:(action,_target,context)=>context.actorId===primaryActorId ||
+   (context.actorId===ordinaryN2Id && [
+    "d3.create","d3.assign","d3.qualify","d3.start","d3.wait","d3.resume","d3.escalate","d3.return",
+    "d3.note.add","d3.note.edit","d3.resolve","d3.impossible","d3.reject","d3.close"
+   ].includes(action)) ||
+   (context.actorId===secondaryActorId && ["d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return"].includes(action)),
   initialUsers:{
-   format:"r2d3-users",version:1,nextId:6,
+   format:"r2d3-users",version:1,nextId:7,
    services:[{id:"service-1",name:"Support"}],
    users:[
     {id:"user-2",firstName:"Julie",lastName:"Bernard",email:"julie@example.test",active:true,serviceIds:["service-1"],assetIds:[pc.id],accountRefs:[{engine:"identity-access",context:"domain-1",id:"account-2"}]},
     {id:"user-3",firstName:"Julie",lastName:"Bernard",email:"julie.accueil@example.test",active:true,serviceIds:[],assetIds:[mobile.id],accountRefs:[]},
     {id:primaryActorId,firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
-    {id:secondaryActorId,firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]}
+    {id:secondaryActorId,firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
+    {id:ordinaryN2Id,firstName:"Lina",lastName:"Petit",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]}
    ]
   },
   d3:{...d3,initialTickets:[

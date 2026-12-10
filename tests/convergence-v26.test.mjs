@@ -8,13 +8,16 @@ import {makeParcScenario,makeConvergenceScenario} from "../recette-convergence-f
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
 
 const scope={studentId:"eleve-1",tpId:"tp-1"};
-const actors=[{id:"n1",role:"N1"},{id:"n2",role:"N2"}];
+const initialUsers={format:"r2d3-users",version:1,nextId:3,services:[],users:[
+ {id:"user-1",firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:[],assetIds:[],accountRefs:[]},
+ {id:"user-2",firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:[],assetIds:[],accountRefs:[]}
+]};
 const identityTemplate=JSON.parse(readFileSync(new URL("../vendor/identity-access-v1/cybernet.json",import.meta.url)));
 const host=(options={})=>createFunctionalHost({
  scenario:makeParcScenario(),scope,
  clock:()=> "2026-12-07T18:00:00Z",
- getContext:()=>({actorId:"n1",provenance:"student",step:"diagnostic"}),
- can:()=>true,d3:{actors,prioritySort:true},...options
+ getContext:()=>({actorId:"user-1",provenance:"student",step:"diagnostic"}),
+ can:()=>true,initialUsers,d3:{prioritySort:true},...options
 });
 const asset=(bank,name)=>bank.parc.rows().find(row=>row.name===name);
 const send=(bank,id,type,targetId,params={})=>bank.assembly.dispatch({commandVersion:1,id,type,targetId,params});
@@ -113,23 +116,23 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
   assert.deepEqual(other.tickets.observe().tickets,[]);
  }
  bank.reset();
- assert.deepEqual(bank.users.listUsers(),[]);
+ assert.deepEqual(bank.users.listUsers().map(u=>u.id),["user-1","user-2"]);
  bank.restore(saved);
  assert.equal(bank.tickets.observe().tickets[0].id,ticket.id);
  assert.equal(bank.tickets.observe().tickets[0].description,"Texte ancien");
  assert.equal(ticks,1);
  const missing=structuredClone(saved);
- missing.users.users[0].assetIds.push("ancien-identifiant");
+ missing.users.users.find(u=>u.id===user).assetIds.push("ancien-identifiant");
  bank.restore(missing);
  assert.deepEqual(bank.users.getUser(user).assetIds,["ancien-identifiant"]);
  assert.equal(bank.adapters.assets.get("ancien-identifiant").available,false);
  delete missing.users;
  delete missing.d3;
  bank.restore(missing);
- assert.deepEqual(bank.users.listUsers(),[]);
+ assert.deepEqual(bank.users.listUsers().map(u=>u.id),["user-1","user-2"]);
  assert.deepEqual(bank.tickets.observe().tickets,[]);
  bank.restore(saved.assembly);
- assert.deepEqual(bank.users.listUsers(),[]);
+ assert.deepEqual(bank.users.listUsers().map(u=>u.id),["user-1","user-2"]);
  assert.equal(ticks,1);
  assert.throws(()=>host({scope:{studentId:"",tpId:"tp-1"}}),/obligatoire/);
 });
@@ -138,7 +141,7 @@ test("compte qualifié, AGDLP sur session réelle et contrôle des habilitations
  let session="session-1";
  const bank=host({
   scenario:makeConvergenceScenario(identityTemplate),identityModule,resolveSmbCredential:()=>null,
-  getContext:()=>({actorId:"n1",provenance:"student",identitySessionId:session}),
+  getContext:()=>({actorId:"user-1",provenance:"student",identitySessionId:session}),
   can:action=>action!=="asset.remove"&&action!=="save.reset"
  });
  const locals=bank.users.listAccounts().filter(a=>a.login==="Administrateur");
@@ -170,17 +173,17 @@ test("compte qualifié, AGDLP sur session réelle et contrôle des habilitations
 });
 
 test("Delta Quill conservé et inclus dans le texte de recherche, droits et provenance des suivis",()=>{
- let person="n1";
+ let person="user-1";
  const bank=host({getContext:()=>({actorId:person,provenance:"student",step:"verification"})});
  const delta={ops:[{insert:"Résultat",attributes:{bold:true}},{insert:" voir la référence",attributes:{link:"https://example.test"}},{insert:"\n"}]};
- const ticket=bank.tickets.command("create",{title:"Poste",assignee:"n1",description:delta});
+ const ticket=bank.tickets.command("create",{title:"Poste",assignee:"user-1",description:delta});
  bank.tickets.command("start",{ticketId:ticket.id});
  const note=bank.tickets.command("note.add",{ticketId:ticket.id,text:delta}).notes[0];
- bank.tickets.command("escalate",{ticketId:ticket.id,n2:"n2"});
- person="n2";
+ bank.tickets.command("escalate",{ticketId:ticket.id,n2:"user-2"});
+ person="user-2";
  assert.throws(()=>bank.tickets.command("note.edit",{ticketId:ticket.id,noteId:note.id,text:"Autre auteur"}),/non modifiable/);
  bank.tickets.command("return",{ticketId:ticket.id});
- person="n1";
+ person="user-1";
  const unsafe={ops:[{insert:"lien",attributes:{link:"javascript:alert(1)"}}]};
  assert.throws(()=>bank.tickets.command("note.edit",{ticketId:ticket.id,noteId:note.id,text:unsafe}),/mise en forme/i);
  bank.restore(bank.exportState());
@@ -188,6 +191,58 @@ test("Delta Quill conservé et inclus dans le texte de recherche, droits et prov
  assert.equal(bank.tickets.list({query:"Résultat"}).length,1);
  assert.deepEqual(result.description,delta);
  assert.deepEqual(result.notes[0].text,delta);
- assert.equal(result.notes[0].author,"n1");
+ assert.equal(result.notes[0].author,"user-1");
  assert.equal(result.notes[0].provenance,"student");
+});
+
+
+test("V27 A01 : interdire niveau ou désactivation sur attribution non clôturée et escalade active",()=>{
+ let actorId="user-1";
+ const bank=host({getContext:()=>({actorId,provenance:"student"})});
+ const {users,tickets}=bank;
+ const extra=users.addUser({firstName:"Lina",lastName:"Petit",supportLevel:2});
+ const t=tickets.command("create",{title:"Assistance",assignee:"user-1"}),p={ticketId:t.id};
+ const refuses=fn=>{const before=bank.exportState();assert.throws(fn,/ticket non clôturé|escalade active/);assert.deepEqual(bank.exportState(),before)};
+ const block=id=>{refuses(()=>users.updateUser(id,{supportLevel:0}));refuses(()=>users.setActive(id,false))};
+ assert.equal(tickets.isBusy("user-1"),false);
+ refuses(()=>users.updateUser("user-1",{supportLevel:2}));
+ block("user-1");
+ users.updateUser("user-1",{supportLevel:1,phone:"123"});
+ tickets.command("start",p);
+ tickets.command("wait",{...p,reason:"Pièce attendue"});block("user-1");
+ tickets.command("resume",p);
+ tickets.command("escalate",{...p,n2:extra});
+ block("user-1");block(extra);
+ assert.equal(tickets.isBusy("user-1"),false);assert.equal(tickets.isBusy(extra),true);
+ actorId=extra;tickets.command("return",p);
+ users.updateUser(extra,{supportLevel:1});
+ assert.equal(tickets.getActor(extra).supportLevel,1);
+ actorId="user-1";tickets.command("resolve",p);block("user-1");
+ tickets.command("close",p);
+ users.updateUser("user-1",{supportLevel:2});
+ users.setActive("user-1",false);
+ assert.equal(tickets.hasOpenResponsibility("user-1"),false);
+ assert.equal(tickets.listTechnicians().some(a=>a.id==="user-1"),false);
+ const saved=bank.exportState();bank.restore(saved);
+ assert.deepEqual(bank.exportState(),saved);
+ assert.equal(tickets.observe().tickets[0].assignee,"user-1");
+ assert.equal(tickets.observe().tickets[0].escalations[0].n2,extra);
+ const old=structuredClone(saved);old.d3.version=1;
+ assert.throws(()=>bank.restore(old),/D3 incompatible/);
+ assert.deepEqual(bank.exportState(),saved);
+ const invalid=structuredClone(saved);invalid.d3.tickets[0].assignee="n1";
+ assert.throws(()=>bank.restore(invalid),/Référence technicien invalide/);
+ assert.deepEqual(bank.exportState(),saved);
+});
+test("V27 : compétence, droits hôte et notifications restent distincts",()=>{
+ let actorId="user-1";
+ const bank=host({getContext:()=>({actorId,provenance:"student"}),can:(action,_target,ctx)=>ctx.actorId==="user-1"||action==="save.export"});
+ let notices=0;const stop=bank.tickets.subscribe(()=>notices++);
+ const id=bank.users.addUser({firstName:"Sam",lastName:"Durand",supportLevel:2});
+ assert.ok(notices>0);
+ assert.ok(bank.tickets.listTechnicians().some(a=>a.id===id));
+ actorId=id;
+ assert.throws(()=>bank.tickets.command("create",{title:"Interdit",assignee:id}),/non autorisée/);
+ assert.throws(()=>bank.users.updateUser(id,{supportLevel:1}),/non autorisée/);
+ stop();
 });
