@@ -1,0 +1,196 @@
+import {statuses,priority} from './d3-core-v1.js';
+const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
+const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
+export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate}){
+ let selected=null,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
+ const ctx=()=>getContext(), name=id=>core.getActor(id)?.label??id??'Non attribué';
+ const technicians=()=>{const list=core.listTechnicians();return list.map(a=>({...a,label:a.label+' (N'+a.supportLevel+')'+(list.some(b=>b.id!==a.id&&b.label===a.label&&b.supportLevel===a.supportLevel)?' · '+a.id:'')}));};
+ const ordinary=(id,t)=>{const a=core.getActor(id);return a?.active&&[1,2].includes(a.supportLevel)&&t?.escalation?.n2!==id;};
+ let editors=[],running=false,alert,submitting;
+ const drafts=new Set();
+ const canLeave=()=>!drafts.size||window.confirm('Abandonner les modifications non enregistrées ?');
+ const report=e=>{error=e.message;alert.textContent=error;};
+ const run=(action,p={})=>{
+  if([...drafts].some(form=>form!==submitting)&&!canLeave())return;
+  running=true;
+  try {
+   const t=core.command(action,p,ctx());
+   if(t){selected=t.id;creating=false;}
+   error='';render();
+  } catch(e) { report(e); }
+  finally { running=false; }
+ };
+ const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b};
+ const field=(parent,label,input)=>{const l=el('label');l.append(el('span',label),input);parent.append(l);return input};
+ const input=(value='',multiline=false)=>{const n=el(multiline?'textarea':'input');n.value=value??'';return n};
+ function rich(parent,label,value='',readOnly=false){
+  if(!mountEditor){
+   const text=typeof value==='string'?value:value.ops.map(op=>typeof op.insert==='string'?op.insert:'[Image]').join('');
+   if(readOnly){parent.append(el('p',text));return;}
+   const ctrl=field(parent,label,input(text,true));return ()=>ctrl.value;
+  }
+  const box=el('div');box.className='d3-rich';
+  if(!readOnly)box.append(el('span',label));
+  const target=el('div');box.append(target);parent.append(box);
+  const handle=mountEditor({root:target,value,label,readOnly,onChange:()=>{const form=target.closest('form');if(form)drafts.add(form);}});
+  editors.push(handle);
+  return ()=>handle.getValue();
+ }
+ const select=(options,value)=>{const s=el('select');for(const [v,l] of options){const o=el('option',l);o.value=v??'';s.append(o)}s.value=value??'';return s};
+ const form=(parent,title,submit)=>{
+  const f=el('form');f.oninput=()=>drafts.add(f);
+  if(title)f.append(el('h3',title));
+  f.onsubmit=e=>{e.preventDefault();submitting=f;try{submit(f);}catch(error){report(error);}finally{submitting=null;}};
+  parent.append(f);return f;
+ };
+ const submit=(f,label)=>{const b=el('button',label);b.type='submit';f.append(b)};
+ const opt=(items)=>[['','Non renseigné'],...items.map(x=>[x.id,x.label])];
+ const showDate=d=>d?new Date(d).toLocaleString('fr-FR'):'';
+ const action=(parent,label,a,p={})=>{if(canAct(a,p,ctx()))parent.append(button(label,()=>run(a,p)))};
+ function render(){
+  for(const editor of editors)editor.destroy();editors=[];drafts.clear();
+  const state=core.observe(), t=state.tickets.find(x=>x.id===selected), who=ctx().actorId;
+  root.replaceChildren();root.classList.add('d3');root.classList.toggle('d3-home',!t);root.classList.toggle('d3-fiche',!!t);
+  root.append(el('h1','Gestion des incidents'));
+  onNavigate?.(t?'#'+t.number+' '+t.title:null);
+  alert=el('p',error);alert.setAttribute('role','alert');root.append(alert);
+  const catalogLabel=(kind,id)=>state.catalogs[kind].find(x=>x.id===id)?.label??'Non renseigné';
+  const refLabel=(adapter,id)=>{const x=adapter.get(id);return x?(x.available?x.label:'Référence indisponible ('+x.id+')'):'Non renseigné'};
+  if(!t){
+   const counters=el('div');counters.className='d3-counters';root.append(counters);
+   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',()=>{if(canLeave()){filter=value;delete columnFilters.status;render()}});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>!value||x.status===value).length)));counters.append(b)}
+   const toolbar=el('div');toolbar.className='d3-toolbar';root.append(toolbar);
+   const search=field(toolbar,'Rechercher',input(query));search.oninput=()=>{query=search.value;renderRows()};
+   if(canAct('create',{},ctx())){const add=button('＋ Ajouter',()=>{if(canLeave()){creating=!creating;render()}});add.className='d3-add';toolbar.append(add)}
+   const toggle=button(filtersOpen?'Masquer les filtres':'Filtres par colonne',()=>{filtersOpen=!filtersOpen;filters.hidden=!filtersOpen;toggle.textContent=filtersOpen?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(filtersOpen))});toggle.setAttribute('aria-expanded',String(filtersOpen));toolbar.append(toggle);
+   toolbar.append(button('Effacer les filtres',()=>{if(canLeave()){query='';filter='';columnFilters={};render()}}));
+   if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc(),source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=rich(f,'Signalement');const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien',select(opt(technicians())));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
+   const columns=[['number','N°',x=>String(x.number),x=>x.number],['title','Titre',x=>x.title],['status','État',x=>x.status],['updatedAt','Dernière modification',x=>showDate(x.updatedAt),x=>x.updatedAt],['createdAt','Date d’ouverture',x=>showDate(x.createdAt),x=>x.createdAt],['priority','Priorité',x=>priorities[x.priority??0],x=>x.priority??0],['requester','Demandeur',x=>refLabel(adapters.users,x.requester)],['assignee','Technicien',x=>name(x.escalation?.n2??x.assignee)],['category','Catégorie',x=>catalogLabel('category',x.category)]];
+   const wrap=el('div');wrap.className='d3-table-wrap';root.append(wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
+   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),()=>{if(canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
+   const normalize=x=>String(x??'').toLocaleLowerCase('fr');
+   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,()=>{if(canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
+   renderRows();
+  }else{
+   const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
+   const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
+   const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',()=>{if(canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
+   const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
+   const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=ordinary(who,t);
+   detail.append(el('h3','Historique du ticket'));
+   const timeline=el('div');timeline.className='d3-timeline';detail.append(timeline);
+   const initial=state.events.find(e=>e.ticketId===t.id&&e.action==='create')?.details;
+   const editable=!closed&&n1&&canAct('qualify',p,ctx());
+   const entries=[{at:t.createdAt,order:0,label:'Signalement initial',author:name(t.creator),text:catalogLabel('source',initial?.source??t.source),initial:true}];
+   const eventLabels={assign:'Affectation',start:'Prise en charge',wait:'Mise en attente',resume:'Reprise',escalate:'Transmission N2',return:'Restitution N1',resolve:'Le problème est réglé',impossible:'Je ne peux pas régler le problème',reject:'La panne persiste',close:'Clôture'};
+   for(const e of state.events.filter(e=>e.ticketId===t.id&&eventLabels[e.action]))entries.push({at:e.at,order:e.revision,label:eventLabels[e.action],author:name(e.actor),text:e.action==='assign'?name(e.details?.assignee):e.action==='escalate'?name(e.details?.n2):e.details?.reason??'',provenance:e.provenance});
+   for(const n of t.notes){const event=state.events.find(e=>e.action==='note.add'&&e.details?.noteId===n.id);entries.push({at:n.createdAt,order:event?.revision??0,label:'Suivi',author:name(n.author),text:n.text,provenance:n.provenance,note:n})}
+   for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){
+    const article=el('article');article.className='d3-history-item'+(item.initial?' d3-history-initial':item.note?' d3-history-note':' d3-history-event');
+    const header=el('div');header.className='d3-history-header';const label=el('strong'),mark=el('span',item.initial?'▤':item.note?'✎':'•');mark.setAttribute('aria-hidden','true');label.append(mark,document.createTextNode(item.label));header.append(label,el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')));article.append(header);
+    if(item.text)rich(article,'Suivi',item.text,true);timeline.append(article);
+    if(item.initial){
+     if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc()}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=rich(f,'Description',t.description);title.required=true;submit(f,'Enregistrer le signalement')}
+     else if(t.description)rich(article,'Description',t.description,true);
+    }
+    const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));
+    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const v=rich(f,'Suivi',n.text);submit(f,'Enregistrer la modification')}
+   }
+   if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,()=>{if(canLeave()){selected=old.id;render()}}))}
+   const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
+   const actorsPanel=panel('♟','Acteurs'),assetPanel=panel('▣','Élément du parc'),qualPanel=panel('☷','Qualification');
+   const mayAssign=!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx());
+   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(technicians()),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(iconButton("M’attribuer le ticket",'＋','primary',()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
+   if(t.escalation)actorsPanel.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
+   const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible ('+x.id+')':'Non renseigné');
+   // The editable selection is kept in the component; the search text is never an ID.
+   function picker(parent,label,adapter,id,lookup,onPick){
+    const box=el('div');box.className='d3-picker';parent.append(box);const caption=el('span',label);caption.className='d3-picker-label';box.append(caption);
+    const chosen=button(refText(adapter.get(id))+' ▾',()=>{popup.hidden=!popup.hidden;chosen.setAttribute('aria-expanded',String(!popup.hidden));if(!popup.hidden){refresh();q.focus()}});chosen.className='d3-picker-choice';chosen.setAttribute('aria-expanded','false');chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));box.append(chosen);
+    const popup=el('div');popup.className='d3-picker-popup';popup.hidden=true;box.append(popup);
+    const q=input();q.placeholder='Rechercher…';q.setAttribute('aria-label','Rechercher '+label.toLowerCase());const results=el('div');results.className='d3-picker-results';popup.append(q,results);
+    let value=id??null;
+    function refresh(){results.replaceChildren();const items=lookup(q.value);const option=(text,id)=>{const b=button(text,()=>{value=id;chosen.textContent=refText(adapter.get(id))+' ▾';chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));popup.hidden=true;chosen.setAttribute('aria-expanded','false');onPick?.(id);if(chosen.isConnected)chosen.focus()});b.setAttribute('aria-pressed',String(value===id));results.append(b)};option('Non renseigné',null);for(const x of items)option(refText(x),x.id);if(!items.length)results.append(el('small','Aucun résultat'));if(value&&!items.some(x=>x.id===value))results.append(el('small','Sélection actuelle hors résultats'))}
+    q.oninput=refresh;box.onkeydown=e=>{if(e.key==='Escape'){popup.hidden=true;chosen.setAttribute('aria-expanded','false');chosen.focus()}};
+    return {get value(){return value},refresh};
+   }
+   if(editable){
+    const requester=picker(actorsPanel,'Demandeur',adapters.users,t.requester,q=>adapters.users.search(q),id=>run('qualify',{...p,requester:id}));
+    const mode=field(assetPanel,'Périmètre',select([['user','Éléments du demandeur'],['all','Tous les éléments']],assetMode));
+    if(!adapters.assets.supportsUserAssets)assetPanel.append(el('small','Association au demandeur non disponible dans ce scénario.'));
+    const asset=picker(assetPanel,'Équipement',adapters.assets,t.asset,q=>mode.value==='user'?adapters.assets.searchByUser(requester.value,q):adapters.assets.search(q),id=>run('qualify',{...p,asset:id}));
+    mode.onchange=()=>{assetMode=mode.value;asset.refresh()};
+    const f=form(qualPanel,'',()=>run('qualify',{...p,source:source.value||null,type:type.value||null,category:cat.value||null,urgency:urg.value?Number(urg.value):null,impact:imp.value?Number(imp.value):null}));f.className='d3-qualification-form';
+    const pair=()=>{const row=el('div');row.className='d3-field-pair';f.append(row);return row};
+    const first=pair(),source=field(first,'Source',select(opt(state.catalogs.source),t.source)),type=field(first,'Type',select([['','Non renseigné'],['Incident','Incident'],['Demande','Demande']],t.type)),cat=field(f,'Catégorie',select(opt(state.catalogs.category),t.category));
+    const second=pair(),urg=field(second,'Urgence',select([['','Non renseignée'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],t.urgency)),imp=field(second,'Impact',select([['','Non renseigné'],[1,'Limité'],[2,'Important'],[3,'Général']],t.impact));
+    const pr=el('p');pr.className='d3-priority-display';f.append(pr);const preview=()=>{const value=urg.value&&imp.value?priority(Number(urg.value),Number(imp.value)):0;pr.replaceChildren(document.createTextNode('Priorité calculée : '),chip(priorities[value],'d3-priority-'+value))};urg.onchange=preview;imp.onchange=preview;preview();submit(f,'Enregistrer');
+   }else{
+    actorsPanel.append(el('p','Demandeur : '+refText(adapters.users.get(t.requester))));
+    assetPanel.append(el('p',refText(adapters.assets.get(t.asset))));
+    const row=(parent,items)=>{const box=el('div');box.className='d3-field-pair';for(const [label,value] of items){const p=el('p');p.append(el('strong',label),el('span',value));box.append(p)}parent.append(box)};
+    row(qualPanel,[['Source',catalogLabel('source',t.source)],['Type',t.type??'Non renseigné']]);qualPanel.append(el('p','Catégorie : '+catalogLabel('category',t.category)));row(qualPanel,[['Urgence',['Non renseignée','Faible','Moyenne','Élevée'][t.urgency??0]],['Impact',['Non renseigné','Limité','Important','Général'][t.impact??0]]]);const pr=el('p');pr.append(document.createTextNode('Priorité calculée : '),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));qualPanel.append(pr);
+   }
+   const actions=el('div');actions.className='d3-actions d3-treatment';detail.append(actions);
+   const bar=el('div');bar.className='d3-treatment-bar';actions.append(bar);const extra=el('div');extra.className='d3-treatment-extra';actions.append(extra);
+   let opened=null,activeToggle=null;
+   const direct=(label,symbol,kind,a)=>{if(canAct(a,p,ctx()))bar.append(iconButton(label,symbol,kind,()=>run(a,p)))};
+   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,()=>{const was=opened===a;const previousForm=extra.querySelector('form');if(previousForm&&drafts.has(previousForm)&&!canLeave())return;drafts.delete(previousForm);extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
+   const cancel=f=>f.append(button('Annuler',()=>{drafts.delete(f);extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
+   if(current&&!closed){
+    if(t.status==='Nouveau')direct('Prendre en charge','▶','primary','start');
+    if(t.status==='En attente')direct('Reprendre','▶','primary','resume');
+    if(t.status==='En cours'){
+     reveal('Mettre en attente','Ⅱ','warning','wait',parent=>{const f=form(parent,'Interrompre',()=>run('wait',{...p,reason:reason.value}));const reason=field(f,'Motif',input());reason.required=true;submit(f,'Mettre en attente');cancel(f)});
+     if(n1&&!t.escalation)reveal('Escalade','↑','accent','escalate',parent=>{const f=form(parent,'Escalade',()=>run('escalate',{...p,n2:n2.value}));const n2=field(f,'Technicien N2',select(opt(technicians().filter(a=>a.supportLevel===2&&a.id!==who))));n2.required=true;submit(f,'Transmettre');cancel(f)});
+     if(n1||allowN2Finish){direct('Le problème est réglé','✓','success','resolve');if(allowImpossible)reveal('Je ne peux pas régler le problème','!','danger','impossible',parent=>{const f=form(parent,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème');cancel(f)})}
+    }
+    if(t.escalation&&['En cours','En attente','Résolu'].includes(t.status))direct('Restituer au N1','↩','accent','return');
+    if((n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))direct('Clôturer','■','neutral','close');
+   }
+   if(t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
+   if(!bar.children.length)actions.remove();
+   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v()}));f.className='d3-note-add';const v=rich(f,'Suivi');submit(f,'Ajouter un suivi')}
+
+  }
+  if(!t&&['catalog.add','catalog.rename','catalog.remove','catalog.move'].some(a=>canAct(a,{},ctx()))){const catalogs=el('details');catalogs.className='d3-catalogs';catalogs.open=catalogsOpen;catalogs.ontoggle=()=>{catalogsOpen=catalogs.open};catalogs.append(el('summary','Catalogues'));root.append(catalogs);
+   const groups=el('div');groups.className='d3-catalog-groups';catalogs.append(groups);
+   for(const kind of ['source','category']){const group=el('section');group.append(el('h3',kind==='source'?'Sources':'Catégories'));groups.append(group);
+    if(canAct('catalog.add',{kind},ctx())){const f=form(group,'',()=>run('catalog.add',{kind,label:v.value}));f.className='d3-catalog-row';const v=input();v.placeholder='Nouveau libellé';v.setAttribute('aria-label','Nouveau libellé '+kind);v.required=true;f.append(v);submit(f,'Ajouter')}
+    state.catalogs[kind].forEach((x,index)=>{const f=form(group,'',()=>run('catalog.rename',{kind,id:x.id,label:v.value}));f.className='d3-catalog-row';const v=input(x.label);v.setAttribute('aria-label','Libellé '+x.label);v.required=true;v.style.width=Math.max(12,Math.min(28,x.label.length+3))+'ch';f.append(v);if(canAct('catalog.rename',{kind,id:x.id},ctx()))submit(f,'Renommer');else v.readOnly=true;action(f,'Retirer','catalog.remove',{kind,id:x.id});if(index>0)action(f,'Monter','catalog.move',{kind,id:x.id,index:index-1});});
+   }
+  }
+ }
+ const unsubscribe=core.subscribe(()=>{if(!running&&!drafts.size)render();});
+ render();
+ return {render,canLeave,destroy(){unsubscribe();for(const editor of editors)editor.destroy();root.replaceChildren();root.classList.remove('d3','d3-home','d3-fiche');}};
+}
+
+
+// D11 : projection de consultation. Aucun état de disponibilité n'est stocké.
+export function mountD3Technicians(root,{core}){
+ const section=el('section');section.className='parc-block d3-technicians';
+ function render(){
+  const state=core.observe();
+  const people=core.listTechnicians().sort((a,b)=>a.label.localeCompare(b.label,'fr')||a.id.localeCompare(b.id));
+  const title=el('h2','Techniciens');
+  if(!people.length){section.replaceChildren(title,el('p','Aucun technicien actif.'));return;}
+  const surface=el('div');surface.className='parc-scroll';
+  const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
+  for(const label of ['Nom','Niveau','Disponibilité','Tickets affectés (non clôturés)']){
+   const cell=el('th',label);cell.scope='col';row.append(cell);
+  }
+  head.append(row);
+  for(const person of people){
+   const tr=el('tr');tr.dataset.userId=person.id;
+   const name=person.label+(people.some(a=>a.id!==person.id&&a.label===person.label)?' · '+person.id:'');
+   const count=state.tickets.filter(t=>t.status!=='Clôturé'&&t.assignee===person.id).length;
+   for(const value of [name,'Niveau '+person.supportLevel,core.isBusy(person.id)?'Occupé':'Disponible',String(count)])tr.append(el('td',value));
+   body.append(tr);
+  }
+  table.append(head,body);surface.append(table);section.replaceChildren(title,surface);
+ }
+ root.replaceChildren(section);
+ const unsubscribe=core.subscribe(render);render();
+ return {destroy(){unsubscribe();section.remove()}};
+}
