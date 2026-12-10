@@ -3,6 +3,7 @@ import {createParc} from "./parc-core-v1.js";
 import {createUsers} from "./users-core-v1.js";
 import {createUsersAdapters} from "./users-adapters-v1.js";
 import {createD3} from "./d3-core-v1.js";
+import {createD3ActorSource} from "./d3-adapters-v1.js";
 import {createFunctionalAdapters} from "./functional-adapters-v26.js";
 
 export const CONVERGENCE_VERSION = "1.0.0";
@@ -21,7 +22,7 @@ export function createFunctionalHost({
  const instanceScope = {studentId:scope.studentId, tpId:scope.tpId};
  const definition = copy(scenario);
  const people = copy(initialUsers);
- const actors = copy(d3.actors ?? []);
+ const systemActors = copy(d3.systemActors ?? []);
  const initialTickets = copy(d3.initialTickets ?? []);
  const listeners = new Set();
  const emit = event => {
@@ -58,7 +59,7 @@ export function createFunctionalHost({
   const adapters = createFunctionalAdapters({assembly:native,users});
   let initializing = seed;
   const tickets = createD3({
-   ...d3, actors, clock, scope:instanceScope,
+   ...d3, actorSource:createD3ActorSource(users,systemActors), clock, scope:instanceScope,
    initialTickets:seed ? initialTickets : [],
    authorize:(action, payload, ctx) => initializing || permits("d3."+action, payload) &&
     (d3.authorize?.(action, payload, ctx) ?? true),
@@ -121,6 +122,15 @@ export function createFunctionalHost({
    if (["assetIds","accountRefs"].some(key => Object.hasOwn(patch, key) &&
     JSON.stringify(patch[key]) !== JSON.stringify(before[key] ?? []))) throw Error("Rattachement non autorisé.");
   }
+  if (method === "updateUser" || method === "setActive") {
+   const [id, value] = args;
+   const before = current.users.getUser(id);
+   const levelChange = method === "updateUser" && Object.hasOwn(value,"supportLevel") && value.supportLevel !== before.supportLevel;
+   const deactivation = method === "setActive" && value === false && before.active;
+   if ((levelChange || deactivation) && current.tickets.hasOpenResponsibility(id)) {
+    throw Error("Technicien lié à un ticket non clôturé ou à une escalade active.");
+   }
+  }
   const result = current.users[method](...args);
   emit({type:"users."+method});
   return result;
@@ -161,9 +171,13 @@ export function createFunctionalHost({
   observe: () => current.tickets.observe(),
   list: filters => current.tickets.list(filters),
   isBusy: id => current.tickets.isBusy(id),
+  getActor: id => current.tickets.getActor(id),
+  listTechnicians: () => current.tickets.listTechnicians(),
+  hasOpenResponsibility: id => current.tickets.hasOpenResponsibility(id),
   subscribe(listener) {
    let unsubscribe = current.tickets.subscribe(listener);
    const onReplace = ({type}) => {
+    if (type.startsWith("users.")) { listener(current.tickets.observe()); return; }
     if (type !== "convergence.restore") return;
     unsubscribe();
     unsubscribe = current.tickets.subscribe(listener);
@@ -175,6 +189,7 @@ export function createFunctionalHost({
  };
  return {
   assembly, parc, users, tickets,
+  subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   adapters: {
    get users() { return current.adapters.d3.users; },
    get assets() { return current.adapters.d3.assets; }

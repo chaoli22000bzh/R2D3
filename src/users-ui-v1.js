@@ -37,6 +37,9 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   const editable=can(id?"users.updateUser":"users.addUser",id);
   const form=el("form");form.className="users-form";form.oninput=()=>{dirty=true;};
   const fields={};for(const [k,t,type] of [["lastName","Nom","text"],["firstName","Prénom","text"],["email","Adresse électronique","email"],["phone","Téléphone fixe","tel"],["mobile","Mobile","tel"]]){const n=input(u[k],type);n.required=k==="lastName"||k==="firstName";fields[k]=n;form.append(field(t,n))}
+  const support=el("select");
+  for(const [value,label] of [[0,"Non"],[1,"Niveau 1"],[2,"Niveau 2"]]){const option=el("option",label);option.value=String(value);support.append(option)}
+  support.value=String(u.supportLevel??0);support.disabled=!editable;form.append(field("Technicien support",support));
   let photo=u.photo??null, pending=false;
   const photoBox=el("fieldset");photoBox.className="users-photo";photoBox.append(el("legend","Photo facultative"));
   const preview=el("div");preview.className="users-photo-preview";
@@ -53,9 +56,9 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   a.node.disabled=c.node.disabled=!can("users.associate");
   form.append(s.node,a.node,c.node);
   const save=el("button","Enregistrer");save.type="submit";if(editable)form.append(save);
-  else for(const control of form.querySelectorAll("input,button,fieldset"))control.disabled=true;
+  else for(const control of form.querySelectorAll("input,select,button,fieldset"))control.disabled=true;
   form.append(button("Annuler",()=>{dirty=false;panel.replaceChildren();onNavigate?.(null)}));
-  form.onsubmit=e=>{e.preventDefault();if(pending)return;guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{photo,serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."})};
+  form.onsubmit=e=>{e.preventDefault();if(pending)return;guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{supportLevel:Number(support.value),photo,serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."})};
   panel.replaceChildren(el("h3",id?"Fiche utilisateur":"Nouvel utilisateur"),form);
   if(id){if(can("users.setActive",id))panel.append(button(u.active?"Désactiver":"Réactiver",()=>{if(!canLeave())return;engine.setActive(id,!u.active);refresh();edit(id);notice.textContent="Statut modifié."}));
    if(openAsset)for(const id of u.assetIds){
