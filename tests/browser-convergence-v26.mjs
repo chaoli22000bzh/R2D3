@@ -180,8 +180,8 @@ try {
   await page.getByLabel("Titre",{exact:true}).fill("Recette N2 au niveau 1");
   const assignment=page.getByLabel("Technicien",{exact:true});
   assert.deepEqual((await assignment.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value))).filter(Boolean).sort(),["user-4","user-5","user-6"]);
-  await assignment.selectOption("user-6");
   await click("Créer");
+  await click(/M’attribuer le ticket/);
   await click(/Prendre en charge/);
   await nav("Techniciens");
   assert.deepEqual(await techCells("user-6"),["Lina Petit","Niveau 2","Occupé","1"]);

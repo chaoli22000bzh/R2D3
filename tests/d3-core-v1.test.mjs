@@ -38,6 +38,8 @@ test('V27 : une seule identité Users, éligibilité dynamique et N2 au niveau 1
  users.updateUser(none,{supportLevel:2});
  assert.ok(core.listTechnicians().some(a=>a.id===none));
  const t=create({assignee:'user-3'}),p={ticketId:t.id};
+ const unassigned=create();run('assign',{ticketId:unassigned.id,assignee:'user-3'},'user-3');
+ assert.equal(core.observe().tickets.find(x=>x.id===unassigned.id).assignee,'user-3');
  run('qualify',{...p,urgency:2,impact:3},'user-3');
  run('start',p,'user-3');
  const second=create({assignee:'user-3'});

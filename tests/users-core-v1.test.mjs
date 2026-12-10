@@ -25,6 +25,7 @@ test("V27 : champ support unique, défaut Non, validation et persistance",()=>{
  for(const invalid of [-1,3,"2",null,undefined]){
   assert.throws(()=>e.updateUser(id,{supportLevel:invalid}),/Niveau/);
   assert.throws(()=>e.addUser({...person,supportLevel:invalid}),/Niveau/);
+  assert.throws(()=>e.restore({...saved,users:[{...saved.users[0],supportLevel:invalid}]}),/Niveau/);
   assert.deepEqual(e.exportState(),saved);
  }
  assert.equal(createUsers({savedState:JSON.parse(JSON.stringify(saved))}).getUser(id).supportLevel,2);

@@ -190,7 +190,6 @@ export function createFunctionalHost({
  };
  return {
   assembly, parc, users, tickets,
-  subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   adapters: {
    get users() { return current.adapters.d3.users; },
    get assets() { return current.adapters.d3.assets; }
