@@ -1,0 +1,23 @@
+{
+  "scenarioId": "mail-admin-v1",
+  "accounts": [],
+  "mailServer": {
+    "domain": "atelier-kerwen.fr",
+    "imap": {
+      "host": "imap.atelier-kerwen.fr",
+      "port": "993",
+      "security": "ssl"
+    },
+    "pop3": {
+      "host": "pop.atelier-kerwen.fr",
+      "port": "995",
+      "security": "ssl"
+    },
+    "smtp": {
+      "host": "smtp.atelier-kerwen.fr",
+      "port": "587",
+      "security": "starttls"
+    }
+  },
+  "messages": []
+}

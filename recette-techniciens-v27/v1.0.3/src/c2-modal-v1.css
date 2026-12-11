@@ -1,0 +1,15 @@
+/* C2 notes.php : structure et styles de la modale historique, adaptés aux variables C2. */
+.c2-modal.note-modal[hidden]{display:none}
+.c2-modal.note-modal{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.c2-modal .note-modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.48)}
+.c2-modal .note-modal-dialog{position:relative;width:min(440px,100%);box-sizing:border-box;min-width:0;max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:1px solid var(--ctp-line,#d7dce5);border-radius:12px;background:var(--ctp-panel,#fff);color:var(--ctp-text,#172033);box-shadow:0 18px 55px rgba(0,0,0,.38);overflow-wrap:anywhere;white-space:normal}
+html[data-ctp-theme="dark"] .c2-modal .note-modal-dialog{background:var(--ctp-panel,#202735);color:var(--ctp-text,#eef2f7)}
+.c2-modal h3{margin:0 0 12px}.c2-modal p{margin:8px 0}.c2-modal [role=alert]:empty{display:none}
+.c2-modal label{display:grid;gap:.3rem;min-width:0}
+.c2-modal input,.c2-modal button{font:inherit;min-height:44px;box-sizing:border-box;max-width:100%;border:1px solid var(--ctp-line,#d7dce5);border-radius:8px;padding:8px 12px;background:var(--ctp-field-bg,#fff);color:var(--ctp-field-text,#172033)}
+.c2-modal input{width:100%;min-width:0}
+.c2-modal .note-modal-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:20px}
+.c2-modal .c2-modal-confirm{background:var(--ctp-accent,#1769e0);color:var(--ctp-accent-text,#fff);border-color:var(--ctp-accent,#1769e0)}
+.c2-modal :focus-visible{outline:2px solid var(--ctp-accent,#1769e0);outline-offset:2px}
+html[data-ctp-theme="dark"] .c2-modal .btn-secondary{background:var(--ctp-panel2,#202735);color:var(--ctp-text,#eef2f7)}
+@media(max-width:420px){.c2-modal .note-modal-dialog{padding:16px}.c2-modal .note-modal-actions>button{flex:1 1 7rem}}
