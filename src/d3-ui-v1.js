@@ -1,15 +1,18 @@
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
-export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate}){
- let selected=null,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
- const ctx=()=>getContext(), name=id=>actors.find(a=>a.id===id)?.label??id??'Non attribué';
+export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null}){
+ let selected=initialTicketId,assigneeFilter=initialAssigneeId,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
+ const ctx=()=>getContext(), name=id=>core.getActor(id)?.label??id??'Non attribué';
+ const technicians=()=>{const list=core.listTechnicians();return list.map(a=>({...a,label:a.label+' (N'+a.supportLevel+')'+(list.some(b=>b.id!==a.id&&b.label===a.label&&b.supportLevel===a.supportLevel)?' · '+a.id:'')}));};
+ const ordinary=(id,t)=>{const a=core.getActor(id);return a?.active&&[1,2].includes(a.supportLevel)&&t?.escalation?.n2!==id;};
  let editors=[],running=false,alert,submitting;
  const drafts=new Set();
- const canLeave=()=>!drafts.size||window.confirm('Abandonner les modifications non enregistrées ?');
+ const canLeave=()=>!drafts.size||confirmC2('Abandonner les modifications non enregistrées ?',root.ownerDocument,'Abandonner');
  const report=e=>{error=e.message;alert.textContent=error;};
- const run=(action,p={})=>{
-  if([...drafts].some(form=>form!==submitting)&&!canLeave())return;
+ const run=async(action,p={})=>{
+  if([...drafts].some(form=>form!==submitting)&&!await canLeave())return;
   running=true;
   try {
    const t=core.command(action,p,ctx());
@@ -48,6 +51,7 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
  function render(){
   for(const editor of editors)editor.destroy();editors=[];drafts.clear();
   const state=core.observe(), t=state.tickets.find(x=>x.id===selected), who=ctx().actorId;
+  const inScope=x=>!assigneeFilter||(x.assignee===assigneeFilter&&x.status!=='Clôturé');
   root.replaceChildren();root.classList.add('d3');root.classList.toggle('d3-home',!t);root.classList.toggle('d3-fiche',!!t);
   root.append(el('h1','Gestion des incidents'));
   onNavigate?.(t?'#'+t.number+' '+t.title:null);
@@ -56,32 +60,43 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
   const refLabel=(adapter,id)=>{const x=adapter.get(id);return x?(x.available?x.label:'Référence indisponible ('+x.id+')'):'Non renseigné'};
   if(!t){
    const counters=el('div');counters.className='d3-counters';root.append(counters);
-   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',()=>{if(canLeave()){filter=value;delete columnFilters.status;render()}});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>!value||x.status===value).length)));counters.append(b)}
+   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',async()=>{if(await canLeave()){filter=value;delete columnFilters.status;render()}});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>inScope(x)&&(!value||x.status===value)).length)));counters.append(b)}
    const toolbar=el('div');toolbar.className='d3-toolbar';root.append(toolbar);
-   const search=field(toolbar,'Rechercher',input(query));search.oninput=()=>{query=search.value;renderRows()};
-   if(canAct('create',{},ctx())){const add=button('＋ Ajouter',()=>{if(canLeave()){creating=!creating;render()}});add.className='d3-add';toolbar.append(add)}
-   const toggle=button(filtersOpen?'Masquer les filtres':'Filtres par colonne',()=>{filtersOpen=!filtersOpen;filters.hidden=!filtersOpen;toggle.textContent=filtersOpen?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(filtersOpen))});toggle.setAttribute('aria-expanded',String(filtersOpen));toolbar.append(toggle);
-   toolbar.append(button('Effacer les filtres',()=>{if(canLeave()){query='';filter='';columnFilters={};render()}}));
-   if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc(),source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=rich(f,'Signalement');const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien N1',select(opt(actors.filter(a=>a.role==='N1'))));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
-   const columns=[['number','N°',x=>String(x.number),x=>x.number],['title','Titre',x=>x.title],['status','État',x=>x.status],['updatedAt','Dernière modification',x=>showDate(x.updatedAt),x=>x.updatedAt],['createdAt','Date d’ouverture',x=>showDate(x.createdAt),x=>x.createdAt],['priority','Priorité',x=>priorities[x.priority??0],x=>x.priority??0],['requester','Demandeur',x=>refLabel(adapters.users,x.requester)],['assignee','Technicien',x=>name(x.escalation?.n2??x.assignee)],['category','Catégorie',x=>catalogLabel('category',x.category)]];
-   const wrap=el('div');wrap.className='d3-table-wrap';root.append(wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
-   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),()=>{if(canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
+   if(assigneeFilter){const scopeLabel=el('p','Tickets non clôturés affectés à '+name(assigneeFilter));scopeLabel.className='d3-assignee-scope';root.append(scopeLabel);}
+   if(canAct('create',{},ctx())){const add=button('＋ Nouveau ticket',async()=>{if(await canLeave()){creating=!creating;render()}});add.className='d3-add';toolbar.append(add)}
+   const search=field(toolbar,'Rechercher un ticket',input(query));search.type='search';search.placeholder='Titre, demandeur, n° du ticket…';search.setAttribute('aria-label','Rechercher un ticket');const searchLabel=search.parentElement;searchLabel.className='d3-search-label';const searchBox=el('span');searchBox.className='d3-search-box';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');const circle=document.createElementNS(svg.namespaceURI,'circle');circle.setAttribute('cx','10.5');circle.setAttribute('cy','10.5');circle.setAttribute('r','6.5');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M16 16l5 5');svg.append(circle,path);searchBox.append(svg,search);searchLabel.append(searchBox);search.oninput=()=>{query=search.value;renderRows()};
+   const filterBar=el('div');filterBar.className='d3-filter-bar';
+   const toggle=button(filtersOpen?'Masquer les filtres':'Filtres par colonne',()=>{filtersOpen=!filtersOpen;filters.hidden=!filtersOpen;toggle.textContent=filtersOpen?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(filtersOpen))});toggle.setAttribute('aria-expanded',String(filtersOpen));filterBar.append(toggle);
+   filterBar.append(button('Effacer les filtres',async()=>{if(await canLeave()){query='';filter='';columnFilters={};assigneeFilter=null;render()}}));
+   if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc(),source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=rich(f,'Signalement');const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien',select(opt(technicians())));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
+   const columns=[['number','N°',x=>String(x.number),x=>x.number],['title','Titre',x=>x.title],['status','État',x=>x.status],['updatedAt','Dernière modification',x=>showDate(x.updatedAt),x=>x.updatedAt],['createdAt','Date d’ouverture',x=>showDate(x.createdAt),x=>x.createdAt],['priority','Priorité',x=>priorities[x.priority??0],x=>x.priority??0],['requester','Demandeur',x=>refLabel(adapters.users,x.requester)],['assignee','Technicien',x=>name(x.assignee)],['category','Catégorie',x=>catalogLabel('category',x.category)]];
+   const wrap=el('div');wrap.className='d3-table-wrap';root.append(filterBar,wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
+   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),async()=>{if(await canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
    const normalize=x=>String(x??'').toLocaleLowerCase('fr');
-   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,()=>{if(canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
+   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>inScope(x)&&(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,async()=>{if(await canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
    renderRows();
   }else{
    const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
    const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
-   const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',()=>{if(canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
+   const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',async()=>{if(await canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
    const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
-   const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=actors.find(a=>a.id===who)?.role==='N1';
+   const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=ordinary(who,t);
    detail.append(el('h3','Historique du ticket'));
    const timeline=el('div');timeline.className='d3-timeline';detail.append(timeline);
    const initial=state.events.find(e=>e.ticketId===t.id&&e.action==='create')?.details;
    const editable=!closed&&n1&&canAct('qualify',p,ctx());
    const entries=[{at:t.createdAt,order:0,label:'Signalement initial',author:name(t.creator),text:catalogLabel('source',initial?.source??t.source),initial:true}];
-   const eventLabels={assign:'Affectation',start:'Prise en charge',wait:'Mise en attente',resume:'Reprise',escalate:'Transmission N2',return:'Restitution N1',resolve:'Le problème est réglé',impossible:'Je ne peux pas régler le problème',reject:'La panne persiste',close:'Clôture'};
-   for(const e of state.events.filter(e=>e.ticketId===t.id&&eventLabels[e.action]))entries.push({at:e.at,order:e.revision,label:eventLabels[e.action],author:name(e.actor),text:e.action==='assign'?name(e.details?.assignee):e.action==='escalate'?name(e.details?.n2):e.details?.reason??'',provenance:e.provenance});
+   const eventLabels={assign:'Affectation',start:'Prise en charge',wait:'Mise en attente',resume:'Reprise',escalate:'Transmission N2',return:'Restitution au titulaire',resolve:'Le problème est réglé',impossible:'Je ne peux pas régler le problème',reject:'La panne persiste',close:'Clôture'};
+   // Reconstituer la nature de l'opération à partir de l'historique, y compris les anciens JSON V2.
+   let priorAssignee=initial?.assignee??null, escalated=false;
+   for(const e of state.events.filter(e=>e.ticketId===t.id&&eventLabels[e.action])){
+    let label=eventLabels[e.action],value=e.details?.reason??'';
+    if(e.action==='assign'){label=priorAssignee&&priorAssignee!==e.details?.assignee?'Réaffectation':'Affectation';priorAssignee=e.details?.assignee??null;value=name(priorAssignee);}
+    if(e.action==='escalate'){label=escalated?'Transmission N2':'Escalade N2';escalated=true;value=name(e.details?.n2);}
+    if(e.action==='return'){escalated=false;value=[name(e.details?.assignee??priorAssignee),e.details?.reason].filter(Boolean).join(' · ');}
+    if(e.action==='close')escalated=false;
+    entries.push({at:e.at,order:e.revision,label,author:name(e.actor),text:value,provenance:e.provenance});
+   }
    for(const n of t.notes){const event=state.events.find(e=>e.action==='note.add'&&e.details?.noteId===n.id);entries.push({at:n.createdAt,order:event?.revision??0,label:'Suivi',author:name(n.author),text:n.text,provenance:n.provenance,note:n})}
    for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){
     const article=el('article');article.className='d3-history-item'+(item.initial?' d3-history-initial':item.note?' d3-history-note':' d3-history-event');
@@ -94,12 +109,27 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
     const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));
     if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const v=rich(f,'Suivi',n.text);submit(f,'Enregistrer la modification')}
    }
-   if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,()=>{if(canLeave()){selected=old.id;render()}}))}
+   if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,async()=>{if(await canLeave()){selected=old.id;render()}}))}
    const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
    const actorsPanel=panel('♟','Acteurs'),assetPanel=panel('▣','Élément du parc'),qualPanel=panel('☷','Qualification');
-   const mayAssign=!closed&&!t.escalation&&['Nouveau','En cours','En attente'].includes(t.status)&&canAct('assign',p,ctx());
-   if(mayAssign){const f=form(actorsPanel,'',()=>run('assign',{...p,assignee:a.value||null}));f.className='d3-inline-form';const a=field(f,'Technicien attribué',select(opt(actors.filter(a=>a.role==='N1')),t.assignee));submit(f,'Attribuer');if(n1&&t.assignee!==who&&(t.status!=='En cours'||!core.isBusy(who))&&canAct('assign',{...p,assignee:who},ctx()))actorsPanel.append(iconButton("M’attribuer le ticket",'＋','primary',()=>run('assign',{...p,assignee:who})))}else actorsPanel.append(el('p','Technicien attribué : '+name(t.assignee)));
-   if(t.escalation)actorsPanel.append(el('p','Technicien N2 : '+name(t.escalation.n2)));
+   const effective=t.escalation?.n2??t.assignee;
+   const routeFor=id=>{const route=core.assignmentRoute(t.id,id,ctx());return route&&canAct(route.action,route.payload,ctx())?route:null};
+   const options=technicians().filter(a=>routeFor(a.id)).map(a=>{
+    const route=routeFor(a.id);
+    const suffix=route.action==='return'?' · Restitution':route.action==='escalate'?(t.escalation?' · Transmission N2':' · Escalade N2'):'';
+    return [a.id,a.label+suffix];
+   });
+   if(routeFor(null))options.unshift(['','Non attribué']);
+   actorsPanel.append(el('p','Titulaire : '+name(t.assignee)));
+   if(t.escalation)actorsPanel.append(el('p','Intervenant N2 : '+name(effective)));
+   if(options.length){
+    const f=form(actorsPanel,'',()=>{const destination=a.value||null,route=routeFor(destination);if(!route)throw Error('Sélectionner un technicien autorisé');run('assign.menu',{...p,assignee:destination,expectedAction:route.action})});f.className='d3-inline-form';
+    const a=field(f,'Technicien attribué',select([[effective??'',effective?name(effective)+' (actuel)':'Non attribué'],...options],effective));
+    submit(f,'Attribuer');const send=f.querySelector('button[type=submit]');send.disabled=true;
+    const updateAssignment=()=>{const route=routeFor(a.value||null);send.disabled=!route;send.textContent=route?.action==='return'?'Restituer':route?.action==='escalate'?(t.escalation?'Transmettre':'Escalader'):'Attribuer';};
+    a.addEventListener('change',updateAssignment);updateAssignment();
+    if(!t.escalation&&n1&&t.assignee!==who&&routeFor(who)?.action==='assign'&&(t.status!=='En cours'||!core.isBusy(who)))actorsPanel.append(iconButton("M’attribuer le ticket",'＋','primary',()=>run('assign.menu',{...p,assignee:who})));
+   }
    const refText=x=>x?.available?x.label+(x.detail?' · '+x.detail:''):(x?'Référence indisponible ('+x.id+')':'Non renseigné');
    // The editable selection is kept in the component; the search text is never an ID.
    function picker(parent,label,adapter,id,lookup,onPick){
@@ -133,17 +163,15 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
    const bar=el('div');bar.className='d3-treatment-bar';actions.append(bar);const extra=el('div');extra.className='d3-treatment-extra';actions.append(extra);
    let opened=null,activeToggle=null;
    const direct=(label,symbol,kind,a)=>{if(canAct(a,p,ctx()))bar.append(iconButton(label,symbol,kind,()=>run(a,p)))};
-   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,()=>{const was=opened===a;const previousForm=extra.querySelector('form');if(previousForm&&drafts.has(previousForm)&&!canLeave())return;drafts.delete(previousForm);extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
+   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,async()=>{const was=opened===a;const previousForm=extra.querySelector('form');if(previousForm&&drafts.has(previousForm)&&!await canLeave())return;drafts.delete(previousForm);extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
    const cancel=f=>f.append(button('Annuler',()=>{drafts.delete(f);extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
    if(current&&!closed){
     if(t.status==='Nouveau')direct('Prendre en charge','▶','primary','start');
     if(t.status==='En attente')direct('Reprendre','▶','primary','resume');
     if(t.status==='En cours'){
      reveal('Mettre en attente','Ⅱ','warning','wait',parent=>{const f=form(parent,'Interrompre',()=>run('wait',{...p,reason:reason.value}));const reason=field(f,'Motif',input());reason.required=true;submit(f,'Mettre en attente');cancel(f)});
-     if(n1&&!t.escalation)reveal('Escalade','↑','accent','escalate',parent=>{const f=form(parent,'Escalade',()=>run('escalate',{...p,n2:n2.value}));const n2=field(f,'Technicien N2',select(opt(actors.filter(a=>a.role==='N2'))));n2.required=true;submit(f,'Transmettre');cancel(f)});
      if(n1||allowN2Finish){direct('Le problème est réglé','✓','success','resolve');if(allowImpossible)reveal('Je ne peux pas régler le problème','!','danger','impossible',parent=>{const f=form(parent,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème');cancel(f)})}
     }
-    if(t.escalation&&['En cours','En attente','Résolu'].includes(t.status))direct('Restituer au N1','↩','accent','return');
     if((n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))direct('Clôturer','■','neutral','close');
    }
    if(t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
@@ -162,4 +190,37 @@ export function mountD3(root,{core,adapters,actors,getContext,prioritySort=false
  const unsubscribe=core.subscribe(()=>{if(!running&&!drafts.size)render();});
  render();
  return {render,canLeave,destroy(){unsubscribe();for(const editor of editors)editor.destroy();root.replaceChildren();root.classList.remove('d3','d3-home','d3-fiche');}};
+}
+
+
+// D11 : projection de consultation. Aucun état de disponibilité n'est stocké.
+export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
+ const section=el('section');section.className='parc-block d3-technicians';
+ function render(){
+  const state=core.observe();
+  const people=core.listTechnicians().sort((a,b)=>a.label.localeCompare(b.label,'fr')||a.id.localeCompare(b.id));
+  const title=el('h2','Techniciens');
+  if(!people.length){section.replaceChildren(title,el('p','Aucun technicien actif.'));return;}
+  const surface=el('div');surface.className='parc-scroll';
+  const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
+  for(const label of ['Nom','Niveau','Disponibilité','Tickets affectés','Ticket en cours']){
+   const cell=el('th',label);cell.scope='col';row.append(cell);
+  }
+  head.append(row);
+  for(const person of people){
+   const tr=el('tr');tr.dataset.userId=person.id;
+   const name=person.label+(people.some(a=>a.id!==person.id&&a.label===person.label)?' · '+person.id:'');
+   const count=core.assignedCount(person.id);
+   for(const value of [name,'Niveau '+person.supportLevel,core.isBusy(person.id)?'Occupé':'Disponible'])tr.append(el('td',value));
+   const linkCell=(label,fn)=>{const td=el('td');if(fn){const a=el('a',label);a.href='#tickets';a.className='d3-tech-link';a.onclick=e=>{e.preventDefault();fn()};td.append(a);}else td.textContent=label;return td;};
+   tr.append(linkCell(count===0?'Aucun':count===1?'Voir le ticket affecté':'Voir les '+count+' tickets',count&&onAssigned?()=>onAssigned(person.id):null));
+   const ticket=core.currentTicket(person.id);
+   tr.append(linkCell(ticket?'Voir le ticket '+ticket.number:'Aucun',ticket&&onCurrent?()=>onCurrent(ticket.id):null));
+   body.append(tr);
+  }
+  table.append(head,body);surface.append(table);section.replaceChildren(title,surface);
+ }
+ root.replaceChildren(section);
+ const unsubscribe=core.subscribe(render);render();
+ return {destroy(){unsubscribe();section.remove()}};
 }

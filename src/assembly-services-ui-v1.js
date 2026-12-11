@@ -1,3 +1,4 @@
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {byAssetName} from "./asset-name-order.js";
 /* Banc de recette A2.3 : commandes de composition, sans moteur supplémentaire. */
 export function mountAssemblyServices({root,assembly,commandId}){
@@ -35,7 +36,7 @@ export function mountAssemblyServices({root,assembly,commandId}){
    if(pool){
     const row=el("div");row.className="park-fields";
     const start=input("service-pool-start",pool.start),end=input("service-pool-end",pool.end),duration=input("service-pool-duration",pool.leaseSeconds,"10ch");
-    row.append(label("Début",start),label("Fin",end),label("Durée (s)",duration),button("Modifier la plage",()=>act("network.dhcp.configure",server.id,{configuration:{...config,pools:config.pools.map(p=>p.id===pool.id?{...p,start:start.value.trim(),end:end.value.trim(),leaseSeconds:Number(duration.value)}:p)}})),button("Supprimer la plage",()=>{const pools=config.pools.filter(p=>p.id!==pool.id);if(window.confirm("Supprimer cette plage DHCP ?"))act("network.dhcp.configure",server.id,{configuration:{...config,pools,enabled:pools.length?config.enabled:false}});}));
+    row.append(label("Début",start),label("Fin",end),label("Durée (s)",duration),button("Modifier la plage",()=>act("network.dhcp.configure",server.id,{configuration:{...config,pools:config.pools.map(p=>p.id===pool.id?{...p,start:start.value.trim(),end:end.value.trim(),leaseSeconds:Number(duration.value)}:p)}})),button("Supprimer la plage",async()=>{const pools=config.pools.filter(p=>p.id!==pool.id);if(await confirmC2("Supprimer cette plage DHCP ?",root.ownerDocument,"Supprimer"))act("network.dhcp.configure",server.id,{configuration:{...config,pools,enabled:pools.length?config.enabled:false}});}));
     body.append(row);
    }
   }

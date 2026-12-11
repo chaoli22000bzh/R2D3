@@ -3,6 +3,7 @@ import {createParc} from "./parc-core-v1.js";
 import {createUsers} from "./users-core-v1.js";
 import {createUsersAdapters} from "./users-adapters-v1.js";
 import {createD3} from "./d3-core-v1.js";
+import {createD3ActorSource} from "./d3-adapters-v1.js";
 import {createFunctionalAdapters} from "./functional-adapters-v26.js";
 
 export const CONVERGENCE_VERSION = "1.0.0";
@@ -21,7 +22,8 @@ export function createFunctionalHost({
  const instanceScope = {studentId:scope.studentId, tpId:scope.tpId};
  const definition = copy(scenario);
  const people = copy(initialUsers);
- const actors = copy(d3.actors ?? []);
+ if (d3.actors?.length) throw Error("Définition D3 incompatible : les techniciens doivent être déclarés dans Users.");
+ const systemActors = copy(d3.systemActors ?? []);
  const initialTickets = copy(d3.initialTickets ?? []);
  const listeners = new Set();
  const emit = event => {
@@ -36,7 +38,9 @@ export function createFunctionalHost({
   }
   return {actorId, provenance, step, scope:copy(instanceScope)};
  };
- const permits = (action, target) => can(action, target, context()) === true;
+ let current=null;
+ // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
+ const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&can(action,target,ctx)===true;};
 
  function build(saved, seed) {
   const native = createAssembly({scenario:definition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
@@ -58,7 +62,7 @@ export function createFunctionalHost({
   const adapters = createFunctionalAdapters({assembly:native,users});
   let initializing = seed;
   const tickets = createD3({
-   ...d3, actors, clock, scope:instanceScope,
+   ...d3, actorSource:createD3ActorSource(users,systemActors), clock, scope:instanceScope,
    initialTickets:seed ? initialTickets : [],
    authorize:(action, payload, ctx) => initializing || permits("d3."+action, payload) &&
     (d3.authorize?.(action, payload, ctx) ?? true),
@@ -88,7 +92,7 @@ export function createFunctionalHost({
 
  const start = build(null, true);
  const initial = {users:start.users.exportState(), d3:start.tickets.export()};
- let current = start;
+ current = start;
  let deleting = false;
  const assembly = {
   query: request => current.native.query(request),
@@ -120,6 +124,15 @@ export function createFunctionalHost({
    const before = method === "updateUser" ? current.users.getUser(args[0]) : {};
    if (["assetIds","accountRefs"].some(key => Object.hasOwn(patch, key) &&
     JSON.stringify(patch[key]) !== JSON.stringify(before[key] ?? []))) throw Error("Rattachement non autorisé.");
+  }
+  if (method === "updateUser" || method === "setActive") {
+   const [id, value] = args;
+   const before = current.users.getUser(id);
+   const levelChange = method === "updateUser" && Object.hasOwn(value,"supportLevel") && value.supportLevel !== before.supportLevel;
+   const deactivation = method === "setActive" && value === false && before.active;
+   if ((levelChange || deactivation) && current.tickets.hasOpenResponsibility(id)) {
+    throw Error((levelChange?"Modification du niveau impossible : ":"Désactivation impossible : ")+"technicien lié à un ticket non clôturé ou à une escalade active.");
+   }
   }
   const result = current.users[method](...args);
   emit({type:"users."+method});
@@ -161,9 +174,16 @@ export function createFunctionalHost({
   observe: () => current.tickets.observe(),
   list: filters => current.tickets.list(filters),
   isBusy: id => current.tickets.isBusy(id),
+  getActor: id => current.tickets.getActor(id),
+  listTechnicians: () => current.tickets.listTechnicians(),
+  hasOpenResponsibility: id => current.tickets.hasOpenResponsibility(id),
+  assignmentRoute: (id,destination) => current.tickets.assignmentRoute(id,destination,context()),
+  assignedCount: id => current.tickets.assignedCount(id),
+  currentTicket: id => current.tickets.currentTicket(id),
   subscribe(listener) {
    let unsubscribe = current.tickets.subscribe(listener);
    const onReplace = ({type}) => {
+    if (type.startsWith("users.")) { listener(current.tickets.observe()); return; }
     if (type !== "convergence.restore") return;
     unsubscribe();
     unsubscribe = current.tickets.subscribe(listener);

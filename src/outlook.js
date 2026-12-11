@@ -1,3 +1,4 @@
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Outlook UI shared component v0.9.5. Display and actions only; no transport or validation rules. */
 export function mountOutlook(host, options = {}) {
   if (!(host instanceof HTMLElement)) throw new TypeError('Outlook: host missing');
@@ -304,7 +305,7 @@ export function mountOutlook(host, options = {}) {
       const a=activeAccount(),m=state.messages.find(x=>x.id===state.selected&&belongsTo(x,a));
       if(!a||action!=='empty-trash'&&!m)return;
       const permanent=action==='purge-message'||action==='empty-trash';
-      if(permanent&&!window.confirm(action==='empty-trash'?'Vider définitivement les éléments supprimés de ce compte ?':'Supprimer définitivement ce courriel ?'))return;
+      if(permanent&&!await confirmC2(action==='empty-trash'?'Vider définitivement les éléments supprimés de ce compte ?':'Supprimer définitivement ce courriel ?',root.ownerDocument,'Supprimer'))return;
       rememberContacts();
       const op=action==='delete-message'?'delete':action==='restore-message'?'restore':'purge';
       let result={success:true};

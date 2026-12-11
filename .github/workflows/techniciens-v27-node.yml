@@ -1,0 +1,21 @@
+name: Techniciens V27 - Node complet
+on:
+  push:
+    branches: ['feat/v27-techniciens']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/techniciens-v27-node.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Campagne Node complète
+        run: npm test

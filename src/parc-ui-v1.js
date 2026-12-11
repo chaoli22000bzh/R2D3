@@ -1,3 +1,4 @@
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* R2 V1: composants indépendants, aucune donnée métier locale. */
 import {categories,generalColumns,categoryOf,sortRows,filterRows,displayValue,typedValue} from "./parc-core-v1.js";
 import {assetIcon,glyphs} from "./archir-icons-v1.js";
@@ -17,8 +18,8 @@ export function parcIcon(kind){
  p.setAttribute("d",glyphs[kind]??glyphs.device);p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.5");s.append(p);return s;
 }
 const categoryIcons=["computer","phone","switch","printer","camera","panel","device","group"];
-const external=new Set(["Équipements passifs","Câbles","Architecture","Tickets","Utilisateurs","Lieux","Bibliothèque de profils"]);
-export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],available=()=>true}){
+const external=new Set(["Équipements passifs","Câbles","Architecture","Tickets","Techniciens","Utilisateurs","Lieux","Bibliothèque de profils"]);
+export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],extraAssistance=[],available=()=>true}){
  root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map(),sections=new Map();
  root.setAttribute("aria-label","Navigation principale");
  function choose(value){active=value;for(const [k,b] of buttons){const selected=k===active;b.setAttribute("aria-pressed",String(selected));if(selected){b.setAttribute("aria-current","page");const section=sections.get(k);if(section)section.open=true;}else b.removeAttribute("aria-current");}}
@@ -37,7 +38,7 @@ export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministr
  }
  root.replaceChildren();
  section("Parc","group",categories.map((c,i)=>[c,categoryIcons[i]]),available("Parc"));
- section("Assistance","device",[["Tickets","device"]]);
+ section("Assistance","device",[["Tickets","device"],...extraAssistance.map(name=>[name,"group"])]);
  section("Administration","group",[["Utilisateurs","group"],["Lieux","panel"],["Bibliothèque de profils","device"],...extraAdministration.map(name=>[name,"device"])]);
  choose(active);return {select:choose,destroy:()=>root.replaceChildren()};
 }
@@ -101,7 +102,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.className="parc-feedback";
  form.className="parc-detail";actions.className="parc-actions";adminRoot.hidden=true;
  let open=false,adminHandle,technicalHandle,disposed=false,saving=false,groups=[],techTable,techSummary,adminButton,technicalTarget;
- const back=onClose?button("Retour au parc",()=>{if(canLeave())onClose();}):null;
+ const back=onClose?button("Retour au parc",async()=>{if(await canLeave())onClose();}):null;
  if(back)back.className="parc-back";
  const save=button("Enregistrer",saveAll),cancel=button("Annuler",()=>{notice.replaceChildren();build();});
  save.className="parc-primary btn";const remove=button("Supprimer",removeAsset);remove.className="parc-danger";
@@ -110,7 +111,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  function changed(g){return !same(g.read(),g.baseline);}
  function dirty(){return groups.some(changed);}
  function syncActions(){const pending=dirty();save.disabled=saving||!pending;cancel.disabled=saving||!pending;remove.disabled=saving;}
- function canLeave(){return !dirty()||window.confirm("Abandonner les modifications non enregistrées ?");}
+ function canLeave(){return !dirty()||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
  function setNotice(lines,error=false){notice.replaceChildren(...lines.map(t=>el("p",t)));notice.dataset.error=String(error);}
  function group(title,controls,read,run){
   const g={title,controls,read,run,baseline:read()};groups.push(g);
@@ -164,10 +165,11 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    build();setNotice([applied.length?"Modifications enregistrées.":"Aucune modification." ]);
   }
  }
- function removeAsset(){
+ async function removeAsset(){
   if(saving||disposed||!parc.can("asset.remove",id))return;
   const d=parc.detail(id);if(!d)return;
-  if(!window.confirm("Supprimer définitivement "+d.asset.name+" ?"+(dirty()?" Les modifications non enregistrées seront perdues en cas de réussite.":"")))return;
+  if(!await confirmC2("Supprimer définitivement "+d.asset.name+" ?"+(dirty()?" Les modifications non enregistrées seront perdues en cas de réussite.":""),root.ownerDocument,"Supprimer"))return;
+  if(disposed||saving||!parc.can("asset.remove",id))return;
   saving=true;let r;try{r=parc.remove(id);}catch(e){setNotice([e.message],true);return;}finally{saving=false;}
   if(r?.status==="applied"){if(onClose)onClose();else build();return;}
   setNotice([message(r)],true);syncActions();
@@ -225,10 +227,11 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
 export function mountParcView({root,parc,views={},administration,users,technical,onNavigate,extraAdministration=[],available=()=>true,initial="Parc"}){
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;
  const release=()=>{handle?.destroy?.();main.replaceChildren();};
- function show(id){if(!available("Parc")||!parc.detail(id)||handle?.canLeave?.()===false)return false;if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});return true;}
- function choose(name,confirmed=false){if(!available(name))return false;if(!confirmed&&handle?.canLeave?.()===false){navigation.select(current);return false;}current=name;release();navigation.select(name);const section=name==="Tickets"?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
+ function afterLeave(allowed,fn,onCancel=()=>false){return allowed&&typeof allowed.then==="function"?allowed.then(ok=>ok?fn():onCancel()):allowed===false?onCancel():fn();}
+ function show(id,confirmed=false){if(!available("Parc")||!parc.detail(id))return false;if(!confirmed)return afterLeave(handle?.canLeave?.(),()=>show(id,true));if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});return true;}
+ function choose(name,confirmed=false){if(!available(name))return false;if(!confirmed)return afterLeave(handle?.canLeave?.(),()=>choose(name,true),()=>{navigation.select(current);return false;});current=name;release();navigation.select(name);const section=["Tickets","Techniciens"].includes(name)?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
  if(external.has(name)||extraAdministration.includes(name)){const mount=views[name];if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
  else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,category:name==="Parc"?null:name,onOpen:show});}return true;}
- const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration,available,initial});choose(initial);
+ const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration,extraAssistance:views.Techniciens?["Techniciens"]:[],available,initial});choose(initial);
  return {open:show,select:choose,destroy(){release();navigation.destroy();root.replaceChildren();}};
 }

@@ -1,0 +1,38 @@
+name: Techniciens V27 - Chromium clair et sombre
+on:
+  push:
+    branches: ['feat/v27-techniciens']
+    paths:
+      - '.github/workflows/techniciens-v27-chromium.yml'
+      - 'tests/browser-convergence-v26.mjs'
+      - 'src/**'
+      - 'recette-convergence-fonctionnelle-v26/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Installer Playwright (Chrome préinstallé)
+        run: npm install --no-save --package-lock=false --fetch-retries=1 --fetch-timeout=90000 playwright@1.58.2
+      - name: Servir le banc candidat V1.0.4
+        run: |
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory . > /tmp/techniciens-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Recette complète et ergonomique PC tablette smartphone clair et sombre
+        env:
+          CONVERGENCE_URL: http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROMIUM_PATH"
+          node tests/browser-convergence-v26.mjs

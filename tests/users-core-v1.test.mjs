@@ -11,3 +11,24 @@ test("homonymes qualifiés, recherche dynamique et filtres",()=>{const {engine:e
 test("désactivation, réactivation, AGDLP sans écriture externe",()=>{const {engine:e,accounts,opened}=fixture();const s=e.addService("Support"),id=e.addUser({...person,serviceIds:[s.id],assetIds:["pc"],accountRefs:[a]});const before=e.getUser(id),external=structuredClone(accounts);e.setActive(id,false);assert.deepEqual(e.getUser(id),{...before,active:false});e.openAgdlp(a);assert.deepEqual(opened,[{engine:a.engine,context:a.context,id:a.id}]);e.setActive(id,true);assert.deepEqual(e.getUser(id),before);assert.deepEqual(accounts,external)});
 test("références indisponibles préservées, retrait explicite",()=>{const {engine:e,assets,accounts}=fixture();const id=e.addUser({...person,assetIds:["pc"],accountRefs:[a]});assets.splice(0,1);accounts.splice(0,1);e.updateUser(id,{phone:"123"});assert.deepEqual(e.getUser(id).assetIds,["pc"]);assert.equal(e.getUser(id).accountRefs.length,1);assert.throws(()=>e.openAgdlp(a));e.updateUser(id,{assetIds:[],accountRefs:[]});assert.throws(()=>e.updateUser(id,{assetIds:["pc"]}))});
 test("export JSON, restauration atomique, reset et isolation TP",()=>{const {engine:e}=fixture();const id=e.addUser({...person,accountRefs:[a]});const initial=e.exportState();const f=createUsers({initialState:initial});f.setActive(id,false);assert.equal(e.getUser(id).active,true);const state=JSON.parse(JSON.stringify(f.exportState()));const g=createUsers({savedState:state});assert.deepEqual(g.exportState(),state);assert.throws(()=>g.restore({...state,version:99}));assert.deepEqual(g.exportState(),state);f.reset();assert.deepEqual(f.exportState(),initial);g.restore(undefined);assert.equal(g.listUsers().length,0);assert.equal(JSON.stringify(initial).includes("login"),false)});
+
+
+test("V27 : champ support unique, défaut Non, validation et persistance",()=>{
+ const {engine:e}=fixture(),id=e.addUser(person),base=e.exportState();
+ assert.equal(e.getUser(id).supportLevel,0);
+ const old=structuredClone(base);delete old.users[0].supportLevel;
+ assert.equal(createUsers({savedState:old}).getUser(id).supportLevel,0);
+ for(const value of [1,2,0]){e.updateUser(id,{supportLevel:value});assert.equal(e.getUser(id).supportLevel,value);}
+ e.updateUser(id,{supportLevel:2});
+ e.updateUser(id,{phone:"123"});
+ const saved=e.exportState();assert.equal(saved.users[0].supportLevel,2);
+ for(const invalid of [-1,3,"2",null,undefined]){
+  assert.throws(()=>e.updateUser(id,{supportLevel:invalid}),/Niveau/);
+  assert.throws(()=>e.addUser({...person,supportLevel:invalid}),/Niveau/);
+  assert.throws(()=>e.restore({...saved,users:[{...saved.users[0],supportLevel:invalid}]}),/Niveau/);
+  assert.deepEqual(e.exportState(),saved);
+ }
+ assert.equal(createUsers({savedState:JSON.parse(JSON.stringify(saved))}).getUser(id).supportLevel,2);
+ e.setActive(id,false);e.setActive(id,true);assert.equal(e.getUser(id).supportLevel,2);
+ e.reset();assert.deepEqual(e.listUsers(),[]);
+});
