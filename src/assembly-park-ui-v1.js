@@ -1,4 +1,4 @@
-import {confirmC2} from "./c2-modal-v1.js";
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,assetActions=[]}){

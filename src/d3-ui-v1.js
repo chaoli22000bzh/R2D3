@@ -1,4 +1,4 @@
-import {confirmC2} from "./c2-modal-v1.js";
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];

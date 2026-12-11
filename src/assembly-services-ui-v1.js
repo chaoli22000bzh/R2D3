@@ -1,4 +1,4 @@
-import {confirmC2} from "./c2-modal-v1.js";
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {byAssetName} from "./asset-name-order.js";
 /* Banc de recette A2.3 : commandes de composition, sans moteur supplémentaire. */
 export function mountAssemblyServices({root,assembly,commandId}){

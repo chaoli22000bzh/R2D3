@@ -1,4 +1,4 @@
-import {confirmC2} from "./c2-modal-v1.js";
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 /* Administration partageable d'un point d'accès Wi-Fi.
  * Un seul registre R2D3, aucune logique DHCP/VLAN parallèle.

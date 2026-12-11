@@ -4,7 +4,7 @@ const active=new WeakMap();
 function ask(doc,{message,title="Confirmation",accept="Confirmer",inputLabel=null,validate=null}){
  if(active.has(doc))return Promise.resolve(null);
  const previous=doc.activeElement,el=(tag,text)=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;return n};
- const href=new URL("./c2-modal-v1.css",import.meta.url).href;
+ const href=new URL("./c2-modal-v1.css?v=1.0.0",import.meta.url).href;
  if(![...doc.querySelectorAll('link[rel="stylesheet"]')].some(l=>l.href===href)){const link=el("link");link.rel="stylesheet";link.href=href;doc.head.append(link);}
  const modal=el("div");modal.className="note-modal c2-modal";modal.hidden=false;
  const backdrop=el("div");backdrop.className="note-modal-backdrop";

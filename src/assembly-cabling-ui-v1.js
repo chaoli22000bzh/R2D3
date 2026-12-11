@@ -1,4 +1,4 @@
-import {confirmC2} from "./c2-modal-v1.js";
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {buildCablingViewModel,renderCablingVisual} from "../assembly-park-demo/shared/cabling-visual.js?v=1.3.0&ports=13";
 import {mountCablingFrontpanel} from "../assembly-park-demo/shared/cabling-frontpanel.js?v=1.3.0&ports=13";
 export function createCablingAdapter(assembly,commandId){

@@ -1,4 +1,4 @@
-import {requestC2Text} from "./c2-modal-v1.js";
+import {requestC2Text} from "./c2-modal-v1.js?v=1.0.0";
 import {isC2EditorImage, isC2EditorLink, MAX_EDITOR_IMAGE_BYTES, validateC2EditorContent} from "./c2-editor-delta-v1.js";
 
 export const C2_EDITOR_TOOLBAR = [

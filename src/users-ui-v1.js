@@ -1,4 +1,4 @@
-import {confirmC2} from "./c2-modal-v1.js";
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {compressUsersPhoto} from "./users-photo-v1.js";
 import {accountReferenceKey as key} from "./users-core-v1.js";
 export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,openAgdlp,onNavigate}){
