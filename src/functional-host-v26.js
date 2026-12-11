@@ -38,7 +38,9 @@ export function createFunctionalHost({
   }
   return {actorId, provenance, step, scope:copy(instanceScope)};
  };
- const permits = (action, target) => can(action, target, context()) === true;
+ let current=null;
+ // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
+ const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&can(action,target,ctx)===true;};
 
  function build(saved, seed) {
   const native = createAssembly({scenario:definition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
@@ -90,7 +92,7 @@ export function createFunctionalHost({
 
  const start = build(null, true);
  const initial = {users:start.users.exportState(), d3:start.tickets.export()};
- let current = start;
+ current = start;
  let deleting = false;
  const assembly = {
   query: request => current.native.query(request),
@@ -177,6 +179,7 @@ export function createFunctionalHost({
   hasOpenResponsibility: id => current.tickets.hasOpenResponsibility(id),
   assignmentRoute: (id,destination) => current.tickets.assignmentRoute(id,destination,context()),
   assignedCount: id => current.tickets.assignedCount(id),
+  currentTicket: id => current.tickets.currentTicket(id),
   subscribe(listener) {
    let unsubscribe = current.tickets.subscribe(listener);
    const onReplace = ({type}) => {

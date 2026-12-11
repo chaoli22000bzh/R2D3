@@ -40,6 +40,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
   if(action==='assign.menu'){
    const route=assignmentRoute(p.ticketId,p.assignee??null,ctx);
    if(!route)fail('Destination ou affectation impossible dans ce contexte');
+   if(p.expectedAction!=null&&p.expectedAction!==route.action)fail('Le contexte du ticket a changé : sélectionner de nouveau le technicien');
    return command(route.action,route.payload,ctx);
   }
   const who=actor(ctx.actorId); if(!who||!who.active)fail('Acteur inconnu ou inactif'); if(!['actor','student','simulated','system'].includes(ctx.provenance??'actor'))fail('Provenance invalide');
@@ -91,8 +92,12 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
      t.escalation={n1:t.assignee,n2,at:now,returnedAt:null};
     }break;
     case 'return':status('En cours','En attente','Résolu');current();if(!t.escalation)fail('Aucune escalade');
-     if(t.status!=='Résolu'&&busy(s,t.assignee,t.id)){t.waitReason='Technicien indisponible';change('En attente');}
-     t.escalations.push({...t.escalation,returnedAt:now});t.escalation=null;break;
+     {
+      const previous=t.escalation;
+      // Restitution atomique : sortir de l'escalade avant d'appliquer l'attente éventuelle.
+      t.escalations.push({...previous,returnedAt:now});t.escalation=null;
+      if(t.status!=='Résolu'&&busy(s,t.assignee,t.id)){t.waitReason='Technicien indisponible';change('En attente');}
+     }break;
     case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:validateC2EditorContent(p.text,{required:true}),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
     case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');n.text=validateC2EditorContent(p.text,{required:true});n.modifiedAt=now;}break;
     case 'resolve':status('En cours');finish();t.issue='fixed';change('Résolu');break;
@@ -142,7 +147,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
  }
  for(const entry of initialTickets)command('create',entry.payload,entry.context);
  const initial=copy(state);
- return {command,getActor:id=>{const a=actor(id);return a?copy(a):null},listTechnicians:()=>copy(actorSource.listTechnicians()),hasOpenResponsibility:id=>openResponsibility(state,id),assignmentRoute,assignedCount:id=>state.tickets.filter(t=>t.status!=='Clôturé'&&t.assignee===id).length,observe:()=>copy(state),export:()=>copy(state),restore,reset:()=>{state=copy(initial);emit()},subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},isBusy:id=>busy(state,id),list:({sort='newest',status=null,assignee=null,query=''}={})=>{
+ return {command,getActor:id=>{const a=actor(id);return a?copy(a):null},listTechnicians:()=>copy(actorSource.listTechnicians()),hasOpenResponsibility:id=>openResponsibility(state,id),assignmentRoute,assignedCount:id=>state.tickets.filter(t=>t.status!=='Clôturé'&&t.assignee===id).length,currentTicket:id=>{const t=state.tickets.find(t=>t.status==='En cours'&&active(t)===id);return t?copy(t):null},observe:()=>copy(state),export:()=>copy(state),restore,reset:()=>{state=copy(initial);emit()},subscribe:f=>{listeners.add(f);return()=>listeners.delete(f)},isBusy:id=>busy(state,id),list:({sort='newest',status=null,assignee=null,query=''}={})=>{
  if(sort==='priority'&&!prioritySort)fail('Tri indisponible');
  return copy(state.tickets.filter(t=>(!status||t.status===status)&&(!assignee||t.assignee===assignee)&&(''+t.number+' '+t.title+' '+c2EditorPlainText(t.description)).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='priority'?(b.priority??0)-(a.priority??0)||a.createdAt.localeCompare(b.createdAt)||a.number-b.number:sort==='oldest'?a.createdAt.localeCompare(b.createdAt)||a.number-b.number:b.createdAt.localeCompare(a.createdAt)||b.number-a.number));
  }};

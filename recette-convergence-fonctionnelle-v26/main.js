@@ -27,7 +27,8 @@ const button = (text, handler) => {
  control.onclick = handler;
  return control;
 };
-const primaryActorId="user-4", secondaryActorId="user-5", ordinaryN2Id="user-6";
+const primaryActorId="user-4", secondaryActorId="user-5", ordinaryN2Id="user-6", administratorId="user-7";
+const actorIds=[primaryActorId,secondaryActorId,ordinaryN2Id,administratorId];
 const role = get("demo-role");
 const theme = get("demo-theme");
 const media = matchMedia("(prefers-color-scheme: dark)");
@@ -55,25 +56,27 @@ async function start() {
  const d3 = {prioritySort:true,allowImpossible:true};
  const bank = createConvergence({
   scenario,identityModule,resolveSmbCredential:()=>null,
-  scope:{studentId:"eleve-recette",tpId:"convergence-fonctionnelle-v26"},
+  scope:{studentId:"eleve-recette",tpId:"techniciens-v27-1.0.2"},
   clock:()=>new Date().toISOString(),
-  getContext:()=>({actorId,provenance:"student",identitySessionId:actorId===primaryActorId?"session-1":null}),
+  getContext:()=>({actorId,provenance:"student",identitySessionId:[primaryActorId,administratorId].includes(actorId)?"session-1":null}),
   // Les droits sont propres au scénario et non déduits de la compétence Users.
-  can:(action,_target,context)=>context.actorId===primaryActorId ||
+  can:(action,target,context)=> (context.actorId===administratorId && !(action==="users.setActive"&&target===administratorId)) ||
+   (context.actorId===primaryActorId && !["users.addUser","users.updateUser","users.setActive"].includes(action)) ||
    (context.actorId===ordinaryN2Id && [
     "d3.create","d3.assign","d3.qualify","d3.start","d3.wait","d3.resume","d3.escalate","d3.return",
     "d3.note.add","d3.note.edit","d3.resolve","d3.impossible","d3.reject","d3.close"
    ].includes(action)) ||
    (context.actorId===secondaryActorId && ["d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return","d3.escalate"].includes(action)),
   initialUsers:{
-   format:"r2d3-users",version:1,nextId:7,
+   format:"r2d3-users",version:1,nextId:8,
    services:[{id:"service-1",name:"Support"}],
    users:[
     {id:"user-2",firstName:"Julie",lastName:"Bernard",email:"julie@example.test",active:true,serviceIds:["service-1"],assetIds:[pc.id],accountRefs:[{engine:"identity-access",context:"domain-1",id:"account-2"}]},
     {id:"user-3",firstName:"Julie",lastName:"Bernard",email:"julie.accueil@example.test",active:true,serviceIds:[],assetIds:[mobile.id],accountRefs:[]},
     {id:primaryActorId,firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
     {id:secondaryActorId,firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
-    {id:ordinaryN2Id,firstName:"Lina",lastName:"Petit",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]}
+    {id:ordinaryN2Id,firstName:"Lina",lastName:"Petit",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
+    {id:administratorId,firstName:"Alex",lastName:"Durand",active:true,supportLevel:0,serviceIds:[],assetIds:[],accountRefs:[]}
    ]
   },
   d3:{...d3,initialTickets:[
@@ -82,12 +85,12 @@ async function start() {
  });
  const {assembly,parc,users,tickets,adapters,permits} = bank;
  const options = root => ({root,assembly,commandId:()=>crypto.randomUUID()});
- let view, userToOpen, activeUser;
+ let view, userToOpen, activeUser, ticketNavigation;
  const root = get("parc");
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
-  if (name==="Lieux" || name==="Bibliothèque de profils") return actorId===primaryActorId;
+  if (name==="Lieux" || name==="Bibliothèque de profils") return [primaryActorId,administratorId].includes(actorId);
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
  };
@@ -134,12 +137,16 @@ async function start() {
   return {destroy:()=>section.remove()};
  }
  const views = {
-  "Techniciens":({root})=>mountD3Technicians(root,{core:tickets}),
-  "Tickets":({root})=>mountD3(root,{
-   core:tickets,adapters,...d3,getContext:bank.context,mountEditor:mountC2Editor,
-   canAct:(action,payload)=>permits("d3."+action,payload),
-   onNavigate:name=>breadcrumb({section:"Assistance",page:"Tickets",asset:name})
+  "Techniciens":({root})=>mountD3Technicians(root,{core:tickets,
+   onAssigned:id=>{ticketNavigation={initialAssigneeId:id};if(!view.select("Tickets"))ticketNavigation=null;},
+   onCurrent:id=>{ticketNavigation={initialTicketId:id};if(!view.select("Tickets"))ticketNavigation=null;}
   }),
+  "Tickets":({root})=>{
+   const navigation=ticketNavigation??{};ticketNavigation=null;
+   return mountD3(root,{core:tickets,adapters,...d3,...navigation,getContext:bank.context,mountEditor:mountC2Editor,
+    canAct:(action,payload)=>permits("d3."+action,payload),
+    onNavigate:name=>breadcrumb({section:"Assistance",page:"Tickets",asset:name})});
+  },
   "Utilisateurs":({root})=>{
    const userId=userToOpen;
    userToOpen=null;
@@ -183,14 +190,17 @@ async function start() {
  function refreshActor(){
   const actor=tickets.getActor(actorId);
   get("actor-name").textContent=actor?.label??actorId;
-  get("actor-role").textContent=actor?.supportLevel?"Technicien support · N"+actor.supportLevel:"Utilisateur";
+  get("actor-role").textContent=actorId===administratorId?"Administrateur":actor?.supportLevel?"Technicien support · N"+actor.supportLevel:"Utilisateur";
   get("actor-avatar").textContent=(actor?.label??actorId).split(" ").map(w=>w[0]).join("");
-  for(const option of role.options){
-   const a=tickets.getActor(option.value);
-   option.textContent=a?.label??option.value;
-  }
+  role.replaceChildren(...actorIds.filter(id=>tickets.getActor(id)?.active).map(id=>{
+   const a=tickets.getActor(id),option=element("option",a.label+(id===administratorId?" (Administrateur)":""));option.value=id;return option;
+  }));
+  role.value=actorId;
  }
- tickets.subscribe(refreshActor);
+ tickets.subscribe(()=>{
+  if(!tickets.getActor(actorId)?.active){actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
+  refreshActor();
+ });
  function mount(initial="Parc") {
   view?.destroy();
   refreshActor();
@@ -214,7 +224,7 @@ async function start() {
      if(!disposed&&details.open&&!handle){handle=mountAssemblyNetwork(options(panel));handle.selectAsset?.(id);}
     };
     const computerTypes=["PC fixe","PC portable","Tout-en-un"];
-    if(actorId===primaryActorId&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
+    if([primaryActorId,administratorId].includes(actorId)&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Bureau Windows"),surface);
      root.append(section);
@@ -237,6 +247,7 @@ async function start() {
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
  role.onchange=()=>{
   const next=role.value;
+  if(!actorIds.includes(next)||!tickets.getActor(next)?.active){role.value=actorId;return;}
   const initial=root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
   if (!view.select(initial)) {role.value=actorId;return;}
   actorId=next;

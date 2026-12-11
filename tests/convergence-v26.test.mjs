@@ -260,3 +260,19 @@ test("V1.0.1 A03 et A01 après transmission : seul le titulaire est compté, anc
  assert.throws(()=>users.updateUser("user-1",{supportLevel:2}),/Modification du niveau impossible.*ticket non clôturé/);
  users.setActive("user-2",false);const saved=bank.exportState();bank.restore(saved);assert.deepEqual(bank.exportState(),saved);
 });
+
+test("V1.0.2 un acteur désactivé ne peut exécuter aucune commande hôte ni se réactiver",()=>{
+ let actorId="user-1";
+ const bank=host({getContext:()=>({actorId,provenance:"student"}),can:()=>true});
+ const {users,tickets,parc}=bank;
+ const target=users.addUser({firstName:"Alex",lastName:"Durand",supportLevel:0});
+ users.setActive("user-2",false);const saved=bank.exportState();
+ actorId="user-2";assert.equal(bank.permits("users.setActive","user-2"),false);
+ assert.throws(()=>users.setActive("user-2",true),/non autorisée/);
+ assert.throws(()=>users.updateUser("user-1",{supportLevel:2}),/non autorisée/);
+ assert.throws(()=>users.addUser({firstName:"Test",lastName:"Refus"}),/non autorisée/);
+ assert.throws(()=>tickets.command("create",{title:"Refus"}),/inactif/);
+ assert.throws(()=>bank.restore(saved),/non autorisée/);assert.throws(()=>bank.reset(),/non autorisée/);
+ assert.equal(parc.remove(asset(bank,"PC01").id).code,"forbidden");
+ actorId=target;assert.deepEqual(bank.exportState(),saved);users.setActive("user-2",true);assert.equal(users.getUser("user-2").active,true);
+});

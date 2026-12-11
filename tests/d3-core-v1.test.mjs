@@ -107,3 +107,19 @@ test('V1.0.1 menu respecte autorisations et garde de l’opération réelle',()=
  refuses(core,()=>run('assign.menu',{ticketId:t.id,assignee:'user-3'}));
  const x=setup({guard:a=>a!=='return'}),u=x.create({assignee:'user-1'});x.run('start',{ticketId:u.id});x.run('escalate',{ticketId:u.id,n2:'user-3'});refuses(x.core,()=>x.run('assign.menu',{ticketId:u.id,assignee:'user-1'},'user-3'));
 });
+
+test('V1.0.2 restitution par menu à titulaire occupé : fin effective de l’escalade, motif et reprise manuelle',()=>{
+ const {core,run,create}=setup();
+ const a=create({assignee:'user-1',urgency:3,impact:3}),b=create({assignee:'user-1',urgency:1,impact:1}),p={ticketId:a.id};
+ run('start',p);run('assign.menu',{...p,assignee:'user-3',expectedAction:'escalate'});
+ run('assign.menu',{...p,assignee:'user-4',expectedAction:'escalate'},'user-3');run('start',{ticketId:b.id});
+ refuses(core,()=>run('assign.menu',{...p,assignee:'user-1',expectedAction:'assign'},'user-4'));
+ const returned=run('assign.menu',{...p,assignee:'user-1',expectedAction:'return'},'user-4');
+ assert.equal(returned.escalation,null);assert.equal(returned.status,'En attente');assert.equal(returned.waitReason,'Technicien indisponible');
+ assert.equal(returned.assignee,'user-1');assert.equal(returned.priority,a.priority);assert.equal(returned.createdAt,a.createdAt);assert.equal(returned.escalations.length,2);
+ assert.equal(core.observe().events.at(-1).action,'return');assert.equal(core.currentTicket('user-1').id,b.id);assert.equal(core.currentTicket('user-4'),null);
+ assert.equal(core.assignedCount('user-1'),2);assert.equal(core.assignedCount('user-4'),0);core.restore(core.export());
+ refuses(core,()=>run('resume',p));run('resolve',{ticketId:b.id});run('close',{ticketId:b.id});
+ assert.equal(core.currentTicket('user-1'),null);assert.equal(core.observe().tickets.find(x=>x.id===a.id).status,'En attente');
+ run('resume',p);assert.equal(core.currentTicket('user-1').id,a.id);assert.equal(core.currentTicket('user-4'),null);
+});

@@ -125,3 +125,5 @@
 
 /* D11 : tableau compact, dans la surface Parc et ses thèmes existants. */
 .d3-technicians table{table-layout:fixed}.parc-ui .d3-technicians th{white-space:normal;overflow-wrap:anywhere}.d3-technicians th:first-child{width:34%}
+
+.d3-tech-link{color:inherit;text-decoration:underline;text-underline-offset:.2em;font-weight:600;white-space:normal}.d3-tech-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}.d3-assignee-scope{font-weight:600;overflow-wrap:anywhere}.d3-technicians .parc-scroll{max-width:100%;overflow-x:auto}
