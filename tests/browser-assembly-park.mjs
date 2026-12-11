@@ -58,7 +58,7 @@ try{
   await inventory.getByRole("button",{name:"Ajouter le composant",exact:true}).waitFor();
   await inventory.locator('[name="new-name"]').fill("PC03");await inventory.getByRole("button",{name:"Ajouter un équipement",exact:true}).click();
   await places.getByRole("button",{name:"PC03 · En service",exact:true}).waitFor();
-  page.once("dialog",d=>d.accept());await inventory.getByRole("button",{name:"Supprimer",exact:true}).click();
+  await inventory.getByRole("button",{name:"Supprimer",exact:true}).click();await page.getByRole("dialog",{name:"Confirmation",exact:true}).getByRole("button",{name:"Supprimer",exact:true}).click();
   await places.getByRole("button",{name:"PC03 · En service",exact:true}).waitFor({state:"detached"});
   await inventory.locator('[name="quantite"]').fill("1");await inventory.locator('[name="capaciteGo"]').fill("16");await inventory.getByRole("button",{name:"Ajouter le composant",exact:true}).click();
   const download=page.waitForEvent("download");await page.locator("#save").click();const saved=await readFile(await (await download).path());
@@ -131,7 +131,7 @@ try{
   const networkSaved=JSON.parse(cableSaved);assert.equal(networkSaved.schemaVersion,2);
   assert.ok(Object.values(networkSaved.modules.network.objectsById).some(o=>o.config.ipv4?.address==="192.168.10.10"));
   await visual.getByRole("button",{name:"cable-1",exact:true}).click();
-  page.once("dialog",d=>d.accept());await visual.getByRole("button",{name:"Supprimer",exact:true}).click();
+  await visual.getByRole("button",{name:"Supprimer",exact:true}).click();await page.getByRole("dialog",{name:"Confirmation",exact:true}).getByRole("button",{name:"Supprimer",exact:true}).click();
   await visual.locator(".cv-connection").waitFor({state:"detached"});
   page.once("dialog",d=>d.accept());await page.locator("#restore-file").setInputFiles({name:"parc-a2.json",mimeType:"application/json",buffer:cableSaved});
   await page.locator("#save-status").getByText("Restauration réussie.").waitFor();
@@ -168,7 +168,7 @@ try{
   await services.getByRole("button",{name:"Avancer",exact:true}).click();
   await network.getByText("Dernière échéance : renewed-t2",{exact:true}).waitFor();
   await visual.getByRole("button",{name:"cable-1",exact:true}).click();
-  page.once("dialog",d=>d.accept());await visual.getByRole("button",{name:"Supprimer",exact:true}).click();
+  await visual.getByRole("button",{name:"Supprimer",exact:true}).click();await page.getByRole("dialog",{name:"Confirmation",exact:true}).getByRole("button",{name:"Supprimer",exact:true}).click();
   await network.locator("[name=network-mode]").selectOption("static");
   await network.locator("[name=network-address]").fill("192.168.20.3");
   await network.locator("[name=network-prefix]").fill("24");
