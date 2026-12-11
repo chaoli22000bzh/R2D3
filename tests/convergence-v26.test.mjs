@@ -221,6 +221,7 @@ test("V27 A01 : interdire niveau ou désactivation sur attribution non clôturé
  tickets.command("close",p);
  users.updateUser("user-1",{supportLevel:2});
  users.setActive("user-1",false);
+ assert.throws(()=>bank.exportState(),/non autorisé/);actorId="user-2";
  assert.equal(tickets.hasOpenResponsibility("user-1"),false);
  assert.equal(tickets.listTechnicians().some(a=>a.id==="user-1"),false);
  const saved=bank.exportState();bank.restore(saved);
@@ -258,7 +259,7 @@ test("V1.0.1 A03 et A01 après transmission : seul le titulaire est compté, anc
  assert.equal(tickets.isBusy("user-2"),false);assert.equal(tickets.isBusy(extra),true);
  assert.throws(()=>users.setActive(extra,false),/Désactivation impossible.*ticket non clôturé/);
  assert.throws(()=>users.updateUser("user-1",{supportLevel:2}),/Modification du niveau impossible.*ticket non clôturé/);
- users.setActive("user-2",false);const saved=bank.exportState();bank.restore(saved);assert.deepEqual(bank.exportState(),saved);
+ users.setActive("user-2",false);assert.throws(()=>bank.exportState(),/non autorisé/);actorId="user-1";const saved=bank.exportState();bank.restore(saved);assert.deepEqual(bank.exportState(),saved);
 });
 
 test("V1.0.2 un acteur désactivé ne peut exécuter aucune commande hôte ni se réactiver",()=>{
