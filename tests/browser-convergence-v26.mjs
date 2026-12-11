@@ -203,7 +203,7 @@ try {
   assert.match(await escalation.locator('option[value="user-5"]').textContent(),/Escalade N2/);
   assert.equal(await page.getByRole("button",{name:"Escalade",exact:true}).count(),0);
   await escalation.selectOption("user-5");await click("Escalader");
-  await visible(page.getByText("Escalade N2",{exact:true}));
+  await visible(page.locator(".d3-history-event .d3-history-header strong").filter({hasText:/^•\s*Escalade N2$/}));
   await nav("Techniciens");
   assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Disponible",1));
   assert.deepEqual(await techCells("user-5"),techExpected("Noa Leroy",2,"Occupé",0,2));
@@ -215,7 +215,7 @@ try {
   await visible(restitution);
   assert.match(await restitution.locator('option[value="user-6"]').textContent(),/Restitution/);
   await restitution.selectOption("user-6");await click("Restituer");
-  await visible(page.getByText("Restitution au titulaire",{exact:true}));
+  await visible(page.locator(".d3-history-event .d3-history-header strong").filter({hasText:/^•\s*Restitution au titulaire$/}));
   await page.getByLabel("Rôle du banc").selectOption("user-6");
   await nav("Tickets");await click("Recette N2 au niveau 1");
   await click(/Le problème est réglé/);await click(/Clôturer/);
@@ -237,7 +237,7 @@ try {
   await actor("user-5");await nav("Techniciens");
   await techRow("user-5").getByRole("link",{name:"Voir le ticket 3"}).click();
   await selectFor("Technicien attribué").selectOption("user-6");await click("Transmettre");
-  await visible(page.getByText("Transmission N2",{exact:true}));
+  await visible(page.locator(".d3-history-event .d3-history-header strong").filter({hasText:/^•\s*Transmission N2$/}));
   await actor("user-4");await nav("Tickets");await click("＋ Ajouter");
   await page.getByLabel("Titre",{exact:true}).fill("Autre intervention");await selectFor("Technicien").selectOption("user-4");await click("Créer");await click(/Prendre en charge/);
   await nav("Techniciens");
@@ -245,7 +245,7 @@ try {
   await techRow("user-4").getByRole("link",{name:"Voir les 2 tickets"}).click();assert.equal(await page.locator(".d3-table tbody tr").count(),2);
   await actor("user-6");await nav("Techniciens");await techRow("user-6").getByRole("link",{name:"Voir le ticket 3"}).click();
   await selectFor("Technicien attribué").selectOption("user-4");await click("Restituer");
-  await visible(page.getByText("Restitution au titulaire",{exact:true}));
+  await visible(page.locator(".d3-history-event .d3-history-header strong").filter({hasText:/^•\s*Restitution au titulaire$/}));
   await visible(page.locator(".d3-ticket-heading").getByText("En attente",{exact:true}));
   assert.equal(await page.getByText(/^Intervenant N2 :/).count(),0);
   await visible(page.getByText(/Technicien indisponible/));
