@@ -52,14 +52,14 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   function renderResults(){
    if(controls.hidden)return;
    const term=normalized(q.value.trim());
-   const found=[...available].filter(([id,x])=>!chosen.has(id)&&normalized(describe(x)+" "+id).includes(term)).sort((a,b)=>describe(a[1]).localeCompare(describe(b[1]),"fr")||a[0].localeCompare(b[0]));
+   const found=[...available].filter(([id,x])=>!chosen.has(id)&&normalized(describe(x)+" "+(x.login??"")+" "+id).includes(term)).sort((a,b)=>describe(a[1]).localeCompare(describe(b[1]),"fr")||a[0].localeCompare(b[0]));
    const size=20;page=Math.max(0,Math.min(page,Math.ceil(found.length/size)-1));results.replaceChildren();paging.replaceChildren();
    for(const [id,x] of found.slice(page*size,(page+1)*size)){const b=button(describe(x),()=>{chosen.set(id,x);dirty=true;renderChosen();renderResults();q.focus();});b.className="users-association-option";results.append(b);}
    if(!found.length)results.append(el("p","Aucun résultat."));
    const count=el("span",found.length?String(page*size+1)+" à "+Math.min((page+1)*size,found.length)+" / "+found.length:"0 résultat");count.setAttribute("role","status");
    const prev=button("Précédent",()=>{page--;renderResults()}),next=button("Suivant",()=>{page++;renderResults()});prev.disabled=page===0;next.disabled=(page+1)*size>=found.length;paging.append(prev,count,next);
   }
-  q.oninput=()=>{page=0;renderResults()};
+  q.oninput=e=>{e.stopPropagation();page=0;renderResults()};
   controls.append(q,results,paging);if(editable)fs.append(toggle,controls);renderChosen();
   return {node:fs,values:()=>[...chosen.values()]};
  }
@@ -87,7 +87,7 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   const s=checks("Services",ss,u.serviceIds.map(id=>({id})),x=>x.id,x=>x.name??x.id);
   const canAssociate=editable&&can("users.associate");
   const a=associations("Équipements et logiciels associés","assets",aa,u.assetIds.map(id=>({id})),x=>x.id,(x,ok)=>ok?x.label:x.id+" (indisponible)",canAssociate);
-  const c=associations("Comptes informatiques associés","accounts",cc,u.accountRefs,key,(x,ok)=>ok?x.label:x.engine+" / "+x.context+" / "+x.id+" (indisponible)",canAssociate);
+  const c=associations("Comptes informatiques associés","accounts",cc,u.accountRefs,key,(x,ok)=>ok?x.label+(cc.some(other=>key(other)!==key(x)&&other.label===x.label)?" · "+x.context+" · "+x.id:""):x.engine+" / "+x.context+" / "+x.id+" (indisponible)",canAssociate);
   form.append(s.node,a.node,c.node);
   const errorNotice=()=>{const n=el("p");n.className="users-action-error";n.setAttribute("role","alert");n.tabIndex=-1;return n};
   const saveError=errorNotice(),statusError=errorNotice();

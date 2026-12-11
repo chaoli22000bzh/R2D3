@@ -22,22 +22,20 @@ try {
   page.on("requestfailed",request=>failures.push(request.url()));
   page.on("response",response=>{if(response.status()>=400)failures.push(response.url());});
   page.on("request",request=>{if(/^https?:/.test(request.url())&&new URL(request.url()).origin!==new URL(base).origin)external.push(request.url());});
-  page.on("dialog",async dialog=>{
-   dialogs.push(dialog.message());
-   if(dialog.type()==="prompt")await dialog.accept("https://example.test/fiche");
-   else await dialog.accept();
-  });
+  page.on("dialog",async dialog=>{dialogs.push(dialog.message());await dialog.dismiss();});
   const click=name=>page.getByRole("button",{name,exact:typeof name==="string"}).click();
   const nav=name=>page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name,exact:true}).click();
   const visible=selector=>selector.waitFor({state:"visible"});
   const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),await page.evaluate(()=>`${document.documentElement.scrollWidth}px / ${innerWidth}px`));
-  const checked=async (name,value)=>assert.equal(await page.getByLabel(name,{exact:true}).isChecked(),value);
+  const modal=page.getByRole("dialog");
+  const confirm=async name=>{await visible(modal);await modal.getByRole("button",{name,exact:true}).click();await modal.waitFor({state:"detached"});};
+  const errorBounds=async()=>assert.ok(await page.evaluate(()=>{const form=document.querySelector(".users-form").getBoundingClientRect();return [...document.querySelectorAll(".users-action-error")].filter(n=>n.textContent).every(n=>{const b=n.getBoundingClientRect();return b.left>=form.left-1&&b.right<=form.right+1&&n.scrollWidth<=n.clientWidth+1;});}),"E05 : erreur hors formulaire");
 
   const response=await page.goto(base);
   assert.equal(response.status(),200);
   await visible(page.getByRole("link",{name:"PC01",exact:true}));
   assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"dark":"pure");
-  assert.match(await page.getByText("V27 · Techniciens 1.0.2").textContent(),/1\.0\.2/);
+  assert.match(await page.getByText("V27 · Techniciens 1.0.3").textContent(),/1\.0\.3/);
   assert.match(await page.evaluate(()=>window.Quill.version),/^2\./);
   await noOverflow();
   // D11 : compteurs de titulaires, non pas nombre de traitements.
@@ -59,12 +57,14 @@ try {
   assert.equal(await page.getByLabel("Technicien support").inputValue(),"1");
   await page.getByLabel("Technicien support").selectOption("2");
   await page.locator(".users-form").getByRole("button",{name:"Enregistrer",exact:true}).click();
-  await visible(page.locator(".users-form .users-action-error").getByText(/Modification du niveau impossible.*technicien lié à un ticket non clôturé/));
+  await visible(page.locator(".users-form .users-action-error").getByText(/Modification du niveau impossible.*technicien lié à un ticket non clôturé/));await errorBounds();
   await page.getByLabel("Technicien support").selectOption("1");
   await page.locator(".users-form").getByRole("button",{name:"Enregistrer",exact:true}).click();
   await visible(page.getByText("Fiche enregistrée."));
   await click("Désactiver");
-  await visible(page.locator(".users-action-error").getByText(/Désactivation impossible.*technicien lié à un ticket non clôturé/));
+  await visible(page.locator(".users-action-error").getByText(/Désactivation impossible.*technicien lié à un ticket non clôturé/));await errorBounds();
+  await page.getByLabel("Nom",{exact:true}).fill("Brouillon");await nav("Tickets");await confirm("Annuler");assert.equal(await page.getByLabel("Nom",{exact:true}).inputValue(),"Brouillon");
+  await nav("Tickets");await confirm("Abandonner");await nav("Utilisateurs");await click("Martin Camille");assert.equal(await page.getByLabel("Nom",{exact:true}).inputValue(),"Martin");
   await nav("Architecture");
   await visible(page.getByRole("heading",{name:new RegExp("ArchirCore "+ARCHIR_UI_VERSION)}));
   await noOverflow();
@@ -89,7 +89,8 @@ try {
   await bureau.click();
   await desktop.waitFor({state:"detached"});
   await page.getByLabel("Nom",{exact:true}).fill("PC01 brouillon");
-  await click("Supprimer");
+  await click("Supprimer");await confirm("Annuler");assert.equal(await page.getByLabel("Nom",{exact:true}).inputValue(),"PC01 brouillon");
+  await click("Supprimer");await confirm("Supprimer");
   await visible(page.getByText(/Débrancher tous les câbles/));
   assert.equal(await page.getByLabel("Nom",{exact:true}).inputValue(),"PC01 brouillon");
   await click("Annuler");
@@ -98,8 +99,9 @@ try {
   await click("Retour au parc");
   await nav("Utilisateurs");
   await page.getByRole("button",{name:"Bernard Julie",exact:true}).nth(1).click();
-  await checked("PC01",true);
-  await page.getByRole("checkbox",{name:"MOBILE01",exact:true}).uncheck();
+  await visible(page.getByRole("button",{name:"Dissocier PC01",exact:true}));
+  await page.getByRole("button",{name:"Dissocier MOBILE01",exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:"Dissocier MOBILE01",exact:true}).count(),0);
   await page.getByLabel("Importer ou remplacer la photo").setInputFiles(png);
   await visible(page.getByText("Photo prête. Enregistrez la fiche."));
   await page.locator(".users-form").getByRole("button",{name:"Enregistrer",exact:true}).click();
@@ -169,7 +171,8 @@ try {
   const input=page.getByLabel("Restaurer un JSON");
   await input.setInputFiles(json("invalide.json",invalid));
   await visible(page.getByText(/Image locale encodée attendue/));
-  await click("Réinitialiser");
+  await click("Réinitialiser");await confirm("Annuler");assert.equal(await page.getByText("Banc réinitialisé.").count(),0);
+  await click("Réinitialiser");await confirm("Réinitialiser");
   await visible(page.getByText("Banc réinitialisé."));
   await input.setInputFiles(json("sauvegarde.json",saved));
   await visible(page.getByText("Sauvegarde restaurée."));
@@ -183,7 +186,7 @@ try {
   // Le troisième acteur a les droits D3 ordinaires explicitement définis par ce banc.
   await page.getByLabel("Rôle du banc").selectOption("user-6");
   await nav("Tickets");
-  await click("＋ Ajouter");
+  await click("＋ Nouveau ticket");
   await page.getByLabel("Titre",{exact:true}).fill("Recette N2 au niveau 1");
   const selectFor=label=>page.locator("form label").filter({has:page.locator("span").filter({hasText:new RegExp("^"+label+"$")})}).locator("select");
   const assignment=selectFor("Technicien");
@@ -223,7 +226,7 @@ try {
   assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Disponible",0));
   await noOverflow();
   // Reproduire le parcours enseignant F01 sur le banc, en passant par les liens E01/E02.
-  await actor("user-4");await nav("Tickets");await click("＋ Ajouter");
+  await actor("user-4");await nav("Tickets");await click("＋ Nouveau ticket");
   await page.getByLabel("Titre",{exact:true}).fill("Recette restitution occupé");
   await selectFor("Technicien").selectOption("user-4");await click("Créer");await click(/Prendre en charge/);
   const a=selectFor("Technicien attribué");await a.selectOption("user-5");await click("Escalader");
@@ -238,7 +241,7 @@ try {
   await techRow("user-5").getByRole("link",{name:"Voir le ticket 3"}).click();
   await selectFor("Technicien attribué").selectOption("user-6");await click("Transmettre");
   await visible(page.locator(".d3-history-event .d3-history-header strong").filter({hasText:/^•\s*Transmission N2$/}));
-  await actor("user-4");await nav("Tickets");await click("＋ Ajouter");
+  await actor("user-4");await nav("Tickets");await click("＋ Nouveau ticket");
   await page.getByLabel("Titre",{exact:true}).fill("Autre intervention");await selectFor("Technicien").selectOption("user-4");await click("Créer");await click(/Prendre en charge/);
   await nav("Techniciens");
   assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Occupé",2,4));
@@ -267,13 +270,68 @@ try {
   assert.equal(await page.getByLabel("Rôle du banc").locator('option[value="user-4"]').count(),1);
   await nav("Techniciens");assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Disponible",0));
   await noOverflow();
+  await actor("user-4");await nav("Tickets");
+  const search=page.getByLabel("Rechercher un ticket",{exact:true});await visible(search);
+  assert.equal(await page.locator(".d3-toolbar .d3-search-box svg").count(),1);
+  assert.equal(await page.locator(".d3-filter-bar").getByRole("button",{name:"Filtres par colonne",exact:true}).count(),1);
+  assert.equal(await page.locator(".d3-filter-bar").getByRole("button",{name:"Effacer les filtres",exact:true}).count(),1);
+  assert.ok(await page.evaluate(()=>{const b=document.querySelector(".d3-add").getBoundingClientRect(),s=document.querySelector(".d3-search-box").getBoundingClientRect();return b.right<=s.left+1||b.bottom<=s.top+1;}));
+  await search.fill("Recette restitution occupé");assert.equal(await page.locator(".d3-table tbody tr").count(),1);
+  await click("＋ Nouveau ticket");assert.equal(await page.getByLabel("Titre",{exact:true}).inputValue(),"");
+  const draftEditor=page.getByRole("textbox",{name:"Signalement",exact:true});await draftEditor.fill("Lien de recette");await draftEditor.press("Control+a");
+  await page.locator(".d3 form .ql-link").click();await visible(modal);await modal.getByLabel("Adresse du lien",{exact:true}).fill("javascript:alert(1)");await modal.getByRole("button",{name:"Insérer",exact:true}).click();await visible(modal.getByText("Adresse de lien invalide."));
+  await modal.getByLabel("Adresse du lien",{exact:true}).fill("https://example.test/fiche");await confirm("Insérer");await visible(page.locator(".d3 form .ql-editor a[href=\"https://example.test/fiche\"]"));
+  await page.locator(".d3 form").getByRole("button",{name:"Annuler",exact:true}).click();
   await page.getByLabel("Thème").selectOption(colorScheme==="dark"?"pure":"dark");
   assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"pure":"dark");
-  assert.deepEqual(dialogs.filter(message=>message.includes("Abandonner")),[]);
+  assert.deepEqual(dialogs,[],"E06 : aucun dialogue natif autorisé");
   assert.deepEqual(errors,[]);
   assert.deepEqual(failures,[]);
   assert.deepEqual(external,[]);
   console.log(`Chromium ${viewport.width}×${viewport.height} ${colorScheme} — parcours complet, sans erreur HTTP/JS ni ressource externe`);
+  await page.close();
+ }
+ // E05-E09 : recette dédiée des six configurations, avec un catalogue réaliste.
+ for(const colorScheme of ["light","dark"])for(const viewport of [{width:1440,height:900},{width:820,height:1180},{width:390,height:844}]){
+  const page=await browser.newPage({colorScheme,viewport});page.setDefaultTimeout(4500);
+  const dialogs=[],errors=[];page.on("dialog",async d=>{dialogs.push(d.message());await d.dismiss()});page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(base);await page.getByRole("link",{name:"PC01",exact:true}).waitFor();
+  await page.getByLabel("Rôle du banc").selectOption("user-7");await page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Utilisateurs",exact:true}).click();await page.getByRole("button",{name:"Martin Camille",exact:true}).click();
+  await page.getByRole("button",{name:"Désactiver",exact:true}).click();
+  await page.locator(".users-status-actions .users-action-error").waitFor();
+  assert.ok(await page.evaluate(()=>{const f=document.querySelector(".users-form").getBoundingClientRect(),e=document.querySelector(".users-status-actions .users-action-error"),b=e.getBoundingClientRect();return b.left>=f.left-1&&b.right<=f.right+1&&e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;}));
+  await page.getByLabel("Nom",{exact:true}).fill("Brouillon");
+  await page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Tickets",exact:true}).click();
+  const dialog=page.getByRole("dialog");await dialog.waitFor();
+  assert.ok(await dialog.evaluate(e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);const rgb=v=>(v.match(/[\d.]+/g)||[]).slice(0,3).map(Number);const lum=v=>rgb(v).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,x,i)=>a+x*[.2126,.7152,.0722][i],0);const a=lum(s.color),c=lum(s.backgroundColor);return b.left>=0&&b.top>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&(Math.max(a,c)+.05)/(Math.min(a,c)+.05)>=4.5;}),"modal bounds + contrast");
+  assert.equal(await dialog.getByRole("button",{name:"Annuler",exact:true}).evaluate(e=>e===document.activeElement),true);
+  await page.keyboard.press("Shift+Tab");assert.equal(await dialog.getByRole("button",{name:"Abandonner",exact:true}).evaluate(e=>e===document.activeElement),true);
+  await page.keyboard.press("Escape");assert.equal(await page.getByLabel("Nom",{exact:true}).inputValue(),"Brouillon");
+  // Composant réel et moteur réel ; gros catalogue réservé à la recette, sans changer le scénario enseignant.
+  await page.evaluate(async()=>{
+   const [{mountUsers},{createUsers}]=await Promise.all([import(new URL("../src/users-ui-v1.js",location.href)),import(new URL("../src/users-core-v1.js",location.href))]);
+   const assets=Array.from({length:500},(_,i)=>({id:"asset-"+(i+1),label:"Équipement "+String(i+1).padStart(3,"0")}));
+   const accounts=Array.from({length:200},(_,i)=>({engine:"identity-access",context:"domain-1",id:"account-"+(i+1),login:"login"+(i+1),label:"Compte "+String(i+1).padStart(3,"0")}));
+   const engine=createUsers({adapters:{listAssets:()=>assets,listAccounts:()=>accounts}});
+   const id=engine.addUser({firstName:"Test",lastName:"Catalogue",assetIds:[assets[0].id],accountRefs:[accounts[0]]});
+   for(const node of document.body.children)node.hidden=true;
+   const fixture=document.createElement("main");fixture.className="parc-ui";fixture.id="large-users-fixture";const root=document.createElement("section");fixture.append(root);document.body.append(fixture);
+   mountUsers({root,engine,initialUserId:id});window.__usersTest={engine,id};
+  });
+  const a=page.locator('#large-users-fixture [data-association="assets"]'),c=page.locator('#large-users-fixture [data-association="accounts"]');
+  assert.equal(await a.locator(".users-associated-row").count(),1);assert.equal(await c.locator(".users-associated-row").count(),1);
+  assert.equal(await a.locator(".users-association-option").count(),0);assert.equal(await c.locator(".users-association-option").count(),0);
+  await a.getByRole("button",{name:"Associer un équipement",exact:true}).click();assert.equal(await a.locator(".users-association-option").count(),20);
+  await a.getByRole("button",{name:"Suivant",exact:true}).click();await a.getByText("21 à 40 / 499",{exact:true}).waitFor();
+  await a.getByLabel("Rechercher un équipement",{exact:true}).fill("Équipement 500");
+  await a.getByRole("button",{name:"Équipement 500",exact:true}).click();assert.equal(await a.locator(".users-associated-row").count(),2);
+  await c.getByRole("button",{name:"Associer un compte",exact:true}).click();assert.equal(await c.locator(".users-association-option").count(),20);
+  await c.getByLabel("Rechercher un compte",{exact:true}).fill("login200");await c.getByRole("button",{name:"Compte 200",exact:true}).click();
+  await page.locator("#large-users-fixture .users-form").getByRole("button",{name:"Enregistrer",exact:true}).click();
+  const saved=await page.evaluate(()=>window.__usersTest.engine.getUser(window.__usersTest.id));assert.deepEqual(saved.assetIds,["asset-1","asset-500"]);assert.deepEqual(saved.accountRefs.map(x=>x.id),["account-1","account-200"]);
+  assert.ok(await page.evaluate(()=>{const f=document.querySelector("#large-users-fixture .users-form"),n=f.querySelector('[data-field="lastName"] input').getBoundingClientRect(),t=f.querySelector('[data-field="phone"] input').getBoundingClientRect();return n.width<=f.clientWidth+1&&t.width<=n.width+1&&document.documentElement.scrollWidth<=innerWidth+1;}));
+  assert.deepEqual(dialogs,[]);assert.deepEqual(errors,[]);
+  console.log("Ergonomie E05-E09 "+viewport.width+"×"+viewport.height+" "+colorScheme+" : succès, catalogue 500 actifs/200 comptes, modale accessible et sans débordement");
   await page.close();
  }
 } finally { await browser.close(); }

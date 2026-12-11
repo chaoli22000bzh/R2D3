@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
       - name: Installer Playwright (Chrome préinstallé)
         run: npm install --no-save --package-lock=false --fetch-retries=1 --fetch-timeout=90000 playwright@1.58.2
-      - name: Servir le banc candidat V1.0.1
+      - name: Servir le banc candidat V1.0.3
         run: |
           python3 -m http.server 8766 --bind 127.0.0.1 --directory . > /tmp/techniciens-http.log 2>&1 &
           for i in $(seq 1 30); do
@@ -29,7 +29,7 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Recette complète PC clair et smartphone sombre
+      - name: Recette complète et ergonomique PC tablette smartphone clair et sombre
         env:
           CONVERGENCE_URL: http://127.0.0.1:8766/recette-convergence-fonctionnelle-v26/banc.html
         run: |

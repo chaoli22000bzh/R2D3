@@ -46,3 +46,7 @@
 .users-module .users-form-actions button{width:auto}
 @media(max-width:760px){.users-module .users-identity{grid-template-columns:1fr}.users-module .users-photo{max-width:22rem}}
 @media(max-width:540px){.users-module .users-ident-fields{grid-template-columns:1fr}.users-module .users-ident-fields>label{grid-column:auto}.users-module .users-ident-fields [data-field=email]{grid-column:auto}.users-module .users-association-paging{justify-content:space-between}}
+
+.users-module .users-detail{container-type:inline-size}
+@container(max-width:620px){.users-module .users-identity{grid-template-columns:1fr}.users-module .users-photo{max-width:22rem}}
+@container(max-width:420px){.users-module .users-ident-fields{grid-template-columns:1fr}.users-module .users-ident-fields [data-field=email]{grid-column:auto}}
