@@ -82,7 +82,7 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   const message=el("p");message.setAttribute("role","status");
   function renderPhoto(){preview.replaceChildren();if(photo){const img=el("img");img.src=photo;img.alt="Aperçu de la photo";preview.append(img)}else{const icon=el("span","👤");icon.setAttribute("role","img");icon.setAttribute("aria-label","Sans photo");preview.append(icon)}remove.disabled=!editable||!photo||pending}
   file.onchange=async()=>{const selected=file.files[0];if(!selected)return;pending=true;file.disabled=true;save.disabled=true;remove.disabled=true;message.textContent="Compression en cours…";try{photo=await compressUsersPhoto(selected,doc);message.textContent="Photo prête. Enregistrez la fiche."}catch(e){message.textContent=e.message}finally{pending=false;file.disabled=false;save.disabled=false;file.value="";renderPhoto()}};
-  photoBox.append(preview,field("Importer ou remplacer la photo",file),remove,message);identity.append(photoBox,fieldsBox);form.append(identity);renderPhoto();
+  photoBox.append(preview,field("Importer ou remplacer la photo",file),remove,message);identity.append(fieldsBox,photoBox);form.append(identity);renderPhoto();
   const ss=engine.listServices(),aa=engine.listAssets(),cc=engine.listAccounts();
   const s=checks("Services",ss,u.serviceIds.map(id=>({id})),x=>x.id,x=>x.name??x.id);
   const canAssociate=editable&&can("users.associate");

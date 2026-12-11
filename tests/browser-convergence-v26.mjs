@@ -35,7 +35,7 @@ try {
   assert.equal(response.status(),200);
   await visible(page.getByRole("link",{name:"PC01",exact:true}));
   assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"dark":"pure");
-  assert.match(await page.getByText("V27 · Techniciens 1.0.3").textContent(),/1\.0\.3/);
+  assert.match(await page.getByText("V27 · Techniciens 1.0.4").textContent(),/1\.0\.4/);
   assert.match(await page.evaluate(()=>window.Quill.version),/^2\./);
   await noOverflow();
   // D11 : compteurs de titulaires, non pas nombre de traitements.
@@ -297,6 +297,12 @@ try {
   const dialogs=[],errors=[];page.on("dialog",async d=>{dialogs.push(d.message());await d.dismiss()});page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base);await page.getByRole("link",{name:"PC01",exact:true}).waitFor();
   await page.getByLabel("Rôle du banc").selectOption("user-7");await page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Utilisateurs",exact:true}).click();await page.getByRole("button",{name:"Martin Camille",exact:true}).click();
+  // V1.0.4 : disposition et proportions contrôlées dans le véritable hôte.
+  assert.ok(await page.evaluate(()=>{
+   const root=document.querySelector(".users-detail"),fields=root.querySelector(".users-ident-fields"),photo=root.querySelector(".users-photo"),rect=e=>e.getBoundingClientRect(),get=k=>rect(fields.querySelector('[data-field="'+k+'"] input')),n=get("lastName"),p=get("firstName"),email=get("email"),tel=get("phone"),mob=get("mobile"),b=rect(fields),a=rect(photo);
+   const stacked=a.top>=b.bottom-1;
+   return (root.clientWidth<=620||innerWidth<=760?stacked:b.right<=a.left+1)&&Math.abs(n.width-p.width)<=2&&n.width>=Math.min(200,b.width*.45)&&email.width>=b.width-2&&tel.width>=Math.min(180,b.width*.45)&&mob.width>=Math.min(180,b.width*.45)&&document.documentElement.scrollWidth<=innerWidth+1;
+  }),"V1.0.4 : photo à droite ou sous les coordonnées, champs proportionnés");
   await page.getByRole("button",{name:"Désactiver",exact:true}).click();
   await page.locator(".users-status-actions .users-action-error").waitFor();
   assert.ok(await page.evaluate(()=>{const f=document.querySelector(".users-form").getBoundingClientRect(),e=document.querySelector(".users-status-actions .users-action-error"),b=e.getBoundingClientRect();return b.left>=f.left-1&&b.right<=f.right+1&&e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;}));
