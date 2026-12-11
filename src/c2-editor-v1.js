@@ -1,3 +1,4 @@
+import {requestC2Text} from "./c2-modal-v1.js";
 import {isC2EditorImage, isC2EditorLink, MAX_EDITOR_IMAGE_BYTES, validateC2EditorContent} from "./c2-editor-delta-v1.js";
 
 export const C2_EDITOR_TOOLBAR = [
@@ -34,11 +35,12 @@ export function mountC2Editor({root, value = "", label = "Texte", readOnly = fal
  root.replaceChildren(editor, picker, notice);
  const modules = {toolbar:readOnly ? false : {container:toolbar, handlers:{
   image() { picker.click(); },
-  link(enabled) {
+  async link(enabled) {
    if (!enabled) { this.quill.format("link",false); return; }
-   const url = doc.defaultView.prompt("Adresse du lien (HTTP, HTTPS ou mailto)");
-   if (url === null) return;
-   if (!isC2EditorLink(url)) { showNotice("Adresse de lien invalide."); return; }
+   const range=this.quill.getSelection(true);
+   const url=await requestC2Text("Adresse du lien (HTTP, HTTPS ou mailto)",{doc,validate:isC2EditorLink});
+   if(disposed||url===null)return;
+   if(range)this.quill.setSelection(range.index,range.length,"silent");
    this.quill.format("link",url);
   }
  }}};

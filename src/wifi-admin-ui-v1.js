@@ -1,3 +1,4 @@
+import {confirmC2} from "./c2-modal-v1.js";
 import {bindIpv4Mode} from "./ipv4-admin-fields.js?v=1.0.0";
 /* Administration partageable d'un point d'accès Wi-Fi.
  * Un seul registre R2D3, aucune logique DHCP/VLAN parallèle.
@@ -206,7 +207,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   draft.ssids.push({id:"ssid-"+n,name,enabled:true,security:"open",password:"",bands:["2.4","5"],clientIsolation:false,vlanNumber:null});
   dirty=true;feedback="";render();
  }
- root.onclick=e=>{
+ root.onclick=async e=>{
   const tab=e.target.closest("[data-tab]");
   if(tab){collect();page=tab.dataset.tab;feedback="";render();return;}
   if(e.target.closest("[data-save]")){save();return;}
@@ -228,7 +229,7 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
    collect();
    const s=draft.ssids.find(x=>x.id===remove.dataset.removeSsid);
    if(!s)return;
-   if(!window.confirm('Supprimer le SSID « '+s.name+' » de la configuration en cours ?'))return;
+   if(!await confirmC2('Supprimer le SSID « '+s.name+' » de la configuration en cours ?',root.ownerDocument,'Supprimer'))return;
    draft.ssids=draft.ssids.filter(x=>x.id!==s.id);
    dirty=true;feedback="";render();
   }

@@ -127,3 +127,14 @@
 .d3-technicians table{table-layout:fixed}.parc-ui .d3-technicians th{white-space:normal;overflow-wrap:anywhere}.d3-technicians th:first-child{width:34%}
 
 .d3-tech-link{color:inherit;text-decoration:underline;text-underline-offset:.2em;font-weight:600;white-space:normal}.d3-tech-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}.d3-assignee-scope{font-weight:600;overflow-wrap:anywhere}.d3-technicians .parc-scroll{max-width:100%;overflow-x:auto}
+
+/* E09 : création avant recherche et commandes de filtre solidaires du tableau. */
+.d3-home .d3-toolbar{align-items:center;gap:.75rem}
+.d3-home .d3-toolbar .d3-add{flex:0 0 auto;width:auto;min-height:44px;white-space:nowrap;align-self:end}
+.d3-home .d3-toolbar .d3-search-label{flex:1 1 16rem;min-width:0;max-width:42rem}
+.d3-home .d3-search-box{position:relative;display:block;min-width:0}
+.d3-home .d3-search-box svg{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);width:18px;height:18px;pointer-events:none;color:var(--d3-fg)}
+.d3-home .d3-search-box input{width:100%;padding-left:2.2rem;min-height:44px}
+.d3-home .d3-filter-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.45rem;margin:.5rem 0 .25rem}
+.d3-home .d3-filter-bar button{margin:0;min-height:38px;padding:6px 12px;font-weight:650}
+@media(max-width:700px){.d3-home .d3-toolbar .d3-search-label{flex-basis:100%}.d3-home .d3-filter-bar button{min-height:44px}}

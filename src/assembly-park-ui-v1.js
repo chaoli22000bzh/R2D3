@@ -1,3 +1,4 @@
+import {confirmC2} from "./c2-modal-v1.js";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,assetActions=[]}){
@@ -66,7 +67,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
     }));
     if(f){
      const up=btn("Monter",()=>act("profile.field.move",p.id,{key:f.key,position:index-1})),down=btn("Descendre",()=>act("profile.field.move",p.id,{key:f.key,position:index+1}));up.disabled=index===0;down.disabled=index===p.fields.length-1;
-     row.append(up,down,btn("Supprimer le champ",()=>{if(window.confirm("Supprimer ce champ ?"))act("profile.field.remove",p.id,{key:f.key});}));
+     row.append(up,down,btn("Supprimer le champ",async()=>{if(await confirmC2("Supprimer ce champ ?",root.ownerDocument,"Supprimer"))act("profile.field.remove",p.id,{key:f.key});}));
     }
     section.append(row);
    }
@@ -163,7 +164,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   section.append(label("Nouveau type",name),btn("Ajouter un type",()=>act("warranty.create","registry",{name:name.value})));
   for(const t of types){
    const row=el("div"),name=input("warranty-name",t.name);row.className="park-fields";
-   row.append(label("Type de garantie",name),btn("Renommer",()=>act("warranty.rename",t.id,{name:name.value})),btn("Supprimer le type",()=>{if(window.confirm("Supprimer ce type de garantie ?"))act("warranty.remove",t.id,{});}));
+   row.append(label("Type de garantie",name),btn("Renommer",()=>act("warranty.rename",t.id,{name:name.value})),btn("Supprimer le type",async()=>{if(await confirmC2("Supprimer ce type de garantie ?",root.ownerDocument,"Supprimer"))act("warranty.remove",t.id,{});}));
    section.append(row);
   }
   body.append(section);
@@ -197,7 +198,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
    const actions=assetActions.filter(action=>action.available(a,r));
    if(actions.length){const nav=el("nav");nav.setAttribute("aria-label","Fonctions de l’équipement");for(const action of actions)nav.append(btn(action.label,()=>action.open(a.id)));detail.append(nav);}
    const name=input("asset-name",a.name),status=select("asset-status",["En service","Hors service","En stock"].map(x=>[x,x]),a.status),manufacturer=input("manufacturer",a.manufacturer??""),model=input("model",a.model??""),serial=input("serialNumber",a.serialNumber??""),reservable=el("input");reservable.type="checkbox";reservable.name="reservable";reservable.checked=!!a.reservable;
-   const fields=el("div");fields.className="park-fields";fields.append(label("Nom",name),label("État",status),label("Marque",manufacturer),label("Modèle",model),label("Numéro de série",serial),label("Réservable",reservable),btn("Enregistrer",()=>act("asset.update",a.id,{info:{name:name.value,status:status.value,manufacturer:manufacturer.value,model:model.value,serialNumber:serial.value,reservable:reservable.checked}})),btn("Supprimer",()=>{if(window.confirm("Supprimer cet équipement ?"))act("asset.remove",a.id,{});}));detail.append(fields);
+   const fields=el("div");fields.className="park-fields";fields.append(label("Nom",name),label("État",status),label("Marque",manufacturer),label("Modèle",model),label("Numéro de série",serial),label("Réservable",reservable),btn("Enregistrer",()=>act("asset.update",a.id,{info:{name:name.value,status:status.value,manufacturer:manufacturer.value,model:model.value,serialNumber:serial.value,reservable:reservable.checked}})),btn("Supprimer",async()=>{if(await confirmC2("Supprimer cet équipement ?",root.ownerDocument,"Supprimer"))act("asset.remove",a.id,{});}));detail.append(fields);
    renderWarranty(detail,a,r.warrantyTypes??[]);
    const p=profiles.find(p=>p.id===a.profileId);
    if(p?.fields.length)renderValues(detail,a,p);

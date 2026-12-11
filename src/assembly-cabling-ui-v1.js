@@ -1,3 +1,4 @@
+import {confirmC2} from "./c2-modal-v1.js";
 import {buildCablingViewModel,renderCablingVisual} from "../assembly-park-demo/shared/cabling-visual.js?v=1.3.0&ports=13";
 import {mountCablingFrontpanel} from "../assembly-park-demo/shared/cabling-frontpanel.js?v=1.3.0&ports=13";
 export function createCablingAdapter(assembly,commandId){
@@ -55,7 +56,7 @@ export function mountAssemblyCabling({root,assembly,commandId}){
    onCableSelect(id){selectedCable=id;pending=null;selectedPort=null;refresh();},
    onDisconnect(id,end){say(registry.disconnectCableEnd(id,end));refresh();},
    onAttach(id,end){pending={id,end};selectedPort=null;say({success:true,message:"Choisis un port pour raccorder cette extrémité."});refresh();},
-   onDelete(id){if(window.confirm("Supprimer ce câble ?")){say(registry.deleteCable(id));refresh();}}
+   async onDelete(id){if(await confirmC2("Supprimer ce câble ?",root.ownerDocument,"Supprimer")){say(registry.deleteCable(id));refresh();}}
   });
  }
  controls.append(button("Créer un câble libre",()=>{const r=registry.createCable({connectors:connectors.map(s=>s.value)});if(r.success)selectedCable=r.cable.id;say(r);refresh();}),

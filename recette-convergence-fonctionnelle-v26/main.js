@@ -1,3 +1,4 @@
+import {confirmC2} from "../src/c2-modal-v1.js";
 import {makeConvergenceScenario} from "./scenario.js";
 import {createConvergence} from "../src/functional-host-v26.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
@@ -129,8 +130,8 @@ async function start() {
    label.append(file);
    actions.append(label);
   }
-  if (permits("save.reset",null)) actions.append(button("Réinitialiser",()=>{
-   if (confirm("Réinitialiser les trois modules ?")) report(bank.reset,"Banc réinitialisé.");
+  if (permits("save.reset",null)) actions.append(button("Réinitialiser",async()=>{
+   if (await confirmC2("Réinitialiser les trois modules ?",root.ownerDocument,"Réinitialiser")) report(bank.reset,"Banc réinitialisé.");
   }));
   section.append(actions,notice);
   root.append(section);
@@ -138,8 +139,8 @@ async function start() {
  }
  const views = {
   "Techniciens":({root})=>mountD3Technicians(root,{core:tickets,
-   onAssigned:id=>{ticketNavigation={initialAssigneeId:id};if(!view.select("Tickets"))ticketNavigation=null;},
-   onCurrent:id=>{ticketNavigation={initialTicketId:id};if(!view.select("Tickets"))ticketNavigation=null;}
+   onAssigned:async id=>{ticketNavigation={initialAssigneeId:id};if(!await view.select("Tickets"))ticketNavigation=null;},
+   onCurrent:async id=>{ticketNavigation={initialTicketId:id};if(!await view.select("Tickets"))ticketNavigation=null;}
   }),
   "Tickets":({root})=>{
    const navigation=ticketNavigation??{};ticketNavigation=null;
@@ -209,7 +210,7 @@ async function start() {
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
-    open:id=>{userToOpen=id;if(!view.select("Utilisateurs"))userToOpen=null;}
+    open:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;}
    },
    administration:{
     available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera),
@@ -245,11 +246,11 @@ async function start() {
   });
  }
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
- role.onchange=()=>{
+ role.onchange=async()=>{
   const next=role.value;
   if(!actorIds.includes(next)||!tickets.getActor(next)?.active){role.value=actorId;return;}
   const initial=root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
-  if (!view.select(initial)) {role.value=actorId;return;}
+  if (!await view.select(initial)) {role.value=actorId;return;}
   actorId=next;
   mount(available(initial)?initial:"Parc");
  };
