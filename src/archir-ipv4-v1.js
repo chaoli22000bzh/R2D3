@@ -116,7 +116,7 @@ export function observeArchirIpv4(registry,vpnLinks,physical){
  }
  for(const [key,observations] of pairs){
   const first=observations[0],active=observations.length===2&&observations.every(link=>link.active);
-  const state=active?"opérationnel":observations.some(link=>!link.enabled)?"désactivé":"configuré";
+  const state=active?"opérationnel":observations.some(link=>!link.enabled)?"désactivé":observations.length===2?"interrompu":"configuré";
   addAsset(assetById.get(first.sourceId));addAsset(assetById.get(first.targetId));
   addEdge(first.sourceId,first.targetId,"vpn","VPN site à site · "+state,key,{active,observations});
  }
@@ -172,7 +172,7 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   const edge=links.get(route.edge.id);
   const path=svg("path",{d:route.path,fill:"none",stroke:edge.kind==="vpn"?"#a855f7":"#7088a0","stroke-width":edge.kind==="vpn"?3:2,
    "data-ipv4-edge":edge.kind});
-  if(edge.kind==="vpn")path.setAttribute("stroke-dasharray",edge.active?"9 4":"2 5");
+  if(edge.kind==="vpn"){path.setAttribute("stroke-dasharray",edge.active?"9 4":"2 5");path.setAttribute("data-vpn-state",edge.active?"active":"inactive");}
   const title=svg("title");
   title.textContent=edge.label;
   path.append(title);graph.append(path);
