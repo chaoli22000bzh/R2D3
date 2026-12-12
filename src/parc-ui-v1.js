@@ -65,11 +65,11 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const table=el("table");table.className="parc-inventory-table";wrap.append(table);
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
  const profiles=()=>(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
- const profile=input("","hidden"),tiles=el("div"),name=input("");tiles.className="r2-profile-tiles";tiles.setAttribute("role","group");tiles.setAttribute("aria-label","Choisir un profil");name.required=true;
+ const profile=input("","hidden"),tiles=el("div"),name=input("");tiles.className="r2-profile-tiles";tiles.setAttribute("role","group");tiles.setAttribute("aria-label","Choisir un profil");name.required=true;name.addEventListener("input",()=>{creationDirty=true;});
  const direct=el("div");let directHandle=null,creationDirty=false;
  const submit=el("button","Créer");submit.type="submit";
  const ordinary=el("div");ordinary.className="parc-fields";ordinary.append(label("Nom",name),submit,button("Annuler",closeCreation));
- ordinary.hidden=true;creation.classList.add("r2-create-picker");creation.append(tiles,profile,ordinary);
+ ordinary.hidden=true;creation.classList.add("r2-create-picker");creation.append(tiles,profile,ordinary);const cancelPicker=button("Annuler le choix",closeCreation);creation.append(cancelPicker);
  function closeCreation(){creation.hidden=true;directHandle?.destroy();direct.replaceChildren();directHandle=null;creationDirty=false;creation.reset();profile.value="";ordinary.hidden=true;}
  function selectCreation(){
   directHandle?.destroy();directHandle=null;creationDirty=false;
@@ -77,8 +77,8 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
   if(definition){directHandle=mountNetworkAssetCreation({root:direct,parc,profileId:profile.value,onDirty:()=>{creationDirty=true;},onCancel:closeCreation,onCreated:id=>{closeCreation();draw();onCreated?.(id);}});directHandle.focus();}
   else name.focus();
  }
- async function pickProfile(id){if(profile.value===id)return;if(creationDirty&&!await confirmC2("Abandonner la saisie de cet équipement ?",root.ownerDocument,"Abandonner"))return;profile.value=id;for(const b of tiles.children)b.setAttribute("aria-pressed",String(b.dataset.profileId===id));selectCreation();}
- function renderTiles(){tiles.replaceChildren();for(const p of profiles()){const def=parc.creationDefinition?.(p.id)??p,b=button("",()=>pickProfile(p.id));b.dataset.profileId=p.id;b.setAttribute("aria-pressed","false");const family=networkFamily(def);const title=el("strong",p.label?.replace(/ · Bibliothèque$/,"")??p.name);const txt=el("span");txt.append(title);const groups=def.portGroups??[];const count=t=>groups.filter(g=>g.type===t).reduce((n,g)=>n+g.count,0);const desc=family==="box"?"1 WAN · 4 LAN · Wi-Fi": [count("ethernet-rj45")?count("ethernet-rj45")+" RJ45":"",count("ethernet-fibre")?count("ethernet-fibre")+" LC":"",count("wifi")?"Wi-Fi":"",def.poe?"PoE":""].filter(Boolean).join(" · ");if(desc)txt.append(el("small",desc));b.append(parcIcon(assetIcon(def,def)),txt);tiles.append(b);}}
+ async function pickProfile(id){if(profile.value===id)return;if(creationDirty&&!await confirmC2("Abandonner la saisie de cet équipement ?",root.ownerDocument,"Abandonner"))return;profile.value=id;for(const b of tiles.children)b.setAttribute("aria-pressed",String(b.dataset.profileId===id));selectCreation();cancelPicker.hidden=true;}
+ function renderTiles(){cancelPicker.hidden=false;tiles.replaceChildren();for(const p of profiles()){const def=parc.creationDefinition?.(p.id)??p,b=button("",()=>pickProfile(p.id));b.dataset.profileId=p.id;b.setAttribute("aria-pressed","false");const family=networkFamily(def);const title=el("strong",p.label?.replace(/ · Bibliothèque$/,"")??p.name);const txt=el("span");txt.append(title);const groups=def.portGroups??[];const count=t=>groups.filter(g=>g.type===t).reduce((n,g)=>n+g.count,0);const desc=family==="box"?"1 WAN · 4 LAN · Wi-Fi": [count("ethernet-rj45")?count("ethernet-rj45")+" RJ45":"",count("ethernet-fibre")?count("ethernet-fibre")+" LC":"",count("wifi")?"Wi-Fi":"",def.poe?"PoE":""].filter(Boolean).join(" · ");if(desc)txt.append(el("small",desc));b.append(parcIcon(assetIcon(def,def)),txt);tiles.append(b);}}
  if(parc.can("asset.create","registry")){const add=button("＋ Nouvel équipement",()=>{if(!creation.hidden)return;renderTiles();creation.hidden=false;tiles.querySelector("button")?.focus();});add.className="parc-primary btn";toolbar.append(add);}
  creation.onsubmit=e=>{e.preventDefault();if(directHandle)return;const p=profiles().find(p=>p.id===profile.value);if(!p||!name.value.trim())return;
  // Le profil Ordinateur est commun aux smartphones: la commande native de champ est explicite.
