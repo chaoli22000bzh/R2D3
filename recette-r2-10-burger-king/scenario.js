@@ -11,7 +11,7 @@ export const sites=[
 const must=r=>{if(!r?.success)throw Error(r?.message??"Initialisation R2-10 refusée");return r;};
 const port=(a,name)=>{const p=a.ports.find(p=>p.name===name);if(!p)throw Error(a.name+" : port "+name+" absent");return p.id;};
 export function buildInitialRegistry(){
- const r=createAssetRegistry(undefined,{explicitInternet:true});
+ const r=createAssetRegistry(undefined,{explicitInternet:true,seedInternet:true});
  const connect=(a,b)=>must(r.connectNewCable(a,b,["rj45-male","rj45-male"]));
  const swId=must(r.createProfile("Switch non administrable")).profile.id;
  must(r.addPortGroup(swId,{type:"ethernet-rj45",prefix:"LAN",start:1,count:24,digits:2}));
