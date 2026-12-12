@@ -64,20 +64,21 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const table=el("table");table.className="parc-inventory-table";wrap.append(table);
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
  const profiles=()=>(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
- const profile=select([],""),name=input("");name.required=true;
+ const profile=input("","hidden"),tiles=el("div"),name=input("");tiles.className="r2-profile-tiles";tiles.setAttribute("role","group");tiles.setAttribute("aria-label","Choisir un profil");name.required=true;
  const direct=el("div");let directHandle=null,creationDirty=false;
  const submit=el("button","Créer");submit.type="submit";
  const ordinary=el("div");ordinary.className="parc-fields";ordinary.append(label("Nom",name),submit,button("Annuler",closeCreation));
- creation.append(label("Profil",profile),ordinary);
- function closeCreation(){creation.hidden=true;direct.replaceChildren();directHandle=null;creationDirty=false;creation.reset();}
+ ordinary.hidden=true;creation.classList.add("r2-create-picker");creation.append(tiles,profile,ordinary);
+ function closeCreation(){creation.hidden=true;directHandle?.destroy();direct.replaceChildren();directHandle=null;creationDirty=false;creation.reset();profile.value="";ordinary.hidden=true;}
  function selectCreation(){
   directHandle?.destroy();directHandle=null;creationDirty=false;
   const definition=parc.creationDefinition?.(profile.value);ordinary.hidden=!!definition;name.required=!definition;
   if(definition){directHandle=mountNetworkAssetCreation({root:direct,parc,profileId:profile.value,onDirty:()=>{creationDirty=true;},onCancel:closeCreation,onCreated:id=>{closeCreation();draw();onCreated?.(id);}});directHandle.focus();}
   else name.focus();
  }
- let selectedProfile="";profile.onchange=async()=>{if(creationDirty&&!await confirmC2("Abandonner la saisie de cet équipement ?",root.ownerDocument,"Abandonner")){profile.value=selectedProfile;return;}selectedProfile=profile.value;selectCreation();};
- if(parc.can("asset.create","registry")){const add=button("＋ Nouvel équipement",()=>{profile.replaceChildren(...profiles().map(p=>{const o=el("option",p.label??p.name);o.value=p.id;return o;}));creation.hidden=false;selectedProfile=profile.value;selectCreation();});add.className="parc-primary btn";toolbar.append(add);}
+ async function pickProfile(id){if(profile.value===id)return;if(creationDirty&&!await confirmC2("Abandonner la saisie de cet équipement ?",root.ownerDocument,"Abandonner"))return;profile.value=id;for(const b of tiles.children)b.setAttribute("aria-pressed",String(b.dataset.profileId===id));selectCreation();}
+ function renderTiles(){tiles.replaceChildren();for(const p of profiles()){const def=parc.creationDefinition?.(p.id)??p,b=button("",()=>pickProfile(p.id));b.dataset.profileId=p.id;b.setAttribute("aria-pressed","false");const family=networkFamily(def);const title=el("strong",p.label?.replace(/ · Bibliothèque$/,"")??p.name);const txt=el("span");txt.append(title);const groups=def.portGroups??[];const count=t=>groups.filter(g=>g.type===t).reduce((n,g)=>n+g.count,0);const desc=family==="box"?"1 WAN · 4 LAN · Wi-Fi": [count("ethernet-rj45")?count("ethernet-rj45")+" RJ45":"",count("ethernet-fibre")?count("ethernet-fibre")+" LC":"",count("wifi")?"Wi-Fi":"",def.poe?"PoE":""].filter(Boolean).join(" · ");if(desc)txt.append(el("small",desc));b.append(parcIcon(assetIcon(def,def)),txt);tiles.append(b);}}
+ if(parc.can("asset.create","registry")){const add=button("＋ Nouvel équipement",()=>{if(!creation.hidden)return;renderTiles();creation.hidden=false;tiles.querySelector("button")?.focus();});add.className="parc-primary btn";toolbar.append(add);}
  creation.onsubmit=e=>{e.preventDefault();if(directHandle)return;const p=profiles().find(p=>p.id===profile.value);if(!p||!name.value.trim())return;
  // Le profil Ordinateur est commun aux smartphones: la commande native de champ est explicite.
  const r=parc.create(p.id,name.value.trim());notice.textContent=message(r);if(r.status!=="applied")return;
@@ -108,7 +109,7 @@ function placePath(places,p){const names=[],seen=new Set();while(p&&!seen.has(p.
 const portTypes={"ethernet-rj45":"Ethernet RJ45","ethernet-fibre":"Ethernet fibre (LC)",wifi:"Wi-Fi",bluetooth:"Bluetooth",cellular:"Réseau mobile","usb-a":"USB-A","usb-b":"USB-B","usb-c":"USB-C",hdmi:"HDMI",displayport:"DisplayPort","mini-displayport":"Mini DisplayPort",vga:"VGA",dvi:"DVI",db9:"DB9 (série)",audio:"Audio","rj45":"RJ45"};
 const personName=u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||"Utilisateur";
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-export function mountParcDetail({root,parc,id,administration,users,technical,onClose}){
+export function mountParcDetail({root,parc,id,administration,users,technical,onClose,onOpenPort}){
  root.classList.add("parc-ui");root.replaceChildren();
  const header=el("div"),heading=el("h2"),notice=el("div"),form=el("div"),adminRoot=el("div"),actions=el("div");
  notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.className="parc-feedback";
@@ -125,7 +126,8 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  function syncActions(){const pending=dirty();save.disabled=saving||!pending;cancel.disabled=saving||!pending;remove.disabled=saving;}
  function canLeave(){return !dirty()||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
  function setAdmin(next){open=next;adminRoot.hidden=!open;form.hidden=open;actions.hidden=open;adminButton?.setAttribute("aria-expanded",String(open));if(adminButton)adminButton.textContent=open?"Retour à la fiche":"Administration";if(open&&!adminHandle)adminHandle=administration.mount({root:adminRoot,id,detail:parc.detail(id)})??{};}
- function openPort(p){const d=parc.detail(id);if(!d)return;const a=d.asset,eth=["ethernet-rj45","ethernet-fibre"].includes(p.type);if(administration?.available?.(d)&&(eth&&(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig)||p.type==="wifi"&&(a.boxConfig||a.wifiConfig))){setAdmin(true);if(adminHandle?.selectPort?.(p.id))return;setAdmin(false);}
+ function openPort(p){const d=parc.detail(id);if(!d)return;const a=d.asset,eth=["ethernet-rj45","ethernet-fibre"].includes(p.type);if(p.connector!=null&&p.type!=="wifi"&&onOpenPort){onOpenPort(p.id);return;}
+  if(administration?.available?.(d)&&p.type==="wifi"&&(a.boxConfig||a.wifiConfig)){setAdmin(true);if(adminHandle?.selectPort?.(p.id))return;setAdmin(false);}
   if(networkFamily(a)!=="switch-simple"&&technicalHandle?.selectPort?.(p.id))return;
   if(portInfo){portInfo.replaceChildren(el("h3",p.name),el("p",portTypes[p.type]??p.type),el("p","Adresse MAC : "+(p.macAddress??"Sans objet")),el("p",p.connectedCableIds?.length?"Raccordé":"Libre"));portInfo.hidden=false;}
  }
@@ -144,7 +146,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  }
  function refreshTech(d){
   if(!techTable)return;
-  const a=d.asset,body=el("tbody"),interfaces=d.interfaces??[],ports=a.ports??[];
+  const a=d.asset,body=el("tbody"),interfaces=d.interfaces??[],ports=(a.ports??[]).filter(p=>!a.boxConfig?.internalPortIds?.includes(p.id));
   for(const [i,p] of ports.entries()){
    const iface=interfaces.find(x=>(x.id??x.portId)===p.id);
    const type=portTypes[p.type]??p.type?.replaceAll("-"," ")??"Port";
@@ -194,12 +196,12 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(disposed)return;const d=parc.detail(id);groups=[];
   if(!d){heading.textContent="Actif indisponible";form.replaceChildren();actions.hidden=true;adminHandle?.destroy?.();technicalHandle?.destroy?.();adminRoot.hidden=true;return;}
   const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
-  const identity=block("Identification"),g=grid(),n=input(a.name);n.required=true;
-  const common=[["name","Nom",n],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)]];
+  const identity=block("Identification"),g=grid(),n=input(a.name);g.classList.add("r2-identification");n.required=true;
+  const common=[["name","Nom",n],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)]];
   {const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}
-  for(const [k,t,c] of common)addField(g,t,c,"asset.update",k==="name"||k==="model");
+  for(const [k,t,c] of common){addField(g,t,c,"asset.update");c.parentElement.dataset.field=k;}
   const place=addField(g,"Lieu",select([["","Sans lieu"],...d.places.map(x=>[x.id,placePath(d.places,x)])],a.placeId),"asset.move",true);
-  identity.append(g);
+  place.parentElement.classList.add("r2-place-wide");identity.append(g);
   if(parc.can("asset.update",id))group("Identification",common.map(x=>x[2]),()=>Object.fromEntries(common.map(([k,,c])=>[k,c.type==="checkbox"?c.checked:c.value])),(v,old)=>parc.update(id,Object.fromEntries(Object.entries(v).filter(([k,x])=>x!==old[k]))));
   if(!place.disabled)group("Lieu",[place],()=>place.value,v=>parc.move(id,v||null));
   const associated=el("p","Utilisateurs : "+(d.users.map(personName).join(", ")||"Non renseigné"));associated.className="parc-muted";identity.append(associated);
@@ -250,7 +252,8 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
 export function mountParcView({root,parc,views={},administration,users,technical,onNavigate,extraAdministration=[],available=()=>true,initial="Parc"}){
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;
  const release=()=>{handle?.destroy?.();main.replaceChildren();};
- function show(id,confirmed=false){if(!available("Parc")||!parc.detail(id))return false;if(!confirmed){const currentHandle=handle,ok=handle?.canLeave?.();if(ok?.then)return ok.then(yes=>yes&&handle===currentHandle?show(id,true):false);if(ok===false)return false;}if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onClose:()=>choose(current,true)});return true;}
+ async function openPort(portId){if(!available("Câblage"))return false;const ok=await choose("Câblage");return ok?handle?.selectPort?.(portId)??false:false;}
+ function show(id,confirmed=false){if(!available("Parc")||!parc.detail(id))return false;if(!confirmed){const currentHandle=handle,ok=handle?.canLeave?.();if(ok?.then)return ok.then(yes=>yes&&handle===currentHandle?show(id,true):false);if(ok===false)return false;}if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onOpenPort:openPort,onClose:()=>choose(current,true)});return true;}
  function choose(name,confirmed=false){if(name==="Câbles"||name==="Équipements passifs")name="Câblage";if(!available(name))return false;if(!confirmed){const currentHandle=handle,ok=handle?.canLeave?.();if(ok?.then){navigation.select(current);return ok.then(yes=>yes&&handle===currentHandle?choose(name,true):false);}if(ok===false){navigation.select(current);return false;}}current=name;release();navigation.select(name);const section=name==="Tickets"?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
  if(external.has(name)||extraAdministration.includes(name)){const mount=views[name]??(name==="Câblage"?(views["Câbles"]??views["Équipements passifs"]):null);if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
  else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,category:name==="Parc"?null:name,onOpen:show});}return true;}
