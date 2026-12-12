@@ -22,9 +22,7 @@ const compactActions=(...items)=>{const n=el("div");n.className="netlib-actions"
 function fixedHardware(s,family,profile){
  const list=el("dl");list.className="netlib-specs";
  const entries=family==="box"?[
-  ["WAN","1 port RJ45 externe"],["LAN","4 ports RJ45 externes (LAN1 à LAN4)"],
-  ["Switch intégré","6 ports RJ45"],["Routeur intégré","WAN1 et RTLAN1"],
-  ["Point d’accès intégré","APETH1 et RADIO1"],["Liaisons internes","LAN5 ↔ APETH1 ; LAN6 ↔ RTLAN1"]
+  ["WAN","1 port RJ45 externe"],["LAN","4 ports RJ45 externes (LAN1 à LAN4)"],["Wi-Fi","1 interface radio"]
  ]:[["Ethernet","1 port RJ45"],["Wi-Fi","1 interface radio"]];
  for(const [k,v] of entries)list.append(el("dt",k),el("dd",v));
  s.append(list,el("p","Composition matérielle fixe. Les réglages réseau se font dans l’administration de l’actif."));
