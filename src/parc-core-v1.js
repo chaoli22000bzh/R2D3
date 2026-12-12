@@ -1,6 +1,6 @@
 /* R2 V1: projection du registre unique, sans stockage métier. */
 import {warrantyEndDate} from "./asset-profiles.js";
-import {networkFamily} from "./network-library-v1.js";
+import {networkFamily,profileDisplayName} from "./network-library-v1.js";
 export const categories=Object.freeze(["Ordinateurs","Smartphones","Matériels réseau","Imprimantes","Caméras IP","Câblage","Architecture"]);
 export const generalColumns=Object.freeze([
  ["name","Nom"],["type","Type"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["ipv4","IPv4/CIDR"],["place","Lieu"],["users","Utilisateur"],["status","Statut"]
@@ -75,7 +75,7 @@ export function createParc({assembly,users,can=()=>false,commandId=()=>globalThi
  return assets().flatMap(a=>{
  const p=ps.find(p=>p.id===a.profileId),c=categoryOf(a,p);
  if(category&&category!==c)return [];
- return [{id:a.id,name:a.name,type:a.values?.type_ordinateur??p?.name,status:a.status,manufacturer:a.manufacturer,model:a.model,serialNumber:a.serialNumber,ipv4:inventoryIpv4(a,query("network.interfaces",{targetId:a.id})?.interfaces??[]),place:placeName(a.placeId,ls)||a.location,users:(users?.listForAsset(a.id)??[]).map(u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||u.id),category:c}];
+ return [{id:a.id,name:a.name,type:a.values?.type_ordinateur??(p?profileDisplayName(p):undefined),status:a.status,manufacturer:a.manufacturer,model:a.model,serialNumber:a.serialNumber,ipv4:inventoryIpv4(a,query("network.interfaces",{targetId:a.id})?.interfaces??[]),place:placeName(a.placeId,ls)||a.location,users:(users?.listForAsset(a.id)??[]).map(u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||u.id),category:c}];
  });
  }
  function detail(id){
