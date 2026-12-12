@@ -199,11 +199,11 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
    d.append(label("Libellé",title),label("Type",type),label("Unité",unit),optionLabel);
    const actions=compactActions(btn(f?"Modifier":"Ajouter le champ",()=>{
     const patch={label:title.value,type:type.value,unit:unit.value,...(type.value==="select"?{options:options.value.split(",").map(x=>x.trim()).filter(Boolean)}:{})};
-    perform(f?"field.edit":"field.add",f?{key:f.key,patch}:{field:patch});
+    fieldEdit=null;perform(f?"field.edit":"field.add",f?{key:f.key,patch}:{field:patch});
    }),btn("Annuler",()=>{fieldEdit=null;draw();}));
    const fieldRow=el("div");fieldRow.className="netlib-field";fieldRow.append(d,actions);fields.append(fieldRow);
   }
-  const save=btn("Enregistrer dans la bibliothèque",()=>act(()=>{sync();const e=library.putProfile(canonicalModelProfile(draft),selected);selected=e.id;draft=e.profile;nameText=draft.name;dirty=false;legacy=false;}));save.className="parc-primary";
+  const save=btn("Enregistrer dans la bibliothèque",()=>act(()=>{sync();const e=library.putProfile(canonicalModelProfile(draft),selected);selected=e.id;draft=e.profile;nameText=draft.name;dirty=false;legacy=false;fieldEdit=null;}));save.className="parc-primary";
   s.append(fields,compactActions(save,btn("Annuler",()=>{draft=null;selected=null;dirty=false;draw();})));body.append(s);
  }
  function draw(){
