@@ -28,7 +28,8 @@ export function networkFamily(p){
  }
  return null;
 }
-export const familyNames={"switch-simple":"Switch non administrable","switch-l2":"Switch L2 administrable","switch-l3":"Switch L3","router":"Routeur","box":"Box Internet","wifi":"Borne Wi-Fi"};
+export const familyNames={"switch-simple":"Switch non administrable","switch-l2":"Switch L2","switch-l3":"Switch L3","router":"Routeur","box":"Box Internet","wifi":"Borne Wi-Fi"};
+export function profileDisplayName(p){return networkFamily(p)==="switch-l2"&&p.name==="Switch L2 administrable"?"Switch L2":p.name;}
 export function profileDefinition(p){
  return {name:p.name,fields:copy(p.fields??[]),portGroups:(p.portGroups??[]).map(({type,prefix,start,count,digits})=>({type,prefix,start,count,digits:digits??2})),
  networkCapabilities:networkCapabilityChoices.map(([c])=>c).filter(c=>p.networkCapabilities?.includes(c)).concat(p.networkCapabilities?.includes("box-internet")?["box-internet"]:[]),poe:p.poe===true};
@@ -308,18 +309,16 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
  const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
  const choices=()=>libraryChoices(library).filter(p=>!singleLibrary||p.id.startsWith("library:profile:"));
  const availableProfiles=()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?choices():[])];
+ const sameIdentity=(a,b)=>networkFamily(a)&&networkFamily(a)===networkFamily(b)&&profileDisplayName(a)===profileDisplayName(b);
  const visibleProfiles=()=>{
   const all=availableProfiles();if(!singleLibrary)return all;
-  const portable=all.filter(p=>p.entry).map(p=>p.entry.profile);
-  return all.filter(p=>p.entry||!networkFamily(p)||!portable.some(q=>{
-   if(q.name!==p.name||networkFamily(q)!==networkFamily(p))return false;
-   try{return JSON.stringify(canonicalModelProfile(q))===JSON.stringify(canonicalModelProfile(p));}catch{return false;}
-  }));
+  const local=all.filter(p=>!p.entry);
+  return all.filter(p=>!p.entry||!local.some(q=>sameIdentity(q,p.entry.profile))).map(p=>p.entry?{...p,name:profileDisplayName(p.entry.profile),label:profileDisplayName(p.entry.profile)+" · Bibliothèque"}:{...p,label:profileDisplayName(p)});
  };
  function creationDefinition(profileId){
   if(!parc.can("asset.library.create","registry")||!parc.can("asset.create","registry"))return null;
   const entry=availableProfiles().find(p=>p.id===profileId);
-  const p=entry?.entry?.profile??entry;
+  const p=singleLibrary&&entry?.entry?parc.profiles().find(q=>sameIdentity(q,entry.entry.profile))??entry.entry.profile:entry?.entry?.profile??entry;
   if(!networkFamily(p)||p.processorInventory||p.netcamProfile)return null;
   return canonicalModelProfile(p);
  }
