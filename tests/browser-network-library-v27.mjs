@@ -8,7 +8,7 @@ try{
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
-  await page.getByText("V1.0.4",{exact:true}).waitFor();
+  await page.getByText("V1.0.5",{exact:true}).waitFor();
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
@@ -75,7 +75,7 @@ try{
   async function create(label,name,customize){
    await nav("Matériels réseau").click();
    await surface.getByRole("button",{name:"＋ Nouvel équipement",exact:true}).click();
-   await surface.getByLabel("Profil",{exact:true}).selectOption({label});
+   await surface.locator(".r2-profile-tiles button").filter({has:page.getByText(label.replace(/ · Bibliothèque$/,""),{exact:true})}).click();
    await finishCreation(name,customize);
   }
   async function createFromLibrary(family,name,customize){
@@ -85,7 +85,9 @@ try{
   }
   async function consoleHas(tabs){
    await surface.getByRole("button",{name:"Administration",exact:true}).click();
-   for(const tab of tabs)await surface.getByRole("button",{name:tab,exact:true}).waitFor();
+   const dialog=surface.getByRole("dialog");await dialog.waitFor();for(const tab of tabs)await dialog.getByRole("button",{name:tab,exact:true}).waitFor();
+   assert.equal(await surface.locator(".parc-detail").isVisible(),true);
+   await dialog.getByRole("button",{name:"Fermer l’administration",exact:true}).click();
   }
   async function setPoe(form,yes){
    const field=form.getByLabel("PoE",{exact:true});await field.waitFor();await field.setChecked(yes);
@@ -112,8 +114,11 @@ try{
   assert.equal(await surface.getByText("Interfaces réseau",{exact:true}).count(),0);
   assert.equal(await surface.locator(".r2-detail-header").getByRole("button",{name:"Administration",exact:true}).count(),1);
   await surface.locator(".parc-ports").getByRole("button",{name:"LAN03",exact:true}).click();
-  await surface.getByRole("heading",{name:"Port LAN03",exact:true}).waitFor();
-  await surface.getByRole("button",{name:"Retour à la fiche",exact:true}).click();
+  await surface.locator(".cv-port.cv-selected").getByText("LAN03",{exact:true}).waitFor();
+  await nav("Matériels réseau").click();await surface.getByRole("link",{name:"SW2-NON",exact:true}).click();
+  await surface.getByLabel("Modèle",{exact:true}).fill("Brouillon");await surface.getByRole("button",{name:"Administration",exact:true}).click();
+  const dialog=surface.getByRole("dialog");await dialog.waitFor();await dialog.getByRole("button",{name:"Fermer l’administration",exact:true}).click();
+  assert.equal(await surface.getByLabel("Modèle",{exact:true}).inputValue(),"Brouillon");await surface.getByRole("button",{name:"Annuler",exact:true}).click();
   // F01 : édition du profil local depuis la même liste et propagation aux deux actifs.
   await nav("Bibliothèque de profils").click();
   const localL2=surface.locator('.netlib-list-row[data-profile-id^="profile-"]').filter({has:page.getByText("Switch L2",{exact:true})});
@@ -191,10 +196,12 @@ try{
   await surface.locator(".r2-compact-table").getByText("Garantie recette",{exact:true}).waitFor();
   await create("Modèle router · Bibliothèque","RTR",async form=>{assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);});
   await consoleHas(["Ports et IPv4","Serveur DHCP","IP Helper","PAT entrant","VPN nomade","VPN site à site"]);
+  await nav("Matériels réseau").click();const routerRow=surface.locator(".parc-inventory-table tbody tr").filter({has:page.getByRole("link",{name:"RTR",exact:true})});assert.equal((await routerRow.locator("[data-column=ipv4]").textContent()).match(/169\.254\.\d+\.\d+\/16/g)?.length,4);
   await createFromLibrary("box","BOX",async form=>{
    assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);
    await form.getByText("4 ports RJ45 externes (LAN1 à LAN4)",{exact:true}).waitFor();
   });
+  assert.equal(await surface.locator(".parc-ports tbody tr").count(),6);for(const n of ["LAN5","LAN6","RTLAN1","APETH1"])assert.equal(await surface.locator(".parc-ports").getByText(n,{exact:false}).count(),0);
   await consoleHas(["LAN et DHCP","Internet (WAN)","PAT entrant","Wi-Fi"]);
   await create("Borne fixe · Bibliothèque","AP",async form=>{
    await form.getByText("1 port RJ45",{exact:true}).waitFor();
