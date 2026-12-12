@@ -325,6 +325,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
  root.addEventListener("click",onClick);root.addEventListener("change",onChange);root.addEventListener("submit",onSubmit);
  render();
  return {
+  selectPort(portId){if(!get().ports.some(p=>p.id===portId&&["ethernet-rj45","ethernet-fibre"].includes(p.type)))return false;selectedPort=portId;page="ports";feedback="";render();return true;},
   refresh:render,
   setAssetId(nextId){id=nextId;page="overview";selectedPort=null;selectedVlanId=null;selectedRoutingVlan=null;selectedDhcpPoolId=null;newDhcpPool=false;feedback="";render();},
   destroy(){root.removeEventListener("click",onClick);root.removeEventListener("change",onChange);
