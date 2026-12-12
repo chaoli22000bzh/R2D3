@@ -504,8 +504,8 @@ test("V1.0.5 G04 : création routeur, quatre clients DHCP indépendants avec API
  const f=fixture(),a=f.add(profile("router"),"RT01");
  const ports=f.h.query({type:"network.interfaces",targetId:a.id}).interfaces.filter(p=>a.routerConfig.interfaces[p.id]);
  assert.equal(ports.length,4);
- for(const p of ports){assert.equal(p.ipv4.mode,"dhcp");assert.match(p.ipv4.address,/^169\\.254\\./);assert.equal(p.ipv4.prefix,16);assert.equal(p.ipv4.gateway,null);assert.deepEqual(p.ipv4.dns,[]);}
+ for(const p of ports){assert.equal(p.ipv4.mode,"dhcp");assert.match(p.ipv4.address,/^169\.254\./);assert.equal(p.ipv4.prefix,16);assert.equal(p.ipv4.gateway,null);assert.deepEqual(p.ipv4.dns,[]);}
  assert.equal(a.dhcpServerConfig.enabled,false);
- const parc=createParc({assembly:f.h,can:()=>true,commandId:f.commandId});assert.equal(parc.rows()[0].ipv4.match(/169\\.254\\.\\d+\\.\\d+\\/16/g)?.length,4);
+ const parc=createParc({assembly:f.h,can:()=>true,commandId:f.commandId});assert.equal(parc.rows()[0].ipv4.match(/169\.254\.\d+\.\d+\/16/g)?.length,4);
  const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
 });
