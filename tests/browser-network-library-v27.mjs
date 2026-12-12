@@ -6,12 +6,12 @@ const browser=await chromium.launch();
 try{
  for(const [colorScheme,viewport] of [["light",{width:1440,height:950}],["dark",{width:390,height:844}]]){
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
-  page.on("pageerror",e=>errors.push(e.message));
+  page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
-  const names=["Switch non administrable","Switch L2 administrable","Switch L3","Routeur","Box Internet","Borne Wi-Fi"];
+  const names=["Switch non administrable","Switch L2","Switch L3","Routeur","Box Internet","Borne Wi-Fi"];
   for(const name of names)await surface.locator(".netlib-list-row").getByText(name,{exact:true}).waitFor();
   const choose=async(family,action="Personnaliser")=>{
    await surface.locator('[data-profile-id="builtin:'+family+'"]').getByRole("button",{name:action,exact:true}).click();
@@ -73,7 +73,7 @@ try{
   }
   async function create(label,name,customize){
    await nav("Matériels réseau").click();
-   await surface.getByRole("button",{name:"Ajouter",exact:true}).click();
+   await surface.getByRole("button",{name:"＋ Nouvel équipement",exact:true}).click();
    await surface.getByLabel("Profil",{exact:true}).selectOption({label});
    await finishCreation(name,customize);
   }
@@ -102,14 +102,38 @@ try{
   await checkPoe(true);
   await surface.getByText("SFP02",{exact:true}).waitFor();
   assert.equal(await surface.getByRole("button",{name:"Administration",exact:true}).count(),0);
-  await create("Switch non administrable · Bibliothèque","SW0-NON",form=>setPoe(form,false));await checkPoe(false);
-  await create("Switch L2 administrable · Bibliothèque","SW2",form=>setPoe(form,true));await checkPoe(true);
+  await create("Switch non administrable","SW0-NON",form=>setPoe(form,false));await checkPoe(false);
+  await create("Switch L2 · Bibliothèque","SW2",form=>setPoe(form,true));await checkPoe(true);
   await consoleHas(["Ports","VLAN","IPv4 de gestion"]);
   assert.equal(await surface.getByRole("button",{name:"Routage inter-VLAN",exact:true}).count(),0);
-  await create("Switch L2 administrable · Bibliothèque","SW2-NON",form=>setPoe(form,false));await checkPoe(false);
+  await create("Switch L2","SW2-NON",form=>setPoe(form,false));await checkPoe(false);
+  // E03/E04 : un seul tableau et navigation directe dans la console du port.
+  assert.equal(await surface.getByText("Interfaces réseau",{exact:true}).count(),0);
+  assert.equal(await surface.locator(".r2-detail-header").getByRole("button",{name:"Administration",exact:true}).count(),1);
+  await surface.locator(".parc-ports").getByRole("button",{name:"LAN03",exact:true}).click();
+  await surface.getByRole("heading",{name:"Port LAN03",exact:true}).waitFor();
+  await surface.getByRole("button",{name:"Retour à la fiche",exact:true}).click();
+  // F01 : édition du profil local depuis la même liste et propagation aux deux actifs.
+  await nav("Bibliothèque de profils").click();
+  const localL2=surface.locator('.netlib-list-row[data-profile-id^="profile-"]').filter({has:page.getByText("Switch L2",{exact:true})});
+  assert.equal(await localL2.count(),1);
+  await localL2.getByRole("button",{name:"Modifier",exact:true}).click();
+  await surface.getByRole("button",{name:"+ Ajouter un champ",exact:true}).click();
+  await surface.getByLabel("Libellé",{exact:true}).fill("Référence constructeur");
+  await surface.getByRole("button",{name:"Ajouter le champ",exact:true}).click();
+  await surface.locator(".r2-compact-table").getByText("Référence constructeur",{exact:true}).waitFor();
+  await surface.getByRole("button",{name:"Retour aux profils",exact:true}).click();
+  await nav("Matériels réseau").click();
+  await surface.getByRole("link",{name:"SW2",exact:true}).click();
+  await surface.getByLabel("Référence constructeur",{exact:true}).fill("ABC");
+  await surface.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await nav("Matériels réseau").click();
+  await surface.getByRole("link",{name:"SW2-NON",exact:true}).click();
+  assert.equal(await surface.getByLabel("Référence constructeur",{exact:true}).inputValue(),"");
+  await checkPoe(false);
   await create("Modèle switch-l3 · Bibliothèque","SW3",form=>setPoe(form,true));await checkPoe(true);
   await consoleHas(["Ports","VLAN","IPv4 de gestion","Routage inter-VLAN","Serveur DHCP"]);
-  await create("Modèle switch-l3 · Bibliothèque","SW3-NON",form=>setPoe(form,false));await checkPoe(false);
+  await create("Modèle switch-l3","SW3-NON",form=>setPoe(form,false));await checkPoe(false);
   await nav("Parc").click();
   const columns=await surface.locator(".parc-inventory-table thead th").allTextContents();
   assert.deepEqual(columns.map(s=>s.replace(/ [↑↓]$/,"")),["Nom","Type","Fabricant","Modèle","N° de série","IPv4/CIDR","Lieu","Utilisateur","Statut"]);
@@ -123,18 +147,47 @@ try{
   await nav("Câblage").click();
   const infra=surface.locator("details").filter({has:page.getByText("Prises murales et panneaux de brassage",{exact:true})});
   await infra.getByText("Prises murales et panneaux de brassage",{exact:true}).click();
+  await infra.getByRole("button",{name:"+ Nouvelle prise",exact:true}).click();
   await infra.getByLabel("Nom de la prise",{exact:true}).fill("B12");
-  await infra.getByLabel("Lieu de la prise",{exact:true}).fill("Salle 101");
+  await infra.getByLabel("Lieu de la prise",{exact:true}).selectOption({label:"Baie recette"});
   await infra.getByRole("button",{name:"Créer la prise",exact:true}).click();
+  await infra.getByRole("button",{name:"+ Nouveau panneau",exact:true}).click();
   await infra.getByLabel("Nom du panneau",{exact:true}).fill("P1");
   await infra.getByLabel("Lieu du panneau",{exact:true}).selectOption({label:"Baie recette"});
   await infra.getByRole("button",{name:"Créer le panneau",exact:true}).click();
-  await infra.getByText("Salle 101 / B12 (prise murale)",{exact:true}).waitFor();
+  await infra.getByText("Baie recette / B12 (prise murale)",{exact:true}).waitFor();
   await infra.getByText("Baie recette / P1 (12 ports)",{exact:true}).waitFor();
+  const cableDetails=surface.locator("details").filter({has:page.getByText("Gestion des cordons et raccordements détaillés",{exact:true})});
+  await cableDetails.getByText("Gestion des cordons et raccordements détaillés",{exact:true}).click();
+  const device=name=>surface.locator(".cv-device").filter({has:page.getByText(name,{exact:true})});
+  await device("B12").getByRole("button",{name:/ arrière$/}).click();
+  await device("P1").getByRole("button",{name:/ arrière$/}).last().click();
+  await surface.locator(".cv-connection-selected").waitFor();
+  const permanentId=await surface.locator(".cv-connection-selected .cv-cable-choice").textContent();
+  await device("SW2").getByRole("button",{name:"LAN01",exact:true}).click();
+  await device("P1").getByRole("button",{name:/ avant$/}).last().click();
+  await surface.locator(".cv-connection-selected").getByRole("button",{name:"Débrancher A",exact:true}).click();
+  await surface.locator(".cv-cable-choice").getByText(permanentId,{exact:true}).waitFor();
+  // F02 : cordon réellement raccordé entre deux actifs, ouverture de ce cordon depuis la vue physique.
+  await device("SW2").getByRole("button",{name:"LAN02",exact:true}).click();
+  await device("SW2-NON").getByRole("button",{name:"LAN02",exact:true}).click();
+  const directId=await surface.locator(".cv-connection-selected .cv-cable-choice").textContent();
+  await nav("Architecture").click();
+  const hit=surface.locator("svg path[role=button]").and(surface.getByRole("button",{name:"Ouvrir "+directId,exact:true}));
+  await hit.waitFor();await hit.press("Enter");
+  await surface.locator(".cv-connection-selected .cv-cable-choice").getByText(directId,{exact:true}).waitFor();
   await nav("Types de garantie").click();
+  await surface.getByRole("button",{name:"+ Nouveau type",exact:true}).click();
   await surface.getByLabel("Nouveau type",{exact:true}).fill("Garantie recette");
   await surface.getByRole("button",{name:"Ajouter un type",exact:true}).click();
-  assert.equal(await surface.locator('input[name="warranty-name"]').evaluateAll(inputs=>inputs.filter(i=>i.value==="Garantie recette").length),1);
+  await surface.locator(".r2-compact-table").getByText("Garantie recette",{exact:true}).waitFor();
+  await nav("Matériels réseau").click();await surface.getByRole("link",{name:"SW2",exact:true}).click();
+  await surface.getByLabel("Type de garantie",{exact:true}).selectOption({label:"Garantie recette"});
+  await surface.getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await nav("Types de garantie").click();
+  await surface.locator(".r2-compact-table tbody tr").filter({has:page.getByText("Garantie recette",{exact:true})}).getByRole("button",{name:"Supprimer",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Supprimer",exact:true}).click();
+  await surface.locator(".r2-compact-table").getByText("Garantie recette",{exact:true}).waitFor();
   await create("Modèle router · Bibliothèque","RTR",async form=>{assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);});
   await consoleHas(["Ports et IPv4","Serveur DHCP","IP Helper","PAT entrant","VPN nomade","VPN site à site"]);
   await createFromLibrary("box","BOX",async form=>{
@@ -165,7 +218,7 @@ try{
   assert.equal(await surface.getByLabel("N° de série",{exact:true}).inputValue(),"SN-001");
   assert.equal(await surface.getByLabel("Réservable",{exact:true}).isChecked(),true);
   await nav("Sauvegardes").click();
-  page.once("dialog",d=>d.accept());await surface.getByRole("button",{name:"Nouveau parc vide",exact:true}).click();
+  await surface.getByRole("button",{name:"Nouveau parc vide",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Créer",exact:true}).click();
   await nav("Bibliothèque de profils").click();await surface.locator(".netlib-list-row").getByText("Switch L2 mixte",{exact:true}).waitFor();
   await create("Switch L2 mixte · Bibliothèque","SW-SECOND-PARC",async form=>{
    assert.equal(await form.getByLabel("Fabricant",{exact:true}).inputValue(),"");
