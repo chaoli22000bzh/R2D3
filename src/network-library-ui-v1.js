@@ -1,5 +1,6 @@
+import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* V27: shared hardware editor, native operation callbacks, no network simulation. */
-import {portChoices,networkFamily,familyNames,profileDefinition,draftRegistry,editNetworkProfile,modelPortChoices,canonicalModelProfile,modelNeedsConformity,editModelHardware} from "./network-library-v1.js";
+import {portChoices,networkFamily,familyNames,profileDisplayName,profileDefinition,draftRegistry,editNetworkProfile,modelPortChoices,canonicalModelProfile,modelNeedsConformity,editModelHardware} from "./network-library-v1.js";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const btn=(text,fn)=>{const n=el("button",text);n.type="button";n.onclick=fn;return n;};
 const input=(value="",type="text")=>{const n=el("input");n.type=type;n.value=value??"";return n;};
@@ -145,31 +146,34 @@ export function mountNetworkAssetCreation({root,parc,profileId,onCreated,onCance
  return {focus:()=>name.focus(),destroy:()=>root.replaceChildren()};
 }
 export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles,canEdit=()=>true}){
- let draft=null,selected=null,dirty=false,disposed=false,nameText="",legacy=false,fieldOpen=false,creating=null,localHandle;
+ let draft=null,selected=null,dirty=false,disposed=false,nameText="",legacy=false,fieldOpen=false,creating=null,localHandle,localSelection=null,fieldEdit=null;
  root.classList.add("parc-ui","netlib");const title=el("h2","Bibliothèque de profils"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.replaceChildren(title,notice,body);
  const allowed=()=>canEdit();
  function act(fn){try{if(!allowed())throw Error("Action non autorisée.");fn();notice.textContent="";notice.dataset.error="false";draw();}catch(e){notice.textContent=e.message;notice.dataset.error="true";}}
- function chooseProfile(e){creating=null;legacy=modelNeedsConformity(e.profile);draft=canonicalModelProfile(e.profile);nameText=draft.name;selected=e.builtin?null:e.id;dirty=false;fieldOpen=false;draw();}
+ function chooseProfile(e){localSelection=null;fieldEdit=null;creating=null;legacy=modelNeedsConformity(e.profile);draft=canonicalModelProfile(e.profile);nameText=draft.name;selected=e.builtin?null:e.id;dirty=false;fieldOpen=false;draw();}
  function drawProfiles(){
-  const all=library.listProfiles(),list=block("Profils disponibles");list.classList.add("netlib-list");
+  const local=mountLocalProfiles?(parc?.profiles()??[]):[],sameIdentity=(p,q)=>networkFamily(p)&&networkFamily(p)===networkFamily(q)&&profileDisplayName(p)===profileDisplayName(q);
+  const all=[...library.listProfiles().filter(e=>!local.some(p=>sameIdentity(p,e.profile))),...local.map(profile=>({id:profile.id,profile,local:true}))],list=block("Profils disponibles");list.classList.add("netlib-list");
+  if(mountLocalProfiles&&allowed()){const add=btn("+ Nouveau profil",async()=>{if(!await canLeave())return;creating=null;draft=null;selected=null;dirty=false;localSelection="new";draw();});add.className="parc-primary";list.append(add);}
+  if(localSelection!==null){const target=el("div"),back=btn("Retour aux profils",()=>{localSelection=null;draw();});body.append(back,target);localHandle=mountLocalProfiles(target,localSelection==="new"?"":localSelection);return;}
   for(const e of all){
    const d=el("div");d.className="netlib-list-row";d.dataset.profileId=e.id;
-   const name=el("div");name.className="netlib-list-name";name.append(el("strong",e.profile.name));
+   const name=el("div");name.className="netlib-list-name";name.append(el("strong",profileDisplayName(e.profile)));
    const family=familyNames[networkFamily(e.profile)];
-   if(e.profile.name!==family)name.append(el("small",family));
-   if(modelNeedsConformity(e.profile))name.append(el("small","Ancien modèle à mettre en conformité"));
+   if(family&&profileDisplayName(e.profile)!==family)name.append(el("small",family));
+   if(!e.local&&modelNeedsConformity(e.profile))name.append(el("small","Ancien modèle à mettre en conformité"));
    d.append(name);
-   const actions=compactActions(btn(networkFamily(e.profile)==="box"?"Consulter":e.builtin?"Personnaliser":"Modifier",()=>{if(canLeave())chooseProfile(e);}));
-   if(!e.builtin&&allowed()){
-    actions.append(btn("Dupliquer",()=>act(()=>{if(!canLeave())return;creating=null;draft=canonicalModelProfile(e.profile);draft.name=e.profile.name+" (copie)";nameText=draft.name;selected=null;dirty=true;legacy=modelNeedsConformity(e.profile);})),
-     btn("Retirer",()=>act(()=>{if(!canLeave()||!confirm("Retirer ce modèle ? Les parcs existants ne sont pas modifiés."))return;library.remove("profiles",e.id);creating=null;draft=null;selected=null;dirty=false;})));
+   const actions=compactActions(btn(e.local?"Modifier":networkFamily(e.profile)==="box"?"Consulter":e.builtin?"Personnaliser":"Modifier",async()=>{if(!await canLeave())return;if(e.local){localSelection=e.id;creating=null;draft=null;dirty=false;draw();}else chooseProfile(e);}));
+   if(!e.local&&!e.builtin&&allowed()){
+    actions.append(btn("Dupliquer",async()=>{if(!await canLeave())return;act(()=>{creating=null;draft=canonicalModelProfile(e.profile);draft.name=e.profile.name+" (copie)";nameText=draft.name;selected=null;dirty=true;legacy=modelNeedsConformity(e.profile);});}),
+     btn("Retirer",async()=>{if(!await canLeave()||!await confirmC2("Retirer ce modèle ? Les parcs existants ne sont pas modifiés.",root.ownerDocument,"Retirer"))return;act(()=>{library.remove("profiles",e.id);creating=null;draft=null;selected=null;dirty=false;});}));
    }
-   if(parc?.can("asset.create","registry")&&parc.can("asset.library.create","registry")){const create=btn("Créer un actif",()=>{if(!canLeave())return;creating=e;draft=null;selected=null;dirty=false;draw();});create.className="parc-primary";actions.prepend(create);}
+   if(networkFamily(e.profile)&&parc?.can("asset.create","registry")&&parc.can("asset.library.create","registry")){const create=btn("Créer un actif",async()=>{if(!await canLeave())return;creating=e;draft=null;selected=null;dirty=false;draw();});create.className="parc-primary";actions.prepend(create);}
    d.append(actions);list.append(d);
   }
   body.append(list);
-  if(creating){const target=el("div");body.append(target);mountNetworkAssetCreation({root:target,parc,profileId:"library:profile:"+creating.id,onDirty:()=>{dirty=true;},onCancel:()=>{creating=null;dirty=false;draw();},onCreated:id=>{dirty=false;creating=null;onOpen?.(id);}});return;}
+  if(creating){const target=el("div");body.append(target);mountNetworkAssetCreation({root:target,parc,profileId:creating.local?creating.id:"library:profile:"+creating.id,onDirty:()=>{dirty=true;},onCancel:()=>{creating=null;dirty=false;draw();},onCreated:id=>{dirty=false;creating=null;onOpen?.(id);}});return;}
   if(!draft)return;
   const family=networkFamily(draft),s=block(familyNames[family]);s.classList.add("netlib-editor");s.dataset.family=family;
   if(family==="box"){renderProfileHardware({root:s,profile:draft});s.append(el("p","Le fabricant et le modèle commercial se renseignent à la création de l’actif."),compactActions(btn("Fermer",()=>{draft=null;selected=null;dirty=false;draw();})));body.append(s);return;}
@@ -184,29 +188,30 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
    draft=editNetworkProfile(draft,"rename",{name:nameText});
   }
   const perform=(operation,params)=>act(()=>{sync();draft=editNetworkProfile(draft,operation,params);dirty=true;});
-  const fields=el("details");fields.className="netlib-advanced";fields.open=fieldOpen||draft.fields.length>0;
-  fields.append(el("summary","Caractéristiques descriptives"));
-  fields.ontoggle=()=>{if(fields.isConnected)fieldOpen=fields.open;};
-  for(const [i,f] of [...draft.fields,null].entries()){
-   const d=row(),title=input(f?.label??""),type=select([["text","Texte"],["number","Nombre"],["boolean","Oui / Non"],["select","Liste"],["date","Date"]],f?.type??"text"),unit=input(f?.unit??""),options=input(f?.options?.join(", ")??"");
+  const fields=el("section");fields.className="netlib-advanced";
+  const header=el("div");header.className="r2-inline-actions";header.append(el("h3","Caractéristiques descriptives"),btn("+ Ajouter un champ",()=>{try{sync();fieldEdit="new";draw();}catch(e){notice.textContent=e.message;}}));fields.append(header);
+  const table=el("table"),thead=el("thead"),tr=el("tr"),tbody=el("tbody");table.className="r2-compact-table";for(const t of ["Libellé","Type","Unité","Actions"])tr.append(el("th",t));thead.append(tr);table.append(thead,tbody);
+  for(const [i,f] of draft.fields.entries()){const row=el("tr"),actions=el("td"),up=btn("↑",()=>perform("field.move",{key:f.key,position:i-1})),down=btn("↓",()=>perform("field.move",{key:f.key,position:i+1}));up.title="Monter";down.title="Descendre";up.disabled=i===0;down.disabled=i===draft.fields.length-1;actions.append(btn("Modifier",()=>{try{sync();fieldEdit=f.key;draw();}catch(e){notice.textContent=e.message;}}),up,down,btn("Supprimer",async()=>{if(await confirmC2("Supprimer ce champ ?",root.ownerDocument,"Supprimer")){fieldEdit=null;perform("field.remove",{key:f.key});}}));row.append(el("td",f.label),el("td",({text:"Texte",number:"Nombre",boolean:"Oui / Non",select:"Liste",date:"Date"})[f.type]??f.type),el("td",f.unit??""),actions);tbody.append(row);}
+  if(draft.fields.length)fields.append(table);else fields.append(el("p","Aucun champ descriptif."));
+  if(fieldEdit){const f=draft.fields.find(x=>x.key===fieldEdit);
+   const d=el("div");d.className="r2-inline-fields";const title=input(f?.label??""),type=select([["text","Texte"],["number","Nombre"],["boolean","Oui / Non"],["select","Liste"],["date","Date"]],f?.type??"text"),unit=input(f?.unit??""),options=input(f?.options?.join(", ")??"");
    const optionLabel=label("Valeurs de la liste",options);optionLabel.hidden=type.value!=="select";type.onchange=()=>{optionLabel.hidden=type.value!=="select";};
    d.append(label("Libellé",title),label("Type",type),label("Unité",unit),optionLabel);
    const actions=compactActions(btn(f?"Modifier":"Ajouter le champ",()=>{
     const patch={label:title.value,type:type.value,unit:unit.value,...(type.value==="select"?{options:options.value.split(",").map(x=>x.trim()).filter(Boolean)}:{})};
     perform(f?"field.edit":"field.add",f?{key:f.key,patch}:{field:patch});
-   }));
-   if(f){const up=btn("Monter",()=>perform("field.move",{key:f.key,position:i-1})),down=btn("Descendre",()=>perform("field.move",{key:f.key,position:i+1}));up.disabled=i===0;down.disabled=i===draft.fields.length-1;actions.append(up,down,btn("Supprimer",()=>perform("field.remove",{key:f.key})));}
+   }),btn("Annuler",()=>{fieldEdit=null;draw();}));
    const fieldRow=el("div");fieldRow.className="netlib-field";fieldRow.append(d,actions);fields.append(fieldRow);
   }
   const save=btn("Enregistrer dans la bibliothèque",()=>act(()=>{sync();const e=library.putProfile(canonicalModelProfile(draft),selected);selected=e.id;draft=e.profile;nameText=draft.name;dirty=false;legacy=false;}));save.className="parc-primary";
   s.append(fields,compactActions(save,btn("Annuler",()=>{draft=null;selected=null;dirty=false;draw();})));body.append(s);
  }
  function draw(){
-  if(disposed)return;body.replaceChildren();
+  if(disposed)return;localHandle?.destroy?.();localHandle=null;body.replaceChildren();
   drawProfiles();
   if(!allowed()&&!creating)for(const c of body.querySelectorAll("input,select,button"))c.disabled=true;
  }
- function canLeave(){return !dirty||confirm("Abandonner les modifications non enregistrées ?");}
+ function canLeave(){return !dirty||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
  const transfers=el("details");transfers.className="parc-block netlib-transfers";transfers.append(el("summary","Import / export de la bibliothèque"));
  transfers.append(el("p","Les profils sont indépendants du parc chargé. Les anciens modèles commerciaux des V1.0.0 et V1.0.1 restent conservés dans le fichier JSON pour éviter toute perte ; ils ne sont plus une étape de création."));
  const file=input("","file");file.accept=".json,application/json";
@@ -214,9 +219,9 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
   const blob=new Blob([JSON.stringify(library.exportState(),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="bibliotheque-r2d3.json";a.click();URL.revokeObjectURL(url);
  }),label("Importer la bibliothèque",file));
  file.disabled=!allowed();
- file.onchange=async()=>{try{const f=file.files[0];if(!f||!allowed()||!canLeave()||!confirm("Remplacer les modèles de cette bibliothèque ? Les parcs restent inchangés."))return;const data=JSON.parse(await f.text());if(disposed||!allowed())return;library.restore(data);draft=null;creating=null;selected=null;dirty=false;notice.textContent="Bibliothèque importée.";draw();}catch(e){notice.textContent=e.message;}finally{file.value="";}};
+ file.onchange=async()=>{try{const f=file.files[0];if(!f||!allowed()||!await canLeave()||!await confirmC2("Remplacer les modèles de cette bibliothèque ? Les parcs restent inchangés.",root.ownerDocument,"Remplacer"))return;const data=JSON.parse(await f.text());if(disposed||!allowed())return;library.restore(data);draft=null;creating=null;selected=null;dirty=false;notice.textContent="Bibliothèque importée.";draw();}catch(e){notice.textContent=e.message;}finally{file.value="";}};
  root.append(transfers);
- if(mountLocalProfiles){const local=el("details");local.className="parc-block netlib-transfers";local.append(el("summary","Profils du parc : créer un profil libre ou modifier ses champs communs"));const target=el("div");local.append(target);local.ontoggle=()=>{if(local.open&&!localHandle)localHandle=mountLocalProfiles(target);else if(!local.open&&localHandle&&!dirty)draw();};root.append(local);}
+ 
  draw();
  return {canLeave,destroy(){disposed=true;localHandle?.destroy?.();root.replaceChildren();root.classList.remove("netlib");}};
 }
