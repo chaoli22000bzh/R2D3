@@ -1,0 +1,1021 @@
+/* A1 : composition du parc, sans réimplémenter le registre métier. */
+import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
+import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
+import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3.0";
+import {createEngine,restoreEngine,ipv4ToInt} from "./r2d3-core.js?v=1.3.0";
+import {requestDirectDhcpCandidate,observeDirectDhcp,assemblyDhcpTransport,assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js?v=1.3.0";
+
+import {observeWifiAttachment,observeWifiAssociation,connectAssemblyWifi,disconnectAssemblyWifi} from "./assembly-network-wifi-v1.js?v=1.3.0";
+import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
+import {observeAssemblyConflicts,observeWindowsConflictNotice} from "./assembly-network-conflicts-v1.js?v=1.3.0";
+import {adminConfigMethods} from "./assembly-network-admin-v1.js?v=1.3.0";
+import {assemblyArpNextHop} from "./assembly-network-arp-v1.js?v=1.0.0";
+import {observeAssemblyIp} from "./assembly-network-routing-v1.js?v=1.3.0";
+import {observeCellularInternet,assemblyInterfaceIp} from "./assembly-internet-transport-v1.js";
+import {publicIpv4} from "./internet-addressing-v1.js";
+import {observeAssemblyInternet} from "./assembly-network-internet-v1.js?v=1.3.0";
+import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
+import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
+
+import {createPrintServiceV1} from "./print-service-v1.js";
+import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.12";
+import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
+import {createAssemblyCloud} from "./assembly-cloud-v1.js";
+import {createScanServiceV1} from "./scan-service-v1.js";
+import {createStorageCore} from "./storage-core-v1.js";
+import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
+const copy=v=>JSON.parse(JSON.stringify(v));
+const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
+const printerIds=(reg,{legacy=false}={})=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre",...(legacy?[]:["wifi"])].includes(p.type))).map(a=>a.id);
+function printStateFor(reg,previous={}){
+ return Object.fromEntries(printerIds(reg).map(id=>[id,createPrintServiceV1({registry:reg,printerAssetId:id,saved:previous[id]}).exportState()]));
+}
+function publicPrintResult(result){
+ const r=copy(result);
+ if(r.job?.security)r.job.security={protected:true,released:r.job.security.released};
+ return r;
+}
+const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const id=v=>typeof v==="string"&&v.trim()===v&&v.length>0;
+const rev=v=>Number.isSafeInteger(v)&&v>=0;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+// A3.2 : les volumes locaux restent dans le registre, les supports dans StorageCore.
+function storageFor(reg,definition,saved){
+ const config=definition.storage;
+ if(!obj(config)||!Array.isArray(config.spaces)||config.spaces.some(s=>s?.type!=="usb")||
+    (config.mounts!==undefined&&!Array.isArray(config.mounts)))throw Error("Scénario USB invalide");
+ const checkPort=(assetId,portId)=>{
+  const a=reg.getAsset(assetId),name=reg.getProfile(a?.profileId)?.name;
+  return ["Ordinateur","Photocopieur multifonction laser couleur"].includes(name)&&
+   !!a.ports.find(p=>p.id===portId&&p.type==="usb-a"&&!p.connectedCableIds?.length);
+ };
+ const native=createStorageCore({spaces:config.spaces,mounts:config.mounts??[],saved,checkPort});
+ const state=native.exportState();
+ const inventory=spaces=>spaces.map(({id,name,type})=>({id,name,type})).sort((a,b)=>a.id.localeCompare(b.id));
+ if(JSON.stringify(inventory(state.spaces))!==JSON.stringify(inventory(config.spaces)))throw Error("Inventaire USB incohérent");
+ if(state.mounts.some(m=>!checkPort(m.assetId,m.portId)||!/^([D-Z]):$/.test(m.letter)))throw Error("Montage USB incohérent");
+ return createVolumeExplorerStorage({registry:reg,usbStorage:native});
+}
+const scanIds=reg=>reg.listAssets().filter(a=>reg.getProfile(a.profileId)?.name==="Photocopieur multifonction laser couleur").map(a=>a.id);
+function scanStateFor(reg,definition,storageState,previous={}){
+ if(!own(definition,"storage"))return {};
+ const sharedStorage=storageFor(reg,definition,storageState);
+ return Object.fromEntries(scanIds(reg).map(id=>[id,createScanServiceV1({registry:reg,mfcAssetId:id,sharedStorage,saved:previous[id]}).exportState()]));
+}
+function validateRegistry(raw){
+ if(!obj(raw)||!rev(raw.revision))throw Error("État du registre invalide");
+ const registry=restoreAssetRegistry(raw),s=registry.exportState();
+ for(const [key,counter,prefix] of [["profiles","nextProfile","profile-"],["assets","nextAsset","asset-"],["places","nextPlace","place-"],["cables","nextCable","cable-"]]){
+  const values=s[key];
+  if(!Array.isArray(values)||!Number.isSafeInteger(s[counter])||s[counter]<1||
+    values.some(v=>!obj(v)||!id(v.id))||new Set(values.map(v=>v.id)).size!==values.length)
+   throw Error("Identifiants ou compteur invalides : "+key);
+  for(const v of values){
+   const n=v.id.startsWith(prefix)?Number(v.id.slice(prefix.length)):NaN;
+   if(!Number.isSafeInteger(n)||n<1||n>=s[counter])throw Error("Compteur incohérent : "+key);
+  }
+ }
+ const profiles=new Set(s.profiles.map(p=>p.id));
+ if(s.assets.some(a=>!profiles.has(a.profileId)))throw Error("Profil d'actif inconnu");
+ return registry;
+}
+// La restauration réseau conserve les identités MAC du registre et refuse
+// toute divergence. Les projections préproduction sans MAC ne sont plus migrées.
+function restoreAssemblyNetwork(projection,saved,registry,validate){
+ const next=projection.scenario;
+ const sameKeys=(map,list)=>obj(map)&&JSON.stringify(Object.keys(map).sort())===JSON.stringify(list.map(o=>o.id).sort());
+ const fibreIds=new Set(projection.mapping.filter(m=>m.medium==="ethernet-fibre").map(m=>m.objectId));
+ const withoutFibre={...next,objects:next.objects.filter(o=>!fibreIds.has(o.id)),
+  links:next.links.filter(l=>!l.endpoints.some(e=>fibreIds.has(e.objectId)))};
+ const preFibre=fibreIds.size&&sameKeys(saved.objectsById,withoutFibre.objects)&&sameKeys(saved.linksById,withoutFibre.links);
+ const prior=preFibre?withoutFibre:next;
+ const mapping=projection.mapping.filter(m=>!preFibre||!fibreIds.has(m.objectId));
+ // Un ancien WAN routeur en mode DHCP était projeté comme port d'infrastructure,
+ // sans configuration ni bail. La migration n'accepte que cette ancienne forme.
+ const preWan=new Set(mapping.filter(m=>{
+  const iface=registry.getAsset(m.assetId)?.routerConfig?.interfaces?.[m.portId];
+  const old=saved.objectsById?.[m.objectId]?.config;
+  return iface?.role==="wan"&&iface.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
+ }).map(m=>m.objectId));
+ if(!preFibre&&!preWan.size)return restoreEngine(next,saved).exportState();
+ const previous={...prior,objects:prior.objects.map(o=>{
+  if(!preWan.has(o.id))return o;
+  const {ipv4,networkOptions,...config}=o.config;
+  return {...o,config};
+ })};
+ const old=restoreEngine(previous,saved).exportState();
+ validate(registry,{...projection,scenario:previous,mapping:mapping.map(m=>preWan.has(m.objectId)?{...m,configurationDeferred:true}:m)},old);
+ return reconcileAssemblyNetwork({previousScenario:previous,previousState:old,nextScenario:next});
+}
+export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential}={}){
+ if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
+    !id(scenario.scenarioId)||!id(scenario.scenarioVersion)||!obj(scenario.registry))
+  throw Error("Scénario assemblé invalide");
+ const definition=copy(scenario);
+ let registry=validateRegistry(definition.registry),revision=0;
+ const applied=new Set(),listeners=new Set();
+ let restoredNetwork,restoredPrint,restoredStorage,restoredScan,printVersion=false,scanVersion=false;
+ const storageEnabled=own(definition,"storage"),identityEnabled=own(definition,"identity");
+ let restoredIdentity,restoredSmb,restoredMail,restoredSmtp;
+ const mailEnabled=own(definition,"mail"),cloudEnabled=own(definition,"cloud");
+ let restoredCloud,restoredOutlook;
+ const outlookEnabled=mailEnabled&&definition.mail.outlook===true;
+ if(outlookEnabled&&!identityEnabled)throw Error("Identity Access requis pour Outlook");
+ if(cloudEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.6");
+ if(mailEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.5");
+ if(identityEnabled&&!storageEnabled)throw Error("Stockage partagé requis pour A3.4");
+ if(savedState!==undefined){
+  const s=copy(savedState);
+  if(!obj(s)||s.format!=="r2d3-assembly-state"||![1,2,3,4,5,6,7,8,9].includes(s.schemaVersion)||
+     s.scenarioId!==definition.scenarioId||s.scenarioVersion!==definition.scenarioVersion||
+     !rev(s.revision)||!obj(s.modules)||!Array.isArray(s.appliedCommandIds)||
+     s.appliedCommandIds.some(x=>!id(x))||new Set(s.appliedCommandIds).size!==s.appliedCommandIds.length||
+     s.revision>s.appliedCommandIds.length)
+   throw Error("Sauvegarde assemblée incompatible");
+  if(s.schemaVersion>=6){
+   const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
+   if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
+      !exact(s.modules,["registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
+   if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
+      !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
+       (own(a,"timestamp")&&typeof a.timestamp!=="string")||
+       (own(a,"author")&&(!exact(a.author,["accountId","label"])||typeof a.author.accountId!=="string"||typeof a.author.label!=="string")))))throw Error("Structure de journal de numérisation V6 inattendue.");
+  }
+  registry=validateRegistry(s.modules.registry);
+  if(s.schemaVersion>=2){
+   if(!obj(s.modules.network))throw Error("État réseau manquant");
+   restoredNetwork=s.modules.network;
+  }else if(own(s.modules,"network"))throw Error("Sauvegarde V1 avec état réseau inattendu");
+  if(s.schemaVersion>=3){
+   if(!obj(s.modules.print))throw Error("État impression manquant");
+   restoredPrint=s.modules.print;printVersion=true;
+   const expected=printerIds(registry).sort();
+   const actual=JSON.stringify(Object.keys(restoredPrint).sort());
+   // Les anciennes sauvegardes ne créaient aucune file pour les imprimantes Wi-Fi seules.
+   const legacy=JSON.stringify(printerIds(registry,{legacy:true}).sort());
+   if(actual!==JSON.stringify(expected)&&actual!==legacy)throw Error("Instances impression incohérentes");
+  }else if(own(s.modules,"print"))throw Error("État impression inattendu");
+  if(s.schemaVersion>=4){
+   if(!storageEnabled||!obj(s.modules.storage))throw Error("État USB incompatible");
+   restoredStorage=s.modules.storage;
+  }else if(own(s.modules,"storage"))throw Error("État USB inattendu");
+  if(s.schemaVersion===6||(s.schemaVersion>=7&&identityEnabled)){
+   if(!identityEnabled||!obj(s.modules.identity)||!obj(s.modules.smb))throw Error("État Identity Access incompatible");
+   restoredIdentity=s.modules.identity;restoredSmb=s.modules.smb;
+  }else if(own(s.modules,"identity")||own(s.modules,"smb"))throw Error("État Identity Access inattendu");
+  if(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)){
+   if(!mailEnabled||!obj(s.modules.mail)||!obj(s.modules.smtp))throw Error("État messagerie incompatible");
+   restoredMail=s.modules.mail;restoredSmtp=s.modules.smtp;
+  }else if(own(s.modules,"mail")||own(s.modules,"smtp"))throw Error("État messagerie inattendu");
+  if(s.schemaVersion>=8&&cloudEnabled){if(!cloudEnabled||!obj(s.modules.cloud))throw Error("État Cloud incompatible");restoredCloud=s.modules.cloud;}
+  else if(own(s.modules,"cloud")||s.schemaVersion===8)throw Error("État Cloud inattendu");
+  if(s.schemaVersion===9){if(!outlookEnabled||!obj(s.modules.outlook))throw Error("État Outlook incompatible");restoredOutlook=s.modules.outlook;}
+  if(s.schemaVersion>=5){
+   if(!storageEnabled||!obj(s.modules.scan)||JSON.stringify(Object.keys(s.modules.scan).sort())!==JSON.stringify(scanIds(registry).sort())||Object.values(s.modules.scan).some(v=>!obj(v)||v.version!==3||!Array.isArray(v.attempts)||v.attempts.some(a=>!((["usb_key",...(s.schemaVersion>=6&&identityEnabled?["smb"]:[]),...(s.schemaVersion>=7&&mailEnabled?["smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[])]).includes(a?.destination)))))throw Error("État scan partagé incompatible");
+   restoredScan=s.modules.scan;scanVersion=true;
+  }else if(own(s.modules,"scan"))throw Error("État scan inattendu");
+  revision=s.revision;
+  for(const key of s.appliedCommandIds)applied.add(key);
+ }
+ let projection=projectAssemblyNetwork(registry,definition);
+ let network=restoredNetwork===undefined?createEngine(projection.scenario).exportState():restoreAssemblyNetwork(projection,restoredNetwork,registry,validateDirectState);
+ function mirrorDhcp(assetId,portId,configuration){
+  return registry.getAsset(assetId)?.boxConfig?registry.syncBoxWanLease(assetId,portId,configuration):
+   registry.setAssetInterfaceIpv4(assetId,portId,configuration);
+ }
+ function acquireInternet(state,project,commandId,eligible){
+  let next=state;
+  const fixed=registry.getInternet().ports.length>0;
+  const implicit=new Set(registry.listAssets().filter(a=>a.boxConfig?.wanDomain).map(a=>a.boxConfig.ports.wanPortId));
+  for(const m of project.mapping){
+   if(!eligible(m)||next.objectsById[m.objectId]?.config.ipv4?.mode!=="dhcp"||m.administrativeStatus!=="En service")continue;
+   if(!fixed&&m.medium!=="cellular"&&!implicit.has(m.portId))continue;
+   const o=observeDirectDhcp(registry,m.assetId,m.portId);
+   if(o.kind!=="internet_wan"||next.objectsById[m.objectId].config.ipv4.lease?.serverId===o.serverId)continue;
+   const acquired=requestDirectDhcpCandidate({registry,projection:project,state:next,assetId:m.assetId,portId:m.portId,commandId:commandId+"/"+m.objectId});
+   if(!acquired.success)throw Error(acquired.code);
+   next=acquired.state;
+   const mirror=mirrorDhcp(m.assetId,m.portId,acquired.configuration);
+   if(!mirror.success)throw Error(mirror.message);
+  }
+  return next;
+ }
+ // Import atomique des baux historiques, avant publication du parc.
+ // Le temps restant est transposé sur l'horloge commune sans renouvellement.
+ let migratedLegacy=false;
+ for(const box of registry.listAssets().filter(a=>a.boxConfig?.dhcpState?.clients?.length)){
+  const legacy=box.boxConfig.dhcpState,serverId=box.id+"/box-lan-dhcp";
+  for(const entry of legacy.clients){
+   const remaining=entry.lease.expires-legacy.clock;
+   const key=interfaceObjectId(entry.assetId,entry.portId),target=network.objectsById[key];
+   const port=registry.listAssetNetworkInterfaces(entry.assetId).find(p=>p.id===entry.portId);
+   if(remaining<=0){
+    // Ne retirer que l'adresse correspondant au bail historique expiré,
+    // jamais une configuration statique ou un nouveau bail du Core.
+    if(target?.config.ipv4?.mode==="dhcp"&&!target.config.ipv4.lease&&
+       port?.ipv4?.mode==="dhcp"&&port.ipv4.address===entry.address){
+     const cleared=registry.setAssetInterfaceIpv4(entry.assetId,entry.portId,{
+      mode:"dhcp",status:port.ipv4.status,address:null,prefix:null,gateway:null,dns:[]});
+     if(!cleared.success)throw Error("Expiration DHCP historique non synchronisée : "+key);
+    }
+    continue;
+   }
+   if(!target?.config.ipv4||target.config.ipv4.mode!=="dhcp"||port?.ipv4?.mode!=="dhcp"||
+      entry.lease.serverId!==box.id+"/router"||entry.lease.start>legacy.clock||
+      (!network.objectsById[serverId]&&box.boxConfig.lan.pools.length>0)||port.ipv4.address!==entry.address||
+      target.config.ipv4.lease)
+    throw Error("Bail DHCP historique non migrable : "+key);
+   if(Object.values(network.objectsById).some(o=>o.config.ipv4?.lease?.serverId===serverId&&o.config.ipv4.address===entry.address))
+    throw Error("Bail DHCP historique en doublon : "+entry.address);
+   // Une horloge commune suffisamment avancée permet de conserver aussi l'âge du bail.
+   const age=legacy.clock-entry.lease.start;
+   const shift=Math.max(0,age-network.simulationClock);
+   if(shift){
+    if(restoredNetwork!==undefined||Object.values(network.objectsById).some(o=>o.config.ipv4?.lease))
+     throw Error("Horloges DHCP historiques incompatibles");
+    network.simulationClock+=shift;
+   }
+   target.config.ipv4={...target.config.ipv4,address:entry.address,prefix:entry.prefix,
+    lease:{...entry.lease,serverId,start:network.simulationClock-age,expires:network.simulationClock+remaining}};
+   target.config.networkOptions={gateway:entry.gateway,dns:copy(entry.dns)};
+   network.runtime[key]={dhcpStatus:"lease-retained"};
+  }
+  const cleared=registry.setBoxDhcpState(box.id,{clock:0,clients:[]});
+  if(!cleared.success)throw Error("Migration DHCP historique refusée");
+  migratedLegacy=true;
+ }
+ if(migratedLegacy)network=restoreEngine(projection.scenario,network).exportState();
+ if(restoredNetwork===undefined)network=acquireInternet(network,projection,"internet-init",()=>true);
+ // A2.3.1 : seules les mutations DHCP directes effectivement raccordées
+ // peuvent différer de la projection initiale. Vérification avant publication.
+ function validateDirectState(reg,proj,state){
+  const expected=createEngine(proj.scenario).exportState();
+  const fail=()=>{throw Error("État réseau incohérent avec le registre");};
+  if(JSON.stringify(state.linksById)!==JSON.stringify(expected.linksById)||
+     Object.keys(state.domainState).some(k=>!["dnsCaches","dnsLastResults","arpCaches"].includes(k))||!rev(state.simulationClock)||state.technicalEvidence.length)fail();
+  const used=new Set();
+  for(const [key,base] of Object.entries(expected.objectsById)){
+   const actual=state.objectsById[key],ip=actual?.config.ipv4;
+   if(!actual)fail();
+   const normalized=copy(actual);
+   if(base.config.ipv4?.mode==="dhcp"){
+    const m=proj.mapping.find(x=>x.objectId===key);
+    const v=m.medium==="management"?reg.getAsset(m.assetId)?.managementConfig:reg.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
+    if(m.medium==="management"&&JSON.stringify(v?.lease??null)!==JSON.stringify(ip?.lease??null))fail();
+    if(!ip||ip.mode!=="dhcp"||ip.interfaceId!==base.config.ipv4.interfaceId||
+       v?.address!==ip.address||v?.prefix!==ip.prefix||
+       v?.gateway!==actual.config.networkOptions?.gateway||
+       JSON.stringify(v?.dns)!==JSON.stringify(actual.config.networkOptions?.dns))fail();
+    if(ip.lease){
+     // Le bail décrit l'attribution passée, pas la configuration actuelle du serveur.
+     const l=ip.lease;
+     if(!id(l.serverId)||!id(l.poolId)||!ip.address||!Number.isInteger(ip.prefix)||ip.prefix<1||ip.prefix>30||
+       !rev(l.start)||!rev(l.expires)||l.start>state.simulationClock||l.expires<=state.simulationClock||
+       l.expires-l.start<60||l.expires-l.start>2592000||
+       !["lease","lease-retained"].includes(state.runtime[key]?.dhcpStatus))fail();
+     const k=JSON.stringify([l.serverId,l.poolId,ip.address]);
+     if(used.has(k))fail();used.add(k);
+    }else if(state.runtime[key]?.dhcpStatus==="apipa"){
+     if(!ip.address?.startsWith("169.254.")||ip.prefix!==16||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
+    }else if(state.runtime[key]?.dhcpStatus==="apipa-exhausted"){
+     if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length)fail();
+    }else if(ip.address!==null||ip.prefix!==null||actual.config.networkOptions.gateway!==null||actual.config.networkOptions.dns.length||
+       (state.runtime[key]!==undefined&&JSON.stringify(state.runtime[key])!==JSON.stringify({dhcpStatus:"released"})))fail();
+    normalized.config.ipv4=base.config.ipv4;
+    normalized.config.networkOptions=base.config.networkOptions;
+   }else if(state.runtime[key]!==undefined)fail();
+   // États applicatifs explicitement commandés dans le Core, sur une interface cliente.
+   if(own(normalized.config,"applicationServices")){
+    const m=proj.mapping.find(x=>x.objectId===key),services=normalized.config.applicationServices;
+    if(!base.config.ipv4||!m||m.configurationDeferred||!obj(services)||
+       Object.entries(services).some(([name,enabled])=>!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(name)||typeof enabled!=="boolean"))fail();
+    delete normalized.config.applicationServices;
+   }
+   if(JSON.stringify(normalized)!==JSON.stringify(base))fail();
+  }
+  if(Object.keys(state.runtime).some(k=>!state.objectsById[k]))fail();
+ }
+ if(restoredNetwork!==undefined||migratedLegacy)validateDirectState(registry,projection,network);
+ let storageState=storageEnabled?storageFor(registry,definition,restoredStorage).exportState():undefined;
+ let scanState=scanStateFor(registry,definition,storageState,restoredScan);
+ const smb=identityEnabled?createAssemblySmb({assembly:{query},definition:definition.identity,identityModule,resolveSmbCredential,savedIdentity:restoredIdentity,savedConfig:restoredSmb}):null;
+ if(smb&&definition.identity.machines.some(m=>m.kind==="mfc"&&!own(scanState,m.assetId)))throw Error("Multifonction Identity incohérent");
+ const mail=mailEnabled?createAssemblyMail({assembly:{query},definition:definition.mail,savedMail:restoredMail,savedSmtp:restoredSmtp}):null;
+ if(mail&&mail.sourceIds().some(id=>!own(scanState,id)))throw Error("Multifonction SMTP incohérent");
+ let outlookState=restoredOutlook??{};
+ const profileFor=(assetId,sessionId)=>smb?.query({type:"session.list",machineId:assetId}).data?.items?.find(x=>x.id===sessionId&&x.active);
+ const validProjection=v=>{
+  const strings=(o,keys)=>obj(o)&&keys.every(k=>typeof o[k]==="string");
+  const attachment=a=>strings(a,["name"])&&Object.keys(a).every(k=>["name","type","size"].includes(k))&&(a.type===undefined||typeof a.type==="string")&&(a.size===undefined||Number.isSafeInteger(a.size)&&a.size>=0);
+  const fields=o=>strings(o,["to","subject","body"])&&(o.attachments===undefined||Array.isArray(o.attachments)&&o.attachments.every(attachment));
+  return obj(v)&&Object.keys(v).sort().join(",")==="accounts,cache,calendar,compose,contacts,drafts"&&Array.isArray(v.accounts)&&Array.isArray(v.drafts)&&Array.isArray(v.contacts)&&Array.isArray(v.calendar)&&Array.isArray(v.cache)&&v.accounts.every(a=>strings(a,["email","type","id"])&&["pop3","imap","m365"].includes(a.type))&&new Set(v.accounts.map(a=>a.email.toLowerCase())).size===v.accounts.length&&new Set(v.accounts.map(a=>a.id)).size===v.accounts.length&&v.drafts.every(d=>fields(d)&&strings(d,["id","accountEmail"])&&d.folder==="drafts"&&d.localDraft===true&&v.accounts.some(a=>a.email===d.accountEmail))&&v.contacts.every(c=>strings(c,["email","name"]))&&v.calendar.every(c=>obj(c)&&typeof c.title==="string")&&v.cache.every(m=>strings(m,["id","canonicalId","serverId","accountEmail","folder","from","to","subject","body","date"])&&typeof m.read==="boolean"&&["inbox","sent","deleted"].includes(m.folder)&&v.accounts.some(a=>a.email.toLowerCase()===m.accountEmail.toLowerCase())&&(m.attachments===undefined||Array.isArray(m.attachments)&&m.attachments.every(attachment)))&&(v.compose===null||obj(v.compose)&&v.compose.open===true&&fields(v.compose.fields));
+ };
+ const blankOutlook=()=>({accounts:[],drafts:[],contacts:[],calendar:[],cache:[],compose:null});
+ if(outlookEnabled){const profiles=smb.exportIdentity().profiles;for(const [key,value] of Object.entries(outlookState))if(!profiles.some(p=>p.id===key)||!validProjection(value))throw Error("Projection Outlook incompatible");}
+ const cloud=cloudEnabled?createAssemblyCloud({assembly:{query},definition:definition.cloud,saved:restoredCloud}):null;
+ if(Object.keys(scanState).length)scanVersion=true;
+ let printState=printStateFor(registry,restoredPrint);
+ if(Object.keys(printState).length)printVersion=true;
+ let busy=false;
+ const reject=(code,message)=>({status:"rejected",code,message,revision});
+ const getSnapshot=()=>({revision,registry:registry.exportState()});
+ const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:outlookEnabled?9:cloudEnabled?8:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
+  scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
+  modules:{registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
+ let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
+ function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
+ function commonReach(source,target,options){
+  const direct=observeAssemblyIp(registry,source,target,options);
+  if(!source||!target||publicIpv4(assemblyInterfaceIp(registry,target)?.address))return direct;
+  const domain=assemblyLinkLocalDomain(registry,projection);
+  if(domain({sourceId:source.objectId,targetId:target.objectId})===true)return direct;
+  const tunnel=vpnEngine().reach(source,target);
+  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message}:direct;
+ }
+ function dnsEngine(){
+  return restoreEngine(projection.scenario,network,{observeIpReachability:({sourceId,targetId})=>{
+     const x=projection.mapping.find(m=>m.objectId===sourceId),y=projection.mapping.find(m=>m.objectId===targetId);
+     if(!x||!y||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(x.medium)||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(y.medium)||x.configurationDeferred||y.configurationDeferred)
+      return {status:"unknown",success:false,reason:"Trajet non encore raccordé"};
+     if(x.administrativeStatus!=="En service"||y.administrativeStatus!=="En service")
+      return {status:"ok",success:false,reason:"Équipement hors service"};
+     return commonReach(x,y,{icmp:false});
+    },effectiveDnsServers:({sourceId,configured})=>{
+     const source=projection.mapping.find(m=>m.objectId===sourceId);
+     return source?vpnEngine().effectiveDns(source,configured):configured;
+    }});
+ }
+ function printEngine(target,saved,observeIpReachability){
+  return createPrintServiceV1({registry,printerAssetId:target,saved,observeIpReachability});
+ }
+ function resolveAddressTarget(source,address){
+  const failed=(status,reason,conflict=false)=>({failure:{status,success:false,...(conflict?{conflict:true}:{}),reason}});
+  if(ipv4ToInt(address)===null)return failed("unavailable","Adresse IPv4 invalide");
+  if(!source)return failed("unavailable","Interface source indisponible");
+  const targets=projection.mapping.filter(m=>(assemblyInterfaceIp(registry,m)?.address??network.objectsById[m.objectId]?.config.ipv4?.address)===address);
+  if(publicIpv4(address)&&targets.length>1)return failed("ok","Destination publique ambiguë",true);
+  const local=assemblyLinkLocalDomain(registry,projection);
+  const candidates=targets.filter(m=>local({sourceId:source.objectId,targetId:m.objectId})===true);
+  if(candidates.length>1)return failed("ok","Conflit d'adresse IPv4 sur le réseau local",true);
+  const target=candidates.length===1?candidates[0]:targets.length===1?targets[0]:null;
+  return target?{target}:failed("unavailable","Destination IPv4 non déterminée");
+ }
+ function query(q){
+  if(!obj(q))return {status:"unavailable",code:"invalid_query"};
+  switch(q.type){
+   case "cloud.status":return cloud?.has(q.targetId)?{status:"ok",identity:cloud.identity(q.targetId)}:{status:"unavailable",code:"not_configured"};
+   case "cloud.folders":return cloud?.has(q.targetId)?cloud.folders(q.targetId):{success:false,code:"not_configured"};
+   case "cloud.files":return cloud?.has(q.targetId)?cloud.files(q.targetId,q.folderId):{success:false,code:"not_configured"};
+   case "outlook.profile":{
+    const session=outlookEnabled?profileFor(q.targetId,q.sessionId):null;
+    if(!session)return {success:false,code:"session_invalid"};
+    return {success:true,projection:copy(outlookState[session.profileId]??blankOutlook())};
+   }
+   case "outlook.messages":{
+    const session=outlookEnabled?profileFor(q.targetId,q.sessionId):null;
+    if(!session)return {success:false,code:"session_invalid"};
+    const account=outlookState[session.profileId]?.accounts.find(a=>a.email.toLowerCase()===String(q.email).toLowerCase());
+    return account?mail.outlookMessages(q.targetId,account):{success:false,code:"unknown_account"};
+   }
+   case "mail.inbox":{
+    const inbox=mail?.inbox(q.targetId);return inbox?{status:"ok",...inbox}:{status:"unavailable",code:"not_configured"};
+   }
+   case "mail.receivers":return {status:"ok",assetIds:mail?.receiverIds()??[]};
+   case "scan.smtp.config":{
+    if(!mail?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
+    return {status:"ok",config:mail.config(q.targetId)};
+   }
+   case "scan.smb.config":
+   case "scan.smb.status":{
+    if(!smb?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
+    return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
+   }
+   case "identity.query":{
+    if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
+    if(q.request.type==="file.list"){
+     if(!id(q.request.sessionId))return {status:"unavailable",code:"unsupported_query"};
+     const session=smb.query({type:"session.profile",sessionId:q.request.sessionId});
+     if(!session.success)return session;
+     const files=smb.query({type:"file.list"});if(!files.success)return files;
+     const items=files.data.items.filter(f=>smb.query({type:"file.read",sessionId:q.request.sessionId,fileId:f.id}).success);
+     return {...files,data:{items}};
+    }
+    return smb.query(q.request);
+   }
+   case "scan.attempts":
+   case "scan.usb":{
+    if(!own(scanState,q.targetId))return {status:"unavailable",code:"not_found"};
+    if(q.type==="scan.usb"&&!storageState.spaces.some(s=>s.id===q.spaceId))return {status:"unavailable",code:"not_found"};
+    const scan=createScanServiceV1({registry,mfcAssetId:q.targetId,saved:scanState[q.targetId],sharedStorage:storageFor(registry,definition,storageState),spaceId:q.spaceId});
+    return q.type==="scan.attempts"?{status:"ok",attempts:scan.getAttempts()}:{status:"ok",usb:scan.getUsbKey()};
+   }
+   case "storage.usb.list":
+    if(!storageEnabled)return {status:"unavailable",code:"not_configured"};
+    return {status:"ok",spaces:storageState.spaces.map(({id,name,type})=>({id,name,type,mount:copy(storageState.mounts.find(m=>m.spaceId===id)??null)}))};
+   case "storage.readers":
+   case "storage.files":{
+    if(!storageEnabled||!registry.getAsset(q.targetId))return {status:"unavailable",code:"not_found"};
+    const storage=storageFor(registry,definition,storageState);
+    const hideLetter=registry.getProfile(registry.getAsset(q.targetId).profileId)?.name==="Photocopieur multifonction laser couleur";
+    if(q.type==="storage.readers")return {status:"ok",readers:storage.listReaders(q.targetId).map(r=>hideLetter?{...r,displayLetter:false}:r)};
+    return storage.listFiles({assetId:q.targetId,letter:q.letter});
+   }
+   case "print.status":
+   case "print.jobs":
+   case "print.journal":{
+    if(!own(printState,q.targetId))return {status:"unavailable",code:"not_found"};
+    const spool=printEngine(q.targetId,printState[q.targetId]);
+    return {status:"ok",...(q.type==="print.status"?{printer:spool.getStatus()}:q.type==="print.jobs"?{jobs:spool.getJobs()}:{entries:spool.getJournal()})};
+   }
+   case "registry.snapshot":return {status:"ok",...getSnapshot()};
+   case "place.list":return {status:"ok",places:registry.listPlaces()};
+   case "asset.list":return {status:"ok",assets:registry.listAssets()};
+   case "warranty.list":return {status:"ok",types:registry.listWarrantyTypes()};
+   case "profile.list":return {status:"ok",profiles:registry.listProfiles()};
+   case "cable.list":return {status:"ok",cables:registry.listCables()};
+   case "internet.object":return {status:"ok",internet:registry.getInternet()};
+   case "cable.points":return {status:"ok",points:registry.listCablePoints()};
+   case "cable.connectors":return {status:"ok",connectors:registry.cableConnectors()};
+   case "cable.path":return registry.explorePhysicalPath(q.fromPortId,q.toPortId);
+   case "infrastructure.list":return {status:"ok",outlets:registry.listWallOutlets(),panels:registry.listPanels()};
+   case "network.projection":return {status:"ok",...copy(projection)};
+   case "network.snapshot":return {status:"ok",state:copy(network)};
+   case "network.notifications":return observeWindowsConflictNotice(registry,q.targetId);
+   case "network.ipv4Conflicts":return {status:"ok",conflicts:observeAssemblyConflicts(registry)};
+   case "network.applicationService":{
+    const m=projection.mapping.find(x=>x.assetId===q.targetId&&x.portId===q.portId);
+    if(!m||m.configurationDeferred||!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(q.service))return {status:"unknown"};
+    if(m.administrativeStatus!=="En service")return {status:"unavailable"};
+    return dnsEngine().query({type:q.type,targetId:m.objectId,service:q.service});
+   }
+   case "network.vpn.links":return {status:"ok",links:vpnEngine().links()};
+   case "network.vpn.remote.status":return vpnEngine().status(q.clientId);
+   case "network.vpn.remote.ping":return vpnEngine().remote(q);
+   case "network.vpn.site.ping":return vpnEngine().site(q);
+   case "network.applicationReachability":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    if(!source||!target||source.configurationDeferred||target.configurationDeferred||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(target.medium))return {status:"unknown"};
+    if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"unreachable"};
+    return dnsEngine().query({type:q.type,sourceId:source.objectId,targetId:target.objectId,service:q.service});
+   }
+   case "network.pat.inbound":return observeAssemblyPat(registry,projection,q,dnsEngine());
+   case "network.cellular.status":{
+    const a=registry.getAsset(q.targetId),v=a?.cellularConfig?.[q.portId];
+    if(!a?.ports.some(p=>p.id===q.portId&&p.type==="cellular"))return {status:"unavailable",connected:false};
+    const configuration=registry.listAssetNetworkInterfaces(a.id).find(p=>p.id===q.portId)?.ipv4??null;
+    return {status:"ok",sim:v?.sim??null,active:v?.active??false,
+     connected:observeCellularInternet(registry,a.id,q.portId),configuration};
+   }
+   case "network.box.wan":return {configuration:registry.getBoxWanEffective(q.targetId)};
+   case "network.internet":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    return observeAssemblyInternet(registry,source,q,definition.internetServices,(target,service)=>
+     query({type:"network.applicationService",targetId:target.assetId,portId:target.portId,service}),
+     (target,port,protocol)=>observeAssemblyPat(registry,projection,{...q,gatewayId:target.assetId,wanAddress:q.targetAddress,port,protocol},dnsEngine()));
+   }
+   case "network.layer2":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId),target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    if(!source||!target||!["ethernet-rj45","ethernet-fibre","wifi"].includes(source.medium)||!["ethernet-rj45","ethernet-fibre","wifi"].includes(target.medium))return {status:"unavailable",success:false};
+    // Un client Wi-Fi entre dans le domaine L2 par le VLAN de son SSID associé.
+    const paths=[source,target].map(m=>m.medium==="wifi"?observeWifiAttachment(registry,m.assetId,m.portId):{status:"ok",success:true,endpoint:m.portId});
+    const broken=paths.find(p=>!p.success);
+    if(broken)return broken;
+    if(paths.every(p=>p.association)&&paths[0].association.apId===paths[1].association.apId&&paths[0].association.ssidId===paths[1].association.ssidId&&paths[0].association.clientIsolation)
+     return {status:"ok",success:false,reason:"Isolation des clients Wi-Fi"};
+    return observeAssemblyLayer2(registry,paths[0].endpoint,paths[1].endpoint);
+   }
+   case "network.arpTable":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    if(!source)return {status:"unavailable",entries:[]};
+    return restoreEngine(projection.scenario,network).query({type:q.type,sourceId:source.objectId});
+   }
+   case "network.pingAddress":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const resolved=resolveAddressTarget(source,q.address);
+    if(!resolved.target)return resolved.failure;
+    const target=resolved.target;
+    if(target.objectId===source.objectId)return {status:"ok",success:source.administrativeStatus==="En service",reason:"Adresse IPv4 locale"};
+    return query({type:"network.ping",sourceId:source.assetId,sourcePortId:source.portId,targetId:target.assetId,targetPortId:target.portId});
+   }
+   case "network.ping":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    return commonReach(source,target);
+   }
+   case "network.dns.cache":
+   case "network.dns.lastResult":{
+    const source=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.portId);
+    if(!source)return {status:"unavailable",reason:"Interface client indisponible"};
+    return dnsEngine().query({type:q.type.slice(8),sourceId:source.objectId});
+   }
+   case "network.dns.resolve":{
+    const source=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.portId);
+    if(!source||source.administrativeStatus!=="En service")return {status:"unavailable",reason:"Interface client indisponible"};
+    const engine=dnsEngine();
+    return engine.query({type:"dns.resolve",sourceId:source.objectId,name:q.name,recordType:q.recordType,serverAddress:q.serverAddress});
+   }
+   case "network.wifi.domain":{
+    const path=observeWifiAttachment(registry,q.targetId,q.portId);
+    if(!path.success)return path;
+    const d=observeAssemblyLayer2(registry,path.endpoint,path.endpoint);
+    return {...d,vlanNumber:path.vlanNumber,apId:path.association.apId,ssidId:path.association.ssidId};
+   }
+   case "network.wifi.association":return observeWifiAssociation(registry,q.targetId,q.portId);
+   case "network.interfaces":{
+    const asset=registry.getAsset(q.targetId);
+    if(!asset)return {status:"unavailable",code:"not_found"};
+    return {status:"ok",interfaces:registry.listAssetNetworkInterfaces(q.targetId)};
+   }
+   case "asset.get":{
+    const asset=registry.getAsset(q.targetId);
+    return asset?{status:"ok",asset}:{status:"unavailable",code:"not_found"};
+   }
+   default:return {status:"unavailable",code:"unsupported_query"};
+  }
+ }
+ function dispatch(c){
+  if(busy)return reject("command_busy","Une commande est déjà en cours.");
+  if(!obj(c)||c.commandVersion!==1||!id(c.id)||!id(c.type)||!id(c.targetId)||!obj(c.params)||
+    (c.expectedRevision!==undefined&&!rev(c.expectedRevision)))
+   return reject("invalid_command","Commande invalide.");
+  if(applied.has(c.id))return reject("duplicate_command","Commande déjà appliquée.");
+  if(c.expectedRevision!==undefined&&c.expectedRevision!==revision)
+   return reject("revision_conflict","Révision obsolète.");
+  const p=copy(c.params),target=c.targetId;
+  let run;
+  let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
+  let outlookCandidate;
+  switch(c.type){
+   case "outlook.profile.save":
+   case "outlook.operation":{
+    const session=outlookEnabled?profileFor(target,p.sessionId):null;if(!session)break;
+    const previous=outlookState[session.profileId]??blankOutlook();
+    if(c.type==="outlook.profile.save"){
+     if(!validProjection(p.projection)||p.projection.accounts.some(a=>!previous.accounts.some(b=>b.email.toLowerCase()===a.email.toLowerCase()&&JSON.stringify(Object.fromEntries(Object.entries({...a,id:b.id}).sort()))===JSON.stringify(Object.fromEntries(Object.entries(b).sort())))))break;
+     run=()=>{outlookCandidate={...outlookState,[session.profileId]:copy(p.projection)};return {success:true};};break;
+    }
+    if(!["validate","send","read","folder","emptyTrash","archive"].includes(p.operation)||!obj(p.account))break;
+    const account=p.operation==="validate"?{...p.account,id:p.account.id||"acct-"+p.account.email}:previous.accounts.find(a=>a.email.toLowerCase()===String(p.account.email).toLowerCase());if(!account)break;
+    run=()=>{mail.begin();mailTransaction=true;const result=mail.outlookOperation(target,account,p.operation,p.data??{});if(result.success&&p.operation==="validate"){outlookCandidate={...outlookState,[session.profileId]:{...previous,accounts:[...previous.accounts.filter(a=>a.email.toLowerCase()!==account.email.toLowerCase()),copy(account)]}};}return result;};break;
+   }
+   case "cloud.authenticate":
+   case "cloud.disconnect":{
+    if(!cloud?.has(target))break;
+    const keys=Object.keys(p).sort().join(",");
+    if(c.type==="cloud.authenticate"&&(keys!=="login,password,url"||Object.values(p).some(v=>typeof v!=="string")))break;
+    if(c.type==="cloud.disconnect"&&keys!=="")break;
+    run=()=>{sessionAction=true;return c.type==="cloud.authenticate"?cloud.authenticate(target,p):cloud.disconnect(target);};break;
+   }
+   case "mail.markRead":{
+    if(!mail?.receiverIds().includes(target)||!id(p.messageId)||Object.keys(p).length!==1)break;
+    run=()=>{mail.begin();mailTransaction=true;return mail.markRead(target,p.messageId);};break;
+   }
+   case "scan.smtp.configure":{
+    if(!mail?.has(target)||!validAssemblySmtpConfig(p))break;
+    run=()=>{smtpConfigCandidate=p;return {success:true};};break;
+   }
+   case "scan.smb.authenticate":
+   case "scan.smb.disconnect":
+   case "scan.smb.configure":{
+    if(!smb?.has(target))break;
+    const keys=Object.keys(p).sort().join(",");
+    if(c.type==="scan.smb.authenticate"&&(keys!=="login,password,server"||!id(p.server)||typeof p.login!=="string"||typeof p.password!=="string"))break;
+    if(c.type==="scan.smb.disconnect"&&keys!=="")break;
+    if(c.type==="scan.smb.configure"&&(keys!=="paths"||!validateSmbPaths(p.paths)))break;
+    run=()=>{sessionAction=true;return c.type==="scan.smb.authenticate"?smb.authenticate(target,p):c.type==="scan.smb.disconnect"?smb.disconnect(target):smb.configure(target,p.paths);};break;
+   }
+   case "identity.command":{
+    if(!smb||target!=="identity"||!obj(p.request)||!["share.setPermission","share.removePermission","folder.setPermission","folder.removePermission","ntfs.setPermission","ntfs.removePermission","ntfs.disableInheritance","ntfs.enableInheritance","session.open","session.close","account.create","account.rename","account.setEnabled","account.setLocked","account.resetCredential","account.delete","group.create","group.rename","group.delete","group.addMember","group.removeMember","ou.create","ou.rename","ou.move","ou.delete","ou.assignObject","domain.configure","domain.joinMachine","domain.leaveMachine","administrator.grant","administrator.revoke","driveRule.create","driveRule.update","driveRule.delete","folder.create","folder.rename","folder.delete","file.create","file.update","file.rename","file.delete","share.create","share.rename","share.delete","smb.fileCreate","smb.fileUpdate","smb.fileDelete","smb.fileRename","smb.folderCreate","smb.folderRename","smb.folderDelete"].includes(p.request.type))break;
+    if(p.request.type==="session.open"&&registry.getAsset(p.request.params?.machineId)?.status!=="En service")break;
+    run=()=>{smb.begin();identityTransaction=true;return smb.command(p.request);};break;
+   }
+   case "scan.submit":{
+    if(p.destination==="cloud"){
+     if(!own(scanState,target)||!cloud?.has(target)||!id(p.folderId)||Object.keys(p).some(k=>!["destination","folderId","document"].includes(k)))break;
+     run=()=>{
+      cloud.begin();cloudTransaction=true;
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),cloudClient:cloud.scanClient(target)});
+      const result=scan.submit({destination:"cloud",document:p.document,config:{folderId:p.folderId}});
+      if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
+      return result;
+     };break;
+    }
+    if(p.destination==="smtp"){
+     if(!own(scanState,target)||!mail?.has(target)||typeof p.to!=="string"||Object.keys(p).some(k=>!["destination","to","document"].includes(k)))break;
+     run=()=>{
+      mail.begin();mailTransaction=true;
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),smtpClient:mail.scanClient(target)});
+      const result=scan.submit({destination:"smtp",document:p.document,to:p.to,config:mail.config(target)});
+      if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
+      return result;
+     };break;
+    }
+    if(p.destination==="smb"){
+     if(!own(scanState,target)||!smb?.has(target)||!id(p.path)||Object.keys(p).some(k=>!["destination","path","document"].includes(k)))break;
+     run=()=>{
+      smb.begin();identityTransaction=true;
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),smbClient:smb.scanClient(target)});
+      const result=scan.submit({destination:"smb",document:p.document,config:{path:p.path}});
+      if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
+      return result;
+     };break;
+    }
+    if(!own(scanState,target)||p.destination!=="usb_key"||!storageState.spaces.some(s=>s.id===p.spaceId)||Object.keys(p).some(k=>!["destination","spaceId","document"].includes(k)))break;
+    run=()=>{
+     const sharedStorage=storageFor(registry,definition,storageState);
+     const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage,spaceId:p.spaceId});
+     const result=scan.submit({destination:p.destination,document:p.document});
+     if(result.attempt){scanCandidate={...scanState,[target]:scan.exportState()};storageCandidate=sharedStorage.exportState();}
+     return result;
+    };break;
+   }
+   case "storage.usb.mount":
+   case "storage.usb.remove":
+   case "storage.volume.setReader":{
+    if(!storageEnabled||!registry.getAsset(target))break;
+    if(c.type==="storage.usb.mount"&&(!id(p.spaceId)||!id(p.portId)))break;
+    if(c.type==="storage.usb.remove"&&!id(p.spaceId))break;
+    if(c.type==="storage.volume.setReader"&&(!id(p.volumeId)||!(p.letter===null||typeof p.letter==="string"&&/^[A-Z]$/.test(p.letter))))break;
+    run=()=>{
+     const storage=storageFor(registry,definition,storageState);
+     const result=c.type==="storage.usb.mount"?storage.mountFirstAvailableUsb({spaceId:p.spaceId,assetId:target,portId:p.portId}):
+      c.type==="storage.usb.remove"?storage.removeUsb({spaceId:p.spaceId,assetId:target}):storage.setVolumeReader(target,p.volumeId,p.letter);
+     if(result.success)storageCandidate=storage.exportState();
+     return result;
+    };break;
+   }
+   case "print.setConsumables":
+    if(!own(printState,target)||!obj(p.levels))break;
+    run=()=>registry.setAssetPrinterConsumables(target,p.levels);break;
+   case "print.submit":
+   case "print.release":
+   case "print.advance":
+   case "print.retry":
+   case "print.setEnabled":{
+    if(!own(printState,target))break;
+    if(c.type==="print.submit"){
+     if(!id(p.sourceAssetId)||p.sourceAssetId===target||!id(p.sourcePortId)||!id(p.targetPortId)||
+      !projection.mapping.some(m=>m.assetId===p.sourceAssetId&&m.portId===p.sourcePortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred)||
+      !projection.mapping.some(m=>m.assetId===target&&m.portId===p.targetPortId&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&!m.configurationDeferred))break;
+    }else if(c.type==="print.setEnabled"&&typeof p.enabled!=="boolean")break;
+    else if(c.type==="print.release"&&(!id(p.jobId)||typeof p.pin!=="string"))break;
+    else if(c.type==="print.retry"&&!id(p.jobId))break;
+    else if(c.type==="print.advance"&&Object.keys(p).length)break;
+    run=()=>{
+     const spool=printEngine(target,printState[target],()=>query({type:"network.ping",sourceId:p.sourceAssetId,sourcePortId:p.sourcePortId,targetId:target,targetPortId:p.targetPortId}));
+     const native=c.type==="print.submit"?spool.submit(p):c.type==="print.release"?spool.release(p.jobId,p.pin):c.type==="print.retry"?spool.retry(p.jobId):c.type==="print.setEnabled"?spool.setEnabled(p.enabled):spool.advance();
+     printCandidate={...printState,[target]:spool.exportState()};
+     return publicPrintResult(native);
+    };break;
+   }
+   case "network.vpn.remote.connect":
+    if(!id(p.routerId)||!id(p.clientPortId))break;
+    run=()=>{const result=vpnEngine().connect({...p,clientId:target});sessionAction=result.success;return result;};break;
+   case "network.vpn.remote.disconnect":
+    if(Object.keys(p).length)break;
+    run=()=>{const result=vpnEngine().disconnect(target);sessionAction=result.success;return result;};break;
+   case "network.arpLearn":
+   case "network.arpClear":{
+    if(!id(p.portId))break;
+    const source=projection.mapping.find(m=>m.assetId===target&&m.portId===p.portId);
+    if(c.type==="network.arpLearn"&&own(p,"peerAddress")&&(own(p,"peerId")||own(p,"peerPortId")))break;
+    const peer=c.type==="network.arpLearn"&&own(p,"peerAddress")?resolveAddressTarget(source,p.peerAddress).target:
+     projection.mapping.find(m=>m.assetId===p.peerId&&m.portId===p.peerPortId);
+    if(!source||source.configurationDeferred||source.administrativeStatus!=="En service"||(c.type==="network.arpLearn"&&!peer))break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection)});
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:source.objectId,params:peer?{peerId:peer.objectId}:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true};
+    };break;
+   }
+   case "network.setApplicationService":{
+    if(!id(p.portId)||!["http","https","ad-ds","smb","smtp","pop3","imap","m365"].includes(p.service)||typeof p.enabled!=="boolean")break;
+    const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
+    if(!m||m.configurationDeferred||m.administrativeStatus!=="En service")break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network);
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:m.objectId,params:{service:p.service,enabled:p.enabled}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true};
+    };break;
+   }
+   case "network.admin.configure":{
+    const operation=p.operation,args=p.args;
+    if(!Array.isArray(args)||typeof operation!=="string")break;
+    if(operation==="setBoxPatRules"&&args.length===1&&Array.isArray(args[0])){
+     run=()=>registry.setBoxPatRules(target,args[0]);
+    }else if(operation==="setBoxMode"&&args.length===1&&typeof args[0]==="string"){
+     run=()=>registry.setBoxMode(target,args[0]);
+    }else if(["setBoxLanConfig","setBoxWanConfig","setBoxWifiConfig"].includes(operation)&&args.length===1&&obj(args[0])){
+     run=()=>registry[operation](target,args[0]);
+    }else if(own(adminConfigMethods,operation)){
+     if(args.length!==1||!obj(args[0])||args[0].assetId!==target)break;
+     const config=args[0];
+     if(operation==="setAssetManagementConfig"&&config.mode==="dhcp"&&(config.address!==null||config.lease!==null||config.prefix!==null||config.gateway!==null||config.dns?.length))return reject("invalid_management_dhcp","Le bail est attribué uniquement par le Core commun.");
+     run=()=>registry[operation](target,config);
+    }else if(operation==="updateAssetVlanDefinition"&&args.length===3&&id(args[0])&&Number.isInteger(args[1])&&typeof args[2]==="string"){
+     run=()=>registry.updateAssetVlanDefinition(target,...args);
+    }else if(operation==="removeAssetVlanDefinition"&&args.length===1&&id(args[0])){
+     run=()=>registry.removeAssetVlanDefinition(target,...args);
+    }else if(operation==="updateAsset"&&args.length===1&&obj(args[0])&&Object.keys(args[0]).every(k=>k==="name")&&typeof args[0].name==="string"){
+     run=()=>registry.updateAsset(target,args[0]);
+    }
+    break;
+   }
+   case "network.dns.configure":
+    if(!obj(p.configuration)||p.configuration.assetId!==target)break;
+    run=()=>registry.setAssetDnsServerConfig(target,p.configuration);break;
+   case "network.dns.clientResolve":
+   case "network.dns.flushCache":{
+    if(!id(p.portId))break;
+    const source=projection.mapping.find(m=>m.assetId===target&&m.portId===p.portId);
+    if(!source||source.administrativeStatus!=="En service")break;
+    run=()=>{
+     const engine=dnsEngine();
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type.slice(8),targetId:source.objectId,
+      params:c.type==="network.dns.clientResolve"?{name:p.name,recordType:p.recordType}:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     dnsCandidate=engine.exportState();
+     return {success:true,...(response.dnsResult?{dnsResult:response.dnsResult}:{})};
+    };break;
+   }
+   case "simulation.advanceTime":
+    if(target!=="simulation-clock"||!Number.isSafeInteger(p.seconds)||p.seconds<1||p.seconds>604800)break;
+    run=()=>{
+     const engine=restoreEngine(projection.scenario,network,assemblyDhcpTransport(registry,projection));
+     const response=engine.dispatch(c);
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     clockCandidate=engine.exportState();
+     return {success:true,simulationClock:clockCandidate.simulationClock};
+    };break;
+   case "network.cellular.configure":
+    if(!id(p.portId)||!own(p,"sim")||typeof p.active!=="boolean")break;
+    run=()=>registry.setAssetCellular(target,p.portId,{sim:p.sim,active:p.active});break;
+   case "network.dhcp.configure":
+    if(!obj(p.configuration)||p.configuration.assetId!==target)break;
+    run=()=>registry.setAssetDhcpServerConfig(target,p.configuration);break;
+   case "network.dhcp.release":
+    if(!id(p.portId))break;
+    run=()=>{
+     const m=projection.mapping.find(x=>x.assetId===target&&x.portId===p.portId);
+     const v=registry.listAssetNetworkInterfaces(target).find(x=>x.id===p.portId)?.ipv4;
+     if(!m||m.configurationDeferred||v?.mode!=="dhcp")
+      return {success:false,code:"not_dhcp_client",message:"Interface DHCP indisponible."};
+     const engine=restoreEngine(projection.scenario,network);
+     const response=engine.dispatch({commandVersion:1,id:c.id,type:"dhcp.release",targetId:m.objectId,params:{}});
+     if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
+     const state=engine.exportState(),o=state.objectsById[m.objectId],ip=o.config.ipv4;
+     dhcpCandidate={success:true,state,lease:ip.lease,dhcpStatus:state.runtime[m.objectId].dhcpStatus,
+      configuration:{...v,address:ip.address,prefix:ip.prefix,gateway:o.config.networkOptions.gateway,dns:o.config.networkOptions.dns}};
+     return mirrorDhcp(target,p.portId,dhcpCandidate.configuration);
+    };break;
+   case "network.management.dhcp.request":
+    if(Object.keys(p).length)break;
+    run=()=>{
+     dhcpCandidate=requestDirectDhcpCandidate({registry,projection,state:network,assetId:target,portId:"management",commandId:c.id});
+     if(!dhcpCandidate.success)return dhcpCandidate;
+     const {status,...config}=dhcpCandidate.configuration;
+     return registry.setAssetManagementConfig(target,{assetId:target,...config,lease:dhcpCandidate.lease});
+    };break;
+   case "network.dhcp.request":
+    if(!id(p.portId))break;
+    run=()=>{
+     dhcpCandidate=requestDirectDhcpCandidate({registry,projection,state:network,assetId:target,portId:p.portId,commandId:c.id});
+     if(!dhcpCandidate.success)return dhcpCandidate;
+     return mirrorDhcp(target,p.portId,dhcpCandidate.configuration);
+    };break;
+   case "warranty.create":
+    if(target!=="registry"||typeof p.name!=="string")break;
+    run=()=>registry.createWarrantyType(p.name);break;
+   case "warranty.rename":
+    if(typeof p.name!=="string")break;
+    run=()=>registry.renameWarrantyType(target,p.name);break;
+   case "warranty.remove":
+    run=()=>registry.removeWarrantyType(target);break;
+   case "asset.warranty":
+    if(!obj(p.info))break;
+    run=()=>registry.setAssetWarranty(target,p.info);break;
+   case "profile.create":
+    if(target!=="registry"||typeof p.name!=="string")break;
+    run=()=>registry.createProfile(p.name);break;
+   case "profile.duplicate":
+   case "profile.rename":
+    if(typeof p.name!=="string"||!p.name.trim())break;
+    run=()=>c.type==="profile.duplicate"?registry.duplicateProfile(target,p.name):registry.renameProfile(target,p.name);break;
+   case "profile.field.add":
+    if(!obj(p.field))break;
+    run=()=>registry.addField(target,p.field);break;
+   case "profile.field.edit":
+    if(!id(p.key)||!obj(p.patch))break;
+    run=()=>registry.editField(target,p.key,p.patch);break;
+   case "profile.field.remove":
+    if(!id(p.key))break;
+    run=()=>registry.removeField(target,p.key);break;
+   case "profile.field.move":
+    if(!id(p.key)||!Number.isInteger(p.position))break;
+    run=()=>registry.moveField(target,p.key,p.position);break;
+   case "place.create":
+    if(target!=="registry"||typeof p.name!=="string"||(p.parentId!=null&&!id(p.parentId)))break;
+    run=()=>registry.createPlace(p);break;
+   case "asset.create":
+    if(target!=="registry"||!id(p.profileId)||!obj(p.info)||typeof p.info.name!=="string")break;
+    run=()=>registry.createAsset(p.profileId,p.info);break;
+   case "asset.update":
+    if(!obj(p.info))break;
+    run=()=>registry.updateAsset(target,p.info);break;
+   case "asset.move":
+    if(!own(p,"placeId")||(p.placeId!==null&&!id(p.placeId)))break;
+    run=()=>registry.moveAssetToPlace(target,p.placeId);break;
+   case "network.ipv4.set":
+    if(registry.getAsset(target)?.ports.some(port=>port.id===p.portId&&port.type==="cellular"))
+     return reject("cellular_automatic","L’adressage mobile utilise le DHCP Internet.");
+    if(!id(p.portId)||!own(p,"configuration")||!(p.configuration===null||obj(p.configuration)))break;
+    // Cette commande configure le client ; une acquisition DHCP appartient au moteur.
+    if(p.configuration?.mode==="dhcp"&&(p.configuration.address!==null||p.configuration.prefix!==null||p.configuration.gateway!==null||!Array.isArray(p.configuration.dns)||p.configuration.dns.length!==0))break;
+    run=()=>registry.setAssetInterfaceIpv4(target,p.portId,p.configuration);break;
+   case "network.wifi.connect":
+    if(!id(p.portId)||!id(p.apId)||!id(p.ssidId))break;
+    run=()=>connectAssemblyWifi(registry,target,p.portId,p.apId,p.ssidId);break;
+   case "network.wifi.disconnect":
+    if(!id(p.portId))break;
+    run=()=>disconnectAssemblyWifi(registry,target,p.portId);break;
+   case "network.wifi.set":
+    if(!id(p.portId)||!own(p,"configuration")||!(p.configuration===null||obj(p.configuration)))break;
+    run=()=>registry.setAssetClientWifi(target,p.portId,p.configuration===null?null:{ssid:p.configuration.ssid,security:p.configuration.security,password:p.configuration.password});break;
+   case "asset.field":
+    if(!id(p.key)||!own(p,"value"))break;
+    run=()=>registry.setAssetField(target,p.key,p.value);break;
+   case "component.add":
+   case "component.update":
+   case "component.remove":{
+    if(!["cpu","ram","disk","screen","camera","scanner"].includes(p.kind)||
+       (c.type!=="component.remove"&&!obj(p.info))||
+       (c.type!=="component.add"&&!id(p.componentId)))break;
+    if(p.kind==="cpu"){
+     if(c.type==="component.add")run=()=>registry.addAssetProcessor(target,p.info);
+     else if(c.type==="component.update")run=()=>registry.updateAssetProcessor(target,p.componentId,p.info);
+     else run=()=>registry.removeAssetProcessor(target,p.componentId);
+    }else{
+     if(c.type==="component.add")run=()=>registry.addAssetComponent(target,p.kind,p.info);
+     else if(c.type==="component.update")run=()=>registry.updateAssetComponent(target,p.kind,p.componentId,p.info);
+     else run=()=>registry.removeAssetComponent(target,p.kind,p.componentId);
+    }
+    break;
+   }
+   case "cable.internet.add":
+    if(target!=="registry"||!id(p.type))break;
+    run=()=>registry.addInternetPort(p.type);break;
+   case "cable.internet.remove":
+    if(target!=="registry"||!id(p.portId))break;
+    run=()=>registry.removeInternetPort(p.portId);break;
+   case "cable.create":
+    if(target!=="registry"||(p.connectors!==undefined&&!Array.isArray(p.connectors)))break;
+    run=()=>registry.createCable(p);break;
+   case "cable.connect":
+    if(target!=="registry"||!id(p.fromPortId)||!id(p.toPortId))break;
+    if(storageState?.mounts.some(m=>[p.fromPortId,p.toPortId].includes(m.portId)))return reject("port_unavailable","Port occupé par une clé USB.");
+    run=()=>{
+     const points=registry.listCablePoints(),a=points.find(x=>x.portId===p.fromPortId),b=points.find(x=>x.portId===p.toPortId);
+     if(!a||!b)return {success:false,code:"not_found",message:"Port introuvable."};
+     const opposite={female:"male",male:"female",socket:"plug",plug:"socket"};
+     const connectors=[a,b].map(x=>x.socket?.replace(/-(female|male|socket|plug)$/,(_,v)=>"-"+opposite[v]));
+     return registry.connectNewCable(p.fromPortId,p.toPortId,connectors);
+    };break;
+   case "cable.attach":
+    if(![0,1].includes(p.end)||!id(p.portId))break;
+    if(storageState?.mounts.some(m=>m.portId===p.portId))return reject("port_unavailable","Port occupé par une clé USB.");
+    run=()=>registry.connectCableEnd(target,p.end,p.portId);break;
+   case "cable.detach":
+    if(![0,1].includes(p.end))break;
+    run=()=>registry.disconnectCableEnd(target,p.end);break;
+   case "cable.remove":
+    if(Object.keys(p).length)break;
+    run=()=>registry.deleteCable(target);break;
+   case "cable.update":
+    if(!Array.isArray(p.connectors))break;
+    run=()=>registry.updateCableConnectors(target,p.connectors);break;
+   case "outlet.create":
+    if(target!=="registry"||typeof p.name!=="string"||typeof p.location!=="string")break;
+    run=()=>registry.createWallOutlet(p);break;
+   case "panel.create":
+    if(target!=="registry"||typeof p.name!=="string"||!id(p.placeId))break;
+    run=()=>registry.createPanel(p);break;
+   case "panel.move":
+    if(!id(p.placeId))break;
+    run=()=>registry.movePanelToPlace(target,p.placeId);break;
+   case "panel.remove":
+    if(Object.keys(p).length)break;
+    run=()=>registry.removePanel(target);break;
+   case "asset.remove":
+    if(Object.keys(p).length)break;
+    if(storageState?.mounts.some(m=>m.assetId===target))return reject("usb_mounted","Retirer la clé USB avant de supprimer l'équipement.");
+    run=()=>registry.removeAsset(target);break;
+   default:return reject("unsupported_command","Commande non prise en charge.");
+  }
+  if(!run)return reject("invalid_command","Paramètres ou cible invalides.");
+  busy=true;
+  try{
+   const before=registry.exportState(),previousNetwork=network,previousProjection=projection,previousPrint=printState,previousPrintVersion=printVersion,previousStorage=storageState,previousScan=scanState,previousScanVersion=scanVersion;
+   let result,changed;
+   try{
+    result=run();
+    if(!result.success&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
+     if(identityTransaction)smb.rollback();
+     if(mailTransaction)mail.rollback();
+     if(cloudTransaction)cloud.rollback();
+     if(registry.exportState().revision!==before.revision)registry=validateRegistry(before);
+     return reject(result.code,result.message);
+    }
+    const registryChanged=registry.exportState().revision!==before.revision;
+    if(storageEnabled&&(registryChanged||storageCandidate!==undefined))
+     storageCandidate=storageFor(registry,definition,storageCandidate??storageState).exportState();
+    if(registryChanged&&storageEnabled)scanCandidate=scanStateFor(registry,definition,storageCandidate??storageState,scanCandidate??scanState);
+    if(registryChanged){
+     const next=printStateFor(registry,printCandidate??printState);
+     for(const a of before.assets){
+      if(a.status==="En service"&&registry.getAsset(a.id)?.status!=="En service"&&own(next,a.id)){
+       const spool=printEngine(a.id,next[a.id]);spool.syncPrinterState();next[a.id]=spool.exportState();
+      }
+     }
+     printCandidate=next;
+    }
+    const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
+    const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
+    const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
+    changed=outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    if(changed){
+     const candidate=projectAssemblyNetwork(registry,definition);
+     if(dnsCandidate){
+      network=dnsCandidate;
+     }else if(clockCandidate){
+      network=clockCandidate;
+     }else if(dhcpCandidate?.success){
+      network=dhcpCandidate.state;
+      result={...result,lease:copy(dhcpCandidate.lease),dhcpStatus:dhcpCandidate.dhcpStatus,configuration:copy(dhcpCandidate.configuration)};
+     }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"||(c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig")){
+      const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig"?[interfaceObjectId(target,"management")]:[];
+      network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
+     }
+     if(c.type==="network.cellular.configure"&&p.active&&registry.getAsset(target)?.status==="En service"){
+      const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:target,portId:p.portId,commandId:c.id});
+      if(!acquired.success)throw Error(acquired.code);
+      network=acquired.state;
+      result={...result,configuration:acquired.configuration,dhcpStatus:acquired.dhcpStatus,lease:acquired.lease};
+     }
+     if(["asset.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
+      const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create";
+      network=acquireInternet(network,candidate,c.id,affected);
+     }
+     // Répercuter seulement les états DHCP modifiés par la réconciliation.
+     for(const m of candidate.mapping){
+      const ip=network.objectsById[m.objectId]?.config.ipv4;
+      if(ip?.mode!=="dhcp")continue;
+      if(m.medium==="management"){
+       const v=registry.getAsset(m.assetId).managementConfig,options=network.objectsById[m.objectId].config.networkOptions;
+       const next={assetId:m.assetId,mode:"dhcp",address:ip.address,prefix:ip.prefix,gateway:options.gateway,dns:options.dns,lease:ip.lease??null};
+       if(JSON.stringify(v)!==JSON.stringify(next)){const result=registry.setAssetManagementConfig(m.assetId,next);if(!result.success)throw Error(result.message);}
+       continue;
+      }
+      const v=registry.listAssetNetworkInterfaces(m.assetId).find(x=>x.id===m.portId)?.ipv4;
+      const options=network.objectsById[m.objectId].config.networkOptions;
+      if(v&&(v.address!==ip.address||v.prefix!==ip.prefix||v.gateway!==options.gateway||
+         JSON.stringify(v.dns)!==JSON.stringify(options.dns))){
+       const saved=mirrorDhcp(m.assetId,m.portId,{...v,address:ip.address,prefix:ip.prefix,gateway:options.gateway,dns:options.dns});
+       if(!saved.success)throw Error(saved.message);
+      }
+     }
+     validateDirectState(registry,candidate,network);
+     projection=candidate;
+     if(smb&&(registryChanged||identityTransaction))smb.validate();
+     if(cloud&&registryChanged)cloud.validate();
+     if(mail&&registryChanged){mail.validate();if(mail.sourceIds().some(id=>!own(scanCandidate??scanState,id)))throw Error("Multifonction SMTP incohérent");}
+    }
+    if(printCandidate!==undefined){printState=printCandidate;if(Object.keys(printState).length)printVersion=true;}
+    if(storageCandidate!==undefined)storageState=storageCandidate;
+    if(scanCandidate!==undefined){scanState=scanCandidate;if(Object.keys(scanState).length)scanVersion=true;}
+    if(identityTransaction)smb.commit();
+    if(mailTransaction)mail.commit();
+    if(outlookCandidate!==undefined)outlookState=outlookCandidate;
+    if(cloudTransaction)cloud.commit();
+    if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
+   }catch(e){if(cloudTransaction)cloud.rollback();if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}
+   applied.add(c.id);
+   if(changed){
+    revision++;
+    const event={revision,type:c.type,targetId:target,commandId:c.id};
+    for(const listener of [...listeners])try{listener(copy(event));}catch{/* Un abonné ne compromet pas la mutation. */}
+   }
+   return {status:"applied",revision,changed,result:copy(result)};
+  }finally{busy=false;}
+ }
+ function subscribe(listener){
+  if(typeof listener!=="function")throw TypeError("Abonné invalide");
+  listeners.add(listener);
+  return ()=>listeners.delete(listener);
+ }
+ return {dispatch,query,subscribe,getSnapshot,exportState};
+}
