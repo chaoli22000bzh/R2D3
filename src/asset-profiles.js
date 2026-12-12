@@ -1378,10 +1378,13 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   return {id:"slot-"+s.nextInfrastructurePort++,label,front:makeTermination("avant"),back:makeTermination("arrière")};
  }
  function createWallOutlet(raw={}){
-  const name=trim(raw.name),location=trim(raw.location);
+  const name=trim(raw.name),placeId=raw.placeId??null;
+  if(placeId!==null&&!s.places.some(p=>p.id===placeId))return result(false,"not_found","Lieu introuvable.");
+  const names=[],seen=new Set();let parent=placeId;while(parent&&!seen.has(parent)){seen.add(parent);const p=s.places.find(x=>x.id===parent);if(!p)break;names.unshift(p.name);parent=p.parentId;}
+  const location=placeId?names.join(" / "):trim(raw.location);
   if(!name||!location)return result(false,"invalid_infrastructure","Nom et lieu obligatoires.");
-  if(s.wallOutlets.some(p=>p.location===location&&p.name===name))return result(false,"duplicate_name","Cette prise existe déjà dans ce lieu.");
-  const outlet={id:"outlet-"+s.nextInfrastructure++,name,location,ports:[makeSlot(name)]};
+  if(s.wallOutlets.some(p=>(p.location===location||placeId!==null&&p.placeId===placeId)&&p.name===name))return result(false,"duplicate_name","Cette prise existe déjà dans ce lieu.");
+  const outlet={id:"outlet-"+s.nextInfrastructure++,name,location,...(placeId?{placeId}:{}),ports:[makeSlot(name)]};
   s.wallOutlets.push(outlet);s.revision++;
   return result(true,"outlet_created","Prise murale créée avec terminaison avant et arrière.",{outlet:clone(outlet)});
  }
