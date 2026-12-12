@@ -252,5 +252,5 @@ export function mountWifiAdmin({root,registry,assetId,onChange,managementDhcp=tr
   }
  }
  render();
- return {selectPort(portId){const p=asset().ports.find(p=>p.id===portId);if(!p||dirty)return false;page=p.type==="wifi"?"radios":"lan";feedback="";render();return true;},render,save,getConfig:get,refresh(){if(!dirty){lanDraft=copy(asset().managementConfig);render();}},destroy(){root.onclick=null;root.oninput=null;root.onchange=null;root.replaceChildren();root.classList.remove("wifi-admin");}};
+ return {canLeave:()=>!dirty||confirmC2("Abandonner les modifications Wi-Fi non enregistrées ?",root.ownerDocument,"Abandonner"),selectPort(portId){const p=asset().ports.find(p=>p.id===portId);if(!p||dirty)return false;page=p.type==="wifi"?"radios":"lan";feedback="";render();return true;},render,save,getConfig:get,refresh(){if(!dirty){lanDraft=copy(asset().managementConfig);render();}},destroy(){root.onclick=null;root.oninput=null;root.onchange=null;root.replaceChildren();root.classList.remove("wifi-admin");}};
 }
