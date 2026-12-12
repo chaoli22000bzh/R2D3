@@ -41,7 +41,7 @@ export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=
  const form=()=>{const f=el("form");f.className="r2-inline-fields";return f;};
  const outlet=form(),outletName=input("name"),outletLocation=select("location");outletName.required=outletLocation.required=true;
  outlet.append(label("Nom de la prise",outletName),label("Lieu de la prise",outletLocation),submit("Créer la prise"));
- outlet.onsubmit=e=>{e.preventDefault();const r=registry.createWallOutlet({name:outletName.value,location:outletLocation.selectedOptions[0]?.textContent??""});say(r);if(r.success)outletName.value="";refresh();};
+ outlet.onsubmit=e=>{e.preventDefault();const r=registry.createWallOutlet({name:outletName.value,placeId:outletLocation.value,location:outletLocation.selectedOptions[0]?.textContent??""});say(r);if(r.success)outletName.value="";refresh();};
  const create=form(),panelName=input("name"),place=select("placeId"),start=input("start","1","number"),count=input("count","12","number"),prefix=input("prefix");
  panelName.required=place.required=start.required=count.required=true;
  start.min="0";start.max="9999";start.step="1";count.min="1";count.max="512";count.step="1";prefix.maxLength=20;
