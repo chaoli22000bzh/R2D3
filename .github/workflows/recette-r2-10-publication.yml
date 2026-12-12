@@ -1,0 +1,26 @@
+name: Contrôle publication TP R2-10
+on:
+  push:
+    branches: [recette/r2-10-burger-king]
+    paths:
+      - '.github/workflows/recette-r2-10-publication.yml'
+permissions:
+  contents: read
+jobs:
+  publication:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier le banc publié
+        run: |
+          URL=https://chaoli22000bzh.github.io/R2D3/recette-r2-10-burger-king
+          for i in $(seq 1 36); do
+            if curl -fsS "$URL/" -o /tmp/r210.html && cmp -s /tmp/r210.html recette-r2-10-burger-king/index.html &&
+               curl -fsS "$URL/main.js" -o /tmp/r210-main.js && cmp -s /tmp/r210-main.js recette-r2-10-burger-king/main.js &&
+               curl -fsS "$URL/scenario.js" -o /tmp/r210-scenario.js && cmp -s /tmp/r210-scenario.js recette-r2-10-burger-king/scenario.js; then
+              echo "Banc TP R2-10 publié et identique au candidat recetté"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
