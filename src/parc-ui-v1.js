@@ -126,7 +126,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  function canLeave(){return !dirty()||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
  function setAdmin(next){open=next;adminRoot.hidden=!open;form.hidden=open;actions.hidden=open;adminButton?.setAttribute("aria-expanded",String(open));if(adminButton)adminButton.textContent=open?"Retour à la fiche":"Administration";if(open&&!adminHandle)adminHandle=administration.mount({root:adminRoot,id,detail:parc.detail(id)})??{};}
  function openPort(p){const d=parc.detail(id);if(!d)return;const a=d.asset,eth=["ethernet-rj45","ethernet-fibre"].includes(p.type);if(administration?.available?.(d)&&(eth&&(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig)||p.type==="wifi"&&(a.boxConfig||a.wifiConfig))){setAdmin(true);if(adminHandle?.selectPort?.(p.id))return;setAdmin(false);}
-  if(technicalHandle?.selectPort?.(p.id))return;
+  if(networkFamily(a)!=="switch-simple"&&technicalHandle?.selectPort?.(p.id))return;
   if(portInfo){portInfo.replaceChildren(el("h3",p.name),el("p",portTypes[p.type]??p.type),el("p","Adresse MAC : "+(p.macAddress??"Sans objet")),el("p",p.connectedCableIds?.length?"Raccordé":"Libre"));portInfo.hidden=false;}
  }
  function setNotice(lines,error=false){notice.replaceChildren(...lines.map(t=>el("p",t)));notice.dataset.error=String(error);}
