@@ -100,7 +100,7 @@ function restoreAssemblyNetwork(projection,saved,registry,validate,newInternetOb
  const preWan=new Set(mapping.filter(m=>{
   const iface=registry.getAsset(m.assetId)?.routerConfig?.interfaces?.[m.portId];
   const old=saved.objectsById?.[m.objectId]?.config;
-  return iface?.role==="wan"&&iface.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
+  return iface?.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
  }).map(m=>m.objectId));
  if(!preFibre&&!preWan.size&&!newInternetObjects.size)return restoreEngine(next,saved).exportState();
  const previous={...prior,objects:prior.objects.map(o=>{
@@ -1087,9 +1087,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      // À la création, lancer une première demande réelle de gestion DHCP.
      // Ne jamais réacquérir les baux des actifs déjà présents ou restaurés.
      if(["asset.create","asset.library.create"].includes(c.type)&&result.asset?.status==="En service"){
-      const m=candidate.mapping.find(x=>x.assetId===result.asset.id&&x.medium==="management");
-      if(m&&network.objectsById[m.objectId]?.config.ipv4?.mode==="dhcp"&&!network.objectsById[m.objectId].config.ipv4.address){
-       const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:m.assetId,portId:m.portId,commandId:c.id+"/management-init"});
+      const created=registry.getAsset(result.asset.id);
+      for(const m of candidate.mapping.filter(x=>x.assetId===created.id&&(x.medium==="management"||created.routerConfig?.interfaces?.[x.portId]?.mode==="dhcp"))){
+       if(network.objectsById[m.objectId]?.config.ipv4?.mode!=="dhcp"||network.objectsById[m.objectId].config.ipv4.address)continue;
+       const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:m.assetId,portId:m.portId,commandId:c.id+"/initial-dhcp/"+m.portId});
        if(acquired.success)network=acquired.state;
       }
      }
