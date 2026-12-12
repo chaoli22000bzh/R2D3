@@ -12,6 +12,7 @@ const must=r=>{if(!r?.success)throw Error(r?.message??"Initialisation R2-10 refu
 const port=(a,name)=>{const p=a.ports.find(p=>p.name===name);if(!p)throw Error(a.name+" : port "+name+" absent");return p.id;};
 export function buildInitialRegistry(){
  const r=createAssetRegistry(undefined,{explicitInternet:true});
+ const connect=(a,b)=>must(r.connectNewCable(a,b,["rj45-male","rj45-male"]));
  const swId=must(r.createProfile("Switch non administrable")).profile.id;
  must(r.addPortGroup(swId,{type:"ethernet-rj45",prefix:"LAN",start:1,count:24,digits:2}));
  must(r.setProfileNetworkCapability(swId,"ethernet-switching",true));
@@ -28,13 +29,13 @@ export function buildInitialRegistry(){
   must(r.updateAsset(box.id,{model:"Livebox",status:"En service"}));
   for(const a of [sw,srv,box])must(r.moveAssetToPlace(a.id,placeId));
   const inet=must(r.addInternetPort("ethernet-rj45")).port;
-  must(r.connectNewCable(port(srv,"Eth0"),port(sw,site.serverPort)));
+  connect(port(srv,"Eth0"),port(sw,site.serverPort));
   if(site.suffix==="Republique"){
-   must(r.connectNewCable(inet.id,port(box,"WAN1")));
-   must(r.connectNewCable(port(box,"LAN1"),port(sw,site.boxPort)));
+   connect(inet.id,port(box,"WAN1"));
+   connect(port(box,"LAN1"),port(sw,site.boxPort));
   }else{
-   must(r.connectNewCable(port(sw,site.boxPort),port(box,"LAN1")));
-   must(r.connectNewCable(port(box,"WAN1"),inet.id));
+   connect(port(sw,site.boxPort),port(box,"LAN1"));
+   connect(port(box,"WAN1"),inet.id);
   }
  }
  return r.exportState();
