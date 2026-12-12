@@ -133,5 +133,5 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    for(const ui of mounted)(ui.refresh??ui.render)?.();
   }
  });refresh();if(fixedAssetId){picker.value=fixedAssetId;open();refreshClients();}
- return {selectPort(id){return mounted.some(m=>m?.selectPort?.(id)===true);},selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
+ return {async canLeave(){for(const m of mounted)if(m?.canLeave&&!await m.canLeave())return false;return true;},selectPort(id){return mounted.some(m=>m?.selectPort?.(id)===true);},selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }
