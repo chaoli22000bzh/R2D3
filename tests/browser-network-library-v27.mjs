@@ -174,8 +174,8 @@ try{
   await device("SW2-NON").getByRole("button",{name:"LAN02",exact:true}).click();
   const directId=await surface.locator(".cv-connection-selected .cv-cable-choice").textContent();
   await nav("Architecture").click();
-  const hit=surface.locator("svg path[role=button]").and(surface.getByRole("button",{name:"Ouvrir "+directId,exact:true}));
-  await hit.waitFor();await hit.press("Enter");
+  const hit=surface.locator("svg g[role=button]").and(surface.getByRole("button",{name:"Ouvrir "+directId,exact:true}));
+  await hit.waitFor();await hit.locator("circle").click();
   await surface.locator(".cv-connection-selected .cv-cable-choice").getByText(directId,{exact:true}).waitFor();
   await nav("Types de garantie").click();
   await surface.getByRole("button",{name:"+ Nouveau type",exact:true}).click();
