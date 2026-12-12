@@ -144,6 +144,7 @@ test("IPv4 : préfixes égaux séparés, transit /30, jonctions L3, réseaux WAN
  const snapshot=world.exportState();
  const {nodes,edges}=projectIpv4(world);
  assert.equal(edges.filter(e=>e.kind==="vpn"&&e.label.endsWith("opérationnel")).length,3);
+ const geo=projectGeography(world);assert.equal(geo.vpn.length,3);assert.ok(geo.vpn.every(e=>e.active&&e.ends.length===2&&e.ends.every(p=>p.name&&p.place)));
  assert.equal(nodes.find(n=>n.name==="10.90.0.0/30").role,"Transit");
  assert.deepEqual(nodes.find(n=>n.name==="10.90.1.0/28").vlans,[91]);
  assert.equal(edges.filter(e=>e.kind==="internet").length,6);
@@ -157,7 +158,7 @@ test("IPv4 : préfixes égaux séparés, transit /30, jonctions L3, réseaux WAN
  const end=cable.ends.findIndex(e=>e?.portId===wan);
  assert.equal(world.dispatch({commandVersion:1,id:"cut-site-wan",type:"cable.detach",targetId:cable.id,params:{end}}).status,"applied");
  const related=projectIpv4(world).edges.find(e=>e.kind==="vpn"&&e.ends.some(p=>p.node===router.id));
- assert.match(related.label,/configuré/);
+ assert.match(related.label,/interrompu/);assert.equal(related.active,false);assert.equal(projectGeography(world).vpn.find(e=>e.id===related.id).active,false);
  const r=makeRegistry();
  for(const name of ["Gauche","Droite"]){
   const router=ok(createRouter(r,{name})).asset;
@@ -211,4 +212,5 @@ test("Parc V26 : Trunk réel, tunnels parallèles et nomades distincts derrière
  assert.equal(new Set(nomades.map(e=>e.observations[0].vpnAddress)).size,2);
  assert.ok(nomades.every(e=>e.active&&e.ends[1].node===sessions[0].params.routerId));
  assert.doesNotMatch(JSON.stringify(vpn),/sharedKey|password|recette-fictive/);
+ const geo=projectGeography(world);assert.equal(geo.vpn.length,7);assert.equal(new Set(geo.vpn.map(e=>e.id)).size,7);assert.equal(geo.vpn.filter(e=>e.active).length,6);assert.doesNotMatch(JSON.stringify(geo.vpn),/sharedKey|password|recette-fictive/);
 });
