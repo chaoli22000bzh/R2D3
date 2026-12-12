@@ -32,7 +32,7 @@ function fixedHardware(s,family,profile){
   s.append(el("p","Ancien profil : les ports du parc existant restent inchangés. Créez un modèle conforme dans la bibliothèque."));
  }
 }
-export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty=()=>{},defer=false}){
+export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty=()=>{},defer=false,creationRow=null}){
  const s=block("Caractéristiques matérielles");s.classList.add("netlib-section");
  const family=networkFamily(profile);
  if(!family)return {read:()=>null};
@@ -62,7 +62,7 @@ export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty
  }
  groups.forEach(addControls);
  if(switchFamily){wire(poe);basic.append(label("PoE",poe));}
- s.append(basic);
+ if(creationRow){basic.classList.add("r2-create-hardware");creationRow.append(basic);}else s.append(basic);
  if(can("hardware")){
   const extras=choices.filter(([t])=>!ethTypes.includes(t));
   if(extras.length)advanced.append(groupEditor(g=>{const next={...g};groups.push(next);addControls(next);onDirty();},"Ajouter une connectique",extras));
@@ -83,7 +83,7 @@ export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty
   const error=el("p");error.setAttribute("role","status");
   s.append(compactActions(btn("Enregistrer le matériel",()=>{try{perform("hardware",read());}catch(e){error.textContent=e.message;}})),error);
  }
- s.append(el("p","Ces choix s’appliquent aux futurs équipements. Les ports des actifs déjà créés restent inchangés."));
+ if(!creationRow)s.append(el("p","Ces choix s’appliquent aux futurs équipements. Les ports des actifs déjà créés restent inchangés."));
  root.append(s);return {read};
 }
 export function renderAssetExtensions({root,asset,add,remove,canAdd=true,canRemove=true}){
@@ -117,16 +117,16 @@ export function mountNetworkAssetCreation({root,parc,profileId,onCreated,onCance
  if(!p)throw Error("Profil réseau introuvable.");
  const entry=parc.creationProfiles().find(x=>x.id===profileId),source=entry?.entry?.profile??entry;
  const form=el("form");form.className="netlib-editor parc-block";form.dataset.family=networkFamily(p);
- form.append(el("h3","Nouvel équipement"),el("p","Profil : "+profileDisplayName(p)));
+ form.classList.add("r2-create-form");form.append(el("h3","Nouvel équipement · "+profileDisplayName(p)));
  if(source&&modelNeedsConformity(source))form.append(el("p","La création applique la composition et les fonctions obligatoires de cette famille, sans modifier l’ancien profil."));
  const infoGrid=row(),name=input(initialName),manufacturer=input(),model=input(),serial=input(),status=select([["En service","En service"],["Hors service","Hors service"],["En stock","En stock"]],"En service"),reservable=input("","checkbox");
  name.required=true;
  const places=parc.places(),path=place=>{const names=[],seen=new Set();while(place&&!seen.has(place.id)){seen.add(place.id);names.unshift(place.name);place=places.find(x=>x.id===place.parentId);}return names.join(" / ");};
  const place=select([["","Sans lieu"],...places.map(x=>[x.id,path(x)])],"");
  const controls={name,manufacturer,model,serialNumber:serial,status,reservable};
- for(const [key,title] of [["name","Nom"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["status","Statut"],["reservable","Réservable"]])infoGrid.append(label(title,controls[key]));
- infoGrid.append(label("Lieu",place));form.append(infoGrid);
- const material=renderProfileHardware({root:form,profile:["box","wifi"].includes(networkFamily(p))?p:draftRegistry(p).profile,defer:true,onDirty});
+ infoGrid.classList.add("r2-create-identity");for(const [key,title] of [["name","Nom"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["status","Statut"]])infoGrid.append(label(title,controls[key]));
+ const second=el("div");second.className="r2-create-second";second.append(label("Lieu",place),label("Réservable",reservable));form.append(infoGrid,second);
+ const material=renderProfileHardware({root:form,profile:["box","wifi"].includes(networkFamily(p))?p:draftRegistry(p).profile,defer:true,onDirty,creationRow:second});
  const values=p.fields.map(f=>[f,fieldInput(f,null)]);
  if(values.length){const fields=row();for(const [f,n] of values)fields.append(label(f.label+(f.unit?" ("+f.unit+")":""),n));form.append(el("h3","Caractéristiques descriptives"),fields);}
  form.addEventListener("input",onDirty);
