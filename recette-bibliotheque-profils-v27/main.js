@@ -1,3 +1,4 @@
+import {confirmC2} from "../src/c2-modal-v1.js?v=1.0.0";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {createParc} from "../src/parc-core-v1.js";
@@ -35,23 +36,23 @@ function mount(){
   block.append(el("h3","Sauvegarde du parc"),el("p","La bibliothèque reste inchangée lors du changement de parc."));
   block.append(btn("Exporter le parc",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(native.exportState(),null,2)],{type:"application/json"})),a=el("a");a.href=url;a.download="parc-v27.json";a.click();URL.revokeObjectURL(url);}));
   const file=el("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Restaurer le parc");
-  file.onchange=async()=>{try{if(can()&&file.files[0]&&confirm("Remplacer le parc actuel ?")){const raw=JSON.parse(await file.files[0].text());if(can())start(raw);}}catch(e){status.textContent=e.message;}finally{file.value="";}};
-  block.append(file,btn("Nouveau parc vide",()=>{if(can()&&confirm("Créer un parc vide ? La bibliothèque est conservée."))start();}));root.append(block);return {destroy(){root.replaceChildren();}};
+  file.onchange=async()=>{try{if(can()&&file.files[0]&&await confirmC2("Remplacer le parc actuel ?",root.ownerDocument,"Remplacer")){const raw=JSON.parse(await file.files[0].text());if(can())start(raw);}}catch(e){status.textContent=e.message;}finally{file.value="";}};
+  block.append(file,btn("Nouveau parc vide",async()=>{if(can()&&await confirmC2("Créer un parc vide ? La bibliothèque est conservée.",root.ownerDocument,"Créer"))start();}));root.append(block);return {destroy(){root.replaceChildren();}};
  }
  const views={
-  "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:can,mountLocalProfiles:root=>mountParkView({...opts(root),mode:"profiles",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}})}),
+  "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:can,mountLocalProfiles:(root,initialProfileId)=>mountParkView({...opts(root),mode:"profiles",initialProfileId,embedded:true,allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");const captured=captureNetworkProfile(p),existing=library.listProfiles().find(e=>!e.builtin&&e.profile.name===captured.name);library.putProfile(captured,existing?.id);}})}),
   "Lieux":({root})=>mountParkView({...opts(root),mode:"places"}),
   "Câblage":({root})=>{const h=mountAssemblyCabling({...opts(root),canInfrastructure:can});if(pendingCable){h.selectCable(pendingCable);pendingCable=null;}return h;},
-  "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen,onOpenCable:id=>{pendingCable=id;if(!view.select("Câblage"))pendingCable=null;}}),
+  "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen,onOpenCable:async id=>{pendingCable=id;if(!await view.select("Câblage"))pendingCable=null;}}),
   "Types de garantie":({root})=>mountParkView({...opts(root),mode:"warranties"}),
   "Sauvegardes":savings
  };
  const available=name=>!["Ordinateurs","Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Câblage","Types de garantie"].includes(name)||can());
  view=mountParcView({root,parc,views,initial:"Parc",available,extraAdministration:["Types de garantie","Sauvegardes"],
- administration:{available:({asset:a})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig),mount:({root,id})=>{const h=mountAssemblyAdmin(opts(root));h.selectAsset(id);return h;}},
- technical:{mount:({root,id})=>{const d=el("details"),panel=el("div");d.append(el("summary","Interfaces réseau"),panel);root.append(d);let h;d.ontoggle=()=>{if(d.open&&!h){h=mountAssemblyNetwork(opts(panel));h.selectAsset?.(id);}};return {destroy(){d.ontoggle=null;h?.destroy();root.replaceChildren();}};}}});
+ administration:{available:({asset:a})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig),mount:({root,id})=>{const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;}},
+ technical:{mount:({root,id})=>{let h;return {selectPort(portId){if(!h)h=mountAssemblyNetwork({...opts(root),fixedAssetId:id,selectedOnly:true});return h.selectPort(portId);},destroy(){h?.destroy();root.replaceChildren();}};}}});
  status.textContent="";
 }
 get("home").onclick=e=>{e.preventDefault();view?.select("Parc");};
-role.onchange=()=>{if(view&&!view.select("Parc")){role.value=actor;return;}actor=role.value;mount();};
+role.onchange=async()=>{const next=role.value;if(view&&!await view.select("Parc")){role.value=actor;return;}actor=next;mount();};
 try{library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});start();}catch(e){status.textContent="Démarrage impossible : "+e.message;}
