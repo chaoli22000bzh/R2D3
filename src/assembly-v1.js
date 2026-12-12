@@ -1012,7 +1012,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!Array.isArray(p.connectors))break;
     run=()=>registry.updateCableConnectors(target,p.connectors);break;
    case "outlet.create":
-    if(target!=="registry"||typeof p.name!=="string"||typeof p.location!=="string")break;
+    if(target!=="registry"||typeof p.name!=="string"||(p.placeId!=null?!id(p.placeId):typeof p.location!=="string"))break;
     run=()=>registry.createWallOutlet(p);break;
    case "panel.create":
     if(target!=="registry"||typeof p.name!=="string"||!id(p.placeId))break;
