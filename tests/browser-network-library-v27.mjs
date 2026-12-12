@@ -197,7 +197,7 @@ try{
   await surface.locator(".r2-compact-table").getByText("Garantie recette",{exact:true}).waitFor();
   await create("Modèle router · Bibliothèque","RTR",async form=>{assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);});
   await consoleHas(["Ports et IPv4","Serveur DHCP","IP Helper","PAT entrant","VPN nomade","VPN site à site"]);
-  await nav("Matériels réseau").click();const routerRow=surface.locator(".parc-inventory-table tbody tr").filter({has:page.getByRole("link",{name:"RTR",exact:true})});assert.equal((await routerRow.locator("[data-column=ipv4]").textContent()).match(/169\.254\.\d+\.\d+\/16/g)?.length,4);
+  await nav("Matériels réseau").click();const routerRow=surface.locator(".parc-inventory-table tbody tr").filter({has:page.getByRole("link",{name:"RTR",exact:true})});assert.equal((await routerRow.locator("[data-column=ipv4]").textContent()).match(/169\.254\.\d+\.\d+\/16/g)?.length,8,"Routeur personnalisé : une APIPA par interface, soit 6 RJ45 + 2 fibre");
   await createFromLibrary("box","BOX",async form=>{
    assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);
    await form.getByText("4 ports RJ45 externes (LAN1 à LAN4)",{exact:true}).waitFor();
