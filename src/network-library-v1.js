@@ -333,7 +333,7 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
    if(hardware&&["box","wifi"].includes(family))throw Error("Composition matérielle fixe.");
    const profile=hardware?editModelHardware(base,hardware):base;
    const selected=availableProfiles().find(p=>p.id===profileId),local=selected?.entry?singleLibrary?parc.profiles().find(q=>sameIdentity(q,selected.entry.profile)):null:selected;
-   return send("asset.library.create","registry",{profile,baseProfile:base,baseProfileId:local?.id??null,info,values,placeId});
+   return send("asset.library.create","registry",{profile,baseProfile:base,baseProfileId:local&&(networkFamily(local)==="box"||!modelNeedsConformity(local))?local.id:null,info,values,placeId});
   }catch(e){return {status:"rejected",code:"invalid_library",message:e.message};}
  }
  return {...parc,
