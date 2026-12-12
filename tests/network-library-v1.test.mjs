@@ -471,3 +471,30 @@ test("V27-C16/C17 : infrastructure permanente seule, façade et reprise du parc"
  assert.ok(restored.explorePhysicalPath(outlet.ports[0].front.id,panel.ports[11].front.id).connected);
  assert.ok(restored.listCables().some(c=>c.id===fixed.cableId));
 });
+
+
+test("V1.0.4 F01 : un profil local modifié est l'unique choix et reste la source des nouvelles créations",()=>{
+ const f=fixture(),library=createNetworkLibrary();
+ const parc=createLibraryParc({parc:createParc({assembly:f.h,can:()=>true,commandId:f.commandId}),assembly:f.h,library,commandId:f.commandId,singleLibrary:true,enforceModelPolicy:true});
+ const key="library:profile:builtin:switch-l2";
+ const a=applied(parc.createFromProfile(key,{info:{name:"SW08"}})).asset;
+ const field=applied(f.send("profile.field.add",a.profileId,{field:{label:"Référence constructeur",type:"text"}})).field;
+ assert.equal(parc.creationProfiles().filter(p=>networkFamily(p)==="switch-l2").length,1);
+ assert.equal(parc.creationProfiles().find(p=>networkFamily(p)==="switch-l2").id,a.profileId);
+ assert.equal(parc.creationDefinition(key).fields[0].key,field.key);
+ const b=applied(parc.createFromProfile(a.profileId,{info:{name:"SW24"},values:{[field.key]:"ABC"}})).asset;
+ assert.equal(b.profileId,a.profileId);assert.equal(parc.detail(a.id).asset.values[field.key],null);assert.equal(parc.detail(b.id).asset.values[field.key],"ABC");
+ const c=applied(parc.createFromProfile(key,{info:{name:"SW03"}})).asset;assert.equal(c.profileId,a.profileId);
+ assert.equal(f.h.query({type:"profile.list"}).profiles.length,1);
+});
+test("V1.0.4 E02 : prise liée au lieu structuré, ancienne chaîne préservée et sauvegarde réversible",()=>{
+ const f=fixture(),cabling=createCablingAdapter(f.h,f.commandId);
+ const building=applied(f.send("place.create","registry",{name:"Bâtiment A"})).place;
+ const room=applied(f.send("place.create","registry",{name:"Salle 101",parentId:building.id})).place;
+ const outlet=success(cabling.createWallOutlet({name:"B12",placeId:room.id,location:"Valeur ignorée"})).outlet;
+ assert.equal(outlet.placeId,room.id);assert.equal(outlet.location,"Bâtiment A / Salle 101");
+ assert.equal(cabling.createWallOutlet({name:"B12",placeId:room.id,location:"Autre"}).success,false);
+ assert.equal(cabling.createWallOutlet({name:"B13",placeId:"place-absent",location:"Autre"}).success,false);
+ const legacy=success(cabling.createWallOutlet({name:"Ancienne",location:"Ancien lieu"})).outlet;assert.equal(legacy.placeId,undefined);
+ const saved=f.h.exportState();assert.deepEqual(f.restore(saved).exportState(),saved);
+});
