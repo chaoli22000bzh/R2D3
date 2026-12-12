@@ -336,3 +336,14 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui .r2-identification [data-field=reservable]{min-height:2.15rem;align-self:end}
 @container(min-width:760px){.parc-ui .r2-create-identity{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @container(max-width:520px){.parc-ui .r2-identification{grid-template-columns:repeat(2,minmax(0,1fr))}.parc-ui .r2-identification [data-field=name]{grid-column:1/-1}}
+
+/* G06 : fenêtre non modale, sans retrait de la fiche du DOM. */
+.parc-ui .r2-admin-window{position:fixed;z-index:100;display:flex;flex-direction:column;min-width:0;max-width:none;min-height:0;border:1px solid var(--parc-field-line);border-radius:.7rem;box-shadow:0 12px 48px #0006;background:var(--parc-surface);overflow:hidden}
+.parc-ui .r2-admin-titlebar{display:flex;align-items:center;gap:.45rem;padding:.45rem .7rem;background:var(--parc-surface-alt);border-bottom:1px solid var(--parc-line);cursor:move;touch-action:none;user-select:none;flex:none}
+.parc-ui .r2-admin-titlebar strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.parc-ui .r2-admin-titlebar button{flex:none;padding:.2rem .55rem;min-height:2rem;font-size:1.15rem}
+.parc-ui .r2-admin-content{flex:1;min-height:0;overflow:auto;padding:.65rem}
+.parc-ui .r2-admin-resize{position:absolute;bottom:0;right:0;cursor:nwse-resize;touch-action:none;padding:0 .25rem;min-height:1.3rem;line-height:1;border:0;background:var(--parc-surface-alt)}
+.parc-ui .r2-admin-window.r2-admin-max{inset:0!important;width:100vw!important;height:100dvh!important;border-radius:0}
+.parc-ui .r2-admin-window.r2-admin-max .r2-admin-resize{display:none}
+@media(max-width:720px){.parc-ui .r2-admin-titlebar button[aria-label="Maximiser"],.parc-ui .r2-admin-titlebar button[aria-label="Restaurer la taille"]{display:none}.parc-ui .r2-admin-titlebar{cursor:default}}
