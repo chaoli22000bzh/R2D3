@@ -256,5 +256,5 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   body.append(detail);
  }
  const unsubscribe=assembly.subscribe(render);render();
- return {selectAsset(id){if(!assembly.getSnapshot().registry.assets.some(a=>a.id===id))return false;selection=id;placeFilter="";searchText="";componentId="";render();return true;},destroy(){unsubscribe();root.replaceChildren();}};
+ return {selectAsset(id){if(!assembly.getSnapshot().registry.assets.some(a=>a.id===id))return false;selection=id;placeFilter="";searchText="";componentId="";render();return true;},destroy(){unsubscribe();root.replaceChildren();root.classList.remove("r2-park-editor");}};
 }
