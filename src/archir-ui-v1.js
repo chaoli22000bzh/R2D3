@@ -283,8 +283,16 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    }
    const title=svg("title");title.textContent=description;line.append(title);graph.append(line);
    if(e.cableIds.length===1&&onOpenCable){
-    const hit=svg("path",{d:route.path,stroke:"transparent","stroke-width":10,fill:"none",tabindex:0,role:"button","aria-label":"Ouvrir "+e.cableIds[0]});
-    hit.style.cursor="pointer";hit.onclick=()=>onOpenCable(e.cableIds[0]);
+    // Le tracé horizontal/vertical seul a une boîte SVG d'aire nulle.
+    // Une cible transparente au milieu du plus long segment fournit aussi
+    // un point de focus utilisable, sans changer le dessin de la liaison.
+    const hit=svg("g",{tabindex:0,role:"button","aria-label":"Ouvrir "+e.cableIds[0]});
+    const stroke=svg("path",{d:route.path,stroke:"transparent","stroke-width":12,fill:"none","pointer-events":"stroke"});
+    let longest=-1,center=route.points[0];
+    for(let i=1;i<route.points.length;i++){const [x,y]=route.points[i-1],[u,v]=route.points[i],length=Math.hypot(u-x,v-y);if(length>longest){longest=length;center=[(x+u)/2,(y+v)/2];}}
+    const focusTarget=svg("circle",{cx:center[0],cy:center[1],r:6,fill:"transparent",stroke:"transparent","pointer-events":"all"});
+    hit.append(stroke,focusTarget);hit.style.cursor="pointer";hit.onclick=()=>onOpenCable(e.cableIds[0]);
+    hit.onfocus=()=>focusTarget.setAttribute("stroke","currentColor");hit.onblur=()=>focusTarget.setAttribute("stroke","transparent");
     hit.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();onOpenCable(e.cableIds[0]);}};
     graph.append(hit);
    }
