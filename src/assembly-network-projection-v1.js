@@ -54,7 +54,7 @@ export function projectAssemblyNetwork(registry,definition){
   for(const port of registry.listAssetNetworkInterfaces(asset.id)){
    const id=interfaceObjectId(asset.id,port.id),v=port.ipv4;
    const config={macAddress:registry.getAssetInterfaceMac(asset.id,port.id)};
-   const routerDhcp=(asset.routerConfig?.interfaces?.[port.id]?.role==="wan"||
+   const routerDhcp=(!!asset.routerConfig?.interfaces?.[port.id]||
     asset.boxConfig?.ports.wanPortId===port.id)&&v?.mode==="dhcp";
    if(port.type==="cellular"){
     const mobile=asset.cellularConfig[port.id];
