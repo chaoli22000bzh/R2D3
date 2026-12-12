@@ -26,7 +26,7 @@ export function projectGeography(assembly){
  const endpoint=id=>{const a=byAsset.get(id),zone=zones.get(a?.placeId);const path=[];let z=zone;while(z){path.unshift(z.name);z=zones.get(z.parentId);}return {id,name:a?.name??id,place:path.join(" / ")||"Sans localisation"};};
  const vpn=(ipv4.edges??[]).filter(e=>e.kind==="vpn").map(e=>({id:e.id,active:e.active,label:e.label,ends:e.ends.map(x=>endpoint(x.node))}));
  const unresolved=(ipv4.unresolved??[]).map(e=>({...e,endpoint:endpoint(e.assetId)}));
- return {zones:roots.sort(byAssetName),unplaced,vpn,unresolved};
+ return {zones:roots.sort(byAssetName),unplaced,...(vpn.length?{vpn}:{}),...(unresolved.length?{unresolved}:{})};
 }
 
 export function renderGeography(container,{model,assetCard,closedPlaces}){
