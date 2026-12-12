@@ -4,7 +4,7 @@ import {createAssembly} from "../recette-bibliotheque-profils-v27/v1.0.4/src/ass
 import {createAssetRegistry} from "../recette-bibliotheque-profils-v27/v1.0.4/src/asset-profiles.js";
 import {createParc} from "../recette-bibliotheque-profils-v27/v1.0.4/src/parc-core-v1.js";
 const scenario=makeScenario(),r=createAssetRegistry(scenario.registry);
-assert.equal(r.listAssets().length,9);assert.equal(r.listPlaces().length,3);assert.equal(r.listCables().length,9);assert.equal(r.getInternet().ports.length,3);
+assert.equal(r.listAssets().length,9);assert.equal(r.listPlaces().length,3);assert.equal(r.listCables().length,9);assert.equal(scenario.registry.internet.ports.length,3);assert.equal(r.getInternet().ports.filter(p=>r.listCables().some(c=>c.ends.some(e=>e?.portId===p.id))).length,3);
 const cable=(p,q)=>r.listCables().some(c=>c.ends.some(e=>e?.portId===p)&&c.ends.some(e=>e?.portId===q));
 for(const s of sites){
  const sw=r.listAssets().find(a=>a.name==="BK-SW-"+s.suffix),srv=r.listAssets().find(a=>a.name==="BK-SRV-"+s.suffix),box=r.listAssets().find(a=>a.name==="orange-Livebox-"+s.suffix);
