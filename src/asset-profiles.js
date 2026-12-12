@@ -2080,7 +2080,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    ...p,ipv4:a.boxConfig&&(s.explicitInternet||a.boxConfig.wanDomain)&&a.boxConfig.mode==="router"&&p.id===a.boxConfig.ports.wanPortId&&a.boxConfig.wan.mode==="dhcp"?
     (a.boxConfig.wanDhcpLease?.address?{...blankDhcp(),...a.boxConfig.wanDhcpLease,status:"connected"}:blankDhcp()):
     a.routerConfig?.interfaces?.[p.id]?
-    (a.routerConfig.interfaces[p.id].mode==="dhcp"?(a.interfaceIpv4?.[p.id]??blankDhcp()):a.routerConfig.interfaces[p.id].role==="wan"?a.routerConfig.interfaces[p.id]:null):
+    (a.routerConfig.interfaces[p.id].mode==="dhcp"?(a.interfaceIpv4?.[p.id]??blankDhcp()):a.routerConfig.interfaces[p.id].role==="wan"?a.routerConfig.interfaces[p.id]:(a.interfaceIpv4?.[p.id]??null)):
     a.interfaceIpv4?.[p.id]??(p.type==="cellular"?blankDhcp():null),clientWifi:p.type==="wifi"?(a.clientWifi?.[p.id]??null):null
   })));
  }
