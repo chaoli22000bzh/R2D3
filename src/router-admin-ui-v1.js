@@ -25,7 +25,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
  }).join("")+'</div><div class="port-legend"><span>Gris : libre</span><span>Vert : raccordé</span></div></section>';
  const effective=(a,portId)=>{
   const configured=a.routerConfig.interfaces[portId];
-  if(configured.role!=="wan"||configured.mode!=="dhcp")return configured;
+  if(configured.mode!=="dhcp")return configured;
   const port=registry.listAssetNetworkInterfaces?.(a.id).find(p=>p.id===portId);
   return port?.ipv4?.mode==="dhcp"||port?.ipv4?.address?.startsWith("169.254.")?port.ipv4:null;
  };
