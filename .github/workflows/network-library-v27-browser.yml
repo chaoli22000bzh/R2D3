@@ -41,7 +41,7 @@ jobs:
       - run: |
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
-      - name: Servir la version candidate V1.0.3
+      - name: Servir la version candidate V1.0.4
         run: |
           python3 -m http.server 8766 --bind 127.0.0.1 > /tmp/network-library-v27-http.log 2>&1 &
           for i in $(seq 1 30); do
@@ -49,7 +49,7 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Chromium clair et sombre sur la candidate V1.0.3
+      - name: Chromium clair et sombre sur la candidate V1.0.4
         env:
           NETWORK_LIBRARY_URL: http://127.0.0.1:8766/recette-bibliotheque-profils-v27/
         run: node tests/browser-network-library-v27.mjs
