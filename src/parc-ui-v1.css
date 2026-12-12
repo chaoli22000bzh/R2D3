@@ -246,3 +246,55 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui .parc-inventory-table th,.parc-ui .parc-inventory-table td{padding:.25rem .4rem;white-space:nowrap;overflow-wrap:normal}
 .parc-ui .parc-inventory-table td[data-column="ipv4"]{white-space:pre-line;font-variant-numeric:tabular-nums}
 .parc-ui .parc-inventory-table td[data-column="name"]{min-width:8rem}
+
+/* V1.0.4 : ergonomie R2 commune, proportions issues du bandeau D3 V27. */
+.parc-ui input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.parc-ui input[type=number]::-webkit-inner-spin-button,.parc-ui input[type=number]::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+.parc-ui .r2-inline-fields,.parc-ui .r2-inline-actions,.parc-ui .r2-detail-header,.parc-ui .r2-table-filters{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.5rem 0;min-width:0}
+.parc-ui .r2-inline-fields label{flex:0 1 13rem;min-width:0;margin:0;max-width:100%}
+.parc-ui .r2-inline-fields input:not([type=checkbox]),.parc-ui .r2-inline-fields select{box-sizing:border-box;width:100%;max-width:100%}
+.parc-ui .r2-inline-fields label:has(input[type=number]){flex:0 0 7rem}
+.parc-ui .r2-inline-fields input[type=number]{width:6.5rem}
+.parc-ui .r2-inline-fields label:has(input[name=prefix]),.parc-ui .r2-inline-fields label:has(input[name=field-unit]){flex:0 1 8rem}
+.parc-ui .r2-inline-fields button,.parc-ui .r2-inline-actions button,.parc-ui .r2-compact-table button{width:auto;min-width:0;max-width:100%;margin:0;padding:.4rem .65rem}
+.parc-ui .r2-inline-actions h3{margin:0;margin-right:auto}
+.parc-ui .r2-compact-table{width:100%;border-collapse:collapse;table-layout:auto;font-size:.9rem}
+.parc-ui .r2-compact-table :is(th,td){text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--parc-line);overflow-wrap:anywhere}
+.parc-ui .r2-compact-table th{color:var(--parc-muted)}
+.parc-ui .r2-compact-table td:last-child{width:1%;white-space:nowrap}
+.parc-ui .r2-compact-table button{margin:0 .25rem .25rem 0}
+.parc-ui .r2-profile-editor,.parc-ui .r2-warranties{margin:.65rem 0}
+.parc-ui .r2-profile-editor .netlib-section{margin:.65rem 0}
+.parc-ui .r2-profile-editor label,.parc-ui .r2-cabling label{min-width:0}
+.parc-ui .r2-detail-header{align-items:center;margin-top:0}
+.parc-ui .r2-detail-header h2{flex:1 1 10rem;margin:0;min-width:0}
+.parc-ui .r2-detail-header button{width:auto;min-width:0;flex:0 0 auto;margin:0}
+.parc-ui .r2-port-link{padding:0;border:0;background:transparent;color:var(--parc-accent);font-weight:600;text-align:left;text-decoration:underline;width:auto;min-height:0}
+.parc-ui .r2-port-info{margin-top:.55rem;border-top:1px solid var(--parc-line);padding-top:.55rem}
+.parc-ui .r2-port-info p{margin:.25rem 0}
+.parc-ui .parc-toolbar{gap:.75rem;align-items:end}
+.parc-ui .parc-toolbar .parc-primary{flex:0 0 auto;width:auto;white-space:nowrap;min-height:44px}
+.parc-ui .parc-toolbar .r2-search-label{flex:1 1 16rem;min-width:0;max-width:42rem;margin:0}
+.parc-ui .r2-search-box{position:relative;display:block;min-width:0}
+.parc-ui .r2-search-box svg{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);width:18px;height:18px;pointer-events:none;color:var(--parc-muted)}
+.parc-ui .r2-search-box input{width:100%;padding-left:2.2rem;min-height:44px;box-sizing:border-box}
+.parc-ui .r2-table-filters{justify-content:space-between;align-items:center}
+.parc-ui .r2-table-filters p{margin:0;color:var(--parc-muted);font-size:.85rem}
+.parc-ui .r2-table-filters label{flex:0 1 12rem;margin:0}
+.parc-ui .netlib-numbering label:has(input[type=number]){flex:0 0 7rem}
+.parc-ui .netlib-numbering input[type=number]{width:6.5rem}
+.parc-ui .r2-cabling #cabling-frontpanel{margin:.65rem 0}
+.parc-ui .r2-cabling ul{padding-inline-start:1.3rem}
+.parc-ui .r2-park-editor>div>label{max-width:24rem}
+.parc-ui .r2-park-editor .park-fields,.parc-ui .r2-cabling .park-fields{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}
+.parc-ui .r2-park-editor .park-fields label,.parc-ui .r2-cabling .park-fields label{flex:0 1 13rem}
+.parc-ui .r2-park-editor .park-fields label:has(input[type=number]),.parc-ui .r2-cabling .park-fields label:has(input[type=number]){flex:0 0 7rem}
+@media(max-width:700px){
+ .parc-ui .r2-detail-header h2{order:-1;flex-basis:100%}
+ .parc-ui .r2-inline-fields label{flex-basis:100%;max-width:24rem}
+ .parc-ui .r2-inline-fields label:has(input[type=number]){flex:0 0 7rem}
+ .parc-ui .parc-toolbar .r2-search-label{flex-basis:100%}
+ .parc-ui .r2-compact-table td:last-child{width:auto;white-space:normal}
+ .parc-ui .r2-compact-table :is(td,th){padding:.35rem .25rem}
+ .parc-ui .r2-compact-table button{padding:.35rem .45rem}
+}
