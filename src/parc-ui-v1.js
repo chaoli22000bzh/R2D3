@@ -1,3 +1,4 @@
+import {mountAdminWindow} from "./r2-admin-window-v1.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* R2 V1: composants indépendants, aucune donnée métier locale. */
 import {categories,generalColumns,categoryOf,sortRows,filterRows,displayValue,typedValue} from "./parc-core-v1.js";
@@ -114,7 +115,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  const header=el("div"),heading=el("h2"),notice=el("div"),form=el("div"),adminRoot=el("div"),actions=el("div");
  notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.className="parc-feedback";
  form.className="parc-detail";actions.className="parc-actions";adminRoot.hidden=true;
- let open=false,adminHandle,technicalHandle,disposed=false,saving=false,groups=[],techTable,techSummary,adminButton,technicalTarget,portInfo;
+ let open=false,adminHandle,adminWindow,technicalHandle,disposed=false,saving=false,groups=[],techTable,techSummary,adminButton,technicalTarget,portInfo;
  const back=onClose?button("Retour au parc",async()=>{if(await canLeave())onClose();}):null;
  if(back)back.className="parc-back";
  const save=button("Enregistrer",saveAll),cancel=button("Annuler",()=>{notice.replaceChildren();build();});
@@ -124,8 +125,8 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  function changed(g){return !same(g.read(),g.baseline);}
  function dirty(){return groups.some(changed);}
  function syncActions(){const pending=dirty();save.disabled=saving||!pending;cancel.disabled=saving||!pending;remove.disabled=saving;}
- function canLeave(){return !dirty()||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
- function setAdmin(next){open=next;adminRoot.hidden=!open;form.hidden=open;actions.hidden=open;adminButton?.setAttribute("aria-expanded",String(open));if(adminButton)adminButton.textContent=open?"Retour à la fiche":"Administration";if(open&&!adminHandle)adminHandle=administration.mount({root:adminRoot,id,detail:parc.detail(id)})??{};}
+ async function canLeave(){if(adminHandle?.canLeave&&!await adminHandle.canLeave())return false;return !dirty()||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
+ function setAdmin(next){open=next;adminButton?.setAttribute("aria-expanded",String(open));if(open){if(!adminWindow){adminRoot.hidden=false;adminWindow=mountAdminWindow({root:adminRoot,title:"Administration · "+parc.detail(id).asset.name,opener:adminButton,onClose:()=>setAdmin(false)});adminHandle=administration.mount({root:adminWindow.content,id,detail:parc.detail(id)})??{};}adminWindow.show();}else adminWindow?.hide();}
  function openPort(p){const d=parc.detail(id);if(!d)return;const a=d.asset,eth=["ethernet-rj45","ethernet-fibre"].includes(p.type);if(p.connector!=null&&p.type!=="wifi"&&onOpenPort){onOpenPort(p.id);return;}
   if(administration?.available?.(d)&&p.type==="wifi"&&(a.boxConfig||a.wifiConfig)){setAdmin(true);if(adminHandle?.selectPort?.(p.id))return;setAdmin(false);}
   if(networkFamily(a)!=="switch-simple"&&technicalHandle?.selectPort?.(p.id))return;
@@ -194,7 +195,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  }
  function build(){
   if(disposed)return;const d=parc.detail(id);groups=[];
-  if(!d){heading.textContent="Actif indisponible";form.replaceChildren();actions.hidden=true;adminHandle?.destroy?.();technicalHandle?.destroy?.();adminRoot.hidden=true;return;}
+  if(!d){heading.textContent="Actif indisponible";form.replaceChildren();actions.hidden=true;adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();adminRoot.hidden=true;return;}
   const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
   const identity=block("Identification"),g=grid(),n=input(a.name);g.classList.add("r2-identification");n.required=true;
   const common=[["name","Nom",n],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)]];
@@ -244,10 +245,10 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    if(!adminButton){adminButton=button("Administration",()=>setAdmin(!open));adminButton.className="parc-primary btn";adminButton.setAttribute("aria-expanded",String(open));}
    header.append(adminButton);
   }
-  blocks.push(tech);form.replaceChildren(...blocks);actions.hidden=open;form.hidden=open;syncActions();
+  blocks.push(tech);form.replaceChildren(...blocks);actions.hidden=false;form.hidden=false;syncActions();
  }
  build();const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});
- return {canLeave,refresh:()=>{if(!dirty())build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();technicalHandle?.destroy?.();root.replaceChildren();}};
+ return {canLeave,refresh:()=>{if(!dirty())build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();root.replaceChildren();}};
 }
 export function mountParcView({root,parc,views={},administration,users,technical,onNavigate,extraAdministration=[],available=()=>true,initial="Parc"}){
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;
