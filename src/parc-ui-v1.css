@@ -298,3 +298,15 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
  .parc-ui .r2-compact-table :is(td,th){padding:.35rem .25rem}
  .parc-ui .r2-compact-table button{padding:.35rem .45rem}
 }
+
+.parc-ui .r2-cabling .cv-devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.6rem;margin:.75rem 0}
+.parc-ui .r2-cabling .cv-device,.parc-ui .r2-cabling .cv-connection{border:1px solid var(--parc-line);border-radius:.5rem;padding:.65rem;min-width:0;background:var(--parc-surface)}
+.parc-ui .r2-cabling .cv-kind,.parc-ui .r2-cabling .cv-muted{font-size:.82rem;color:var(--parc-muted)}
+.parc-ui .r2-cabling .cv-ports,.parc-ui .r2-cabling .cv-cable-heading{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin-top:.4rem}
+.parc-ui .r2-cabling button.cv-port,.parc-ui .r2-cabling .cv-cable-heading button{width:auto;min-width:0;min-height:0;padding:.3rem .5rem;margin:0}
+.parc-ui .r2-cabling .cv-port.cv-occupied{border-color:var(--parc-good,#27834d)}
+.parc-ui .r2-cabling .cv-selected,.parc-ui .r2-cabling .cv-highlight,.parc-ui .r2-cabling .cv-connection-selected{outline:2px solid var(--parc-accent);outline-offset:-1px}
+.parc-ui .r2-cabling .cv-connections{display:grid;gap:.45rem}
+.parc-ui .r2-cabling .cv-path{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin-top:.45rem;overflow-wrap:anywhere}
+.parc-ui .r2-cabling .cv-wire{flex:1 0 1.5rem;border-top:2px solid var(--parc-accent)}
+.parc-ui .r2-cabling .cv-wire-incomplete{border-top-style:dashed}
