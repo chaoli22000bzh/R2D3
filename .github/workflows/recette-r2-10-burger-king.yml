@@ -1,0 +1,29 @@
+name: Recette TP R2-10 Burger King
+on:
+  push:
+    branches: [recette/r2-10-burger-king]
+    paths:
+      - 'recette-r2-10-burger-king/**'
+      - '.github/workflows/recette-r2-10-burger-king.yml'
+permissions:
+  contents: read
+jobs:
+  recette:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vérifier le parc initial
+        run: node recette-r2-10-burger-king/scenario.test.mjs
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Servir le banc
+        run: |
+          python3 -m http.server 8766 --bind 127.0.0.1 > /tmp/r210-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8766/recette-r2-10-burger-king/ > /dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: PC clair et smartphone sombre
+        run: node recette-r2-10-burger-king/browser.mjs
