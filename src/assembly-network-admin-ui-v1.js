@@ -7,11 +7,11 @@ import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
 import {mountRouterAdmin} from "./router-admin-ui-v1.js?v=1.4.0";
 import {mountWifiAdmin} from "./wifi-admin-ui-v1.js?v=1.4.0";
 import {mountSwitchAccessPolicy} from "./inter-vlan-policy-ui-v1.js?v=1.4.0";
-export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin}){
+export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,fixedAssetId=null}){
  const registry=createAssemblyAdminRegistry({assembly,commandId});
  const title=document.createElement("h2");title.textContent="Administration réseau";
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
- const host=document.createElement("div"),policy=document.createElement("div"),clients=document.createElement("section");root.replaceChildren(title,picker,host,policy,clients);
+ const host=document.createElement("div"),policy=document.createElement("div"),clients=document.createElement("section");root.replaceChildren(title,picker,host,policy,clients);picker.hidden=!!fixedAssetId;
  let mounted=[],selected="";
  const eligible=a=>(a.boxConfig||a.vlanConfig||a.routerConfig||a.wifiConfig||assembly.query({type:"print.status",targetId:a.id}).status==="ok");
  function mountPrint(a){
@@ -132,6 +132,6 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   if(event.type==="simulation.advanceTime"||current?.printerConsumables||(current?.routerConfig||current?.boxConfig)&&wanChanged){
    for(const ui of mounted)(ui.refresh??ui.render)?.();
   }
- });refresh();
- return {selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
+ });refresh();if(fixedAssetId){picker.value=fixedAssetId;open();refreshClients();}
+ return {selectPort(id){return mounted.some(m=>m?.selectPort?.(id)===true);},selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }
