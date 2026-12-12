@@ -43,7 +43,8 @@ try{
   editor=await choose("box","Consulter");
   await editor.getByText("1 port RJ45 externe",{exact:true}).waitFor();
   await editor.getByText("4 ports RJ45 externes (LAN1 à LAN4)",{exact:true}).waitFor();
-  await editor.getByText("6 ports RJ45",{exact:true}).waitFor();
+   await editor.getByText("1 interface radio",{exact:true}).waitFor();
+   assert.equal(await editor.getByText("6 ports RJ45",{exact:true}).count(),0,"Le switch interne de la Box doit rester masqué (G05)");
   assert.equal(await editor.locator("input").count(),0);
   await editor.getByRole("button",{name:"Fermer",exact:true}).click();
   // L2: direct resize of existing copper group and add fibre by entering quantity.
