@@ -8,6 +8,7 @@ try{
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
+  await page.getByText("V1.0.4",{exact:true}).waitFor();
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
