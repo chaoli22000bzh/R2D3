@@ -314,5 +314,5 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
  };
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;editingVpnId=null;newVpn=false;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
+ return {selectPort(portId){if(!get().routerConfig.interfaces[portId])return false;selectedPort=portId;page="ports";feedback="";render();return true;},refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;editingVpnId=null;newVpn=false;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }
