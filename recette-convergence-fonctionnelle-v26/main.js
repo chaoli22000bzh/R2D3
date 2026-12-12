@@ -1,3 +1,4 @@
+import {confirmC2} from "../src/c2-modal-v1.js?v=1.0.0";
 import {makeConvergenceScenario} from "./scenario.js";
 import {createConvergence} from "../src/functional-host-v26.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
@@ -127,8 +128,8 @@ async function start() {
    label.append(file);
    actions.append(label);
   }
-  if (permits("save.reset",null)) actions.append(button("Réinitialiser",()=>{
-   if (confirm("Réinitialiser les trois modules ?")) report(bank.reset,"Banc réinitialisé.");
+  if (permits("save.reset",null)) actions.append(button("Réinitialiser",async()=>{
+   if (await confirmC2("Réinitialiser les trois modules ?",root.ownerDocument,"Réinitialiser")) report(bank.reset,"Banc réinitialisé.");
   }));
   section.append(actions,notice);
   root.append(section);
@@ -167,7 +168,7 @@ async function start() {
    };
   },
   "Lieux":({root})=>mountParkView({...options(root),mode:"places"}),
-  "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:()=>actorId==="n1",mountLocalProfiles:root=>mountParkView({...options(root),mode:"profiles",allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");library.putProfile(captureNetworkProfile(p));}})}),
+  "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:()=>actorId==="n1",mountLocalProfiles:(root,initialProfileId)=>mountParkView({...options(root),mode:"profiles",initialProfileId,embedded:true,allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");const captured=captureNetworkProfile(p),existing=library.listProfiles().find(e=>!e.builtin&&e.profile.name===captured.name);library.putProfile(captured,existing?.id);}})}),
   "Sauvegardes":mountSaving,
   "Types de garantie":({root})=>mountParkView({...options(root),mode:"warranties"}),
   "Câblage":({root})=>{
@@ -175,9 +176,9 @@ async function start() {
    if(pendingCable){cabling.selectCable(pendingCable);pendingCable=null;}
    return cabling;
   },
-  "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen,onOpenCable:id=>{
+  "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen,onOpenCable:async id=>{
    pendingCable=id;
-   if(!view.select("Câblage"))pendingCable=null;
+   if(!await view.select("Câblage"))pendingCable=null;
   }})
  };
  function mount(initial="Parc") {
@@ -191,20 +192,15 @@ async function start() {
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
-    open:id=>{userToOpen=id;if(!view.select("Utilisateurs"))userToOpen=null;}
+    open:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;}
    },
    administration:{
     available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera),
-    mount:({root,id})=>{const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin});handle.selectAsset(id);return handle;}
+    mount:({root,id})=>{const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;}
    },
    technical:{mount:({root,id,detail})=>{
-    const details=element("details"), panel=element("div");
-    details.append(element("summary","Interfaces réseau"),panel);
-    root.append(details,button("Câblage",()=>view.select("Câbles")));
+    const panel=element("div");root.append(panel,button("Câblage",()=>view.select("Câblage")));
     let handle,desktop,disposed=false;
-    details.ontoggle=()=>{
-     if(!disposed&&details.open&&!handle){handle=mountAssemblyNetwork(options(panel));handle.selectAsset?.(id);}
-    };
     const computerTypes=["PC fixe","PC portable","Tout-en-un"];
     if(actorId==="n1"&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
      const section=element("details"),surface=element("div");
@@ -222,15 +218,15 @@ async function start() {
       }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
      };
     }
-    return {destroy(){disposed=true;desktop?.destroy();handle?.destroy();root.replaceChildren();}};
+    return {selectPort(portId){if(disposed)return false;if(!handle)handle=mountAssemblyNetwork({...options(panel),fixedAssetId:id,selectedOnly:true});return handle.selectPort(portId);},destroy(){disposed=true;desktop?.destroy();handle?.destroy();root.replaceChildren();}};
    }}
   });
  }
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
- role.onchange=()=>{
+ role.onchange=async()=>{
   const next=role.value;
   const initial=root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
-  if (!view.select(initial)) {role.value=actorId;return;}
+  if (!await view.select(initial)) {role.value=actorId;return;}
   actorId=next;
   mount(available(initial)?initial:"Parc");
  };
