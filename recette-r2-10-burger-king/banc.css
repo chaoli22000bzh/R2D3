@@ -1,0 +1,10 @@
+body{margin:0;background:var(--ctp-bg,Canvas);color:var(--ctp-text,CanvasText);font-family:Arial,sans-serif}
+header{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.65rem 1rem}
+header label{display:flex;align-items:center;gap:.4rem}main{padding:.75rem;max-width:1600px;margin:auto}
+#parc .parc-block+.parc-block{margin-top:.65rem}
+#parc .parc-block>label{margin:.5rem 0}
+#parc .parc-block label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:.5rem}
+#parc .parc-block label input[type=checkbox]{min-height:0;width:1.15rem;height:1.15rem}
+@media(max-width:600px){main{padding:.35rem}header{gap:.5rem;padding:.5rem}header strong{flex:1}}
+
+.tp-r210-context{margin-bottom:.75rem;padding:.65rem .85rem;border:1px solid var(--ctp-border,GrayText);border-radius:.5rem}.tp-r210-context summary{font-weight:600;cursor:pointer}.tp-r210-context p{max-width:85ch;line-height:1.45;margin:.45rem 0}
