@@ -117,7 +117,7 @@ export function mountNetworkAssetCreation({root,parc,profileId,onCreated,onCance
  if(!p)throw Error("Profil réseau introuvable.");
  const entry=parc.creationProfiles().find(x=>x.id===profileId),source=entry?.entry?.profile??entry;
  const form=el("form");form.className="netlib-editor parc-block";form.dataset.family=networkFamily(p);
- form.append(el("h3","Nouvel équipement"),el("p","Profil : "+p.name));
+ form.append(el("h3","Nouvel équipement"),el("p","Profil : "+profileDisplayName(p)));
  if(source&&modelNeedsConformity(source))form.append(el("p","La création applique la composition et les fonctions obligatoires de cette famille, sans modifier l’ancien profil."));
  const infoGrid=row(),name=input(initialName),manufacturer=input(),model=input(),serial=input(),status=select([["En service","En service"],["Hors service","Hors service"],["En stock","En stock"]],"En service"),reservable=input("","checkbox");
  name.required=true;
@@ -151,7 +151,7 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
  root.replaceChildren(title,notice,body);
  const allowed=()=>canEdit();
  function act(fn){try{if(!allowed())throw Error("Action non autorisée.");fn();notice.textContent="";notice.dataset.error="false";draw();}catch(e){notice.textContent=e.message;notice.dataset.error="true";}}
- function chooseProfile(e){localSelection=null;fieldEdit=null;creating=null;legacy=modelNeedsConformity(e.profile);draft=canonicalModelProfile(e.profile);nameText=draft.name;selected=e.builtin?null:e.id;dirty=false;fieldOpen=false;draw();}
+ function chooseProfile(e){localSelection=null;fieldEdit=null;creating=null;legacy=modelNeedsConformity(e.profile);draft=canonicalModelProfile(e.profile);nameText=profileDisplayName(draft);selected=e.builtin?null:e.id;dirty=false;fieldOpen=false;draw();}
  function drawProfiles(){
   const local=mountLocalProfiles?(parc?.profiles()??[]):[],sameIdentity=(p,q)=>networkFamily(p)&&networkFamily(p)===networkFamily(q)&&profileDisplayName(p)===profileDisplayName(q);
   const all=[...library.listProfiles().filter(e=>!local.some(p=>sameIdentity(p,e.profile))),...local.map(profile=>({id:profile.id,profile,local:true}))],list=block("Profils disponibles");list.classList.add("netlib-list");
