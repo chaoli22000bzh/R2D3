@@ -1,0 +1,22 @@
+// Attentes indépendantes du contenu des parcs et du registre courant.
+export const catalog = [
+  ["M01", "Switch non administrable", null, "switch-simple"],
+  ["M02", "Switch L2", null, "switch-l2", /VLAN/],
+  ["M03", "Switch L3", null, "switch-l3", /VLAN/],
+  ["M04", "Routeur", null, "router", /WAN|Routage/i],
+  ["M05", "Box Internet", null, "box", /Wi-Fi/],
+  ["M06", "Borne Wi-Fi", null, "wifi", /SSID/],
+  ["M07", "Ordinateur", "PC fixe"],
+  ["M08", "Ordinateur", "PC portable"],
+  ["M09", "Ordinateur", "Serveur"],
+  ["M10", "Ordinateur", "Tout-en-un"],
+  ["M11", "Ordinateur", "Smartphone"],
+  ["M12", "Ordinateur", "Tablette"],
+  ["M13", "Écran"],
+  ["M14", "NetCam", null, null, /Live/],
+  ["M15", "Imprimante laser monochrome", null, null, /Consommables/i],
+  ["M16", "Imprimante laser couleur", null, null, /Consommables/i],
+  ["M17", "Photocopieur multifonction laser couleur", null, null, /Consommables/i],
+  ["M21", "Serveur DHCP", null, null, /DHCP/],
+  ["M22", "Serveur DNS", null, null, /DNS/],
+];
