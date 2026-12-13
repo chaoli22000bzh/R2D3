@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: chaoli22000bzh/C2-Lab
-          ref: 6bbe295aa67fcf4bd782447029153c490821aee8
+          ref: e5609d38cf4ad14ae3b7b92ceaaea8af3096c115
           path: identity-source
       - uses: actions/setup-node@v4
         with:

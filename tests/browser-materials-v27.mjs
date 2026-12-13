@@ -100,6 +100,24 @@ try {
       await button("Ajouter le composant").click();
       await button("Modifier le composant").waitFor();
     }
+    if (id === "M14" || id === "M17") {
+      await page.locator("summary").filter({ hasText: "Composants" }).click();
+      const section = page.locator("details").filter({ has: page.locator('select[name="component-kind"]') });
+      assert.equal(await section.locator('[name="component-kind"]').inputValue(), id === "M14" ? "camera" : "scanner");
+      if (id === "M14") {
+        await section.locator('[name="resolution"]').selectOption("1080p");
+        await section.locator('[name="microphone"]').selectOption("Oui");
+        assert.equal(await section.getByRole("button", {name:"Retirer le composant"}).count(), 0);
+      } else {
+        await section.locator('[name="type"]').fill("Mixte");
+        await section.locator('[name="adfFeuilles"]').fill("50");
+        await section.locator('[name="rectoVerso"]').selectOption("Oui");
+        await section.locator('[name="resolution"]').fill("600 dpi");
+        await section.locator('[name="format"]').fill("A4 et A3");
+      }
+      await section.getByRole("button", { name: "Modifier le composant" }).click();
+      await section.getByRole("button", { name: "Modifier le composant" }).waitFor();
+    }
     if (type) {
       assert.equal(await page.locator("summary").filter({ hasText: "Composants" }).count(), 1, id);
       assert.equal(
@@ -130,6 +148,17 @@ try {
     if (id === "M07") {
       assert.equal(a.ramModules[0].quantite, 2);
       assert.equal(a.ramModules[0].capaciteGo, 16);
+    }
+    if (id === "M14") {
+      assert.equal(a.netCamera.resolution, "1080p");
+      assert.equal(a.netCamera.microphone, true);
+    }
+    if (id === "M17") {
+      assert.equal(a.scanner.type, "Mixte");
+      assert.equal(a.scanner.adfFeuilles, 50);
+      assert.equal(a.scanner.rectoVerso, true);
+      assert.equal(a.scanner.resolution, "600 dpi");
+      assert.equal(a.scanner.format, "A4 et A3");
     }
   }
   await button("Nouveau parc vide").click();
