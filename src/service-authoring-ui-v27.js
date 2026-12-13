@@ -30,13 +30,14 @@ export function mountServiceAuthoring({root,assembly,bank,canConfigure,onConfigu
  function refreshPorts(){
   const old=port.value,mapping=assembly.query({type:"network.projection"}).mapping.filter(m=>m.assetId===asset.value&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium));
   const a=assembly.query({type:"asset.get",targetId:asset.value}).asset;
-  port.replaceChildren(new Option("Choisir une interface",""),...mapping.map(m=>new Option(a?.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId)));
+  port.replaceChildren(new Option("Choisir une interface",""),...mapping.map(m=>{const ip=assembly.query({type:"network.interfaces",targetId:m.assetId}).interfaces?.find(p=>p.id===m.portId)?.ipv4;return new Option((a?.ports.find(p=>p.id===m.portId)?.name??m.portId)+" · "+(ip?.address??"IPv4 non attribuée"),m.portId);}));
   if(mapping.some(m=>m.portId===old))port.value=old;else if(mapping.length===1)port.value=mapping[0].portId;
  }
  function refreshFields(){
   fields.replaceChildren();
   const a=assembly.query({type:"asset.get",targetId:asset.value}).asset,mfc=!!a?.scanner&&!!a?.printerConsumables;
   if(action.value==="identity.machine.add"&&!mfc){textField("login","Administrateur local","Administrateur");fields.append(el("p","Code fictif initial : 0."));}
+  if(["identity.domain.create","identity.domain.join","identity.domain.controller.add"].includes(action.value))fields.append(el("p",action.value==="identity.domain.create"?"Le serveur doit être en service et disposer d’une adresse IPv4.":"La machine doit disposer d’une adresse IPv4 et pouvoir joindre un contrôleur AD DS."));
   if(action.value==="identity.domain.create"){textField("shortName","Nom court");textField("dnsName","Nom DNS");textField("login","Administrateur de domaine","admin");fields.append(el("p","Code fictif initial : 0."));}
   if(action.value==="mail.domain.add")textField("domain","Nom de domaine");
   if(action.value==="mail.mailbox.create"){

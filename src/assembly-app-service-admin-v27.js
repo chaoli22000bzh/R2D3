@@ -6,22 +6,27 @@ import {confirmC2} from "./c2-modal-v1.js";
 export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConfigure}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const container=el("div"),notice=el("p");container.className="app-service-admin";notice.setAttribute("role","status");root.replaceChildren(container,notice);
- let disposed=false,activeDomain="",selectedCloudAccount="";
+ let disposed=false,pending=false,activeDomain="",selectedCloudAccount="";
  const field=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
  const input=(value="",type="text")=>{const n=el("input");n.value=value;n.type=type;n.required=true;n.autocomplete="off";return n;};
  const select=(pairs,value)=>{const n=el("select");n.required=true;for(const [v,t] of pairs)n.add(new Option(t,v));if(pairs.some(([v])=>v===value))n.value=value;return n;};
  const button=(title,fn)=>{const b=el("button",title);b.type="button";b.onclick=fn;return b;};
  const section=(title)=>{const n=el("section");n.className="parc-block";n.append(el("h3",title));container.append(n);return n;};
  const table=(headers,rows)=>{const t=el("table"),head=el("thead"),tr=el("tr"),body=el("tbody");for(const name of headers){const th=el("th",name);th.scope="col";tr.append(th);}head.append(tr);for(const row of rows){const line=el("tr");for(const v of row)line.append(el("td",String(v??"")));body.append(line);}t.append(head,body);return t;};
- function execute(operation,portId){
-  if(disposed||!canConfigure())return;
-  try{bank.configureServices({...operation,assetId,portId});notice.textContent="Configuration enregistrée.";render();}
-  catch(e){notice.textContent=e.message;}
+ async function execute(operation,portId){
+  if(disposed||pending||!canConfigure())return;
+  pending=true;
+  try{
+   if(!portId){notice.textContent="Choisir une interface réseau.";return;}
+   if(!await confirmC2("Appliquer cette configuration ? Les connexions applicatives volatiles seront refermées, les données enregistrées conservées.",doc,"Appliquer")||disposed||!canConfigure())return;
+   bank.configureServices({...operation,assetId,portId});notice.textContent="Configuration enregistrée.";render();
+  }catch(e){if(!disposed)notice.textContent=e.message;}
+  finally{pending=false;}
  }
  function portChoice(entry,section){
   const mapping=assembly.query({type:"network.projection"}).mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium));
   const a=assembly.query({type:"asset.get",targetId:assetId}).asset;
-  const port=select([["","Choisir une interface"],...mapping.map(m=>[m.portId,a.ports.find(p=>p.id===m.portId)?.name??m.portId])],entry?.portId??(mapping.length===1?mapping[0].portId:""));
+  const port=select([["","Choisir une interface"],...mapping.map(m=>{const ip=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces?.find(p=>p.id===m.portId)?.ipv4;return [m.portId,(a.ports.find(p=>p.id===m.portId)?.name??m.portId)+" · "+(ip?.address??"IPv4 non attribuée")];})],entry?.portId??(mapping.length===1?mapping[0].portId:""));
   port.disabled=!!entry;section.append(field("Interface réseau",port));return port;
  }
  function actionForm(section,items,title,fn){
@@ -45,6 +50,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
    identitySection.append(el("p","Serveur raccordé à Identity Access."));
    const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
    if(!domain){
+    identitySection.append(el("p","Le contrôleur de domaine doit être en service et disposer d’une adresse IPv4."));
     const shortName=input(),dnsName=input(),login=input("admin");
     actionForm(identitySection,[field("Nom court",shortName),field("Nom DNS",dnsName),field("Administrateur du domaine",login)],"Créer le domaine",()=>execute({type:"identity.domain.create",shortName:shortName.value,dnsName:dnsName.value,login:login.value},identityPort.value));
    }else if(!domain.controllerAssetIds?.includes(assetId))identitySection.append(button("Ajouter comme contrôleur de domaine",()=>execute({type:"identity.domain.controller.add"},identityPort.value)));
