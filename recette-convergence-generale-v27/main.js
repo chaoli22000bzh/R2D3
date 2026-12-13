@@ -21,6 +21,7 @@ import {mountArchirCore} from "../src/archir-ui-v1.js?v=1.0.15";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js";
 import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js";
+import {mountGeneralRemoteAccess} from "../src/general-remote-access-ui-v27.js";
 import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
@@ -107,12 +108,18 @@ async function start(mode="reference",raw){
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
  const options=root=>({root,assembly,commandId});
  const canLibrary=()=>permits("asset.library.create","registry");
+ const applicationsFor=id=>{const definitions=bank.serviceDefinitions();return [
+  {id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},
+  ...(definitions.mail?.outlook&&definitions.mail.receivers?.some(m=>m.assetId===id)?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[])
+ ];};
+ const remoteCan=({action,assetId,type,command})=>[primaryActorId,administratorId].includes(actorId)&&permits("remote."+action,assetId)&&(!type||permits(type,command?.targetId??assetId));
  let view, userToOpen, activeUser, ticketNavigation;
  const root = get("parc");
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
   if (["Lieux","Bibliothèque de profils","Types de garantie","Câblage","Services réseau","Stockage","Messagerie","Cloud"].includes(name)) return [primaryActorId,administratorId].includes(actorId);
+  if(name==="Accès aux équipements")return !!bank.serviceDefinitions().identity&&[primaryActorId,administratorId].includes(actorId);
   if(name==="Configuration des services")return permits("services.configure",null)&&!!scenario.storage;
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
@@ -210,6 +217,7 @@ async function start(mode="reference",raw){
   }})}),
   "Types de garantie":({root})=>mountParkView({...options(root),mode:"warranties"}),
   "Services réseau":({root})=>mountAssemblyServices(options(root)),
+  "Accès aux équipements":({root})=>mountGeneralRemoteAccess({...options(root),bank,applicationsFor,can:remoteCan}),
   "Configuration des services":({root})=>mountServiceAuthoring({...options(root),bank,canConfigure:()=>permits("services.configure",null),onConfigured:()=>queueMicrotask(()=>mount("Configuration des services"))}),
   "Stockage":({root})=>mountAssemblyStorage(options(root)),
   "Messagerie":({root})=>mountAssemblyMailInbox(options(root)),
@@ -243,7 +251,7 @@ async function start(mode="reference",raw){
   view?.destroy();
   refreshActor();
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
+   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().identity?["Accès aux équipements"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
@@ -288,10 +296,7 @@ async function start(mode="reference",raw){
       if(section.open&&!desktop){
        const definitions=bank.serviceDefinitions();
        const identityEnabled=!!definitions.identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
-       const applications=identityEnabled?[
-        {id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},
-        ...(definitions.mail?.outlook&&definitions.mail.receivers?.some(m=>m.assetId===id)?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[])
-       ]:[];
+       const applications=identityEnabled?applicationsFor(id):[];
        desktop=mountAssemblyDesktop({...options(surface),assetId:id,identityEnabled,remote:false,applications});
       }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
      };

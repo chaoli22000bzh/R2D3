@@ -66,6 +66,9 @@ if(smbMode){
  // Compte local du serveur explicitement autorisé dans le scénario de recette.
  native.state.shares.find(s=>s.id==="share-1").acl.push({principalId:"account-5",level:"write",inheritable:false});
  native.state.folders.find(f=>f.id==="folder-2").acl.push({principalId:"account-5",level:"write",inheritable:true});
+ const groupId="group-"+(++native.state.nextIds.group);
+ native.state.groups.push({id:groupId,kind:"machine-local",ownerId:servers[0].id,name:"Utilisateurs du Bureau à distance",ouId:null});
+ native.state.groupMemberships.push({groupId,memberType:"account",memberId:"account-5"});
  const slash=String.fromCharCode(92),path=slash+slash+"SRV-FICHIERS"+slash+"Comptabilite";
  identity={scenario:native,machines:assets.map((a,i)=>({assetId:a.id,portId:ports[i].id,kind:i<2?"computer":i<5?"server":"mfc"})),servers:{"SRV-FICHIERS":servers[0].id},scanPaths:Object.fromEntries(mfcs.map(a=>[a.id,[path]]))};
 }
