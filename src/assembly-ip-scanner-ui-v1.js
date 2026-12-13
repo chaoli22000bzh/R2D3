@@ -10,7 +10,7 @@ export function mountAssemblyIpScanner({root,assembly,assetId,commandId}){
  // Seuls le visuel et le pictogramme sont repris : aucune ligne de résultat prédéfinie.
  const surface=el("div"),toolbar=el("div"),controls=el("div"),tab=el("div"),wrap=el("div"),footer=el("div");
  surface.className="d303-scanner";toolbar.className="d303-toolbar";controls.className="d303-range";tab.className="d303-tab";wrap.className="d303-table-wrap";footer.className="d303-status";
- start.textContent="▶ Analyser";stop.textContent="■ Arrêter";range.setAttribute("aria-label","Plage réseau");range.spellcheck=false;range.autocomplete="off";
+ start.textContent="▶ Analyser";start.setAttribute("aria-label","Analyser");stop.textContent="■ Arrêter";stop.setAttribute("aria-label","Arrêter");range.setAttribute("aria-label","Plage réseau");range.spellcheck=false;range.autocomplete="off";
  toolbar.append(start,stop);controls.append(label("Interface",iface),label("Plage IPv4",range));tab.textContent="Liste des résultats";
  wrap.append(table);footer.append(progress,status);surface.append(toolbar,controls,tab,wrap,footer);root.replaceChildren(surface);
  let timer=null,run=0,disposed=false,scan=null,ownCommand=null;

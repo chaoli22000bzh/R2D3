@@ -36,6 +36,20 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
  const computer=profile?.name==="Ordinateur"&&!["Serveur","Smartphone","Tablette"].includes(asset.values?.type_ordinateur);
  const mfc=profile?.name==="Photocopieur multifonction laser couleur";
  const endpoint={assetId,portId};
+ const network=()=>assembly.query({type:"network.snapshot"}).state;
+ function requireAddress(m){
+  const entry=assembly.query({type:"network.projection"}).mapping.find(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred);
+  const ip=entry&&network().objectsById[entry.objectId]?.config.ipv4;
+  required(entry&&entry.administrativeStatus==="En service"&&assembly.query({type:"asset.power",targetId:m.assetId}).available&&ip?.address,"Configurer une adresse IPv4 sur une interface en service avant cette opération.");
+  return ip;
+ }
+ function requireDomainReachability(d,s){
+  requireAddress(endpoint);
+  required(s.domain.controllerAssetIds.some(id=>{
+   const dc=d.machines.find(m=>m.assetId===id);
+   return dc&&assembly.query({type:"network.applicationReachability",sourceId:assetId,sourcePortId:portId,targetId:id,targetPortId:dc.portId,service:"ad-ds"}).status==="reachable";
+  }),"Aucun contrôleur de domaine AD DS joignable depuis cette interface.");
+ }
  const activate=[],deactivate=[];
  function identity(){
   if(!next.identity){
@@ -75,6 +89,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    const d=identity(),s=modules.identity;
    required(d.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Raccorder d'abord ce serveur à Identity Access.");
    required(!s.domain,"Un domaine est déjà configuré.");
+   requireAddress(endpoint);
    const shortName=str(operation.shortName,"Nom court obligatoire."),dnsName=str(operation.dnsName,"Nom DNS obligatoire."),login=str(operation.login,"Administrateur de domaine obligatoire.");
    required(/^[A-Za-z0-9-]+$/.test(shortName)&&/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(dnsName),"Noms de domaine invalides.");
    const id=nextId(s,"domain"),accountId=nextId(s,"account");
@@ -89,6 +104,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    const d=identity(),s=modules.identity;
    required(s.domain,"Créer d'abord le domaine.");
    required(d.machines.some(m=>m.assetId===assetId&&m.kind!=="mfc"&&m.portId===portId),"Machine Identity requise.");
+   requireDomainReachability(d,s);
    if(type==="identity.domain.controller.add"){
     required(server&&!s.domain.controllerAssetIds.includes(assetId),"Nouveau serveur contrôleur requis.");
     s.domain.controllerAssetIds.push(assetId);activate.push("ad-ds");
@@ -219,6 +235,10 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
  modules.scan??={};modules.print??={};
  saved.schemaVersion=next.mail?.outlook?9:next.cloud?8:next.mail?7:next.identity?6:saved.schemaVersion;
  if(next.mail?.outlook)modules.outlook??={};
+ if(activate.length||deactivate.length){
+  // Le Core exige une véritable configuration IPv4, pas seulement un port projeté.
+  required(network().objectsById[mapping.objectId]?.config.ipv4,"Configurer IPv4 sur cette interface avant d’activer ou d’arrêter un service.");
+ }
  next.registry=copy(modules.registry);
  return {scenario:next,state:saved,activate:[...activate.map(service=>({type:"network.setApplicationService",targetId:assetId,params:{portId,service,enabled:true}})),...deactivate.map(service=>({type:"network.setApplicationService",targetId:assetId,params:{portId,service,enabled:false}}))]};
 }

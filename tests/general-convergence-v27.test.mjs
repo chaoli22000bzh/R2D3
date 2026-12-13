@@ -84,7 +84,21 @@ test("Construction libre à partir de zéro, services ajoutés sans perte et res
  op("identity.machine.add",srv,{login:"Administrateur"});
  op("identity.machine.add",pc,{login:"Administrateur"});
  op("identity.machine.add",mfc);
+ const unconfigured=bank.exportState();
+ assert.throws(()=>op("identity.domain.create",srv,{shortName:"ATELIER",dnsName:"atelier.test",login:"admin"}),/IPv4/i);
+ assert.deepEqual(bank.exportState(),unconfigured);
+ // Préparer le réseau par les commandes normales du parc. Pas de service simulé hors réseau.
+ const staticIp=(target,address)=>send(a,"network.ipv4.set",target.id,{portId:eth(target),configuration:{mode:"static",address,prefix:24,gateway:null,dns:[],status:"disconnected"}});
+ staticIp(srv,"192.168.10.2");
+ staticIp(pc,"192.168.10.3");
+ staticIp(mfc,"192.168.10.4");
  op("identity.domain.create",srv,{shortName:"ATELIER",dnsName:"atelier.test",login:"admin"});
+ const isolated=bank.exportState();
+ assert.throws(()=>op("identity.domain.join",pc),/joignable/i);
+ assert.deepEqual(bank.exportState(),isolated);
+ send(a,"cable.connect","registry",{fromPortId:eth(pc),toPortId:eth(srv)});
+ assert.equal(a.query({type:"network.applicationReachability",sourceId:pc.id,sourcePortId:eth(pc),targetId:srv.id,targetPortId:eth(srv),service:"ad-ds"}).status,"reachable");
+ const preparedRegistry=bank.exportState().assembly.modules.registry;
  op("identity.domain.join",pc);
  op("identity.smb.enable",srv);
  op("mail.account.add",srv,{email:"test@atelier.test",password:"fictif",protocol:"imap",smtpHost:"smtp.atelier.test",incomingHost:"imap.atelier.test"});
@@ -100,7 +114,7 @@ test("Construction libre à partir de zéro, services ajoutés sans perte et res
  assert.equal(state.serviceDefinitions.mail.receivers[0].assetId,pc.id);
  assert.equal(state.serviceDefinitions.cloud.sources.length,2);
  assert.equal(state.assembly.modules.cloud[srv.id].accounts[0].login,"test");
- assert.deepEqual(state.assembly.modules.registry,initial.assembly.modules.registry);
+ assert.deepEqual(state.assembly.modules.registry,preparedRegistry);
  assert.equal(bank.users.getUser(user).assetIds[0],pc.id);
  assert.ok(bank.tickets.list().some(t=>t.id===ticket.id));
  const restored=create(prepare("import",state));restored.restore(state);
