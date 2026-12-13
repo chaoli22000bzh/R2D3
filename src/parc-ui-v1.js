@@ -88,8 +88,8 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  // Le profil Ordinateur est commun aux smartphones: la commande native de champ est explicite.
  const r=parc.create(p.id,name.value.trim());notice.textContent=message(r);if(r.status!=="applied")return;
  const id=r.result?.asset?.id;
- if(category==="Smartphones"&&id&&p.fields?.some(f=>f.key==="type_ordinateur")){
- const typed=parc.field(id,"type_ordinateur","Smartphone");if(typed.status!=="applied")notice.textContent="Actif créé, type Smartphone non enregistré : "+message(typed);
+ if(id&&!computerType.disabled&&computerType.value){
+ const typed=parc.field(id,"type_ordinateur",computerType.value);if(typed.status!=="applied")notice.textContent="Actif créé, type non enregistré : "+message(typed);
  }
  closeCreation();draw();if(id)onCreated?.(id);
  };

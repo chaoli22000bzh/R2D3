@@ -76,7 +76,7 @@ async function start(mode="reference",raw){
   scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,
   scope:{studentId:"eleve-recette",tpId:"convergence-generale-v27"},
   clock:()=>new Date().toISOString(),
-  getContext:()=>({actorId,provenance:"student",identitySessionId:[primaryActorId,administratorId].includes(actorId)?"session-1":null}),
+  getContext:()=>({actorId,provenance:"student",identitySessionId:scenario.scenarioId==="v27-convergence-generale-reference"&&[primaryActorId,administratorId].includes(actorId)&&initialAssembly.modules.identity?.sessions.some(s=>s.id==="session-1"&&s.accountId==="account-1")?"session-1":null}),
   // Les droits sont propres au scénario et non déduits de la compétence Users.
   can:(action,target,context)=> (context.actorId===administratorId && !(action==="users.setActive"&&target===administratorId)) ||
    (context.actorId===primaryActorId && !["users.addUser","users.updateUser","users.setActive","services.configure"].includes(action)) ||
@@ -160,7 +160,7 @@ async function start(mode="reference",raw){
    actions.append(label);
   }
   if (permits("save.reset",null)) actions.append(button("Réinitialiser",async()=>{
-   if (await confirmC2("Réinitialiser les trois modules ?",root.ownerDocument,"Réinitialiser")) report(bank.reset,"Banc réinitialisé.");
+   if (await confirmC2("Réinitialiser les trois modules ?",root.ownerDocument,"Réinitialiser")) {report(bank.reset,"Banc réinitialisé.");queueMicrotask(()=>mount("Parc"));}
   }));
   if(permits("save.restore",null))for(const [mode,label] of [["empty","Nouveau parc vide"],["reference","Parc de référence"],["burger-king","Parc Burger King"]]){
    actions.append(button(label,async()=>{

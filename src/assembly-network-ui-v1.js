@@ -118,7 +118,7 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
   if(port.type==="wifi"){
    const w=port.clientWifi,ssid=input("network-ssid",w?.ssid,"22ch"),security=select("network-security",["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].map(x=>[x,x]),w?.security??"open"),password=input("network-password",w?.password,"22ch");password.type="password";
    const radio=el("div");radio.className="park-fields";radio.append(label("SSID",ssid),label("Sécurité",security),label("Mot de passe fictif",password),button("Enregistrer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:{ssid:ssid.value,security:security.value,password:security.value==="open"?"":password.value}})),button("Retirer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:null})));body.append(radio);
-   const choices=assets.filter(a=>a.wifiConfig?.enabled&&!a.boxConfig).flatMap(a=>a.wifiConfig.ssids.filter(s=>s.enabled&&s.name===w?.ssid).map(s=>[a.id+"|"+s.id,a.name+" / "+s.name]));
+   const choices=assets.flatMap(a=>{const wifi=a.boxConfig?(a.boxConfig.mode==="router"?a.boxConfig.wifi:null):a.wifiConfig;return wifi?.enabled?wifi.ssids.filter(s=>s.enabled&&s.name===w?.ssid).map(s=>[a.id+"|"+s.id,a.name+" / "+s.name]):[];});
    const ap=select("network-ap",[["","Choisir une borne"],...choices],w?.association?w.association.apId+"|"+w.association.ssidId:"");
    body.append(label("Borne",ap),button("Connecter",()=>{const [apId,ssidId]=ap.value.split("|");if(apId&&ssidId)act("network.wifi.connect",{portId,apId,ssidId});}),button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
   }
