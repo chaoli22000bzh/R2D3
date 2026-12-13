@@ -19,6 +19,7 @@ test("S02 : ACL racine initiale explicite, pas d'élévation du droit d'écritur
  assert.deepEqual(child.result.data.folder.acl,[]);
  const before=bank.exportState();
  const denied=asLea("ntfs.setPermission",{folderId:child.result.data.folder.id,principalId:lea,level:"admin",inheritable:true});
- assert.equal(denied.result.code,"ntfs_insufficient_permission");
+ assert.equal(denied.status,"rejected",JSON.stringify(denied));
+ assert.equal(denied.code,"ntfs_insufficient_permission");
  assert.deepEqual(bank.exportState(),before);
 });

@@ -57,7 +57,7 @@ try {
   const terminal = page.locator(".c2win-terminal pre");
   for (const [cmd, result] of [
     ["ipconfig /all", "192.168.10.100"],
-    ["nslookup cloud.agence.test", "Adresse : 192.168.10.4"],
+    ["nslookup cloud.agence.test", "Nom :    cloud.agence.test\nAddress:  192.168.10.4"],
     ["ping 192.168.10.5", "Réponse de 192.168.10.5."],
     ["arp -a", "192.168.10.5"],
   ]) {
