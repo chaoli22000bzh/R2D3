@@ -7,7 +7,7 @@ const str=x=>typeof x==="string"&&x.length>0;
 const copy=x=>structuredClone(x);
 const digits=x=>typeof x==="string"&&/^[0-9 ]+$/.test(x)?x.replace(/ /g,""):null;
 const physical=new Set(["cable.detach","cable.attach","cable.connect","cable.remove","cable.update","storage.usb.mount","storage.usb.remove","component.add","component.update","component.remove","asset.move"]);
-const normal=new Set(["network.arpLearn","network.dns.clientResolve","network.wifi.connect","network.wifi.disconnect","outlook.profile.save","outlook.operation","mail.markRead"]);
+const normal=new Set(["storage.file.write","network.arpLearn","network.dns.clientResolve","network.wifi.connect","network.wifi.disconnect","outlook.profile.save","outlook.operation","mail.markRead"]);
 const privileged=new Set(["network.arpClear","network.dns.flushCache","network.ipv4.set","network.dhcp.request","network.dhcp.release","network.dhcp.configure","network.dns.configure","network.setApplicationService","network.admin.configure","network.wifi.set","network.vpn.remote.connect","network.vpn.remote.disconnect","storage.volume.setReader"]);
 export function createAssemblyRemoteAccess({assembly,commandId,source,targets,can=()=>false}={}){
  if(!assembly?.query||!assembly?.dispatch||!assembly?.subscribe||typeof commandId!=="function"||!Array.isArray(targets)||typeof can!=="function")throw Error("Contexte accès distant invalide");

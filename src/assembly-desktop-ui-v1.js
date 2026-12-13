@@ -21,7 +21,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const readers=doc.createElement("div"),files=doc.createElement("div");
    host.append(readers,files);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
-   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh});
+   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
    const unsub=assembly.subscribe(refresh);refresh();
    const identityView=identityEnabled?mountIdentityExplorer({root:identityRoot,assembly,assetId,session,commandId}):null;
    return {destroy(){unsub();identityView?.destroy();host.replaceChildren();}};

@@ -38,7 +38,7 @@ export function mountAssemblyStorage({root,assembly,commandId}){
   if(selectedAsset!==asset.value){selectedAsset=asset.value;explorer=a?createReaderExplorer({getStorage:()=>storage,assetId:a.id}):null;selectedMount=null;}
   if(explorer&&mountedHere&&(selectedMount!==mountedHere||selectedKey!==key.value))explorer.openUsb(mountedHere);
   selectedMount=mountedHere;selectedKey=key.value;
-  if(explorer)renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:type(a)!=="Photocopieur multifonction laser couleur",onChange:render});
+  if(explorer)renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:type(a)!=="Photocopieur multifonction laser couleur",onChange:render,onWrite:(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:a.id,params:{letter,file},expectedRevision:assembly.getSnapshot().revision})});
   else{readers.replaceChildren();files.replaceChildren();}
  }
  function change(){message.textContent="";render();}

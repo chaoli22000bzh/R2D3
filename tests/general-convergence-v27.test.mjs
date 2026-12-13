@@ -50,6 +50,8 @@ test("Parc vide : création, disque et volume, services et restauration commune"
  const disk=send(a,"component.add",pc.id,{kind:"disk",info:{type:"SSD NVMe",capaciteGo:100}}).component;
  const v=send(a,"storage.volume.layout",pc.id,{action:"create",info:{supportId:disk.id,startMB:0,name:"Données",capacity:20,unit:"Go"}}).volume;
  send(a,"storage.volume.setReader",pc.id,{volumeId:v.id,letter:"D"});
+ send(a,"storage.file.write",pc.id,{letter:"D:",file:"rapport.txt"});
+ assert.deepEqual(a.query({type:"storage.files",targetId:pc.id,letter:"D:"}).files,["rapport.txt"]);
  send(a,"network.dhcp.configure",dhcp.id,{configuration:{assetId:dhcp.id,enabled:true,pools:[{id:"lan",start:"192.168.10.100",end:"192.168.10.120",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.2"],leaseSeconds:600}]}});
  send(a,"network.dns.configure",dns.id,{configuration:{assetId:dns.id,enabled:true,zones:[{domain:"atelier.test",records:[{name:"pc.atelier.test",type:"A",value:"192.168.10.10",ttl:120}]}]}});
  const state=bank.exportState(),restored=host(prepare("import",state));restored.restore(state);
