@@ -4,6 +4,8 @@ import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "../s
 import {mountNetworkLibrary} from "../src/network-library-ui-v1.js";
 import {mountAssemblyNetCam} from "../src/assembly-netcam-ui-v1.js";
 import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js";
+import {mountAssemblyVolumes} from "../src/assembly-volumes-ui-v1.js";
+import {mountAssemblyStandaloneServices} from "../src/assembly-standalone-services-ui-v1.js";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js";
 import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js";
 import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js";
@@ -245,9 +247,10 @@ async function start(mode="reference",raw){
     open:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;}
    },
    administration:{
-    available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera),
+    available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera||a.dnsServerConfig||a.dhcpServerConfig),
     mount:({root,id,detail})=>{
      if(detail.asset.netCamera)return mountAssemblyNetCam({...options(root),assetId:id});
+     if(!detail.asset.routerConfig&&!detail.asset.vlanConfig&&(detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig))return mountAssemblyStandaloneServices({...options(root),assetId:id});
      const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;
     }
    },
@@ -255,13 +258,17 @@ async function start(mode="reference",raw){
     const details=element("details"), panel=element("div");
     details.append(element("summary","Interfaces réseau"),panel);
     root.append(details,button("Câblage",()=>view.select("Câblage")));
-    let handle,desktop,components,storage,disposed=false;
+    let handle,desktop,components,storage,volumes,disposed=false;
     const network=()=>handle??(handle=mountAssemblyNetwork({...options(panel),fixedAssetId:id}));
     details.ontoggle=()=>{if(!disposed&&details.open)network();};
     if(detail.profile?.name==="Ordinateur"){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Composants"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!components)components=mountParkView({...options(surface),mode:"components",fixedAssetId:id,embedded:true,canComponent:permits});};
+    }
+    if(scenario.storage&&detail.profile?.name==="Ordinateur"){
+     const section=element("details"),surface=element("div");section.append(element("summary","Volumes et lecteurs"),surface);root.append(section);
+     section.ontoggle=()=>{if(!disposed&&section.open&&!volumes)volumes=mountAssemblyVolumes({...options(surface),assetId:id});};
     }
     if(scenario.storage&&detail.asset.ports.some(p=>p.type==="usb-a")){
      const section=element("details"),surface=element("div");
@@ -285,7 +292,7 @@ async function start(mode="reference",raw){
       }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
      };
     }
-    return {selectPort(portId){details.open=true;return network().selectPort(portId);},destroy(){disposed=true;desktop?.destroy();handle?.destroy();components?.destroy();storage?.destroy();root.replaceChildren();}};
+    return {selectPort(portId){details.open=true;return network().selectPort(portId);},destroy(){disposed=true;desktop?.destroy();handle?.destroy();components?.destroy();storage?.destroy();volumes?.destroy();root.replaceChildren();}};
    }}
   });
  }

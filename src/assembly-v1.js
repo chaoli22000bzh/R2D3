@@ -466,6 +466,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const scan=createScanServiceV1({registry,mfcAssetId:q.targetId,saved:scanState[q.targetId],sharedStorage:storageFor(registry,definition,storageState),spaceId:q.spaceId});
     return q.type==="scan.attempts"?{status:"ok",attempts:scan.getAttempts()}:{status:"ok",usb:scan.getUsbKey()};
    }
+   case "storage.layout":
+    return registry.inspectStorageLayout(q.targetId);
    case "storage.usb.list":
     if(!storageEnabled)return {status:"unavailable",code:"not_configured"};
     return {status:"ok",spaces:storageState.spaces.map(({id,name,type})=>({id,name,type,mount:copy(storageState.mounts.find(m=>m.spaceId===id)??null)}))};
@@ -707,6 +709,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      return result;
     };break;
    }
+   case "storage.volume.layout":
+    if(!storageEnabled||!["create","modify","remove"].includes(p.action)||!obj(p.info))break;
+    run=()=>registry.applyStorageLayout(target,p.action,p.info);break;
    case "storage.usb.mount":
    case "storage.usb.remove":
    case "storage.volume.setReader":{
