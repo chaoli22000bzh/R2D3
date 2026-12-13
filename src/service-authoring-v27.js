@@ -36,7 +36,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
  const computer=profile?.name==="Ordinateur"&&!["Serveur","Smartphone","Tablette"].includes(asset.values?.type_ordinateur);
  const mfc=profile?.name==="Photocopieur multifonction laser couleur";
  const endpoint={assetId,portId};
- const activate=[];
+ const activate=[],deactivate=[];
  function identity(){
   if(!next.identity){
    next.identity={scenario:{format:"identity-access-scenario",schemaVersion:1,state:emptyIdentity()},machines:[],servers:{},scanPaths:{}};
@@ -138,6 +138,34 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    modules.cloud[assetId]=createCloudCore({service:entry.service,accounts:entry.accounts,saved:initial,observe:()=>({status:"unknown"})}).exportState();
    activate.push("https");break;
   }
+  case "cloud.service.set":{
+   const d=cloud(),entry=required(d.services.find(s=>s.assetId===assetId&&s.portId===portId),"Serveur Cloud requis.");
+   required(typeof operation.enabled==="boolean","État de service invalide.");
+   const engine=createCloudCore({saved:modules.cloud[assetId],observe:()=>({status:"unknown"})});
+   required(engine.setServiceEnabled(operation.enabled).success,"État de service refusé.");
+   entry.service.enabled=operation.enabled;modules.cloud[assetId]=engine.exportState();
+   (operation.enabled?activate:deactivate).push("https");break;
+  }
+  case "cloud.folder.add":{
+   const d=cloud(),entry=required(d.services.find(s=>s.assetId===assetId&&s.portId===portId),"Serveur Cloud requis.");
+   const current=required(modules.cloud[assetId],"État Cloud indisponible.");
+   const a=required(entry.accounts.find(a=>a.id===operation.accountId),"Compte Cloud introuvable.");
+   const savedAccount=required(current.accounts.find(x=>x.id===a.id),"Compte Cloud incohérent.");
+   const path=str(operation.path,"Dossier obligatoire.");
+   let n=1;while(a.folders.some(f=>f.id==="folder-"+n))n++;
+   const folder={id:"folder-"+n,path,files:[]};
+   a.folders.push(folder);savedAccount.folders.push(copy(folder));
+   modules.cloud[assetId]=createCloudCore({saved:current,observe:()=>({status:"unknown"})}).exportState();break;
+  }
+  case "cloud.account.setEnabled":{
+   const d=cloud(),entry=required(d.services.find(s=>s.assetId===assetId&&s.portId===portId),"Serveur Cloud requis.");
+   const current=required(modules.cloud[assetId],"État Cloud indisponible.");
+   const a=required(entry.accounts.find(a=>a.id===operation.accountId),"Compte Cloud introuvable.");
+   const savedAccount=required(current.accounts.find(x=>x.id===a.id),"Compte Cloud incohérent.");
+   required(typeof operation.enabled==="boolean","État du compte invalide.");
+   a.enabled=savedAccount.enabled=operation.enabled;
+   modules.cloud[assetId]=createCloudCore({saved:current,observe:()=>({status:"unknown"})}).exportState();break;
+  }
   case "cloud.client.add":{
    const d=cloud();required(computer||mfc,"Poste ou multifonction requis.");
    required(!d.services.some(s=>s.assetId===assetId)&&!d.sources.some(s=>s.assetId===assetId),"Équipement déjà raccordé au Cloud.");d.sources.push(endpoint);break;
@@ -153,5 +181,5 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
  saved.schemaVersion=next.mail?.outlook?9:next.cloud?8:next.mail?7:next.identity?6:saved.schemaVersion;
  if(next.mail?.outlook)modules.outlook??={};
  next.registry=copy(modules.registry);
- return {scenario:next,state:saved,activate:activate.map(service=>({type:"network.setApplicationService",targetId:assetId,params:{portId,service,enabled:true}}))};
+ return {scenario:next,state:saved,activate:[...activate.map(service=>({type:"network.setApplicationService",targetId:assetId,params:{portId,service,enabled:true}})),...deactivate.map(service=>({type:"network.setApplicationService",targetId:assetId,params:{portId,service,enabled:false}}))]};
 }
