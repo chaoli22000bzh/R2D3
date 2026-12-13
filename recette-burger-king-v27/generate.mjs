@@ -18,7 +18,7 @@ for(const mode of ["before","after"]){
   const prepared=prepareBurgerKing({mode,identityTemplate,identityModule,commandId});
   const bank=make(prepared);
   const errors=[...prepared.errors,...finishBurgerKing(bank,prepared.fixture,commandId)];
-  assert.deepEqual(errors,[],"Échec d'une opération native : "+errors.join(" | "));
+  if(errors.length){failed=true;console.error(mode+" : échecs natifs conservés : "+errors.join(" | "));}
   const state=bank.exportState(),registry=state.assembly.modules.registry,assets=registry.assets;
   assert.equal(assets.length,mode==="before"?19:24);
   const boxes=assets.filter(a=>a.boxConfig);
@@ -42,9 +42,10 @@ for(const mode of ["before","after"]){
   assert.equal(copy.assembly.query({type:"asset.list"}).assets.length,assets.length);
   if(mode==="after")assert.equal(copy.assembly.query({type:"network.vpn.remote.status",clientId:prepared.fixture.nomad}).connected,false);
   states[mode]=state;
-  const filename=mode==="before"?"R2-10-BurgerKing-Avant.json":"R2-10-BurgerKing-Apres.json";
+  const filename=mode==="before"?"R2-10-BurgerKing-Avant.json":errors.length?"R2-10-BurgerKing-Apres-RECETTE.json":"R2-10-BurgerKing-Apres.json";
   writeFileSync(resolve(output,filename),JSON.stringify(state,null,2)+"\n");
-  console.log(mode+": "+assets.length+" matériels ; export natif et restauration OK.");
+  console.log(mode+": "+assets.length+" matériels ; export natif et restauration OK. Erreurs : "+errors.length);
+  if(mode==="after")console.log("VPN SITE : "+JSON.stringify(copy.assembly.query({type:"network.vpn.tunnels"})));
  }catch(e){failed=true;console.error(mode+": "+e.stack);}
 }
 if(states.before&&states.after){
