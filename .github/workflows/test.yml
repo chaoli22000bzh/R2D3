@@ -4,6 +4,14 @@ name: Convergence V27 - recette générale
 # workflow manuel déjà présent sur main. Aucun déclenchement automatique.
 on:
   workflow_dispatch:
+    inputs:
+      campaign:
+        description: "Recette ciblée post-corrections ou campagne locale complète"
+        type: choice
+        options:
+          - targeted
+          - local-complete
+        default: targeted
 
 permissions:
   contents: read
@@ -36,7 +44,7 @@ jobs:
 
   identity:
     name: Identity canonique et intégration
-    if: github.ref == 'refs/heads/feat/v27-convergence-generale'
+    if: github.ref == 'refs/heads/feat/v27-convergence-generale' && inputs.campaign == 'local-complete'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -80,37 +88,16 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        suite:
-          - tests/browser-general-convergence-v27.mjs
-          - tests/browser-materials-v27.mjs
-          - tests/browser-services-v27.mjs
-          - tests/browser-convergence-v26.mjs
-          - tests/browser-network-library-v27.mjs
-          - tests/browser-network-tools-v26.mjs
-          - tests/browser-assembly-park.mjs
-          - tests/browser-archir-four-views.mjs
-          - tests/browser-archir-geometry.mjs
-          - tests/browser-archir-layout-comparison.mjs
-          - tests/browser-archir-physical.mjs
-          - tests/browser-internet-final.mjs
-          - tests/browser-multi-vpn.mjs
-          - tests/browser-smoke.mjs
-          - tests/browser-storage-v2.mjs
-          - tests-integration/recette-internet-corrections.chromium.cjs
+        # Les suites inter-dépôts restent dans browser.yml, non exécuté ici.
+        # Sept rouges locaux + cinq suites vertes impactées par le câblage/ArchirCore.
+        suite: ${{ fromJSON(inputs.campaign == 'local-complete' && '["tests/browser-general-convergence-v27.mjs","tests/browser-materials-v27.mjs","tests/browser-services-v27.mjs","tests/browser-convergence-v26.mjs","tests/browser-network-library-v27.mjs","tests/browser-network-tools-v26.mjs","tests/browser-assembly-park.mjs","tests/browser-archir-four-views.mjs","tests/browser-archir-geometry.mjs","tests/browser-archir-layout-comparison.mjs","tests/browser-archir-physical.mjs","tests/browser-internet-final.mjs","tests/browser-multi-vpn.mjs","tests-integration/recette-internet-corrections.chromium.cjs"]' || '["tests/browser-general-convergence-v27.mjs","tests/browser-materials-v27.mjs","tests/browser-convergence-v26.mjs","tests/browser-network-library-v27.mjs","tests/browser-network-tools-v26.mjs","tests/browser-assembly-park.mjs","tests/browser-archir-four-views.mjs","tests/browser-archir-geometry.mjs","tests/browser-archir-layout-comparison.mjs","tests/browser-archir-physical.mjs","tests/browser-internet-final.mjs","tests-integration/recette-internet-corrections.chromium.cjs"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           path: R2D3
           persist-credentials: false
-      - name: Dépôt historique C2-Lab en lecture seule
-        if: matrix.suite == 'tests/browser-smoke.mjs' || matrix.suite == 'tests/browser-storage-v2.mjs'
-        uses: actions/checkout@v4
-        with:
-          repository: chaoli22000bzh/C2-Lab
-          ref: ${{ env.LAB_SHA }}
-          path: identity-source
-          persist-credentials: false
+      # Aucun checkout des miroirs C2-Lab pour Chromium local.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -128,10 +115,6 @@ jobs:
           set -euo pipefail
           python3 -m http.server 3000 --bind 127.0.0.1 --directory R2D3 > /tmp/r2d3-3000.log 2>&1 &
           python3 -m http.server 8766 --bind 127.0.0.1 --directory R2D3 > /tmp/r2d3-8766.log 2>&1 &
-          if [ -d identity-source ]; then
-            test "$(git -C identity-source rev-parse HEAD)" = "$LAB_SHA"
-            python3 -m http.server 8765 --bind 127.0.0.1 --directory identity-source > /tmp/r2d3-8765.log 2>&1 &
-          fi
           wait_http() {
             for i in $(seq 1 30); do
               if curl -fsS "$1" > /dev/null; then return 0; fi
@@ -141,9 +124,13 @@ jobs:
           }
           wait_http http://127.0.0.1:3000/recette-convergence-generale-v27/
           wait_http http://127.0.0.1:8766/assembly-park-demo/
-          if [ -d identity-source ]; then
-            wait_http http://127.0.0.1:8765/r2d3-v1/
-          fi
+      - name: Export initial authentique du TP R2-10
+        if: matrix.suite == 'tests/browser-network-library-v27.mjs'
+        working-directory: R2D3
+        run: |
+          node recette-r2-10-burger-king/scenario.test.mjs
+          node --input-type=module -e 'import {writeFileSync} from "node:fs"; import {makeScenario} from "./recette-r2-10-burger-king/scenario.js"; import {createAssembly} from "./recette-bibliotheque-profils-v27/v1.0.4/src/assembly-v1.js"; writeFileSync(process.env.RUNNER_TEMP + "/r2-10.json", JSON.stringify(createAssembly({scenario:makeScenario()}).exportState()));'
+          echo "R2D3_R210_EXPORT=$RUNNER_TEMP/r2-10.json" >> "$GITHUB_ENV"
       - name: Exécuter la suite originale
         working-directory: R2D3
         env:
