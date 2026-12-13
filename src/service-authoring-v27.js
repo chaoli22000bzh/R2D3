@@ -83,6 +83,19 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    s.accounts.push({id:accountId,kind:"domain",ownerId:id,login,displayName:login,enabled:true,locked:false,credentialRevision:0,ouId:null});
    s.administratorAssignments.push({principalId:accountId,scope:"domain"});activate.push("ad-ds");break;
   }
+  case "identity.domain.join":
+  case "identity.domain.controller.add":{
+   const d=identity(),s=modules.identity;
+   required(s.domain,"Créer d'abord le domaine.");
+   required(d.machines.some(m=>m.assetId===assetId&&m.kind!=="mfc"&&m.portId===portId),"Machine Identity requise.");
+   if(type==="identity.domain.controller.add"){
+    required(server&&!s.domain.controllerAssetIds.includes(assetId),"Nouveau serveur contrôleur requis.");
+    s.domain.controllerAssetIds.push(assetId);activate.push("ad-ds");
+   }
+   const m=s.machineMemberships.find(x=>x.machineId===assetId);
+   if(m)m.joined=true;else s.machineMemberships.push({machineId:assetId,joined:true,ouId:null});
+   break;
+  }
   case "identity.smb.enable":{
    required(server&&next.identity?.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Serveur Identity requis.");
    activate.push("smb");break;

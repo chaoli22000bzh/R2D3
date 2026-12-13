@@ -68,12 +68,16 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const profile=input("","hidden"),tiles=el("div"),name=input("");tiles.className="r2-profile-tiles";tiles.setAttribute("role","group");tiles.setAttribute("aria-label","Choisir un profil");name.required=true;name.addEventListener("input",()=>{creationDirty=true;});
  const direct=el("div");let directHandle=null,creationDirty=false;
  const submit=el("button","Créer");submit.type="submit";
- const ordinary=el("div");ordinary.className="parc-fields";ordinary.append(label("Nom",name),submit,button("Annuler",closeCreation));
+ const computerType=el("select"),typeLabel=label("Type d’ordinateur",computerType);typeLabel.hidden=true;computerType.disabled=true;
+ const ordinary=el("div");ordinary.className="parc-fields";ordinary.append(label("Nom",name),typeLabel,submit,button("Annuler",closeCreation));
  ordinary.hidden=true;creation.classList.add("r2-create-picker");creation.append(tiles,profile,ordinary);const cancelPicker=button("Annuler le choix",closeCreation);creation.append(cancelPicker);
  function closeCreation(){creation.hidden=true;directHandle?.destroy();direct.replaceChildren();directHandle=null;creationDirty=false;creation.reset();profile.value="";ordinary.hidden=true;}
  function selectCreation(){
   directHandle?.destroy();directHandle=null;creationDirty=false;
   const definition=parc.creationDefinition?.(profile.value);ordinary.hidden=!!definition;name.required=!definition;
+  const types=profiles().find(p=>p.id===profile.value)?.fields?.find(f=>f.key==="type_ordinateur")?.options??[];
+  computerType.replaceChildren(...types.map(v=>new Option(v,v)));typeLabel.hidden=!!definition||!types.length;computerType.disabled=typeLabel.hidden;
+  if(types.includes(category==="Smartphones"?"Smartphone":"PC fixe"))computerType.value=category==="Smartphones"?"Smartphone":"PC fixe";
   if(definition){directHandle=mountNetworkAssetCreation({root:direct,parc,profileId:profile.value,onDirty:()=>{creationDirty=true;},onCancel:closeCreation,onCreated:id=>{closeCreation();draw();onCreated?.(id);}});directHandle.focus();}
   else name.focus();
  }

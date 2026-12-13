@@ -4,7 +4,7 @@ import {confirmC2} from "./c2-modal-v1.js";
 export function mountServiceAuthoring({root,assembly,bank,canConfigure,onConfigured}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const q=request=>assembly.query({type:"identity.query",request});
- const ops=[["identity.machine.add","Raccorder un poste, serveur ou MFC à Identity Access"],["identity.domain.create","Créer le domaine et son administrateur initial"],["identity.smb.enable","Activer le service SMB"],["mail.account.add","Créer une boîte de messagerie"],["mail.client.add","Raccorder un client de messagerie"],["cloud.account.add","Créer un compte et un dossier Cloud"],["cloud.client.add","Raccorder un client Cloud"]];
+ const ops=[["identity.machine.add","Raccorder un poste, serveur ou MFC à Identity Access"],["identity.domain.create","Créer le domaine et son administrateur initial"],["identity.domain.join","Préparer une machine membre du domaine"],["identity.domain.controller.add","Ajouter un contrôleur de domaine"],["identity.smb.enable","Activer le service SMB"],["mail.account.add","Créer une boîte de messagerie"],["mail.client.add","Raccorder un client de messagerie"],["cloud.account.add","Créer un compte et un dossier Cloud"],["cloud.client.add","Raccorder un client Cloud"]];
  const heading=el("h2","Configuration des services applicatifs"),notice=el("p");notice.setAttribute("role","status");
  const summary=el("section"),form=el("form");form.className="parc-block";
  const select=(name,choices)=>{const n=el("select");n.name=name;n.required=true;for(const [v,t] of choices)n.add(new Option(t,v));return n;};

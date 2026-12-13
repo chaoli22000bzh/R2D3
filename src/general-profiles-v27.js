@@ -13,7 +13,7 @@ export function installHistoricalProfiles(registry){
   for(const g of groups)if(!registry.getProfile(p.id).portGroups.some(x=>x.type===g.type))must(registry.addPortGroup(p.id,g));
   return registry.getProfile(p.id);
  };
- const computer=ensure("Ordinateur",installDesktopProfile);
+ const computer=ensure("Ordinateur",installDesktopProfile,[group("ethernet-rj45","LAN"),group("usb-a","USB",2),group("hdmi","HDMI"),group("wifi","WIFI")]);
  const screen=ensure("Écran",installScreenProfile,[group("hdmi","HDMI"),group("displayport","DP"),group("vga","VGA"),group("dvi","DVI"),group("usb-c","USBC")]);
  const camera=ensure("NetCam",installNetCamProfile,[group("ethernet-rj45","LAN"),group("wifi","WIFI")]);
  const mono=ensure("Imprimante laser monochrome",installMonochromePrinterProfile);
