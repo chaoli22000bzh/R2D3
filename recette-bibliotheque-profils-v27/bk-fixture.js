@@ -53,14 +53,14 @@ export function burgerKingScenario(initial=buildInitialRegistry()){
  const central=routers[2];
  ok(configureRouterDhcp(r,central.id,{enabled:true,pools:bkSites.map((s,i)=>({id:"bk-"+s.n,...(i===2?{portId:central.ports[1].id}:{scope:"remote"}),start:"192.168."+s.n+".100",end:"192.168."+s.n+".199",prefix:24,gateway:"192.168."+s.n+".1",dns:[],leaseSeconds:86400}))}));
  for(const rt of routers.slice(0,2))ok(setInterfaceIpHelper(r,rt.id,rt.ports[1].id,"192.168.30.1",true));
- ok(configureRemoteVpn(r,central.id,{wanPortId:central.ports[0].id,lanPortId:central.ports[1].id,vpnNetwork:nomadNet.network,vpnPrefix:24,username:"dirigeant",password:"BK-recette",enabled:true}));
+ ok(configureRemoteVpn(r,central.id,{wanPortId:central.ports[0].id,lanPortId:central.ports[1].id,vpnNetwork:nomadNet.network,vpnPrefix:24,transport:{protocol:"udp",port:1194},username:"dirigeant",password:"BK-recette",enabled:true}));
  const externalPlace=ok(r.createPlace({name:"Internet - hors restaurants"})).place.id;
  const external=(name,type,subnet)=>{const a=makePC(name,type,externalPlace);wire(a.ports[0].id,ok(r.addInternetPort("ethernet-rj45")).port.id);ip(a,"94.81."+subnet+".5",29,"94.81."+subnet+".1");return a};
  const nomad=external("BK-PC-Dirigeant","PC portable",23),web=external("SRV-WEB-PUBLIC","Serveur",24),mail=external("SRV-MESSAGERIE-PUBLIC","Serveur",25);
  const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:r.exportState()};
  const services=[{targetId:web.id,params:{portId:web.ports[0].id,service:"https",enabled:true}},...["smtp","imap"].map(service=>({targetId:mail.id,params:{portId:mail.ports[0].id,service,enabled:true}}))];
  const requests=clients.map(a=>({targetId:a.id,params:{portId:a.ports[0].id}}));
- const session={targetId:nomad.id,params:{routerId:central.id,clientPortId:nomad.ports[0].id,serverAddress:bkSites[2].wan,username:"dirigeant",password:"BK-recette"}};
+ const session={targetId:nomad.id,params:{routerId:central.id,clientPortId:nomad.ports[0].id,serverAddress:bkSites[2].wan,protocol:"udp",port:1194,username:"dirigeant",password:"BK-recette"}};
  return {scenario,routers,clients,servers,switches,nomad,web,mail,services,requests,sessions:[session]};
 }
 export function initializeBurgerKing(assembly,fixture,commandId){

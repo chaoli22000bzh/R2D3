@@ -25,6 +25,10 @@ test("R2-10 : parc historique, migration, DHCP réel, VPN maillé et nomade, res
  const h=initializeBurgerKing(createAssembly({scenario:f.scenario}),f,id);
  const ping=(a,b)=>h.query({type:"network.ping",sourceId:a.id,sourcePortId:a.ports[0].id,targetId:b.id,targetPortId:b.ports[0].id});
  for(const a of f.clients)for(const b of f.servers)assert.equal(ping(a,b).success,true,JSON.stringify(ping(a,b)));
+ for(const a of f.clients){
+  const q={type:"network.applicationReachability",sourceId:a.id,sourcePortId:a.ports[0].id,targetId:f.web.id,targetPortId:f.web.ports[0].id,service:"https"};
+  assert.equal(h.query(q).status,"reachable",JSON.stringify(h.query(q)));
+ }
  assert.equal(h.query({type:"network.vpn.remote.status",clientId:f.nomad.id}).connected,true);
  for(const b of f.servers){const q={type:"network.vpn.remote.ping",clientId:f.nomad.id,targetId:b.id,targetPortId:b.ports[0].id};assert.equal(h.query(q).success,true,JSON.stringify(h.query(q)));}
  const saved=h.exportState();assert.deepEqual(restoreLibraryPark(f.scenario,saved).exportState(),saved);
