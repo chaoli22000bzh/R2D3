@@ -1,39 +1,167 @@
-name: Tests R2D3 V1
+name: Convergence V27 - recette générale
 
+# Définition dédiée à feat/v27-convergence-generale, à l'emplacement du
+# workflow manuel déjà présent sur main. Aucun déclenchement automatique.
 on:
-  push:
-    branches: [main, 'assembly/**']
-    paths:
-      - "src/**"
-      - "vendor/identity-access-v1/**"
-      - "scenarios/**"
-      - "tests/**"
-      - "assembly-park-demo/**"
-      - "package.json"
-      - ".github/workflows/test.yml"
-  pull_request:
-    paths:
-      - "src/**"
-      - "vendor/identity-access-v1/**"
-      - "scenarios/**"
-      - "tests/**"
-      - "assembly-park-demo/**"
-      - "package.json"
-      - ".github/workflows/test.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: convergence-v27-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  LAB_SHA: e5609d38cf4ad14ae3b7b92ceaaea8af3096c115
+
 jobs:
-  core-tests:
-    runs-on: ubuntu-latest
+  node:
+    name: Node complet
+    if: github.ref == 'refs/heads/feat/v27-convergence-generale'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - name: Récupérer R2D3
-        uses: actions/checkout@v4
-      - name: Installer Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: "22"
-      - name: Exécuter les tests
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Révision recettée
+        run: git rev-parse HEAD
+      - name: Node complet (objectif 1227/1227)
         run: npm test
+
+  identity:
+    name: Identity canonique et intégration
+    if: github.ref == 'refs/heads/feat/v27-convergence-generale'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: R2D3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: ${{ env.LAB_SHA }}
+          path: identity-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Révisions recettées
+        run: |
+          git -C R2D3 rev-parse HEAD
+          git -C identity-source rev-parse HEAD
+          test "$(git -C identity-source rev-parse HEAD)" = "$LAB_SHA"
+      - name: Identity canonique
+        working-directory: identity-source/identity-access-v1
+        run: npm test
+      - name: Distribution A3.4 native exclusivement
+        working-directory: R2D3
+        run: node tests/convergence-a34.mjs native ../identity-source
+      - name: Intégration Identity
+        working-directory: R2D3
+        env:
+          IDENTITY_ACCESS_SOURCE_ROOT: ../identity-source/identity-access-v1
+        run: node --test tests-integration/identity-access.test.mjs
+
+  chromium:
+    name: Chromium / ${{ matrix.suite }}
+    if: github.ref == 'refs/heads/feat/v27-convergence-generale'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        suite:
+          - tests/browser-general-convergence-v27.mjs
+          - tests/browser-materials-v27.mjs
+          - tests/browser-services-v27.mjs
+          - tests/browser-convergence-v26.mjs
+          - tests/browser-network-library-v27.mjs
+          - tests/browser-network-tools-v26.mjs
+          - tests/browser-assembly-park.mjs
+          - tests/browser-archir-four-views.mjs
+          - tests/browser-archir-geometry.mjs
+          - tests/browser-archir-layout-comparison.mjs
+          - tests/browser-archir-physical.mjs
+          - tests/browser-internet-final.mjs
+          - tests/browser-multi-vpn.mjs
+          - tests/browser-smoke.mjs
+          - tests/browser-storage-v2.mjs
+          - tests-integration/recette-internet-corrections.chromium.cjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: R2D3
+          persist-credentials: false
+      - name: Dépôt historique C2-Lab en lecture seule
+        if: matrix.suite == 'tests/browser-smoke.mjs' || matrix.suite == 'tests/browser-storage-v2.mjs'
+        uses: actions/checkout@v4
+        with:
+          repository: chaoli22000bzh/C2-Lab
+          ref: ${{ env.LAB_SHA }}
+          path: identity-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Installer Playwright et Chromium
+        working-directory: R2D3
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Révision recettée
+        working-directory: R2D3
+        run: git rev-parse HEAD
+      - name: Démarrer les serveurs statiques locaux
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory R2D3 > /tmp/r2d3-3000.log 2>&1 &
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory R2D3 > /tmp/r2d3-8766.log 2>&1 &
+          if [ -d identity-source ]; then
+            test "$(git -C identity-source rev-parse HEAD)" = "$LAB_SHA"
+            python3 -m http.server 8765 --bind 127.0.0.1 --directory identity-source > /tmp/r2d3-8765.log 2>&1 &
+          fi
+          wait_http() {
+            for i in $(seq 1 30); do
+              if curl -fsS "$1" > /dev/null; then return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          wait_http http://127.0.0.1:3000/recette-convergence-generale-v27/
+          wait_http http://127.0.0.1:8766/assembly-park-demo/
+          if [ -d identity-source ]; then
+            wait_http http://127.0.0.1:8765/r2d3-v1/
+          fi
+      - name: Exécuter la suite originale
+        working-directory: R2D3
+        env:
+          SUITE: ${{ matrix.suite }}
+          CONVERGENCE_GENERALE_URL: http://127.0.0.1:3000/recette-convergence-generale-v27/
+          CONVERGENCE_URL: http://127.0.0.1:3000/recette-convergence-fonctionnelle-v26/banc.html
+          NETWORK_LIBRARY_URL: http://127.0.0.1:8766/recette-bibliotheque-profils-v27/
+          ARCHIR_BASE_URL: http://127.0.0.1:8766/
+          NETWORK_TOOLS_URL: http://127.0.0.1:8766/assembly-park-demo/
+          RECETTE_URL: http://127.0.0.1:3000
+        run: node "$SUITE"
+      - name: Journaux des serveurs en cas d'échec
+        if: failure()
+        run: |
+          for f in /tmp/r2d3-*.log; do
+            if [ -f "$f" ]; then
+              echo "::group::$f"
+              tail -n 150 "$f"
+              echo "::endgroup::"
+            fi
+          done
