@@ -104,7 +104,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    required(server,"Choisir un serveur de messagerie.");
    const d=mail(),domain=str(operation.domain,"Nom de domaine obligatoire.").toLowerCase();
    required(/^(?=.{4,253}$)[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain),"Nom de domaine invalide.");
-   required(!d.sources.some(m=>m.assetId===assetId)&&!d.receivers?.some(m=>m.assetId===assetId),"Un client ne peut pas être ce serveur.");
+   required(!d.sources.some(m=>m.assetId===assetId)&&!d.receivers?.some(m=>m.assetId===assetId)&&!d.outlookClients?.some(m=>m.assetId===assetId),"Un client ne peut pas être ce serveur.");
    let entry=d.servers.find(s=>s.assetId===assetId);
    if(!entry){entry={...endpoint,hostNames:[],scenario:{accounts:[],messages:[]}};d.servers.push(entry);}
    required(entry.portId===portId,"Interface du serveur déjà définie.");
@@ -141,15 +141,20 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    const smtpHost=str(operation.smtpHost,"Nom SMTP obligatoire."),incomingHost=protocol==="m365"?null:str(operation.incomingHost,"Nom entrant obligatoire.");
    const account={email,type:protocol,settings:protocol==="m365"?{username:email,password}:{incomingHost,incomingPort:protocol==="imap"?"993":"995",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:password,outgoingHost:smtpHost,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:password}};
    let entry=d.servers.find(s=>s.assetId===assetId);
-   required(!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId),"Un client ne peut pas être ce serveur.");
+   required(!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId)&&!d.outlookClients?.some(s=>s.assetId===assetId),"Un client ne peut pas être ce serveur.");
    if(entry){required(entry.portId===portId,"Interface du serveur déjà définie.");entry.scenario.accounts.push(account);if(!entry.hostNames.includes(smtpHost))entry.hostNames.push(smtpHost);}
    else{entry={...endpoint,hostNames:[smtpHost],scenario:{accounts:[account],messages:[]}};d.servers.push(entry);}
    const initial=createMailEngine(entry.scenario,modules.mail[assetId]).exportState();modules.mail[assetId]=initial;
    activate.push("smtp",protocol);break;
   }
+  case "mail.outlook.add":{
+   const d=mail();required(computer&&next.identity.machines.some(m=>m.assetId===assetId&&m.kind==="computer"),"Poste Identity Access requis.");
+   required(!d.servers.some(s=>s.assetId===assetId)&&!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId)&&!d.outlookClients?.some(s=>s.assetId===assetId),"Équipement déjà raccordé à la messagerie.");
+   (d.outlookClients??=[]).push(endpoint);break;
+  }
   case "mail.client.add":{
    const d=mail();
-   required(!d.servers.some(s=>s.assetId===assetId)&&!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId),"Équipement déjà raccordé à la messagerie.");
+   required(!d.servers.some(s=>s.assetId===assetId)&&!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId)&&!d.outlookClients?.some(s=>s.assetId===assetId),"Équipement déjà raccordé à la messagerie.");
    if(mfc){d.sources.push(endpoint);d.smtpConfig[assetId]=smtpBlank();modules.smtp[assetId]=smtpBlank();}
    else{
     required(computer&&next.identity.machines.some(m=>m.assetId===assetId&&m.kind==="computer"),"Poste Identity Access ou MFC requis.");

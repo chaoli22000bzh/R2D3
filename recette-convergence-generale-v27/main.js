@@ -109,9 +109,10 @@ async function start(mode="reference",raw){
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
  const options=root=>({root,assembly,commandId});
  const canLibrary=()=>permits("asset.library.create","registry");
- const applicationsFor=id=>{const definitions=bank.serviceDefinitions();return [
-  {id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},
-  ...(definitions.mail?.outlook&&definitions.mail.receivers?.some(m=>m.assetId===id)?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[])
+ const applicationsFor=id=>{const definitions=bank.serviceDefinitions(),identity=definitions.identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));return [
+  ...(identity?[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin}]:[]),
+  ...(identity&&definitions.mail?.outlook&&[...(definitions.mail.receivers??[]),...(definitions.mail.outlookClients??[])].some(m=>m.assetId===id)?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[]),
+  ...(definitions.cloud?.sources.some(m=>m.assetId===id)?[{id:"cloud",label:"Cloud",icon:"network",mount:args=>mountAssemblyCloudView({...args,mountIdentityLogin,fixedAssetId:id})}]:[])
  ];};
  const remoteCan=({action,assetId,type,command})=>[primaryActorId,administratorId].includes(actorId)&&permits("remote."+action,assetId)&&(!type||permits(type,command?.targetId??assetId));
  let view, userToOpen, activeUser, ticketNavigation;
@@ -303,7 +304,7 @@ async function start(mode="reference",raw){
       if(section.open&&!desktop){
        const definitions=bank.serviceDefinitions();
        const identityEnabled=!!definitions.identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
-       const applications=identityEnabled?applicationsFor(id):[];
+       const applications=applicationsFor(id);
        desktop=mountAssemblyDesktop({...options(surface),assetId:id,identityEnabled,remote:false,applications});
       }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
      };

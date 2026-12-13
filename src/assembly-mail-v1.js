@@ -12,7 +12,7 @@ const configKeys=["email","host","port","security","username","password"];
 export const validAssemblySmtpConfig=c=>exact(c,configKeys)&&configKeys.every(k=>text(c[k]));
 export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
  const fail=()=>{throw Error("Configuration ou sauvegarde de messagerie incompatible.");};
- if(!exact(definition,["servers","sources","smtpConfig",...(Object.hasOwn(definition??{},"receivers")?["receivers"]:[]),...(Object.hasOwn(definition??{},"outlook")?["outlook"]:[])])||!Array.isArray(definition.servers)||!Array.isArray(definition.sources))fail();
+ if(!exact(definition,["servers","sources","smtpConfig",...(Object.hasOwn(definition??{},"receivers")?["receivers"]:[]),...(Object.hasOwn(definition??{},"outlook")?["outlook"]:[]),...(Object.hasOwn(definition??{},"outlookClients")?["outlookClients"]:[])])||!Array.isArray(definition.servers)||!Array.isArray(definition.sources))fail();
  const outlookEnabled=definition.outlook===true;
  const servers=new Map(),sources=new Map(),aliases=new Map();
  const accountsFor=(server,state)=>[...server.scenario.accounts,...(state?.mailboxes??[])];
@@ -25,13 +25,18 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   if(!exact(s,["assetId","portId"])||!id(s.assetId)||!id(s.portId)||sources.has(s.assetId)||servers.has(s.assetId))fail();
   sources.set(s.assetId,s);
  }
- const receivers=new Map(),clients=new Map();
+ const receivers=new Map(),clients=new Map(),outlookClients=new Map();
  if(!Array.isArray(definition.receivers??[]))fail();
  for(const a of definition.receivers??[]){
   if(!exact(a,["assetId","portId","serverId","email"])||!id(a.assetId)||!id(a.portId)||!id(a.email)||receivers.has(a.assetId)||sources.has(a.assetId)||servers.has(a.assetId))fail();
   const server=servers.get(a.serverId),account=server&&accountsFor(server,savedMail?.[a.serverId]).find(x=>norm(x.email)===norm(a.email));
   if(!account||!["imap","pop3"].includes(account.type)||!id(account.settings.incomingHost))fail();
   receivers.set(a.assetId,{...a,account:{email:account.email,type:account.type,incomingHost:account.settings.incomingHost}});
+ }
+ if(!Array.isArray(definition.outlookClients??[]))fail();
+ for(const a of definition.outlookClients??[]){
+  if(!outlookEnabled||!exact(a,["assetId","portId"])||!id(a.assetId)||!id(a.portId)||receivers.has(a.assetId)||sources.has(a.assetId)||servers.has(a.assetId)||outlookClients.has(a.assetId))fail();
+  outlookClients.set(a.assetId,a);
  }
  const validateConfig=c=>{if(!exact(c,[...sources.keys()])||Object.values(c).some(v=>!validAssemblySmtpConfig(v)))fail();return copy(c);};
  validateConfig(definition.smtpConfig);
@@ -86,13 +91,14 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   const m=assembly.query({type:"network.projection"}).mapping.find(x=>x.assetId===end.assetId&&x.portId===end.portId);
   return m&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium);
  };
- function validate(){if([...sources.values(),...servers.values(),...receivers.values()].some(s=>!validMapping(s)))fail();}
+ function validate(){if([...sources.values(),...servers.values(),...receivers.values(),...outlookClients.values()].some(s=>!validMapping(s)))fail();}
  validate();
  function observation(receiver){
   const server=servers.get(receiver.serverId);
   const dns=assembly.query({type:"network.dns.resolve",targetId:receiver.assetId,portId:receiver.portId,name:receiver.account.incomingHost,recordType:"A"});
   if(dns.status!=="ok"||!dns.found||!dns.address)return {status:"unavailable",success:false,reason:"Résolution DNS impossible."};
-  return assembly.query({type:"network.ping",sourceId:receiver.assetId,sourcePortId:receiver.portId,targetId:server.assetId,targetPortId:server.portId,targetAddress:dns.address});
+  const result=assembly.query({type:"network.applicationReachability",sourceId:receiver.assetId,sourcePortId:receiver.portId,targetId:server.assetId,targetPortId:server.portId,targetAddress:dns.address,service:receiver.account.type});
+  return {status:result.status==="reachable"||result.status==="unreachable"?"ok":"unavailable",success:result.status==="reachable",reason:result.status==="reachable"?null:"Service de messagerie inaccessible."};
  }
  for(const [key,a] of receivers){
   // La projection locale du client historique n'est pas une deuxième autorité.
@@ -103,7 +109,7 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
  }
  function serverFor(email){return [...servers].find(([key,s])=>accountsFor(s,engines.get(key).getSnapshot()).some(a=>norm(a.email)===norm(email)));}
  function outlookAccess(assetId,account,direction){
-  const source=receivers.get(assetId),entry=serverFor(account?.email);if(!outlookEnabled||!source||!entry)return {success:false,code:"unknown_account",message:"Compte inconnu."};
+  const source=outlookClients.get(assetId)??receivers.get(assetId),entry=serverFor(account?.email);if(!outlookEnabled||!source||!entry)return {success:false,code:"unknown_account",message:"Compte inconnu."};
   const [key,server]=entry,reference=accountsFor(server,engines.get(key).getSnapshot()).find(a=>norm(a.email)===norm(account.email));
   if(reference.type!==account.type)return {success:false,code:"unknown_account",message:"Protocole incorrect."};
   const service=account.type==="m365"?"m365":direction==="incoming"?account.type:"smtp",host=account.type==="m365"?null:direction==="incoming"?account.incomingHost:account.outgoingHost;
@@ -133,6 +139,7 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
   outlookAccess,outlookOperation,
   outlookMessages(assetId,account){const access=outlookAccess(assetId,account,"incoming");if(!access.success)return access;const snapshot=engines.get(access.key).getSnapshot();if(snapshot.failures[account.type==="m365"?"m365Down":"incomingDown"])return {success:false,code:"service_unavailable"};const messages=snapshot.messages.filter(m=>norm(m.accountEmail)===norm(account.email));return {success:true,messages:messages.map(m=>({...m,id:access.key+":"+m.id,canonicalId:m.id,serverId:access.key}))};},
   receiverIds:()=>[...receivers.keys()],
+  outlookClientIds:()=>[...new Set([...receivers.keys(),...outlookClients.keys()])],
   serverOverview:key=>{const s=servers.get(key),e=engines.get(key);if(!s||!e)return null;return {domains:e.listDomains(),settings:e.listDomains().map(d=>e.getServerSettings(d)),accounts:accountsFor(s,e.getSnapshot()).map(({email,type})=>({email,type}))};},
   inbox(id){const a=receivers.get(id),client=clients.get(id);if(!a)return null;return {account:a.email,online:client.canRestore(a.email).success,messages:client.sync()};},
   markRead(id,messageId){return clients.get(id)?.markRead(messageId)??{success:false,code:"unknown_account",message:"Compte inconnu."};},
