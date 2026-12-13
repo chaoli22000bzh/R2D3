@@ -1,0 +1,156 @@
+import { catalog } from "./materials-catalog-v27.mjs";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const base =
+  process.env.CONVERGENCE_GENERALE_URL ?? "http://127.0.0.1:3000/recette-convergence-generale-v27/";
+const browser = await chromium.launch({
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+  args: ["--no-sandbox"],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [],
+    failures = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("requestfailed", (request) => failures.push(request.url()));
+  page.on("response", (response) => {
+    if (response.status() >= 400) failures.push(response.url());
+  });
+  const nav = (name) =>
+    page
+      .getByRole("navigation", { name: "Navigation principale" })
+      .getByRole("button", { name, exact: true })
+      .click();
+  const confirm = async (name) => {
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+  };
+  assert.equal((await page.goto(base)).status(), 200);
+  await page.getByRole("link", { name: "PC01", exact: true }).waitFor();
+  page.setDefaultTimeout(15000);
+  await nav("Sauvegardes");
+  await page.getByRole("button", { name: "Nouveau parc vide", exact: true }).click();
+  await confirm("Charger");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const link = (name) => page.getByRole("link", { name, exact: true });
+  const save = async () => {
+    await nav("Sauvegardes");
+    const download = page.waitForEvent("download");
+    await button("Exporter la sauvegarde").click();
+    return readFile(await (await download).path());
+  };
+  const empty = JSON.parse(await save());
+  assert.deepEqual(empty.assembly.modules.registry.assets, []);
+  await nav("Parc");
+  for (const [id, profile, type, , admin] of catalog) {
+    console.log(id, profile);
+    await page.getByRole("button", { name: /Nouvel équipement/ }).click();
+    await page.locator("[data-profile-id]").filter({ hasText: profile }).click();
+    await page.getByLabel("Nom", { exact: true }).filter({ visible: true }).fill(id);
+    if (type) await page.getByLabel("Type d’ordinateur").selectOption({ label: type });
+    await button("Créer").click();
+    await nav("Parc");
+    await link(id).click();
+    const control = button("Administration");
+    if (admin) {
+      if (await control.count()) {
+        await control.click();
+        const frame = page.locator(".r2-admin-window:visible");
+        if (id === "M06") await frame.locator('[data-tab="networks"]').click();
+        const text = await frame.innerText();
+        if (!admin.test(text)) failures.push([id, text.slice(0, 320)]);
+        if (["M21", "M22"].includes(id)) {
+          const toggle = frame.getByRole("button", { name: /^(Démarrer|Arrêter)$/ });
+          const old = await toggle.innerText();
+          await toggle.click();
+          await frame
+            .getByRole("button", { name: old === "Démarrer" ? "Arrêter" : "Démarrer", exact: true })
+            .waitFor();
+        }
+        if (id === "M14") {
+          assert.deepEqual(await frame.locator("[data-nc-tab]").allTextContents(), [
+            "Réseau",
+            "Caméra",
+            "Informations",
+            "Live",
+          ]);
+          await frame.locator('[data-nc-tab="live"]').click();
+          await frame.locator(".nc-live-panel").waitFor();
+        }
+        if (["M15", "M16", "M17"].includes(id)) {
+          const tabs = frame.locator(".mfc-tabs button,.r2-print-tabs button");
+          assert.deepEqual(
+            await tabs.allTextContents(),
+            id === "M17" ? ["Impression", "Scanner", "Journal"] : ["Impression", "Journal"],
+          );
+          for (const tab of await tabs.all()) await tab.click();
+        }
+        await frame.getByRole("button", { name: "Fermer l’administration" }).click();
+      } else failures.push(id + " administration absente");
+    }
+    if (id === "M07") {
+      await page.locator("summary").filter({ hasText: "Composants" }).click();
+      await page.locator('select[name="component-kind"]').selectOption("ram");
+      const section = page.locator("details").filter({ has: page.locator('select[name="component-kind"]') });
+      await section.locator('[name="quantite"]').fill("2");
+      await section.locator('[name="capaciteGo"]').fill("16");
+      await button("Ajouter le composant").click();
+      await button("Modifier le composant").waitFor();
+    }
+    if (type) {
+      assert.equal(await page.locator("summary").filter({ hasText: "Composants" }).count(), 1, id);
+      assert.equal(
+        await page.getByText("Bureau Windows", { exact: true }).count(),
+        ["M11", "M12"].includes(id) ? 0 : 1,
+        id,
+      );
+    }
+    await nav("Parc");
+  }
+  await nav("Bibliothèque de profils");
+  await button("+ Nouveau profil").click();
+  await page.getByLabel("Nouveau profil", { exact: true }).fill("Capteur local");
+  await button("Créer le profil").click();
+  await nav("Parc");
+  await page.getByRole("button", { name: /Nouvel équipement/ }).click();
+  await page.locator("[data-profile-id]").filter({ hasText: "Capteur local" }).click();
+  await page.getByLabel("Nom", { exact: true }).filter({ visible: true }).fill("M20");
+  await button("Créer").click();
+  await nav("Parc");
+  await link("M20").waitFor();
+  const data = await save();
+  const registry = (raw) => JSON.parse(raw).assembly.modules.registry;
+  for (const [id, , type] of catalog) {
+    const a = registry(data).assets.find((x) => x.name === id);
+    assert.ok(a?.ports.length, id);
+    if (type) assert.equal(a.values.type_ordinateur, type);
+    if (id === "M07") {
+      assert.equal(a.ramModules[0].quantite, 2);
+      assert.equal(a.ramModules[0].capaciteGo, 16);
+    }
+  }
+  await button("Nouveau parc vide").click();
+  await confirm("Charger");
+  await nav("Sauvegardes");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "materiels.json", mimeType: "application/json", buffer: data });
+  await confirm("Restaurer");
+  for (const [id] of catalog) await link(id).waitFor();
+  await link("M20").waitFor();
+  assert.deepEqual(registry(await save()), registry(data));
+  await nav("Architecture");
+  for (const view of ["Physique", "Géographique", "VLAN", "IPv4", "VPN"]) {
+    await button(view).click();
+    await page
+      .getByText(new RegExp("ArchirCore .*Vue " + view, "i"))
+      .first()
+      .waitFor();
+  }
+  assert.deepEqual([...errors, ...failures], []);
+} finally {
+  await browser.close();
+}
