@@ -353,6 +353,8 @@ try{
   await bkDialog.getByRole("textbox",{name:"Commande Windows"}).press("Enter");
   await bkDialog.getByRole("log").getByText(/192\.168\.30\.1 \(BK-RTR-Republique\)/).waitFor();
   assert.ok((await bkDialog.getByRole("log").innerText()).split("\n").length>=10);
+  await bkDialog.locator(".c2win-window [data-close]").click();
+  assert.equal(await bkDialog.locator(".c2win-window").count(),0);
   await bkDialog.locator('.c2win-icons button[data-app="ip-scanner"]').click();
   await bkDialog.getByRole("button",{name:"Analyser",exact:true}).waitFor();
   await bkDialog.getByRole("button",{name:"Fermer l’administration",exact:true}).click();
