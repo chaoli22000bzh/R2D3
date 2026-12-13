@@ -81,7 +81,9 @@ function validateRegistry(raw){
  }
  const profiles=new Set(s.profiles.map(p=>p.id));
  if(s.assets.some(a=>!profiles.has(a.profileId)))throw Error("Profil d'actif inconnu");
- return registry;
+ const operational=a=>a?.poweredOn===false?{...a,status:'Hors service'}:a;
+ return {...registry,getAdministrativeAsset:registry.getAsset,listAdministrativeAssets:registry.listAssets,
+  getAsset:id=>operational(registry.getAsset(id)),listAssets:()=>registry.listAssets().map(operational)};
 }
 // La restauration réseau conserve les identités MAC du registre et refuse
 // toute divergence. Les projections préproduction sans MAC ne sont plus migrées.
@@ -448,6 +450,26 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
    }
    case "identity.query":{
+    if(smb&&q.request?.type==="identity.machine"){
+     const m=definition.identity.machines.find(m=>m.assetId===q.request.machineId);
+     const mapped=m&&["computer","server"].includes(m.kind)&&projection.mapping.some(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));
+     return mapped&&registry.getAsset(m.assetId)?{success:true,data:{machine:{id:m.assetId,kind:m.kind}}}:{success:false,code:"machine_unknown"};
+    }
+    if(smb&&q.request?.type==="identity.administration"){
+     // Lecture seule des affectations natives et des groupes effectifs calculés
+     // par Identity Access. Pas de modification de la distribution épinglée.
+     // Même règle machine que adminFor du moteur Identity Access 1.0.0.
+     const {accountId,machineId}=q.request,state=smb.exportIdentity();
+     const account=state.accounts.find(a=>a.id===accountId),machine=query({type:"identity.query",request:{type:"identity.machine",machineId}});
+     if(!machine.success||!account)return {success:false,code:"identity_unknown"};
+     if(!account.enabled||account.locked||account.kind==="local"&&account.ownerId!==machineId)return {success:true,data:{allowed:false}};
+     const groups=smb.query({type:"identity.groups",accountId,machineId});
+     if(!groups.success)return {success:false,code:"identity_unknown"};
+     const principals=new Set([accountId,...groups.data.groupIds]);
+     const domainAdmin=account.kind==="domain"&&state.machineMemberships.some(m=>m.machineId===machineId&&m.joined)&&state.administratorAssignments.some(a=>a.scope==="domain"&&principals.has(a.principalId));
+     const machineAdmin=state.administratorAssignments.some(a=>a.scope==="machine"&&a.machineId===machineId&&principals.has(a.principalId));
+     return {success:true,data:{allowed:domainAdmin||machineAdmin}};
+    }
     if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
     if(q.request.type==="file.list"){
      if(!id(q.request.sessionId))return {status:"unavailable",code:"unsupported_query"};
@@ -488,7 +510,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "registry.snapshot":return {status:"ok",...getSnapshot()};
    case "place.list":return {status:"ok",places:registry.listPlaces()};
-   case "asset.list":return {status:"ok",assets:registry.listAssets()};
+   case "asset.list":return {status:"ok",assets:registry.listAdministrativeAssets()};
    case "warranty.list":return {status:"ok",types:registry.listWarrantyTypes()};
    case "profile.list":return {status:"ok",profiles:registry.listProfiles()};
    case "cable.list":return {status:"ok",cables:registry.listCables()};
@@ -517,6 +539,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.vpn.remote.status":return vpnEngine().status(q.clientId);
    case "network.vpn.remote.ping":return vpnEngine().remote(q);
    case "network.vpn.site.ping":return vpnEngine().site(q);
+   case "network.transportReachability":{
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
+    const valid=m=>m&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium);
+    if(!valid(source)||!valid(target))return {status:"unknown",success:false,reason:"Interfaces de transport explicites requises"};
+    if(source.administrativeStatus!=="En service"||target.administrativeStatus!=="En service")return {status:"ok",success:false,reason:"Équipement indisponible"};
+    const address=q.targetVpnAddress??q.targetAddress??serviceAddress(source,target)??assemblyInterfaceIp(registry,target)?.address;
+    if(!address)return {status:"ok",success:false,reason:"Destination IPv4 non attribuée"};
+    return addressedReach(source,target,address,{icmp:false});
+   }
+   case "asset.power":{
+    const a=registry.getAdministrativeAsset(q.targetId);
+    return a?{status:"ok",poweredOn:a.poweredOn!==false,available:a.poweredOn!==false&&a.status==="En service"}:{status:"unavailable",code:"not_found"};
+   }
    case "network.applicationReachability":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
@@ -607,7 +643,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return {status:"ok",interfaces:registry.listAssetNetworkInterfaces(q.targetId)};
    }
    case "asset.get":{
-    const asset=registry.getAsset(q.targetId);
+    const asset=registry.getAdministrativeAsset(q.targetId);
     return asset?{status:"ok",asset}:{status:"unavailable",code:"not_found"};
    }
    default:return {status:"unavailable",code:"unsupported_query"};
@@ -942,6 +978,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "asset.create":
     if(target!=="registry"||!id(p.profileId)||!obj(p.info)||typeof p.info.name!=="string")break;
     run=()=>registry.createAsset(p.profileId,p.info);break;
+   case "asset.power.set":
+    if(typeof p.poweredOn!=="boolean"||Object.keys(p).length!==1)break;
+    run=()=>registry.setAssetPower(target,p.poweredOn);break;
    case "asset.update":
     if(!obj(p.info))break;
     run=()=>registry.updateAsset(target,p.info);break;
@@ -1056,7 +1095,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(registryChanged){
      const next=printStateFor(registry,printCandidate??printState);
      for(const a of before.assets){
-      if(a.status==="En service"&&registry.getAsset(a.id)?.status!=="En service"&&own(next,a.id)){
+      if(a.status==="En service"&&a.poweredOn!==false&&registry.getAsset(a.id)?.status!=="En service"&&own(next,a.id)){
        const spool=printEngine(a.id,next[a.id]);spool.syncPrinterState();next[a.id]=spool.exportState();
       }
      }
@@ -1085,7 +1124,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       network=acquired.state;
       result={...result,configuration:acquired.configuration,dhcpStatus:acquired.dhcpStatus,lease:acquired.lease};
      }
-     if(["asset.create","asset.library.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
+     if(["asset.create","asset.library.create","asset.update","asset.power.set","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
       const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create"||c.type==="asset.library.create";
       network=acquireInternet(network,candidate,c.id,affected);
      }
