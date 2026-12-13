@@ -43,13 +43,13 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-nav{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;padding:.65rem;border:1px solid var(--parc-line);border-radius:.7rem;background:var(--parc-surface)}
 .parc-nav h3{margin:.65rem 0 .25rem;padding:.6rem .45rem .2rem;border-top:1px solid var(--parc-line);font-size:.77rem;letter-spacing:.045em;text-transform:uppercase;color:var(--parc-muted)}
 .parc-nav h3:first-child{margin:0;border:0;padding-top:.25rem}
-.parc-ui button,.parc-ui input,.parc-ui select{font:inherit;color:inherit;border:1px solid var(--parc-field-line);border-radius:.45rem;padding:.4rem .6rem;max-width:100%}
-.parc-ui input,.parc-ui select{background:var(--parc-field);color:var(--parc-field-text);min-width:0;min-height:2.15rem}
-.parc-ui button{background:var(--parc-surface-alt);cursor:pointer;display:inline-flex;gap:.4rem;align-items:center;justify-content:center;min-height:2.15rem}
-.parc-ui button:hover:not(:disabled),.parc-ui button[aria-pressed="true"]{background:var(--parc-active);color:var(--parc-accent)}
+.parc-ui button:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui input:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui select:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){font:inherit;color:inherit;border:1px solid var(--parc-field-line);border-radius:.45rem;padding:.4rem .6rem;max-width:100%}
+.parc-ui input:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui select:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){background:var(--parc-field);color:var(--parc-field-text);min-width:0;min-height:2.15rem}
+.parc-ui button:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){background:var(--parc-surface-alt);cursor:pointer;display:inline-flex;gap:.4rem;align-items:center;justify-content:center;min-height:2.15rem}
+.parc-ui button:hover:not(:disabled):not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui button[aria-pressed="true"]:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){background:var(--parc-active);color:var(--parc-accent)}
 .parc-ui .parc-nav button,.parc-nav button{width:100%;justify-content:flex-start;text-align:left;border-color:transparent;background:transparent;padding:.43rem .55rem;gap:.6rem}
 .parc-nav button[aria-pressed="true"]{background:var(--parc-active);color:var(--parc-accent);font-weight:700;border-color:var(--parc-line)}
-.parc-ui button:disabled,.parc-ui input:disabled,.parc-ui select:disabled{opacity:.65;cursor:default}
+.parc-ui button:disabled:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui input:disabled:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui select:disabled:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){opacity:.65;cursor:default}
 .parc-ui :focus-visible{outline:2px solid var(--parc-accent);outline-offset:2px}
 .parc-ui .parc-primary,.parc-ui .parc-primary:hover:not(:disabled){background:var(--parc-accent);border-color:var(--parc-accent);color:var(--parc-accent-text);font-weight:700}
 .parc-ui .parc-primary:hover:not(:disabled){filter:brightness(.93)}
@@ -119,7 +119,7 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
  .parc-nav h3{grid-column:1/-1}
  .parc-nav button{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:.86rem}
  .parc-toolbar>label{flex:1 1 9rem}
- .parc-ui button{min-height:2.5rem}
+ .parc-ui button:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){min-height:2.5rem}
  .parc-block{padding:.65rem}
  .parc-fields,.parc-block .parc-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.55rem}
  .parc-block .parc-field-wide{grid-column:1/-1}
@@ -248,8 +248,8 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui .parc-inventory-table td[data-column="name"]{min-width:8rem}
 
 /* V1.0.4 : ergonomie R2 commune, proportions issues du bandeau D3 V27. */
-.parc-ui input[type=number]{appearance:textfield;-moz-appearance:textfield}
-.parc-ui input[type=number]::-webkit-inner-spin-button,.parc-ui input[type=number]::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+.parc-ui input[type=number]:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){appearance:textfield;-moz-appearance:textfield}
+.parc-ui input[type=number]::-webkit-inner-spin-button:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)),.parc-ui input[type=number]::-webkit-outer-spin-button:not(:where(.c2win *, .ou-app *, .switch-admin *, .wifi-admin *, .netcam-admin *, .r2-print-admin *, .mfc-admin *, .identity-login *, .d3 *, .users-module *, .c2-editor *)){appearance:none;-webkit-appearance:none;margin:0}
 .parc-ui .r2-inline-fields,.parc-ui .r2-inline-actions,.parc-ui .r2-detail-header,.parc-ui .r2-table-filters{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.5rem 0;min-width:0}
 .parc-ui .r2-inline-fields label{flex:0 1 13rem;min-width:0;margin:0;max-width:100%}
 .parc-ui .r2-inline-fields input:not([type=checkbox]),.parc-ui .r2-inline-fields select{box-sizing:border-box;width:100%;max-width:100%}
