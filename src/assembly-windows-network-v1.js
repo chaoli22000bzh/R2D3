@@ -45,9 +45,26 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
  const fail=message=>({success:false,output:message});
  const applied=(type,params)=>assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params});
  const asset=assembly.query({type:"asset.get",targetId:assetId}).asset;
- if(!asset||asset.status!=="En service")return fail("Poste indisponible.");
+ if(!asset||asset.status!=="En service"||asset.poweredOn===false)return fail("Poste indisponible.");
  const ports=windowsArpInterfaces(assembly,assetId);
  if(words[0]==="ipconfig"&&(words.length===1||words.length===2&&words[1]==="/all"))return ipconfig(assembly,asset,words.length===2);
+ if(words.join(" ")==="ipconfig /displaydns"){
+  const lines=["Cache de résolution DNS de Windows"];
+  for(const p of ports){const cache=assembly.query({type:"network.dns.cache",targetId:assetId,portId:p.id});for(const e of cache.entries??[])lines.push("",e.name,"   TTL : "+(e.remainingTtl??e.ttl??"?"),...((e.records??[]).map(r=>"   "+r.type+" : "+r.value)),...(e.address?["   A : "+e.address]:[]));}
+  return {success:true,output:lines.join("\n")};
+ }
+ if(words.join(" ")==="ipconfig /flushdns"){
+  for(const p of ports){const r=applied("network.dns.flushCache",{portId:p.id});if(r.status!=="applied")return fail(r.message??r.code);}
+  return {success:true,output:"Cache de résolution DNS vidé."};
+ }
+ if(words[0]==="nslookup"&&words.length===2){
+  const addressed=ports.filter(p=>p.ipv4.address),source=addressed.find(p=>p.id===portId)??(!portId&&addressed.length===1?addressed[0]:null);
+  if(!source)return fail("Interface source indisponible.");
+  const name=words[1],r=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.id,name,recordType:"A"});
+  const lines=["Serveur : "+(source.ipv4.dns?.[0]??"Non configuré"),""];
+  if(r.status!=="ok"||!r.found)return fail(lines.join("\n")+(r.reason??r.message??"Nom introuvable : "+name));
+  return {success:true,output:[...lines,"Nom : "+name,...(r.address?["Adresse : "+r.address]:(r.records??[]).map(x=>x.type+" : "+x.value))].join("\n")};
+ }
  if(words.join(" ")==="arp -a"){
   const tables=[];
   for(const p of ports){
@@ -85,38 +102,34 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
   const output="Réponse de "+address+".";
   return {success:true,output:learned.status==="applied"?output:output+"\nCache ARP non actualisé : "+(learned.message??"prochain saut non confirmé.")};
  }
- return fail("Commande non prise en charge. Commandes disponibles : ipconfig, ipconfig /all, ping <IPv4>, arp -a, arp -d *.");
+ return fail("'"+line+"' n’est pas reconnu en tant que commande interne ou externe, un programme exécutable ou un fichier de commandes.");
 }
 export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId}){
- const doc=root.ownerDocument;
- const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const form=el("form"),iface=el("select"),input=el("input"),submit=el("button","Exécuter"),output=el("pre");
- const label=el("label","Interface source du ping ");label.append(iface);
- input.type="text";input.name="windows-network-command";input.placeholder="arp -a";input.autocomplete="off";input.spellcheck=false;input.setAttribute("aria-label","Commande Windows");
- submit.type="submit";iface.name="windows-network-interface";
- form.style.display="flex";form.style.flexWrap="wrap";form.style.gap=".5rem";
- input.style.flex="1 1 12rem";input.style.minWidth="0";
- output.style.overflowX="auto";output.style.whiteSpace="pre";output.style.fontFamily="monospace";
- output.style.maxHeight="24rem";output.style.overflowY="auto";output.setAttribute("role","log");
+ const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const form=el("form"),iface=el("select"),input=el("input"),output=el("pre"),consoleRoot=el("div");
+ const label=el("label","Interface source ");label.append(iface);
+ input.type="text";input.name="windows-network-command";input.autocomplete="off";input.spellcheck=false;input.setAttribute("aria-label","Commande Windows");
+ iface.name="windows-network-interface";output.setAttribute("role","log");
  const prompt="C:\\Users\\technicien>";
- output.textContent=prompt;
- form.append(input,submit);
- root.replaceChildren(el("p","Commandes : ipconfig /all, ping IPv4, arp -a, arp -d *"),label,form,output);
+ output.textContent="Microsoft Windows [version 10.0]\n\n";
+ consoleRoot.className="c2win-terminal";form.append(el("span",prompt),input);consoleRoot.append(output,form);root.replaceChildren(label,consoleRoot);
+ let history=[],cursor=0;
  function refresh(){
   const previous=iface.value,ports=windowsArpInterfaces(assembly,assetId).filter(p=>p.ipv4.address);
-  const options=ports.map(p=>{const o=el("option",p.name+" · "+p.ipv4.address);o.value=p.id;return o;});
-  if(ports.length!==1){const empty=el("option",ports.length?"Choisir une interface":"Aucune IPv4 attribuée");empty.value="";options.unshift(empty);}
-  iface.replaceChildren(...options);
-  if(ports.some(p=>p.id===previous))iface.value=previous;
-  else if(ports.length===1)iface.value=ports[0].id;
-  else iface.value="";
+  const options=ports.map(p=>new Option(p.name+" · "+p.ipv4.address,p.id));
+  if(ports.length!==1)options.unshift(new Option(ports.length?"Choisir une interface":"Aucune IPv4 attribuée",""));
+  iface.replaceChildren(...options);label.hidden=ports.length===1;
+  iface.value=ports.some(p=>p.id===previous)?previous:ports.length===1?ports[0].id:"";
  }
+ input.onkeydown=e=>{
+  if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();cursor=Math.max(0,Math.min(history.length,cursor+(e.key==="ArrowUp"?-1:1)));input.value=history[cursor]??"";}
+ };
  form.onsubmit=event=>{
-  event.preventDefault();
-  const command=input.value.trim();if(!command)return;
-  const r=executeWindowsNetworkCommand({assembly,assetId,portId:iface.value,commandId,command});
-  output.textContent+=command+"\n"+(r.output?r.output+"\n":"")+"\n"+prompt;
-  output.scrollTop=output.scrollHeight;input.value="";input.focus();
+  event.preventDefault();const command=input.value.trim();if(!command)return;
+  history.push(command);cursor=history.length;
+  if(command.toLowerCase()==="cls")output.textContent="";
+  else{const r=executeWindowsNetworkCommand({assembly,assetId,portId:iface.value,commandId,command});output.textContent+=prompt+command+"\n"+(r.output?r.output+"\n":"")+"\n";}
+  input.value="";input.focus();consoleRoot.scrollTop=consoleRoot.scrollHeight;
  };
  refresh();const unsubscribe=assembly.subscribe(refresh);
  return {destroy(){unsubscribe();form.onsubmit=null;root.replaceChildren();}};
