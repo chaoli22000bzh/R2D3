@@ -127,6 +127,7 @@ export function formatTypedNslookup({name,recordType="A",result,serverName=null}
   }
   for(const record of result.records??[]){
     if(type==="AAAA")lines.push(record.name+"   AAAA address = "+record.value);
+    else if(type==="CNAME")lines.push(record.name+"   canonical name = "+record.value);
     else if(type==="MX")lines.push(record.name+"   mail exchanger = "+record.priority+" "+record.value);
     else if(type==="TXT")lines.push(record.name+"   text = \""+record.value+"\"");
     else if(type==="PTR")lines.push(record.name+"   name = "+record.value);

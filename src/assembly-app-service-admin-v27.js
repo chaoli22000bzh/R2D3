@@ -30,10 +30,10 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
  function statusButton(section,port,service,label,operation){
   if(!port.value)return;
   const r=assembly.query({type:"network.applicationService",targetId:assetId,portId:port.value,service});
-  const enabled=r.enabled===true||r.status==="enabled"||r.status==="running"||r.status==="available";
+  const state=typeof r.enabled==="boolean"?(r.enabled?"Actif":"Arrêté"):({available:"Actif",unavailable:"Arrêté",unknown:"Non configuré",enabled:"Actif",running:"Actif"}[r.status]??"État indisponible");
   // Un état inconnu n'est pas assimilé à un service actif : deux commandes explicites.
   const row=el("div");row.className="park-fields";
-  row.append(el("strong",label),el("span",typeof r.enabled==="boolean"?(r.enabled?"Actif":"Arrêté"):(r.status??"État indisponible")),button("Démarrer",()=>execute({...operation,service,enabled:true},port.value)),button("Arrêter",()=>execute({...operation,service,enabled:false},port.value)));section.append(row);
+  row.append(el("strong",label),el("span",state),button("Démarrer",()=>execute({...operation,service,enabled:true},port.value)),button("Arrêter",()=>execute({...operation,service,enabled:false},port.value)));section.append(row);
  }
  function render(){
   if(disposed)return;container.replaceChildren();
@@ -51,7 +51,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
    identitySection.append(button("Activer SMB",()=>execute({type:"identity.smb.enable"},identityPort.value)));
   }
   const mailSection=section("Serveur de messagerie"),mailPort=portChoice(mail,mailSection),domainInput=input();
-  if(!defs.identity)mailSection.append(el("p","Raccorder d’abord Identity Access pour utiliser Outlook."));
+  if(!defs.identity)mailSection.append(el("p","Les postes devront être raccordés à Identity Access pour ouvrir Outlook."));
   actionForm(mailSection,[field("Nom de domaine",domainInput)],"Ajouter le domaine",()=>{activeDomain=domainInput.value.trim().toLowerCase();execute({type:"mail.domain.add",domain:activeDomain},mailPort.value);});
   const overview=assembly.query({type:"mail.server.overview",targetId:assetId});
   if(overview.status==="ok"){
@@ -67,7 +67,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
     });refreshDomain();mailSection.append(settings);
    }
    mailSection.append(table(["Boîtes créées","Accès entrant"],overview.accounts.map(a=>[a.email,a.type.toUpperCase()])));
-   for(const service of ["smtp","imap","pop3"])statusButton(mailSection,mailPort,service,service.toUpperCase(),{type:"mail.service.set"});
+   for(const service of ["smtp","imap","pop3",...(overview.accounts.some(a=>a.type==="m365")?["m365"]:[])])statusButton(mailSection,mailPort,service,service.toUpperCase(),{type:"mail.service.set"});
   }
   const cloudSection=section("Service Cloud"),cloudPort=portChoice(cloud,cloudSection),url=input(cloud?.service.url??"","url"),login=input(),secret=input("","password"),path=input("/Numerisations");
   url.readOnly=!!cloud;

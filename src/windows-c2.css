@@ -184,8 +184,8 @@ button.c2win-settingcard{border:1px solid #e0e0e0}.c2win-settingcard em{position
 .c2win .c2ico.command:before{content:">_"}
 [data-ctp-theme="dark"] .c2win{--ink:#e7eaf0;--line:#51545a;color:var(--ink)}
 [data-ctp-theme="dark"] .c2win-window.hosted,[data-ctp-theme="dark"] .c2win-window.hosted>header,[data-ctp-theme="dark"] .c2win-start,[data-ctp-theme="dark"] .c2win-search{background:#24272c;color:#e7eaf0;border-color:#51545a}
-[data-ctp-theme="dark"] .c2win-hosted :is(input,select,textarea,button):not(.c2win-terminal input){background:#30343b;color:#e7eaf0;border-color:#626873}
-[data-ctp-theme="dark"] .c2win-hosted :is(table,th,td,section,label,pre):not(.c2win-terminal pre){color:inherit;border-color:#626873}
+[data-ctp-theme="dark"] .c2win-hosted :is(input,select,textarea,button):not(.c2win-terminal input):not(:where(.ou-app *, .identity-admin-surface *, .identity-login *)){background:#30343b;color:#e7eaf0;border-color:#626873}
+[data-ctp-theme="dark"] .c2win-hosted :is(table,th,td,section,label,pre):not(.c2win-terminal pre):not(:where(.ou-app *, .identity-admin-surface *, .identity-login *)){color:inherit;border-color:#626873}
 [data-ctp-theme="dark"] .c2win-taskbar{background:#20252be8;color:#e7eaf0}
 @media(max-width:600px){.c2win .c2win-multi{left:0!important;top:0!important;width:100%!important;height:100%!important}.c2win-resize,.c2win-window-controls button[aria-label^="Ancrer"]{display:none}.c2win .c2win-hosted-task{max-width:76px;font-size:11px}.c2win-taskbar{justify-content:flex-start;overflow-x:auto;padding:0 3px;gap:4px}.c2win-taskbar time{display:none}.c2win .c2win-window-controls button{width:24px}}
 

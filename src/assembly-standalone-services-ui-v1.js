@@ -38,9 +38,11 @@ export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId
     function editor(record,index){
      const row=el("div");row.className="park-fields";
      const name=field("Nom",record?.name),type=el("select"),typeLabel=el("label","Type ");for(const t of ["A","AAAA","CNAME","MX","TXT","PTR"]){const option=el("option",t);option.value=t;type.append(option);}type.value=record?.type??"A";typeLabel.append(type);
-     const value=field("Valeur",record?.value),ttl=field("TTL (s)",record?.ttl??120,"number");
-     row.append(name.label,typeLabel,value.label,ttl.label,button(record?"Enregistrer":"Ajouter",()=>{
+     const value=field("Valeur",record?.value),ttl=field("TTL (s)",record?.ttl??120,"number"),priority=field("Priorité MX",record?.priority??10,"number");
+     priority.n.min="0";priority.n.max="65535";priority.n.step="1";priority.label.hidden=type.value!=="MX";type.onchange=()=>{priority.label.hidden=type.value!=="MX";};
+     row.append(name.label,typeLabel,value.label,ttl.label,priority.label,button(record?"Enregistrer":"Ajouter",()=>{
       const next={...record,name:name.n.value.trim(),type:type.value,value:value.n.value.trim(),ttl:Number(ttl.n.value)};
+      if(type.value==="MX")next.priority=Number(priority.n.value);else delete next.priority;
       setRecords(record?zone.records.map((r,i)=>i===index?next:r):[...zone.records,next]);
      }));
      if(record)row.append(button("Supprimer",async()=>{if(await confirmC2("Supprimer cet enregistrement ?",doc,"Supprimer"))setRecords(zone.records.filter((_,i)=>i!==index));}));
