@@ -1,4 +1,4 @@
-name: Recette Burger King V27 (exports natifs)
+name: Recette Burger King V27 (parcs acceptés)
 on:
   push:
     branches: ['recette/v27-burgerking-migration']
@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  exports:
-    if: github.ref == 'refs/heads/recette/v27-burgerking-migration'
+  native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,12 +21,51 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Exports natifs et restauration
-        run: node recette-burger-king-v27/generate.mjs "${RUNNER_TEMP}/burger-king"
-      - name: Deux sauvegardes natives
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49158569006
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: R2-10-BurgerKing
+          path: ${{ runner.temp }}/bk-accepted
+      - name: Recette native approfondie des exports acceptés
+        run: node recette-burger-king-v27/recette-native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-resultats"
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: recette-native-BK
+          path: ${{ runner.temp }}/bk-resultats
+          if-no-files-found: warn
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49158569006
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           name: R2-10-BurgerKing
-          path: ${{ runner.temp }}/burger-king/*.json
+          path: ${{ runner.temp }}/bk-accepted
+      - name: Installer Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Serveur statique
+        run: |
+          python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/bk-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/recette-burger-king-v27/ && exit 0; sleep 1; done
+          exit 1
+      - name: Recette Chromium clair et sombre
+        run: node recette-burger-king-v27/recette-chromium.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-chromium-BK
+          path: ${{ runner.temp }}/bk-ui
           if-no-files-found: warn
