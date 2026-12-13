@@ -292,6 +292,6 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  }
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {render,setAssetId(next){id=next;page="overview";ssidIndex=0;editingPatId=null;feedback="";ssidFeedback="";radioFeedback="";lan=copy(get().boxConfig.lan);wifi=copy(get().boxConfig.wifi);render();},
+ return {selectPort(portId){const a=get(),p=a.ports.find(p=>p.id===portId);if(!p)return false;page=p.type==="wifi"?"wifi":portId===a.boxConfig.ports.wanPortId?"wan":"lan";feedback="";render();return true;},render,setAssetId(next){id=next;page="overview";ssidIndex=0;editingPatId=null;feedback="";ssidFeedback="";radioFeedback="";lan=copy(get().boxConfig.lan);wifi=copy(get().boxConfig.wifi);render();},
   destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }

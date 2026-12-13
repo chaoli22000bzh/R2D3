@@ -35,7 +35,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
     })),
     ...outlets.map(o => ({
       id: o.id, name: o.name, kind: "Prise murale (" + o.location + ")",
-      placeId: null, unlocated: true,
+      placeId: o.placeId??null, unlocated: !o.placeId,
       ports: o.ports.flatMap(slot => [
         port(slot.front, slot.label + " avant"),
         port(slot.back, slot.label + " arrière")
@@ -64,7 +64,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
   });
   return {places: places.map(p => ({id:p.id, name:p.name})), selectedPlaceId,
     devices: visible, connections,
-    unlocatedOutlets: outlets.length > 0 && !!selectedPlaceId};
+    unlocatedOutlets: outlets.some(o=>!o.placeId) && !!selectedPlaceId};
 }
 
 export function renderCablingVisual(root, model, actions = {}) {

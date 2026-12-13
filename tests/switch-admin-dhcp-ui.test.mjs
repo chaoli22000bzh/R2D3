@@ -23,12 +23,13 @@ test("Interface DHCP L3 : disponibilité, deux DNS, exclusions, réservations et
   events.get("click")({target});
  };
  click("[data-page]",{page:"dhcp"});
- assert.match(root.innerHTML,/Serveur DHCP local/);
+ assert.match(root.innerHTML,/<h3>Serveur DHCP<\/h3>/);
  assert.match(root.innerHTML,/Aucune plage configurée/);
  assert.match(root.innerHTML,/Aucune plage : le serveur ne distribue pas de bail/);
  assert.doesNotMatch(root.innerHTML,/name="enabled"[^>]*disabled/);
  assert.doesNotMatch(root.innerHTML,/type="submit" disabled>Appliquer/);
  click("[data-dhcp-new]",{});
+ assert.match(root.innerHTML,/<option value="remote">Distante \(relais\)<\/option>/);
  for(const label of ["DNS 1","DNS 2","Exclusions","Réservations","Bail (heures)"])
   assert.ok(root.innerHTML.includes(label),label);
  assert.match(root.innerHTML,/Adresses que le serveur ne doit pas attribuer automatiquement/);
@@ -84,6 +85,13 @@ test("Interface DHCP L3 : disponibilité, deux DNS, exclusions, réservations et
   assert.equal(restored.pools.length,1);
   assert.equal(restored.pools[0].gateway,null);
   assert.deepEqual(restored.pools[0].dns,[]);
+  click("[data-dhcp-new]",{});
+  submit("dhcp-pool",{vlanNumber:"remote",start:"192.168.20.100",end:"192.168.20.120",prefix:"24",gateway:"192.168.20.1",dns1:"",dns2:"",leaseHours:"24",exclusions:"",reservations:""});
+  const cfg=getSwitchDhcpConfig(registry,sw.id);assert.equal(cfg.pools.length,2);
+  assert.equal(cfg.pools[1].scope,"remote");assert.equal(cfg.pools[1].vlanNumber,undefined);
+  assert.deepEqual(cfg.pools[0],restored.pools[0]);
+  assert.match(root.innerHTML,/Distante \(relais\)/);
+  assert.match(root.innerHTML,/<option value="remote" selected>/);
  } finally {globalThis.FormData=originalFormData;view.destroy();}
 });
 

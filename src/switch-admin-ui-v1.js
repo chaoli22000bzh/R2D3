@@ -95,20 +95,20 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
    if(!conf.pools.some(p=>p.id===selectedDhcpPoolId))selectedDhcpPoolId=conf.pools[0]?.id??null;
    const current=!newDhcpPool?conf.pools.find(p=>p.id===selectedDhcpPoolId):null;
    const editing=newDhcpPool||!!current;
-   content='<section class="admin-panel dhcp-panel"><div class="dhcp-status-row"><h3>Serveur DHCP local</h3>'+
+   content='<section class="admin-panel dhcp-panel"><div class="dhcp-status-row"><h3>Serveur DHCP</h3>'+
     '<form data-form="dhcp-service" class="dhcp-status-form"><label class="check-label"><input type="checkbox" name="enabled"'+(conf.enabled?' checked':'')+'>Activer le serveur</label>'+
     '<button class="primary" type="submit"'+'>Appliquer</button></form></div>'+
-    '<p class="dhcp-note">'+(conf.pools.length?'Service local du switch L3, distinct du relais IP Helper.':'Aucune plage : le serveur ne distribue pas de bail.')+'</p></section>'+
+    '<p class="dhcp-note">'+(conf.pools.length?'Étendues locales et distantes du switch L3, distinctes du relais IP Helper.':'Aucune plage : le serveur ne distribue pas de bail.')+'</p></section>'+
     '<section class="admin-panel dhcp-panel"><div class="dhcp-heading"><h3>Plages DHCP</h3>'+
     '<button type="button" class="dhcp-add" data-dhcp-new>+ Nouvelle plage</button></div>'+
     (conf.pools.length?table(["VLAN","Début","Fin","Préfixe","Bail"],conf.pools.map(p=>
       '<tr class="routing-data-row '+(!newDhcpPool&&p.id===selectedDhcpPoolId?'row-selected':'')+'" data-dhcp-pool="'+esc(p.id)+'">'+
-      '<td><button type="button" class="table-port" data-dhcp-pool="'+esc(p.id)+'" aria-pressed="'+(!newDhcpPool&&p.id===selectedDhcpPoolId)+'">'+esc(p.vlanNumber)+'</button></td>'+
+      '<td><button type="button" class="table-port" data-dhcp-pool="'+esc(p.id)+'" aria-pressed="'+(!newDhcpPool&&p.id===selectedDhcpPoolId)+'">'+esc(p.scope==="remote"?"Distante (relais)":p.vlanNumber)+'</button></td>'+
       '<td>'+esc(p.start)+'</td><td>'+esc(p.end)+'</td><td>/'+esc(p.prefix)+'</td><td>'+esc(Number((p.leaseSeconds/3600).toFixed(6)))+' h</td></tr>')):
       '<p class="dhcp-note">Aucune plage configurée.</p>')+'</section>'+
-    (editing?'<section class="admin-panel edit-panel dhcp-panel"><h3>'+(newDhcpPool?'Ajouter une plage':'Modifier la plage du VLAN '+esc(current.vlanNumber))+'</h3>'+
+    (editing?'<section class="admin-panel edit-panel dhcp-panel"><h3>'+(newDhcpPool?'Ajouter une plage':'Modifier la plage '+esc(current.scope==="remote"?"distante":"du VLAN "+current.vlanNumber))+'</h3>'+
      '<form data-form="dhcp-pool" class="dhcp-pool-form"><div class="dhcp-fields">'+
-     '<label class="dhcp-vlan">VLAN<select name="vlanNumber" required>'+opts(vlans.map(v=>[v.number,v.number+" · "+v.name]),current?.vlanNumber??vlans[0]?.number)+'</select></label>'+
+     '<label class="dhcp-vlan">VLAN<select name="vlanNumber" required>'+opts([...vlans.map(v=>[v.number,v.number+" · "+v.name]),["remote","Distante (relais)"]],current?.scope==="remote"?"remote":current?.vlanNumber??vlans[0]?.number)+'</select></label>'+
      '<label class="dhcp-ip">Première IPv4<input name="start" inputmode="decimal" required value="'+esc(current?.start??'')+'"></label>'+
      '<label class="dhcp-ip">Dernière IPv4<input name="end" inputmode="decimal" required value="'+esc(current?.end??'')+'"></label>'+
      '<label class="dhcp-prefix">Préfixe<input name="prefix" type="number" inputmode="numeric" min="1" max="30" required value="'+esc(current?.prefix??24)+'"></label>'+
@@ -268,7 +268,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
      report({success:false,message:"Renseigner DNS 1 avant DNS 2."});return;
     }
     const pool={id:newDhcpPool?"pool-"+number:previous?.id,
-     vlanNumber:Number(d.get("vlanNumber")),start:String(d.get("start")??"").trim(),
+     ...(d.get("vlanNumber")==="remote"?{scope:"remote"}:{vlanNumber:Number(d.get("vlanNumber"))}),start:String(d.get("start")??"").trim(),
      end:String(d.get("end")??"").trim(),prefix:Number(d.get("prefix")),
      gateway:String(d.get("gateway")??"").trim()||null,
      dns:[String(d.get("dns1")??"").trim(),String(d.get("dns2")??"").trim()].filter(Boolean),
@@ -325,6 +325,7 @@ export function mountSwitchAdmin({root,registry,assetId,requestManagementDhcp}){
  root.addEventListener("click",onClick);root.addEventListener("change",onChange);root.addEventListener("submit",onSubmit);
  render();
  return {
+  selectPort(portId){if(!get().ports.some(p=>p.id===portId&&["ethernet-rj45","ethernet-fibre"].includes(p.type)))return false;selectedPort=portId;page="ports";feedback="";render();return true;},
   refresh:render,
   setAssetId(nextId){id=nextId;page="overview";selectedPort=null;selectedVlanId=null;selectedRoutingVlan=null;selectedDhcpPoolId=null;newDhcpPool=false;feedback="";render();},
   destroy(){root.removeEventListener("click",onClick);root.removeEventListener("change",onChange);

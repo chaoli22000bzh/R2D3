@@ -1,16 +1,18 @@
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
-export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,assetActions=[]}){
- if(!root||!assembly||typeof commandId!=="function"||!["inventory","places"].includes(mode))throw Error("Vue de parc invalide");
+import {renderProfileHardware,groupEditor} from "./network-library-ui-v1.js";
+import {networkFamily} from "./network-library-v1.js";
+export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[],initialProfileId=null,embedded=false}){
+ if(!root||!assembly||typeof commandId!=="function"||!["inventory","places","profiles","warranties"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const label=(title,control)=>{const l=el("label",title+" ");l.append(control);return l;};
  const input=(name,value="")=>{const n=el("input");n.name=name;n.value=value;return n;};
  const select=(name,options,value)=>{const n=el("select");n.name=name;for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}if(options.some(([v])=>v===value))n.value=value;return n;};
  const btn=(title,action)=>{const b=el("button",title);b.type="button";b.addEventListener("click",action);return b;};
- const title=el("h2",mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
- root.replaceChildren(title,body,notice);
- let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection="",searchText="",sortKey="name",sortDirection=1,warrantyOpen=false;
+ const title=el("h2",mode==="warranties"?"Types de garantie":mode==="profiles"?"Profils du parc":mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
+ root.classList.add("r2-park-editor");root.replaceChildren(...(embedded?[]:[title]),notice,body);
+ let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection=initialProfileId??"",searchText="",sortKey="name",sortDirection=1,warrantyOpen=false,warrantyEdit=null,fieldEdit=null,profileAction=null;
  function act(type,targetId,params){
   const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
   notice.textContent=r.result?.message??r.message??r.code??"";
@@ -42,37 +44,56 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   detail.append(section);
  }
  function renderProfiles(profiles){
-  const section=el("details");section.append(el("summary","Profils d'équipements"));
-  section.open=!!profileSelection;
-  const newName=input("profile-new-name");
-  section.append(label("Nouveau profil",newName),btn("Créer le profil",()=>{
-   const r=act("profile.create","registry",{name:newName.value});
-   if(r.status==="applied"){profileSelection=r.result.profile.id;render();}
-  }));
-  const choice=select("profile-edit",[["","Choisir un profil"],...profiles.map(p=>[p.id,p.name])],profileSelection);
-  choice.onchange=()=>{profileSelection=choice.value;render();};section.append(label("Profil à modifier",choice));
+  const section=el("section");section.className="parc-block r2-profile-editor";
   const p=profiles.find(p=>p.id===profileSelection);
-  if(p){
-   const name=input("profile-name",p.name),copyName=input("profile-copy-name",p.name+" (copie)");
-   section.append(label("Nom du profil",name),btn("Renommer",()=>act("profile.rename",p.id,{name:name.value})),label("Nom de la copie",copyName),btn("Dupliquer",()=>{
-    const r=act("profile.duplicate",p.id,{name:copyName.value});if(r.status==="applied"){profileSelection=r.result.profile.id;render();}
-   }));
-   function fieldEditor(f,index){
-    const row=el("div");row.className="park-fields";
-    const title=input("field-label",f?.label??""),type=select("field-type",[["text","Texte"],["number","Nombre"],["boolean","Oui / Non"],["select","Liste"],["date","Date"]],f?.type??"text"),unit=input("field-unit",f?.unit??""),options=input("field-options",f?.options?.join(", ")??"");
-    const optionsLabel=label("Choix séparés par des virgules",options);optionsLabel.hidden=type.value!=="select";type.onchange=()=>{optionsLabel.hidden=type.value!=="select";};
-    row.append(label("Libellé",title),label("Type",type),label("Unité",unit),optionsLabel,btn(f?"Modifier le champ":"Ajouter le champ",()=>{
-     const patch={label:title.value,type:type.value,unit:unit.value,...(type.value==="select"?{options:options.value.split(",").map(x=>x.trim()).filter(Boolean)}:{})};
-     act(f?"profile.field.edit":"profile.field.add",p.id,f?{key:f.key,patch}:{field:patch});
-    }));
-    if(f){
-     const up=btn("Monter",()=>act("profile.field.move",p.id,{key:f.key,position:index-1})),down=btn("Descendre",()=>act("profile.field.move",p.id,{key:f.key,position:index+1}));up.disabled=index===0;down.disabled=index===p.fields.length-1;
-     row.append(up,down,btn("Supprimer le champ",async()=>{if(await confirmC2("Supprimer ce champ ?",root.ownerDocument,"Supprimer"))act("profile.field.remove",p.id,{key:f.key});}));
-    }
-    section.append(row);
-   }
-   p.fields.forEach(fieldEditor);fieldEditor(null);
+  if(!embedded){
+   const choice=select("profile-edit",[["","Choisir un profil"],...profiles.map(p=>[p.id,p.name])],profileSelection);
+   choice.onchange=()=>{profileSelection=choice.value;fieldEdit=null;profileAction=null;render();};section.append(label("Profil à modifier",choice));
   }
+  if(!p){
+   const newName=input("profile-new-name"),row=el("div");row.className="r2-inline-fields";
+   row.append(label("Nouveau profil",newName),btn("Créer le profil",()=>{
+    const r=act("profile.create","registry",{name:newName.value});
+    if(r.status==="applied"){profileSelection=r.result.profile.id;render();}
+   }));section.append(row);body.append(section);return;
+  }
+  const header=el("div");header.className="r2-inline-actions";header.append(el("h3",p.name==="Switch L2 administrable"?"Switch L2":p.name),
+   btn("Renommer",()=>{profileAction=profileAction==="rename"?null:"rename";render();}),
+   btn("Dupliquer",()=>{profileAction=profileAction==="duplicate"?null:"duplicate";render();}));section.append(header);
+  if(profileAction){
+   const row=el("div"),name=input("profile-name",profileAction==="duplicate"?p.name+" (copie)":p.name);row.className="r2-inline-fields";
+   row.append(label(profileAction==="duplicate"?"Nom de la copie":"Nom du profil",name),btn("Enregistrer",()=>{
+    const r=act(profileAction==="duplicate"?"profile.duplicate":"profile.rename",p.id,{name:name.value});
+    if(r.status==="applied"){if(profileAction==="duplicate")profileSelection=r.result.profile.id;profileAction=null;render();}
+   }),btn("Annuler",()=>{profileAction=null;render();}));section.append(row);
+  }
+  if(allowNetworkProfileEditing&&networkFamily(p)&&networkFamily(p)!=="box")renderProfileHardware({root:section,profile:p,perform:(op,params)=>{act("profile."+op,p.id,params);render();}});
+  else if(allowNetworkProfileEditing&&!networkFamily(p)){
+   const ports=el("section");ports.append(el("h3","Connectique du profil"));
+   for(const g of p.portGroups){const row=el("div");row.className="r2-inline-actions";row.append(el("span",g.type+" : "+g.prefix+" · "+g.count),btn("Retirer le groupe",async()=>{if(await confirmC2("Retirer ce groupe pour les futurs actifs ?",root.ownerDocument,"Retirer"))act("profile.port.remove",p.id,{groupId:g.id});}));ports.append(row);}
+   ports.append(groupEditor(group=>act("profile.port.add",p.id,{group})));section.append(ports);
+  }
+  const bar=el("div");bar.className="r2-inline-actions";bar.append(el("h3","Caractéristiques descriptives"),btn("+ Ajouter un champ",()=>{fieldEdit="new";render();}));section.append(bar);
+  const table=el("table"),head=el("thead"),tr=el("tr"),rows=el("tbody");table.className="r2-compact-table";
+  const types=[["text","Texte"],["number","Nombre"],["boolean","Oui / Non"],["select","Liste"],["date","Date"]];
+  for(const t of ["Libellé","Type","Unité","Actions"])tr.append(el("th",t));head.append(tr);table.append(head,rows);
+  for(const [index,f] of p.fields.entries()){
+   const row=el("tr"),actions=el("td"),up=btn("↑",()=>act("profile.field.move",p.id,{key:f.key,position:index-1})),down=btn("↓",()=>act("profile.field.move",p.id,{key:f.key,position:index+1}));
+   up.title="Monter";down.title="Descendre";up.disabled=index===0;down.disabled=index===p.fields.length-1;
+   actions.append(btn("Modifier",()=>{fieldEdit=f.key;render();}),up,down,btn("Supprimer",async()=>{if(await confirmC2("Supprimer ce champ ?",root.ownerDocument,"Supprimer")){fieldEdit=null;act("profile.field.remove",p.id,{key:f.key});}}));
+   row.append(el("td",f.label),el("td",types.find(x=>x[0]===f.type)?.[1]??f.type),el("td",f.unit??""),actions);rows.append(row);
+  }
+  if(p.fields.length)section.append(table);else section.append(el("p","Aucun champ descriptif."));
+  if(fieldEdit){
+   const f=p.fields.find(x=>x.key===fieldEdit),row=el("div");row.className="r2-inline-fields";
+   const title=input("field-label",f?.label??""),type=select("field-type",types,f?.type??"text"),unit=input("field-unit",f?.unit??""),options=input("field-options",f?.options?.join(", ")??"");
+   const optionsLabel=label("Choix séparés par des virgules",options);optionsLabel.hidden=type.value!=="select";type.onchange=()=>{optionsLabel.hidden=type.value!=="select";};
+   row.append(label("Libellé",title),label("Type",type),label("Unité",unit),optionsLabel,btn(f?"Modifier le champ":"Ajouter le champ",()=>{
+    const patch={label:title.value,type:type.value,unit:unit.value,...(type.value==="select"?{options:options.value.split(",").map(x=>x.trim()).filter(Boolean)}:{})};
+    const r=act(f?"profile.field.edit":"profile.field.add",p.id,f?{key:f.key,patch}:{field:patch});if(r.status==="applied"){fieldEdit=null;render();}
+   }),btn("Annuler",()=>{fieldEdit=null;render();}));section.append(row);
+  }
+  if(onSaveNetworkProfile&&networkFamily(p)&&networkFamily(p)!=="box")section.append(btn("Exporter ce profil vers la bibliothèque",()=>{try{onSaveNetworkProfile(p);notice.textContent="Profil enregistré dans la bibliothèque.";notice.dataset.success="true";}catch(e){notice.textContent=e.message;notice.dataset.success="false";}}));
   body.append(section);
  }
  function placePath(places,id){
@@ -159,19 +180,24 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   }));detail.append(section);
  }
  function renderWarrantyTypes(types){
-  const section=el("details");section.append(el("summary","Types de garantie"));section.open=warrantyOpen;section.addEventListener("toggle",()=>{if(section.isConnected)warrantyOpen=section.open;});
-  const name=input("warranty-new-name");
-  section.append(label("Nouveau type",name),btn("Ajouter un type",()=>act("warranty.create","registry",{name:name.value})));
+  const section=el("section");section.className="parc-block r2-warranties";
+  const bar=el("div");bar.className="r2-inline-actions";bar.append(btn("+ Nouveau type",()=>{warrantyEdit="new";render();}));section.append(bar);
+  const table=el("table"),head=el("thead"),tr=el("tr"),rows=el("tbody");table.className="r2-compact-table";tr.append(el("th","Libellé"),el("th","Actions"));head.append(tr);table.append(head,rows);
   for(const t of types){
-   const row=el("div"),name=input("warranty-name",t.name);row.className="park-fields";
-   row.append(label("Type de garantie",name),btn("Renommer",()=>act("warranty.rename",t.id,{name:name.value})),btn("Supprimer le type",async()=>{if(await confirmC2("Supprimer ce type de garantie ?",root.ownerDocument,"Supprimer"))act("warranty.remove",t.id,{});}));
-   section.append(row);
+   const row=el("tr"),actions=el("td");actions.append(btn("Modifier",()=>{warrantyEdit=t.id;render();}),btn("Supprimer",async()=>{if(await confirmC2("Supprimer ce type de garantie ?",root.ownerDocument,"Supprimer")){warrantyEdit=null;act("warranty.remove",t.id,{});}}));row.append(el("td",t.name),actions);rows.append(row);
+  }
+  if(types.length)section.append(table);else section.append(el("p","Aucun type de garantie."));
+  if(warrantyEdit){
+   const t=types.find(x=>x.id===warrantyEdit),name=input("warranty-name",t?.name??""),row=el("div");row.className="r2-inline-fields";
+   row.append(label(t?"Type de garantie":"Nouveau type",name),btn(t?"Renommer":"Ajouter un type",()=>{const r=act(t?"warranty.rename":"warranty.create",t?.id??"registry",{name:name.value});if(r.status==="applied"){warrantyEdit=null;render();}}),btn("Annuler",()=>{warrantyEdit=null;render();}));section.append(row);
   }
   body.append(section);
  }
  function render(){
   const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
   body.replaceChildren();
+  if(mode==="profiles"){renderProfiles(profiles);return;}
+  if(mode==="warranties"){warrantyOpen=true;renderWarrantyTypes(r.warrantyTypes??[]);return;}
   const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,placePath(places,p.id)])];
   if(mode==="inventory"){
    const name=input("new-name"),profile=select("new-profile",profiles.map(p=>[p.id,p.name]));
@@ -230,5 +256,5 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   body.append(detail);
  }
  const unsubscribe=assembly.subscribe(render);render();
- return {selectAsset(id){if(!assembly.getSnapshot().registry.assets.some(a=>a.id===id))return false;selection=id;placeFilter="";searchText="";componentId="";render();return true;},destroy(){unsubscribe();root.replaceChildren();}};
+ return {selectAsset(id){if(!assembly.getSnapshot().registry.assets.some(a=>a.id===id))return false;selection=id;placeFilter="";searchText="";componentId="";render();return true;},destroy(){unsubscribe();root.replaceChildren();root.classList.remove("r2-park-editor");}};
 }

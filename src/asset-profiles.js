@@ -254,7 +254,8 @@ function validAssetDhcpServer(asset,conf){
  const val=x=>validIPv4(x)?x.split(".").reduce((a,n)=>(a*256+Number(n))>>>0,0):null;
  for(const p of conf.pools){
   if(!p||typeof p.id!=="string"||!/^[a-zA-Z0-9_-]+$/.test(p.id)||
-   seen.has(p.id)||(asset.networkCapabilities.includes("ipv4-router")
+   seen.has(p.id)||(p.scope!==undefined&&p.scope!=="remote")||
+   (p.scope==="remote"?p.portId!==undefined||p.vlanNumber!==undefined||standaloneDhcp(asset.networkCapabilities):asset.networkCapabilities.includes("ipv4-router")
      ? typeof p.portId!=="string"||p.vlanNumber!==undefined||
        !asset.routerConfig?.interfaces?.[p.portId]||!["lan","dmz"].includes(asset.routerConfig.interfaces[p.portId].role)
      : asset.networkCapabilities.includes("inter-vlan-routing")
@@ -276,7 +277,7 @@ function validAssetDhcpServer(asset,conf){
      new Set(p.reservations.map(r=>r.mac.toUpperCase())).size!==p.reservations.length||
      new Set(p.reservations.map(r=>r.address)).size!==p.reservations.length)))
    return false;
-  if(asset.networkCapabilities.includes("ipv4-router")){
+  if(asset.networkCapabilities.includes("ipv4-router")&&p.scope!=="remote"){
     const iface=asset.routerConfig.interfaces[p.portId];
     if(iface.mode!=="static"||(p.gateway!=null&&iface.address!==p.gateway)||iface.prefix!==p.prefix||!sameNet(p.start,iface.address,p.prefix))return false;
   }
@@ -1286,6 +1287,29 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   p.portGroups.splice(i,1);s.revision++;
   return result(true,"port_group_removed","Groupe retiré du profil. Les ports des actifs existants restent inchangés.");
  }
+ // Atomic change of a model's integrated ports, never of installed assets.
+ function replaceProfilePortGroups(profileId,raw){
+  const p=getP(profileId);
+  if(!p)return result(false,"not_found","Profil introuvable.");
+  if(p.networkCapabilities.includes("box-internet"))return result(false,"composite_fixed","Ports matériels de la box figés.");
+  if(!Array.isArray(raw))return result(false,"invalid_port_group","Groupes de ports invalides.");
+  const groups=[],names=new Set(),ids=new Set();let nextId=s.nextPortGroup;
+  for(const entry of raw){
+   const g={type:entry?.type,prefix:trim(entry?.prefix),start:Number(entry?.start),count:Number(entry?.count),digits:Number(entry?.digits??2)};
+   if(!portGroupValid(g)||!Number.isInteger(g.digits)||g.digits<1||g.digits>5)return result(false,"invalid_port_group","Type, préfixe ou quantité de ports invalide.");
+   if(entry.id!==undefined&&(!p.portGroups.some(old=>old.id===entry.id&&old.type===g.type)||ids.has(entry.id)))return result(false,"invalid_port_group","Groupe de ports inconnu ou dupliqué.");
+   const group={id:entry.id??"portgroup-"+nextId++,...g};
+   for(const name of portNames(g)){if(names.has(name))return result(false,"port_name_exists","Un port porte déjà ce nom dans ce profil.");names.add(name);}
+   groups.push(group);ids.add(group.id);
+  }
+  const caps=p.networkCapabilities,ethernet=groups.filter(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type)).reduce((n,g)=>n+g.count,0);
+  if((caps.includes("ipv4-router")||caps.includes("ethernet-switching"))&&ethernet<2)return result(false,"capability_requires_ports","Deux ports Ethernet au minimum sont nécessaires.");
+  if(caps.includes("wifi-ap")&&(!ethernet||!groups.some(g=>g.type==="wifi")))return result(false,"wifi_requires_ports","Un point d’accès exige un port Wi-Fi et un port Ethernet.");
+  if((caps.includes("ip-helper")||caps.includes("dhcp-server")&&standaloneDhcp(caps))&&!ethernet)return result(false,"capability_requires_ports","Conserver une interface Ethernet.");
+  if(JSON.stringify(groups)===JSON.stringify(p.portGroups))return result(true,"unchanged","Ports inchangés.",{profile:clone(p)});
+  p.portGroups=groups;s.nextPortGroup=nextId;s.revision++;
+  return result(true,"profile_ports_updated","Ports du modèle enregistrés. Les équipements existants restent inchangés.",{profile:clone(p)});
+ }
  function buildPorts(groups,origin){
   return groups.flatMap(g=>portNames(g).map(name=>({
    id:"port-"+s.nextPort++,groupId:g.id,name,type:g.type,
@@ -1355,10 +1379,13 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   return {id:"slot-"+s.nextInfrastructurePort++,label,front:makeTermination("avant"),back:makeTermination("arrière")};
  }
  function createWallOutlet(raw={}){
-  const name=trim(raw.name),location=trim(raw.location);
+  const name=trim(raw.name),placeId=raw.placeId??null;
+  if(placeId!==null&&!s.places.some(p=>p.id===placeId))return result(false,"not_found","Lieu introuvable.");
+  const names=[],seen=new Set();let parent=placeId;while(parent&&!seen.has(parent)){seen.add(parent);const p=s.places.find(x=>x.id===parent);if(!p)break;names.unshift(p.name);parent=p.parentId;}
+  const location=placeId?names.join(" / "):trim(raw.location);
   if(!name||!location)return result(false,"invalid_infrastructure","Nom et lieu obligatoires.");
-  if(s.wallOutlets.some(p=>p.location===location&&p.name===name))return result(false,"duplicate_name","Cette prise existe déjà dans ce lieu.");
-  const outlet={id:"outlet-"+s.nextInfrastructure++,name,location,ports:[makeSlot(name)]};
+  if(s.wallOutlets.some(p=>(p.location===location||placeId!==null&&p.placeId===placeId)&&p.name===name))return result(false,"duplicate_name","Cette prise existe déjà dans ce lieu.");
+  const outlet={id:"outlet-"+s.nextInfrastructure++,name,location,...(placeId?{placeId}:{}),ports:[makeSlot(name)]};
   s.wallOutlets.push(outlet);s.revision++;
   return result(true,"outlet_created","Prise murale créée avec terminaison avant et arrière.",{outlet:clone(outlet)});
  }
@@ -1657,15 +1684,29 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    toEnds:terminalPoints(right).map(describe)
   });
  }
- function createAsset(profileId,info){
+ function createAsset(profileId,info,hardware=null){
   const p=getP(profileId);if(!p)return result(false,"not_found","Profil introuvable.");
   if(p.networkCapabilities.includes("box-internet"))
    return createBoxComposite(info?.name,profileId,info?.manufacturer);
   const name=trim(info?.name);if(!name)return result(false,"invalid_name","Nom de matériel obligatoire.");
   const status=info.status||"En service";
   if(!["En service","Hors service","En stock"].includes(status))return result(false,"invalid_status","Statut incorrect.");
-  const beforeAsset=s.nextAsset,beforePort=s.nextPort;
-  const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(p.portGroups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe:p.poe};
+  const beforeAsset=s.nextAsset,beforePort=s.nextPort,beforeGroup=s.nextPortGroup;
+  let groups=p.portGroups,poe=p.poe;
+  // La définition descriptive reste commune ; les ports intégrés et le PoE appartiennent à chaque actif.
+  if(hardware!==null){
+   if(!Array.isArray(hardware.portGroups)||typeof hardware.poe!=="boolean"||p.networkCapabilities.includes("wifi-ap")||hardware.poe&&!p.networkCapabilities.includes("ethernet-switching"))return result(false,"invalid_hardware","Composition matérielle incompatible.");
+   const names=new Set(),validated=[];
+   for(const raw of hardware.portGroups){
+    const g={type:raw?.type,prefix:trim(raw?.prefix),start:Number(raw?.start),count:Number(raw?.count),digits:Number(raw?.digits??2)};
+    if(!portGroupValid(g)||!Number.isInteger(g.digits)||g.digits<1||g.digits>5)return result(false,"invalid_port_group","Groupe de ports invalide.");
+    for(const n of portNames(g)){if(names.has(n))return result(false,"port_name_exists","Nom de port en double.");names.add(n);}
+    validated.push(g);
+   }
+   if((p.networkCapabilities.includes("ethernet-switching")||p.networkCapabilities.includes("ipv4-router"))&&validated.filter(g=>["ethernet-rj45","ethernet-fibre"].includes(g.type)).reduce((n,g)=>n+g.count,0)<2)return result(false,"capability_requires_ports","Deux ports Ethernet au minimum sont nécessaires.");
+   groups=validated.map(g=>p.portGroups.find(q=>["type","prefix","start","count","digits"].every(k=>q[k]===g[k]))??{...g,id:"portgroup-"+s.nextPortGroup++});poe=hardware.poe;
+  }
+  const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(groups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe};
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
   if(p.name==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
@@ -1686,7 +1727,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   if(a.networkCapabilities.includes("ipv4-router"))a.routerConfig=routerDefaults(a);
    if(a.networkCapabilities.includes("wifi-ap")){a.wifiConfig=wifiDefault(a);a.managementConfig??=managementDefault(a);}
    try{assignNewMacs(a,a.ports,{management:true});}catch(e){
-    s.nextAsset=beforeAsset;s.nextPort=beforePort;
+    s.nextAsset=beforeAsset;s.nextPort=beforePort;s.nextPortGroup=beforeGroup;
     return result(false,"mac_allocation_failed",e.message);
    }
    s.assets.push(a);s.revision++;return result(true,"asset_created","Matériel créé.",{asset:clone(a)});
@@ -2039,8 +2080,8 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   return clone(a.ports.filter(p=>p.type==="cellular"?a.cellularConfig?.[p.id]:clientNetworkTypes.includes(p.type)).map(p=>({
    ...p,ipv4:a.boxConfig&&(s.explicitInternet||a.boxConfig.wanDomain)&&a.boxConfig.mode==="router"&&p.id===a.boxConfig.ports.wanPortId&&a.boxConfig.wan.mode==="dhcp"?
     (a.boxConfig.wanDhcpLease?.address?{...blankDhcp(),...a.boxConfig.wanDhcpLease,status:"connected"}:blankDhcp()):
-    a.routerConfig?.interfaces?.[p.id]?.role==="wan"?
-    (a.routerConfig.interfaces[p.id].mode==="dhcp"?(a.interfaceIpv4?.[p.id]??blankDhcp()):a.routerConfig.interfaces[p.id]):
+    a.routerConfig?.interfaces?.[p.id]?
+    (a.routerConfig.interfaces[p.id].mode==="dhcp"?(a.interfaceIpv4?.[p.id]??blankDhcp()):a.routerConfig.interfaces[p.id].role==="wan"?a.routerConfig.interfaces[p.id]:(a.interfaceIpv4?.[p.id]??null)):
     a.interfaceIpv4?.[p.id]??(p.type==="cellular"?blankDhcp():null),clientWifi:p.type==="wifi"?(a.clientWifi?.[p.id]??null):null
   })));
  }
@@ -2127,7 +2168,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
  replenishInternet(Object.keys(internetPlug));
- return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnPortEpoch:(id,port)=>vpnPortEpochs.get(portEpochKey(id,port))??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,checkpointAssetRemoval,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
+ return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnPortEpoch:(id,port)=>vpnPortEpochs.get(portEpochKey(id,port))??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,replaceProfilePortGroups,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,checkpointAssetRemoval,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,
  usesExplicitInternet:()=>s.explicitInternet===true,getInternet,addInternetPort,removeInternetPort,internetReservedAddresses,setAssetCellular,syncBoxWanLease,listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 

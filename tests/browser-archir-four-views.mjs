@@ -115,6 +115,7 @@ try{
      assert.equal(await root.getByText("Extension",{exact:true}).count(),4);
      assert.equal(await root.getByText("Sans localisation",{exact:true}).count(),1);
      assert.equal(await root.locator("path[data-edge-id]").count(),0);
+     assert.equal(await root.locator(".archir-vpn-relation[data-vpn-state=active]").count(),3);
      await root.getByRole("button",{name:"Vue complète"}).click();
      assert.ok(await root.locator(".archir-geography [data-asset-id]").count()>0);
      const belgium=root.locator(".archir-geography > details").filter({has:page.getByText("Belgique",{exact:true})});

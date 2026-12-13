@@ -3,6 +3,7 @@ import {observeArchirIpv4} from "./archir-ipv4-v1.js";
 import {observeArchirEthernet} from "./archir-ethernet-v1.js";
 /* A1 : composition du parc, sans réimplémenter le registre métier. */
 import {restoreAssetRegistry} from "./asset-profiles.js?v=1.3.0";
+import {instantiateLibraryAsset,updateModelHardware} from "./network-library-v1.js";
 import {projectAssemblyNetwork,interfaceObjectId} from "./assembly-network-projection-v1.js?v=1.3.0";
 import {reconcileAssemblyNetwork} from "./assembly-network-reconcile-v1.js?v=1.3.0";
 import {createEngine,restoreEngine,ipv4ToInt} from "./r2d3-core.js?v=1.3.0";
@@ -99,7 +100,7 @@ function restoreAssemblyNetwork(projection,saved,registry,validate,newInternetOb
  const preWan=new Set(mapping.filter(m=>{
   const iface=registry.getAsset(m.assetId)?.routerConfig?.interfaces?.[m.portId];
   const old=saved.objectsById?.[m.objectId]?.config;
-  return iface?.role==="wan"&&iface.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
+  return iface?.mode==="dhcp"&&old&&!own(old,"ipv4")&&!own(old,"networkOptions");
  }).map(m=>m.objectId));
  if(!preFibre&&!preWan.size&&!newInternetObjects.size)return restoreEngine(next,saved).exportState();
  const previous={...prior,objects:prior.objects.map(o=>{
@@ -900,6 +901,36 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "profile.field.move":
     if(!id(p.key)||!Number.isInteger(p.position))break;
     run=()=>registry.moveField(target,p.key,p.position);break;
+   case "profile.hardware":
+    if(!Array.isArray(p.groups))break;
+    run=()=>updateModelHardware(registry,target,p);break;
+   case "profile.port.add":
+    if(!obj(p.group))break;
+    run=()=>registry.addPortGroup(target,p.group);break;
+   case "profile.port.remove":
+    if(!id(p.groupId))break;
+    run=()=>{
+     // Check the native removal and restoration contract before touching the live registry.
+     const preview=validateRegistry(registry.exportState()),r=preview.removePortGroup(target,p.groupId);
+     if(!r.success)return r;
+     try{validateRegistry(preview.exportState());}catch(e){return {success:false,code:"invalid_profile",message:e.message};}
+     return registry.removePortGroup(target,p.groupId);
+    };break;
+   case "profile.capability":
+    if(!id(p.capability)||typeof p.enabled!=="boolean")break;
+    run=()=>registry.setProfileNetworkCapability(target,p.capability,p.enabled);break;
+   case "profile.poe":
+    if(typeof p.enabled!=="boolean")break;
+    run=()=>registry.setProfilePoe(target,p.enabled);break;
+   case "asset.extension.add":
+    if(!obj(p.group))break;
+    run=()=>registry.addExtension(target,p.group);break;
+   case "asset.extension.remove":
+    if(!id(p.extensionId))break;
+    run=()=>registry.removeExtension(target,p.extensionId);break;
+   case "asset.library.create":
+    if(target!=="registry"||!obj(p.profile)||!obj(p.info))break;
+    run=()=>instantiateLibraryAsset(registry,p);break;
    case "place.create":
     if(target!=="registry"||typeof p.name!=="string"||(p.parentId!=null&&!id(p.parentId)))break;
     run=()=>registry.createPlace(p);break;
@@ -981,7 +1012,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!Array.isArray(p.connectors))break;
     run=()=>registry.updateCableConnectors(target,p.connectors);break;
    case "outlet.create":
-    if(target!=="registry"||typeof p.name!=="string"||typeof p.location!=="string")break;
+    if(target!=="registry"||typeof p.name!=="string"||(p.placeId!=null?!id(p.placeId):typeof p.location!=="string"))break;
     run=()=>registry.createWallOutlet(p);break;
    case "panel.create":
     if(target!=="registry"||typeof p.name!=="string"||!id(p.placeId))break;
@@ -1049,9 +1080,19 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       network=acquired.state;
       result={...result,configuration:acquired.configuration,dhcpStatus:acquired.dhcpStatus,lease:acquired.lease};
      }
-     if(["asset.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
-      const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create";
+     if(["asset.create","asset.library.create","asset.update","cable.connect","cable.attach","network.admin.configure","network.ipv4.set"].includes(c.type)){
+      const affected=c.type.startsWith("cable.")?()=>true:m=>m.assetId===target||c.type==="asset.create"||c.type==="asset.library.create";
       network=acquireInternet(network,candidate,c.id,affected);
+     }
+     // À la création, lancer une première demande réelle de gestion DHCP.
+     // Ne jamais réacquérir les baux des actifs déjà présents ou restaurés.
+     if(["asset.create","asset.library.create"].includes(c.type)&&result.asset?.status==="En service"){
+      const created=registry.getAsset(result.asset.id);
+      for(const m of candidate.mapping.filter(x=>x.assetId===created.id&&(x.medium==="management"||created.routerConfig?.interfaces?.[x.portId]?.mode==="dhcp"))){
+       if(network.objectsById[m.objectId]?.config.ipv4?.mode!=="dhcp"||network.objectsById[m.objectId].config.ipv4.address)continue;
+       const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:m.assetId,portId:m.portId,commandId:c.id+"/initial-dhcp/"+m.portId});
+       if(acquired.success)network=acquired.state;
+      }
      }
      // Répercuter seulement les états DHCP modifiés par la réconciliation.
      for(const m of candidate.mapping){
@@ -1072,6 +1113,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       }
      }
      validateDirectState(registry,candidate,network);
+     if(["asset.create","asset.library.create"].includes(c.type)&&result.asset)result={...result,asset:registry.getAsset(result.asset.id)};
      projection=candidate;
      if(smb&&(registryChanged||identityTransaction))smb.validate();
      if(cloud&&registryChanged)cloud.validate();

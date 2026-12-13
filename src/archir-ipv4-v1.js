@@ -116,7 +116,7 @@ export function observeArchirIpv4(registry,vpnLinks,physical){
  }
  for(const [key,observations] of pairs){
   const first=observations[0],active=observations.length===2&&observations.every(link=>link.active);
-  const state=active?"opérationnel":observations.some(link=>!link.enabled)?"désactivé":"configuré";
+  const state=active?"opérationnel":observations.some(link=>!link.enabled)?"désactivé":observations.length===2?"interrompu":"configuré";
   addAsset(assetById.get(first.sourceId));addAsset(assetById.get(first.targetId));
   addEdge(first.sourceId,first.targetId,"vpn","VPN site à site · "+state,key,{active,observations});
  }
@@ -136,13 +136,21 @@ export function observeArchirIpv4(registry,vpnLinks,physical){
 export function projectIpv4(assembly){
  return assembly.query({type:"archir.ipv4"});
 }
+// G09 : projection strictement logique, limitée aux observations VPN natives.
+export function projectVpn(assembly){
+ const ipv4=projectIpv4(assembly);
+ const edges=ipv4.edges.filter(e=>e.kind==="vpn");
+ const unresolved=ipv4.unresolved;
+ const endpoints=new Set([...edges.flatMap(e=>e.ends.map(p=>p.node)),...unresolved.map(e=>e.assetId)]);
+ return {nodes:ipv4.nodes.filter(n=>n.kind==="asset"&&endpoints.has(n.id)),edges,unresolved,internetAssetCount:0};
+}
 
 const layouts=new WeakMap();
 
-export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale}){
+export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale,vpnOnly=false}){
  const d=container.ownerDocument;
  const {nodes,edges}=model;
- if(!nodes.length&&!model.unresolved.length){container.textContent="Aucun réseau IPv4 ni équipement de routage à afficher.";return;}
+ if(!nodes.length&&!model.unresolved.length){container.textContent=vpnOnly?"Aucun tunnel VPN ni session VPN nomade dans ce parc.":"Aucun réseau IPv4 ni équipement de routage à afficher.";return;}
  let cached=layouts.get(model);
  if(!cached){
   const neighbor=new Map(nodes.map(n=>[n.id,[]]));
@@ -159,20 +167,20 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   }:n);
   const widths=new Map();
   for(const n of drawingNodes)widths.set(n.name,Math.max(widths.get(n.name)??0,measure(n.name),measure(n.profile??"")*.75));
-  const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups,internetAssetCount:model.internetAssetCount},{measure:name=>widths.get(name)});
+  const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups,internetAssetCount:model.internetAssetCount},{measure:name=>widths.get(name),...(vpnOnly?{strategy:"radial",spacious:true}:{})});
   cached={drawingNodes,geometry,byId:new Map(drawingNodes.map(n=>[n.id,n]))};
   layouts.set(model,cached);
  }
  const {drawingNodes,geometry,byId}=cached;
  const graph=svg("svg",{viewBox:"0 0 "+geometry.width+" "+geometry.height,width:geometry.width*scale,height:geometry.height*scale,
-  role:"group","aria-label":"Cartographie IPv4 du parc"});
+  role:"group","aria-label":vpnOnly?"Cartographie VPN du parc":"Cartographie IPv4 du parc"});
  graph.style.display="block";
  const links=new Map(edges.map(e=>[e.id,e]));
  for(const route of geometry.links){
   const edge=links.get(route.edge.id);
   const path=svg("path",{d:route.path,fill:"none",stroke:edge.kind==="vpn"?"#a855f7":"#7088a0","stroke-width":edge.kind==="vpn"?3:2,
    "data-ipv4-edge":edge.kind});
-  if(edge.kind==="vpn")path.setAttribute("stroke-dasharray",edge.active?"9 4":"2 5");
+  if(edge.kind==="vpn"){path.setAttribute("stroke-dasharray",edge.active?"9 4":"2 5");path.setAttribute("data-vpn-state",edge.active?"active":"inactive");if(vpnOnly)path.setAttribute("data-vpn-id",edge.id);}
   const title=svg("title");
   title.textContent=edge.label;
   path.append(title);graph.append(path);
@@ -184,22 +192,28 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
  }
  if(!edges.length&&!model.unresolved.length){container.replaceChildren(graph);return;}
  const notes=d.createElement("details"),title=d.createElement("summary"),list=d.createElement("ul");
- title.textContent=geometry.unrouted?.length?"Relations IPv4 · Tracé incomplet":"Relations IPv4 et état des VPN";
- notes.open=!!geometry.unrouted?.length||edges.some(e=>e.kind==="vpn")||!!model.unresolved.length;
+ title.textContent=vpnOnly?(geometry.unrouted?.length?"Tunnels VPN · Tracé incomplet":"Détail des tunnels VPN"):geometry.unrouted?.length?"Relations IPv4 · Tracé incomplet":"Relations IPv4 et état des VPN";
+ notes.open=vpnOnly||!!geometry.unrouted?.length||edges.some(e=>e.kind==="vpn")||!!model.unresolved.length;
+ if(vpnOnly)list.className="archir-vpn-details";
  for(const edge of edges){
   const row=d.createElement("li");
   row.textContent=edge.ends.map(({node})=>byId.get(node).name).join(" ↔ ")+" · "+edge.label;
-  for(const observation of edge.observations??[]){
+  if(vpnOnly){row.dataset.vpnState=edge.active?"active":"inactive";row.dataset.vpnId=edge.id;}
+  const observations=edge.observations??[];
+  const details=vpnOnly&&observations.length?d.createElement("details"):null;
+  if(details){const summary=d.createElement("summary");summary.textContent="Paramètres du tunnel";details.append(summary);row.append(details);}
+  for(const observation of observations){
    const detail=d.createElement("div");
    detail.textContent=observation.tunnelId?
     [assetName(observation.sourceId),observation.tunnelId,observation.localNetworks.map(n=>n.network+"/"+n.prefix).join(", ")+" → "+observation.remoteNetworks.map(n=>n.network+"/"+n.prefix).join(", "),"Métrique "+observation.metric,observation.reason].join(" · "):observation.reason;
-   row.append(detail);
+   (details??row).append(detail);
   }
   list.append(row);
  }
  for(const vpn of model.unresolved){
   const row=d.createElement("li");
   row.textContent=[assetName(vpn.assetId),"VPN site à site "+vpn.state,"Pair indéterminé",vpn.network,vpn.reason].filter(Boolean).join(" · ");
+  if(vpnOnly)row.dataset.vpnState="unresolved";
   list.append(row);
  }
  notes.append(title,list);
@@ -216,4 +230,10 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   }
   container.replaceChildren(legend,graph,notes);
  }else container.replaceChildren(graph,notes);
+ if(vpnOnly){
+  const summary=d.createElement("p");summary.className="archir-vpn-summary";
+  const active=edges.filter(e=>e.active).length;
+  summary.textContent=edges.length+" liaison"+(edges.length===1?"":"s")+" VPN · "+active+" opérationnelle"+(active===1?"":"s")+" · "+(edges.length-active)+" non opérationnelle"+(edges.length-active===1?"":"s")+(model.unresolved.length?" · "+model.unresolved.length+" configuration(s) à pair indéterminé":"");
+  container.prepend(summary);
+ }
 }
