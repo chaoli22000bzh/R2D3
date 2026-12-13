@@ -34,7 +34,7 @@ export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty
  const s=block("Caractéristiques matérielles");s.classList.add("netlib-section");
  const family=networkFamily(profile);
  if(!family)return {read:()=>null};
- if(["box","wifi"].includes(family)){fixedHardware(s,family,profile);root.append(s);return {read:()=>null};}
+ if(["box","wifi"].includes(family)){if(family!=="box"||!creationRow){fixedHardware(s,family,profile);root.append(s);}return {read:()=>null};}
  const groups=profile.portGroups.map(g=>({...g})),choices=modelPortChoices(profile);
  for(const type of ethTypes)if(!groups.some(g=>g.type===type))groups.push({type,prefix:defaultPrefix[type],start:1,count:0,digits:2});
  const switchFamily=family.startsWith("switch-"),poe=input("","checkbox");poe.checked=profile.poe;
@@ -123,7 +123,8 @@ export function mountNetworkAssetCreation({root,parc,profileId,onCreated,onCance
  const place=select([["","Sans lieu"],...places.map(x=>[x.id,path(x)])],"");
  const controls={name,manufacturer,model,serialNumber:serial,status,reservable};
  infoGrid.classList.add("r2-create-identity");for(const [key,title] of [["name","Nom"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["status","Statut"]])infoGrid.append(label(title,controls[key]));
- const second=el("div");second.className="r2-create-second";second.append(label("Lieu",place),label("Réservable",reservable));form.append(infoGrid,second);
+ const placeField=label("Lieu",place);placeField.classList.add("r2-create-place");
+ const second=el("div");second.className="r2-create-second";second.append(label("Réservable",reservable));form.append(infoGrid,placeField,second);
  const material=renderProfileHardware({root:form,profile:["box","wifi"].includes(networkFamily(p))?p:draftRegistry(p).profile,defer:true,onDirty,creationRow:second});
  const values=p.fields.map(f=>[f,fieldInput(f,null)]);
  if(values.length){const fields=row();for(const [f,n] of values)fields.append(label(f.label+(f.unit?" ("+f.unit+")":""),n));form.append(el("h3","Caractéristiques descriptives"),fields);}

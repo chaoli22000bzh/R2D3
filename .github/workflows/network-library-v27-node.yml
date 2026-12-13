@@ -6,6 +6,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'package.json'
+      - 'recette-bibliotheque-profils-v27/**'
       - '.github/workflows/network-library-v27-node.yml'
   workflow_dispatch:
 permissions:
@@ -18,7 +19,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Tests ciblés V1.0.5
+      - uses: actions/checkout@v4
+        with:
+          ref: ddc3ee9666fbc4e35ca5d49bf079b4e8be57c6ef
+          path: r2-10-reference
+          sparse-checkout: |
+            recette-r2-10-burger-king
+            recette-bibliotheque-profils-v27/v1.0.4
+            package.json
+      - name: Export réel du TP R2-10 et vérification de restauration
+        run: node tests/verify-network-library-import-v27.mjs r2-10-reference /tmp/parc-r2-10.json
+      - name: Tests ciblés V1.0.6
         run: node --test tests/network-library-v1.test.mjs tests/archir-four-views.test.mjs
       - name: Suite complète Node
         if: always()

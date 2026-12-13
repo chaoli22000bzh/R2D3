@@ -1,6 +1,6 @@
 import {confirmC2} from "../src/c2-modal-v1.js?v=1.0.0";
 import {createAssetRegistry} from "../src/asset-profiles.js";
-import {createAssembly} from "../src/assembly-v1.js";
+import {restoreLibraryPark} from "./park-restore.js";
 import {createParc} from "../src/parc-core-v1.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
 import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "../src/network-library-v1.js";
@@ -24,7 +24,7 @@ const can=()=>actor==="teacher";
 const assembly={query:q=>native.query(q),getSnapshot:()=>native.getSnapshot(),subscribe:fn=>native.subscribe(fn),dispatch:c=>can()?native.dispatch(c):{status:"rejected",code:"forbidden",message:"Action non autorisée."}};
 function start(saved){
  // Construct before replacing the current park, so invalid imports are non-destructive.
- const candidate=createAssembly({scenario,savedState:saved});
+ const candidate=restoreLibraryPark(scenario,saved);
  view?.destroy();native=candidate;mount();
 }
 function mount(){
@@ -36,8 +36,14 @@ function mount(){
   block.append(el("h3","Sauvegarde du parc"),el("p","La bibliothèque reste inchangée lors du changement de parc."));
   block.append(btn("Exporter le parc",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(native.exportState(),null,2)],{type:"application/json"})),a=el("a");a.href=url;a.download="parc-v27.json";a.click();URL.revokeObjectURL(url);}));
   const file=el("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Restaurer le parc");
-  file.onchange=async()=>{try{if(can()&&file.files[0]&&await confirmC2("Remplacer le parc actuel ?",root.ownerDocument,"Remplacer")){const raw=JSON.parse(await file.files[0].text());if(can())start(raw);}}catch(e){status.textContent=e.message;}finally{file.value="";}};
-  block.append(file,btn("Nouveau parc vide",async()=>{if(can()&&await confirmC2("Créer un parc vide ? La bibliothèque est conservée.",root.ownerDocument,"Créer"))start();}));root.append(block);return {destroy(){root.replaceChildren();}};
+  const feedback=el("p");feedback.className="r2-park-feedback";feedback.setAttribute("role","status");
+  file.onchange=async()=>{const selected=file.files[0];if(!can()||!selected)return;file.disabled=true;feedback.textContent="";
+   try{if(await confirmC2("Remplacer le parc actuel ?",root.ownerDocument,"Remplacer")&&can()){
+    const raw=JSON.parse(await selected.text());if(!can())return;start(raw);status.textContent="Parc restauré : "+selected.name;
+   }}catch(e){feedback.dataset.error="true";feedback.textContent="Import impossible : "+e.message+" Le parc actuel est conservé.";}
+   finally{file.value="";file.disabled=false;}
+  };
+  block.append(file,feedback,btn("Nouveau parc vide",async()=>{if(can()&&await confirmC2("Créer un parc vide ? La bibliothèque est conservée.",root.ownerDocument,"Créer"))start();}));root.append(block);return {destroy(){root.replaceChildren();}};
  }
  const views={
   "Bibliothèque de profils":({root,onOpen})=>mountNetworkLibrary({root,library,parc,onOpen,canEdit:can,mountLocalProfiles:(root,initialProfileId)=>mountParkView({...opts(root),mode:"profiles",initialProfileId,embedded:true,allowProfileEditing:true,allowNetworkProfileEditing:true,onSaveNetworkProfile:p=>{if(!parc.can("asset.library.create","registry"))throw Error("Action non autorisée.");const captured=captureNetworkProfile(p),existing=library.listProfiles().find(e=>!e.builtin&&e.profile.name===captured.name);library.putProfile(captured,existing?.id);}})}),
@@ -47,7 +53,7 @@ function mount(){
   "Types de garantie":({root})=>mountParkView({...opts(root),mode:"warranties"}),
   "Sauvegardes":savings
  };
- const available=name=>!["Ordinateurs","Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Câblage","Types de garantie"].includes(name)||can());
+ const available=name=>!["Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Câblage","Types de garantie"].includes(name)||can());
  view=mountParcView({root,parc,views,initial:"Parc",available,extraAdministration:["Types de garantie","Sauvegardes"],
  administration:{available:({asset:a})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig),mount:({root,id})=>{const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;}},
  technical:{mount:({root,id})=>{let h;return {selectPort(portId){if(!h)h=mountAssemblyNetwork({...opts(root),fixedAssetId:id,selectedOnly:true});return h.selectPort(portId);},destroy(){h?.destroy();root.replaceChildren();}};}}});

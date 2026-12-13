@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/network-library-v27-browser.yml'
       - 'tests/browser-network-library-v27.mjs'
+      - 'tests/verify-network-library-import-v27.mjs'
+      - 'recette-bibliotheque-profils-v27/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,10 +40,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          ref: ddc3ee9666fbc4e35ca5d49bf079b4e8be57c6ef
+          path: r2-10-reference
+          sparse-checkout: |
+            recette-r2-10-burger-king
+            recette-bibliotheque-profils-v27/v1.0.4
+            package.json
+      - name: Export réel du TP R2-10 et vérification de restauration
+        run: node tests/verify-network-library-import-v27.mjs r2-10-reference /tmp/parc-r2-10.json
       - run: |
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
-      - name: Servir la version candidate V1.0.5
+      - name: Servir la version candidate V1.0.6
         run: |
           python3 -m http.server 8766 --bind 127.0.0.1 > /tmp/network-library-v27-http.log 2>&1 &
           for i in $(seq 1 30); do
@@ -49,7 +61,8 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Chromium clair et sombre sur la candidate V1.0.5
+      - name: Chromium clair et sombre sur la candidate V1.0.6
         env:
+          R2D3_R210_EXPORT: /tmp/parc-r2-10.json
           NETWORK_LIBRARY_URL: http://127.0.0.1:8766/recette-bibliotheque-profils-v27/
         run: node tests/browser-network-library-v27.mjs

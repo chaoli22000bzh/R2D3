@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
+import {readFile} from "node:fs/promises";
 const {chromium}=createRequire(import.meta.url)("playwright");
 const base=process.env.NETWORK_LIBRARY_URL??"http://127.0.0.1:8766/recette-bibliotheque-profils-v27/";
 const browser=await chromium.launch();
@@ -8,7 +9,8 @@ try{
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
-  await page.getByText("V1.0.5",{exact:true}).waitFor();
+  await page.getByText("V1.0.6",{exact:true}).waitFor();
+  assert.match(await page.title(),/V1\.0\.6/);
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
@@ -67,6 +69,20 @@ try{
   assert.equal(await nav("Profils du parc").count(),0);
   async function finishCreation(name,customize){
    const form=surface.locator("form.netlib-editor");
+   // H01/H02 : Lieu occupe toute la largeur utile et les deux compteurs
+   // sont côte à côte quand ils existent, sans déborder du formulaire.
+   const layout=await form.evaluate(el=>{
+    const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+    const place=el.querySelector(".r2-create-place select"),identity=el.querySelector(".r2-create-identity"),second=el.querySelector(".r2-create-second");
+    const a=el.querySelector('[aria-label="Ports RJ45"]'),b=el.querySelector('[aria-label="Ports fibre (LC)"]');
+    const reserve=el.querySelector('[aria-label="Réservable"]'),poe=el.querySelector('[aria-label="PoE"]');
+    return {place:rect(place),identity:rect(identity),second:rect(second),a:a&&rect(a),b:b&&rect(b),reserve:rect(reserve),poe:poe&&rect(poe),width:el.clientWidth,scroll:el.scrollWidth};
+   });
+   assert.ok(Math.abs(layout.place.x-layout.identity.x)<3&&Math.abs(layout.place.w-layout.identity.w)<3,JSON.stringify(layout));
+   assert.ok(layout.place.y+layout.place.h<=layout.second.y+2,JSON.stringify(layout));
+   assert.ok(layout.scroll<=layout.width+2,JSON.stringify(layout));
+   if(layout.a&&layout.b&&layout.second.w>=240)assert.ok(Math.abs(layout.a.y-layout.b.y)<3,JSON.stringify(layout));
+   if(layout.a&&layout.second.w>=600){const center=r=>r.y+r.h/2;assert.ok(Math.abs(center(layout.a)-center(layout.reserve))<4,JSON.stringify(layout));if(layout.poe)assert.ok(Math.abs(center(layout.a)-center(layout.poe))<4,JSON.stringify(layout));}
    await form.getByLabel("Nom",{exact:true}).fill(name);
    if(customize)await customize(form);
    await form.getByRole("button",{name:"Créer",exact:true}).click();
@@ -200,7 +216,10 @@ try{
   await nav("Matériels réseau").click();const routerRow=surface.locator(".parc-inventory-table tbody tr").filter({has:page.getByRole("link",{name:"RTR",exact:true})});assert.equal((await routerRow.locator("[data-column=ipv4]").textContent()).match(/169\.254\.\d+\.\d+\/16/g)?.length,8,"Routeur personnalisé : une APIPA par interface, soit 6 RJ45 + 2 fibre");
   await createFromLibrary("box","BOX",async form=>{
    assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);
-   await form.getByText("4 ports RJ45 externes (LAN1 à LAN4)",{exact:true}).waitFor();
+   assert.equal(await form.getByText("Caractéristiques matérielles",{exact:true}).count(),0);
+   assert.equal(await form.getByText("4 ports RJ45 externes (LAN1 à LAN4)",{exact:true}).count(),0);
+   assert.equal(await form.getByText("1 interface radio",{exact:true}).count(),0);
+   assert.equal(await form.getByText("Composition matérielle fixe",{exact:false}).count(),0);
   });
   assert.equal(await surface.locator(".parc-ports tbody tr").count(),6);for(const n of ["LAN5","LAN6","RTLAN1","APETH1"])assert.equal(await surface.locator(".parc-ports").getByText(n,{exact:false}).count(),0);
   await consoleHas(["LAN et DHCP","Internet (WAN)","PAT entrant","Wi-Fi"]);
@@ -226,6 +245,22 @@ try{
   assert.equal(await surface.getByLabel("Modèle",{exact:true}).inputValue(),"Exemple");
   assert.equal(await surface.getByLabel("N° de série",{exact:true}).inputValue(),"SN-001");
   assert.equal(await surface.getByLabel("Réservable",{exact:true}).isChecked(),true);
+  const placeDetail=await surface.getByLabel("Lieu",{exact:true}).evaluate(el=>({width:el.getBoundingClientRect().width,grid:el.closest(".r2-identification").getBoundingClientRect().width}));
+  assert.ok(Math.abs(placeDetail.width-placeDetail.grid)<3,JSON.stringify(placeDetail));
+  await nav("Sauvegardes").click();
+  const restore=surface.getByLabel("Restaurer le parc",{exact:true});
+  await restore.setInputFiles({name:"invalide.json",mimeType:"application/json",buffer:Buffer.from("{}")});
+  await page.getByRole("dialog").getByRole("button",{name:"Remplacer",exact:true}).click();
+  await surface.getByText("Import impossible :",{exact:false}).waitFor();
+  await nav("Matériels réseau").click();await surface.getByRole("link",{name:"SW-PERSONNALISÉ",exact:true}).waitFor();
+  await nav("Sauvegardes").click();
+  const fixture=await readFile(process.env.R2D3_R210_EXPORT);
+  await surface.getByLabel("Restaurer le parc",{exact:true}).setInputFiles({name:"parc-r2-10.json",mimeType:"application/json",buffer:fixture});
+  await page.getByRole("dialog").getByRole("button",{name:"Remplacer",exact:true}).click();
+  await page.getByText("Parc restauré : parc-r2-10.json",{exact:true}).waitFor();
+  assert.equal(await surface.locator(".parc-inventory-table tbody tr").count(),9);
+  await nav("Ordinateurs").click();assert.equal(await surface.locator(".parc-inventory-table tbody tr").count(),3);
+  await nav("Matériels réseau").click();assert.equal(await surface.locator(".parc-inventory-table tbody tr").count(),6);
   await nav("Sauvegardes").click();
   await surface.getByRole("button",{name:"Nouveau parc vide",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Créer",exact:true}).click();
   await nav("Bibliothèque de profils").click();await surface.locator(".netlib-list-row").getByText("Switch L2 mixte",{exact:true}).waitFor();

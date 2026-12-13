@@ -322,14 +322,19 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui .r2-profile-tiles button small{font-size:.76rem;color:var(--parc-muted)}
 .parc-ui .r2-create-form{container-type:inline-size}
 .parc-ui .r2-create-identity{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}
-.parc-ui .r2-create-second{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem .85rem;margin:.5rem 0}
-.parc-ui .r2-create-second>label:first-child{flex:1 1 12rem;max-width:22rem}
-.parc-ui .r2-create-second>label select{width:100%}
-.parc-ui .r2-create-second .netlib-check{flex-direction:row;align-items:center;align-self:end;min-height:2.15rem}
-.parc-ui .r2-create-second .r2-create-hardware{display:flex;flex-wrap:wrap;gap:.5rem .85rem;margin:0;align-items:end}
-.parc-ui .r2-create-second .r2-create-hardware label:not(.netlib-check){flex:0 0 7rem}
-.parc-ui .r2-create-second .r2-create-hardware input[type=number]{width:6.5rem}
-.parc-ui .r2-create-form .netlib-section{margin:.45rem 0}
+/* H01/H02 : lieu sur une ligne entière, contrôles matériels sur une ligne commune. */
+.parc-ui .r2-create-form>.r2-create-place{width:100%;max-width:none;min-width:0;margin:0}
+.parc-ui .r2-create-place>select,.parc-ui .r2-identification .r2-place-wide>select{width:100%;max-width:none}
+.parc-ui .r2-create-second{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem .85rem;margin:0;min-width:0}
+.parc-ui .r2-create-second .netlib-check{flex:0 0 auto;flex-direction:row;align-items:center;align-self:flex-end;min-height:2.15rem;margin:0}
+.parc-ui .r2-create-second .r2-create-hardware{display:flex;flex:0 1 auto;flex-wrap:wrap;gap:.5rem .85rem;margin:0;align-items:flex-end;min-width:0;max-width:100%}
+.parc-ui .r2-create-second .r2-create-hardware label:not(.netlib-check){flex:0 0 7rem;max-width:100%}
+.parc-ui .r2-create-second .r2-create-hardware input[type=number]{width:6.5rem;max-width:100%;appearance:textfield;-moz-appearance:textfield}
+.parc-ui .r2-create-second input::-webkit-inner-spin-button,.parc-ui .r2-create-second input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.parc-ui .r2-create-form .netlib-section{margin:0}
+.parc-ui .r2-create-form .netlib-advanced{margin:0}
+.parc-ui .r2-park-feedback[data-error=true]{color:var(--parc-bad);font-weight:600}
+.parc-ui .r2-park-feedback:empty{display:none}
 .parc-ui .r2-create-form .netlib-section:has(>details)>h3{display:none}
 .parc-ui .r2-identification{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
 .parc-ui .r2-identification .r2-place-wide{grid-column:1/-1}
