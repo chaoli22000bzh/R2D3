@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyGeneralScenario } from "../src/general-profiles-v27.js";
@@ -363,12 +364,24 @@ test("M20 M23–M29 · bâtiment, brassage, profil libre, HTTP et rupture", () =
 });
 
 test("Fidélité des six feuilles natives et chargement par le banc", () => {
-  const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
-  const html = read("recette-convergence-generale-v27/index.html");
-  for (const family of ["box", "switch", "wifi", "netcam", "mfc", "printer"]) {
+  // Blobs Git du référentiel de thèmes autorisé, figé au commit
+  // 11c89056c855c3ace9d160024c75e9223885a5ce, et non de l'ancien banc d'accès distant.
+  const expected = {
+    box: "287128b55834c44848c09d4b51a2ed2e03def139",
+    switch: "f6a1cf7c227963893d260f2c73f88caeb71b2d19",
+    wifi: "ed3cabbc5456c1fdc3737526b4da320a984eaf8d",
+    netcam: "61c2b52f5fa723962d64ec02423ec51f82060e1c",
+    mfc: "45effd1b1b9e6b7c21e1131202578802faabc878",
+    printer: "4150bbef26c268e4df0e926939774d364778933c",
+  };
+  const read = (path) => readFileSync(new URL("../" + path, import.meta.url));
+  const html = read("recette-convergence-generale-v27/index.html").toString("utf8");
+  for (const [family, sha] of Object.entries(expected)) {
     const path = "src/" + family + "-admin-ui-v1.css";
     assert.ok(html.includes('href="../' + path), path);
-    assert.equal(read(path), read("recette-acces-distant-v27/v1.0.0/" + path), path);
+    const bytes = read(path);
+    const blob = createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+    assert.equal(blob, sha, path);
   }
 });
 

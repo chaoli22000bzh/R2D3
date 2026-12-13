@@ -307,6 +307,7 @@ try{
   const vpnUrl=new URL(base);vpnUrl.searchParams.set("recette","vpn");
   await vpnPage.goto(vpnUrl.href);
   await vpnPage.getByText("Parc de recette multi-VPN",{exact:true}).waitFor();
+  assert.equal(new URL(vpnPage.url()).searchParams.get("recette"),"vpn","Paramètre VPN conservé après navigation");
   const viewNav=vpnPage.getByRole("navigation",{name:"Vues ArchirCore"});
   assert.deepEqual(await viewNav.getByRole("button").allTextContents(),["Physique","Géographique","VLAN","IPv4","VPN"]);
   const gap=await viewNav.evaluate(el=>parseFloat(getComputedStyle(el).columnGap));
@@ -336,6 +337,7 @@ try{
   const bk=await context.newPage(),bkErrors=[];bk.on("pageerror",e=>bkErrors.push(e.message));
   const bkUrl=new URL(base);bkUrl.searchParams.set("recette","burger-king");await bk.goto(bkUrl.href);
   await bk.getByText("Parc Burger King après migration",{exact:true}).waitFor();
+  assert.equal(new URL(bk.url()).searchParams.get("recette"),"burger-king","Paramètre Burger King conservé après navigation");
   const bkSurface=bk.locator(".parc-main");
   assert.equal(await bkSurface.locator(".parc-inventory-table tbody tr").count(),18);
   for(const [site,n] of [["Saint-Gregoire",10],["Cesson",20],["Republique",30]]){

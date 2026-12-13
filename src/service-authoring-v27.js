@@ -238,8 +238,11 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
   next.identity.scenario={format:"identity-access-scenario",schemaVersion:1,state:emptyIdentity()};
   modules.identity??=emptyIdentity();modules.smb??={};
  }
- modules.scan??={};modules.print??={};
  saved.schemaVersion=next.mail?.outlook?9:next.cloud?8:next.mail?7:next.identity?6:saved.schemaVersion;
+ // Le schéma 4 ne contient pas de bloc scan. Seuls les schémas 5 et suivants
+ // l'autorisent ; conserver celui qui existe, notamment les journaux MFC.
+ if(saved.schemaVersion>=5)modules.scan??={};
+ modules.print??={};
  if(next.mail?.outlook)modules.outlook??={};
  if(activate.length||deactivate.length){
   // Le Core exige une véritable configuration IPv4, pas seulement un port projeté.
