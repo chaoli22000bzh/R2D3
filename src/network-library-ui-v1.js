@@ -34,7 +34,7 @@ export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty
  const s=block("Caractéristiques matérielles");s.classList.add("netlib-section");
  const family=networkFamily(profile);
  if(!family)return {read:()=>null};
- if(["box","wifi"].includes(family)){if(family!=="box"||!creationRow){fixedHardware(s,family,profile);root.append(s);}return {read:()=>null};}
+ if(["box","wifi"].includes(family)){if(!creationRow){fixedHardware(s,family,profile);root.append(s);}return {read:()=>null};}
  const groups=profile.portGroups.map(g=>({...g})),choices=modelPortChoices(profile);
  for(const type of ethTypes)if(!groups.some(g=>g.type===type))groups.push({type,prefix:defaultPrefix[type],start:1,count:0,digits:2});
  const switchFamily=family.startsWith("switch-"),poe=input("","checkbox");poe.checked=profile.poe;

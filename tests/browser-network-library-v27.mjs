@@ -9,8 +9,8 @@ try{
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
-  await page.getByText("V1.0.6",{exact:true}).waitFor();
-  assert.match(await page.title(),/V1\.0\.6/);
+  await page.getByText("V1.0.7",{exact:true}).waitFor();
+  assert.match(await page.title(),/V1\.0\.7/);
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
@@ -224,7 +224,10 @@ try{
   assert.equal(await surface.locator(".parc-ports tbody tr").count(),6);for(const n of ["LAN5","LAN6","RTLAN1","APETH1"])assert.equal(await surface.locator(".parc-ports").getByText(n,{exact:false}).count(),0);
   await consoleHas(["LAN et DHCP","Internet (WAN)","PAT entrant","Wi-Fi"]);
   await create("Borne fixe · Bibliothèque","AP",async form=>{
-   await form.getByText("1 port RJ45",{exact:true}).waitFor();
+   assert.equal(await form.getByText("Caractéristiques matérielles",{exact:true}).count(),0);
+   assert.equal(await form.getByText("1 port RJ45",{exact:true}).count(),0);
+   assert.equal(await form.getByText("1 interface radio",{exact:true}).count(),0);
+   assert.equal(await form.getByText("Composition matérielle fixe",{exact:false}).count(),0);
    assert.equal(await form.locator('input[type="number"]').count(),0);
   });
   await surface.getByText("ETH01",{exact:true}).waitFor();
