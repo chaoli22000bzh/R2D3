@@ -41,7 +41,11 @@
  .switch-admin.v4.box-admin .box-port{min-width:56px}
 }
 @media(prefers-color-scheme:dark){
- .switch-admin.v4.box-admin .box-actions button{color:var(--ink);border-color:var(--line)}
- .switch-admin.v4.box-admin .box-feedback{background:#214d43;color:#e6eff6;border-color:#4bbf94}
- .switch-admin.v4.box-admin .box-feedback.error{background:#4e3036;color:#ffd8d8;border-color:#ef7474}
+:where(html:not([data-ctp-theme])) .switch-admin.v4.box-admin .box-actions button{color:var(--ink);border-color:var(--line)}
+:where(html:not([data-ctp-theme])) .switch-admin.v4.box-admin .box-feedback{background:#214d43;color:#e6eff6;border-color:#4bbf94}
+:where(html:not([data-ctp-theme])) .switch-admin.v4.box-admin .box-feedback.error{background:#4e3036;color:#ffd8d8;border-color:#ef7474}
 }
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4.box-admin .box-actions button{color:var(--ink);border-color:var(--line)}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4.box-admin .box-feedback{background:#214d43;color:#e6eff6;border-color:#4bbf94}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4.box-admin .box-feedback.error{background:#4e3036;color:#ffd8d8;border-color:#ef7474}
+
