@@ -23,7 +23,7 @@ test("Parc général : matériel, infrastructure et moteurs historiques dans un 
  assert.ok(a.query({type:"infrastructure.list"}).outlets.length);
  assert.equal(a.query({type:"print.status",targetId:byName(a,"IMP-MONO01").id}).status,"ok");
  const pc=byName(a,"PC01");
- assert.ok(pc.processors.length);assert.ok(pc.ramModules?.length||pc.ram?.length||pc.memoryModules?.length||pc.memories?.length||pc.values);
+ assert.ok(pc.processors.length);assert.equal(pc.ramModules.length,1);assert.equal(pc.ramModules[0].quantite,2);assert.equal(pc.ramModules[0].capaciteGo,8);
  assert.ok(a.query({type:"storage.layout",targetId:pc.id}).supports.length);
  const target=byName(a,"IMP-COULEUR01");
  const sourcePortId=pc.ports.find(x=>x.type==="ethernet-rj45").id,targetPortId=target.ports.find(x=>x.type==="ethernet-rj45").id;
