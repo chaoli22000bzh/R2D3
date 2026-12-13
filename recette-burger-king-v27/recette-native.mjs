@@ -31,7 +31,14 @@ const win=(b,a,command)=>executeWindowsNetworkCommand({assembly:b.assembly,asset
 const ping=(b,a,addr,expected=true)=>{const r=win(b,a,"ping "+addr);assert.equal(r.success,expected,r.output);return r.output;};
 const dns=(b,a,name,address)=>{const r=b.assembly.query({type:"network.dns.resolve",targetId:a.id,portId:eth(a),name,recordType:"A"});assert.equal(r.address,address,JSON.stringify(r));return r.address;};
 const transport=(b,a,t,service)=>{const r=b.assembly.query({type:"network.applicationReachability",sourceId:a.id,sourcePortId:eth(a),targetId:t.id,targetPortId:eth(t),service});assert.equal(r.status,"reachable",JSON.stringify(r));return r.status;};
-const print=(b,a,t,document)=>send(b,"print.submit",t.id,{sourceAssetId:a.id,sourcePortId:eth(a),targetPortId:eth(t),document,pages:1});
+const print=(b,a,t,document)=>{
+ const r=send(b,"print.submit",t.id,{sourceAssetId:a.id,sourcePortId:eth(a),targetPortId:eth(t),document,pages:1});
+ assert.equal(r.job.status,"en_attente");
+ const first=send(b,"print.advance",t.id);assert.equal(first.job.status,"en_cours");
+ const second=send(b,"print.advance",t.id);assert.equal(second.job.status,"imprime");
+ assert.equal(b.assembly.query({type:"print.jobs",targetId:t.id}).jobs.find(j=>j.id===r.job.id).status,"imprime");
+ return {id:r.job.id,document,status:second.job.status};
+};
 const box=(b,s)=>get(b,"BK-LIVEBOX-"+s.suffix),pc=(b,s)=>get(b,"BK-PC-"+s.suffix),srv=(b,s)=>get(b,"BK-SRV-"+s.suffix),printer=(b,s)=>get(b,(s.n===30?"BK-MFC-":"BK-IMP-")+s.suffix);
 const router=(b,s)=>get(b,"BK-RTR-"+s.suffix),nomad=b=>get(b,"BK-PC-Dirigeant");
 const conn=(b,password="BK-recette")=>raw(b,"network.vpn.remote.connect",nomad(b).id,{routerId:router(b,sites[2]).id,clientPortId:eth(nomad(b)),serverAddress:"94.81.22.5",protocol:"udp",port:1194,username:"dirigeant",password});
@@ -66,7 +73,7 @@ await record("VN-03 ping et DNS trois sites",()=>{const b=load(after);ping(b,nom
 await record("VN-04 impression distante",()=>{const b=load(after);assert.equal(conn(b).status,"applied");return print(b,nomad(b),printer(b,sites[2]),"dirigeant.pdf");});
 await record("VN-05 déconnexion reconnexion restauration",()=>{const b=load(after);assert.equal(conn(b).status,"applied");const saved=b.exportState();send(b,"network.vpn.remote.disconnect",nomad(b).id);assert.equal(status(b).connected,false);ping(b,nomad(b),"192.168.30.10",false);assert.equal(conn(b).status,"applied");assert.equal(status(b).connected,true);const restored=load(saved);assert.equal(status(restored).connected,false);assert.equal(projectVpn(restored.assembly).edges.length,3);});
 await record("MAIL-01 échange Outlook intersites",()=>{const b=load(after),a=pc(b,sites[0]),t=pc(b,sites[1]),s1=open(b,a),s2=open(b,t);const account=configureMail(b,a,s1,sites[0].mail);configureMail(b,t,s2,sites[1].mail);send(b,"outlook.operation",a.id,{sessionId:s1,account,operation:"send",data:{to:sites[1].mail,subject:"Recette BK",body:"Test intersites"}});assert.ok(messages(b,t,s2,sites[1].mail).some(m=>m.subject==="Recette BK"));close(b,s1);close(b,s2);return "Message reçu";});
-await record("MAIL-02 Outlook nomade",()=>{const b=load(after),a=nomad(b);assert.equal(conn(b).status,"applied");const sid=open(b,a),account=configureMail(b,a,sid,"dirigeant@bk.test");send(b,"outlook.operation",a.id,{sessionId:sid,account,operation:"send",data:{to:sites[2].mail,subject:"VPN dirigeant",body:"Test"}});const t=pc(b,sites[2]),ts=open(b,t);assert.ok(messages(b,t,ts,sites[2].mail).some(m=>m.subject==="VPN dirigeant"));return "Message reçu";});
+await record("MAIL-02 Outlook nomade",()=>{const b=load(after),a=nomad(b);assert.equal(conn(b).status,"applied");const sid=open(b,a),account=configureMail(b,a,sid,"dirigeant@bk.test");send(b,"outlook.operation",a.id,{sessionId:sid,account,operation:"send",data:{to:sites[2].mail,subject:"VPN dirigeant",body:"Test"}});const t=pc(b,sites[2]),ts=open(b,t);assert.ok(messages(b,t,ts,sites[2].mail).some(m=>m.subject==="VPN dirigeant"));const reply=configureMail(b,t,ts,sites[2].mail);send(b,"outlook.operation",t.id,{sessionId:ts,account:reply,operation:"send",data:{to:"dirigeant@bk.test",subject:"Réponse VPN",body:"Reçu"}});assert.ok(messages(b,a,sid,"dirigeant@bk.test").some(m=>m.subject==="Réponse VPN"));return "Envoi et retour reçus";});
 await record("SCAN-01 SMTP MFC",()=>{const b=load(after),a=printer(b,sites[2]),t=pc(b,sites[2]),sid=open(b,t);send(b,"scan.submit",a.id,{destination:"smtp",document:"recette.pdf",to:sites[2].mail});assert.ok(messages(b,t,sid,sites[2].mail).some(m=>m.attachments?.some(f=>f.name==="recette.pdf")));return "Pièce jointe reçue";});
 await record("SCAN-02 USB MFC",()=>{const b=load(before),a=printer(b,sites[2]),t=pc(b,sites[2]);send(b,"storage.usb.mount",a.id,{spaceId:"usb-1",portId:a.ports.find(p=>p.type==="usb-a").id});send(b,"scan.submit",a.id,{destination:"usb_key",document:"recette.pdf",spaceId:"usb-1"});send(b,"storage.usb.remove",a.id,{spaceId:"usb-1"});send(b,"storage.usb.mount",t.id,{spaceId:"usb-1",portId:t.ports.find(p=>p.type==="usb-a").id});const r=b.exportState().assembly.modules.storage;assert.ok(r.spaces[0].files.includes("recette.pdf"),JSON.stringify(r));});
 /* Migration depuis l'export accepté : aucune substitution de registry, réseau ou services.
@@ -123,6 +130,28 @@ await record("MIG-01 parcours natif avant -> après",()=>{
  writeFileSync(resolve(out,"R2-10-Migration-Rejouee.json"),JSON.stringify(result,null,2));
  return "Migration rejouée via commandes, export et restauration";
 });
+
+await record("VN-06 compte bloqué et réautorisé",()=>{
+ const b=load(after),a=admin(b),rt=router(b,sites[2]);assert.equal(conn(b).status,"applied");assert.equal(status(b).connected,true);
+ let cfg=a.getAsset(rt.id).routerConfig;cfg.remoteVpn.accounts[0].enabled=false;ok(a.setAssetRouterConfig(rt.id,cfg));
+ assert.equal(status(b).connected,false);const blocked=conn(b);assert.ok(blocked.status!=="applied"||blocked.result?.success===false);
+ cfg=a.getAsset(rt.id).routerConfig;cfg.remoteVpn.accounts[0].enabled=true;ok(a.setAssetRouterConfig(rt.id,cfg));
+ assert.equal(conn(b).status,"applied");assert.equal(status(b).connected,true);
+ return "Session invalidée et compte refusé, puis reconnexion";
+});
+await record("AP-ISO coupure WAN République",()=>{
+ const b=load(after),a=router(b,sites[2]),wan=port(a,"GE01");
+ const cable=b.assembly.query({type:"cable.list"}).cables.find(c=>c.ends.some(e=>e?.portId===wan));
+ const end=cable.ends.findIndex(e=>e?.portId===wan);
+ send(b,"cable.detach",cable.id,{end});
+ assert.equal(route(b).filter(x=>x.active).length,2,"Seul SG-Cesson reste actif");
+ ping(b,pc(b,sites[0]),"192.168.30.10",false);
+ assert.notEqual(conn(b).status,"applied","VPN nomade interdit WAN coupé");
+ send(b,"cable.attach",cable.id,{end,portId:wan});
+ assert.equal(route(b).filter(x=>x.active).length,6);
+ ping(b,pc(b,sites[0]),"192.168.30.10");return "Perte et reprise constatées";
+});
+
 writeFileSync(resolve(out,"recette-native.json"),JSON.stringify(rows,null,2));
 console.log("BILAN "+JSON.stringify({ok:rows.filter(r=>r.status==="OK").length,failed:rows.filter(r=>r.status!=="OK").length}));
 if(rows.some(r=>r.status!=="OK"))process.exitCode=1;
