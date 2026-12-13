@@ -9,8 +9,8 @@ try{
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
-  await page.getByText("V1.0.9",{exact:true}).waitFor();
-  assert.match(await page.title(),/V1\.0\.9/);
+  await page.getByText("V1.0.10",{exact:true}).waitFor();
+  assert.match(await page.title(),/V1\.0\.10/);
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
@@ -333,6 +333,26 @@ try{
   await selectView("Physique");assert.equal(await vpnPage.locator('path[data-vpn-id],path[data-ipv4-edge="vpn"]').count(),0);
   await selectView("VPN");await vpnPage.getByRole("group",{name:"Cartographie VPN du parc"}).waitFor();
   assert.deepEqual(vpnErrors,[]);
+  const bk=await context.newPage(),bkErrors=[];bk.on("pageerror",e=>bkErrors.push(e.message));
+  const bkUrl=new URL(base);bkUrl.searchParams.set("recette","burger-king");await bk.goto(bkUrl.href);
+  await bk.getByText("Parc Burger King après migration",{exact:true}).waitFor();
+  const bkSurface=bk.locator(".parc-main");
+  assert.equal(await bkSurface.locator(".parc-inventory-table tbody tr").count(),15);
+  for(const [site,n] of [["Saint-Gregoire",10],["Cesson",20],["Republique",30]]){
+   const row=bkSurface.locator(".parc-inventory-table tbody tr").filter({has:bk.getByRole("link",{name:"BK-PC-"+site,exact:true})});
+   assert.match(await row.locator("[data-column=ipv4]").textContent(),new RegExp("192\\.168\\."+n+"\\.100/24"));
+  }
+  await bkSurface.getByRole("link",{name:"BK-PC-Saint-Gregoire",exact:true}).click();
+  await bkSurface.getByRole("button",{name:"Administration",exact:true}).click();
+  const bkDialog=bkSurface.getByRole("dialog");await bkDialog.locator('select[name="network-port"]').selectOption({label:"Eth0 (Ethernet)"});
+  await bkDialog.getByRole("button",{name:"Demander / renouveler le bail",exact:true}).click();
+  await bkDialog.getByText(/DHCP : 192\.168\.10\.100/).waitFor();
+  await bkDialog.getByRole("button",{name:"Fermer l’administration",exact:true}).click();
+  await bk.locator(".parc-nav").getByRole("button",{name:"Architecture",exact:true}).click();
+  await bk.getByRole("navigation",{name:"Vues ArchirCore"}).getByRole("button",{name:"VPN",exact:true}).click();
+  const bkMap=bk.getByRole("group",{name:"Cartographie VPN du parc"});await bkMap.waitFor();
+  assert.equal(await bkMap.locator('path[data-vpn-state="active"]').count(),4);
+  assert.deepEqual(bkErrors,[]);
   await context.close();
  }
 }finally{await browser.close();}

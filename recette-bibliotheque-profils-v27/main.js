@@ -22,10 +22,11 @@ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-
 let native,view,library,actor="teacher",pendingCable=null;
 const can=()=>actor==="teacher";
 const assembly={query:q=>native.query(q),getSnapshot:()=>native.getSnapshot(),subscribe:fn=>native.subscribe(fn),dispatch:c=>can()?native.dispatch(c):{status:"rejected",code:"forbidden",message:"Action non autorisée."}};
-function start(saved,reference){
+function start(saved,reference,initialize){
  // Construct before replacing the current park, so invalid imports are non-destructive.
  const candidate=restoreLibraryPark(reference?{...scenario,registry:reference.scenario.registry}:scenario,saved);
- for(const session of reference?.sessions??[]){
+ if(initialize)initialize(candidate,reference,commandId);
+ else for(const session of reference?.sessions??[]){
   const result=candidate.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});
   if(result.status!=="applied")throw Error(result.message??"Session VPN de recette refusée.");
  }
@@ -59,7 +60,7 @@ function mount(){
  };
  const available=name=>!["Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Câblage","Types de garantie"].includes(name)||can());
  view=mountParcView({root,parc,views,initial:"Parc",available,extraAdministration:["Types de garantie","Sauvegardes"],
- administration:{available:({asset:a})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig),mount:({root,id})=>{const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;}},
+ administration:{available:({asset:a,profile:p})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig||p?.name==="Ordinateur"),mount:({root,id,detail})=>{if(detail.profile?.name==="Ordinateur")return mountAssemblyNetwork({...opts(root),fixedAssetId:id});const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;}},
  technical:{mount:({root,id})=>{let h;return {selectPort(portId){if(!h)h=mountAssemblyNetwork({...opts(root),fixedAssetId:id,selectedOnly:true});return h.selectPort(portId);},destroy(){h?.destroy();root.replaceChildren();}};}}});
  status.textContent="";
 }
@@ -72,5 +73,9 @@ try{
   start(undefined,referenceScenario());
   await view.select("Architecture");
   status.textContent="Parc de recette multi-VPN";
+ }else if(new URLSearchParams(location.search).get("recette")==="burger-king"){
+  const {burgerKingScenario,initializeBurgerKing}=await import("./bk-fixture.js");
+  start(undefined,burgerKingScenario(),initializeBurgerKing);
+  status.textContent="Parc Burger King après migration";
  }else start();
 }catch(e){status.textContent="Démarrage impossible : "+e.message;}
