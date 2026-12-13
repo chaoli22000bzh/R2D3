@@ -1,0 +1,144 @@
+/* Configuration enseignant additive des autorités natives.
+ * Le parc, les baux, les journaux, les fichiers et les profils existants ne sont
+ * jamais reconstruits à partir d'une fixture. Le candidat est validé par
+ * createAssembly avant toute substitution dans l'hôte fonctionnel.
+ */
+import {createMailEngine} from "./mail-core.js";
+import {createCloudCore} from "./cloud-core-v1.js";
+const copy=structuredClone;
+const required=(v,m)=>{if(!v)throw Error(m);return v;};
+const str=(v,m)=>required(typeof v==="string"&&v.trim()&&v===v.trim()&&v,m);
+const emptyIdentity=()=>({format:"identity-access-state",schemaVersion:1,revision:0,
+ nextIds:{domain:0,account:0,group:0,folder:0,file:0,share:0,session:0,profile:0,driveRule:0,ou:0},
+ domain:null,machineMemberships:[],organizationalUnits:[],accounts:[],groups:[],groupMemberships:[],
+ administratorAssignments:[],folders:[],files:[],shares:[],sessions:[],profiles:[],driveMappingRules:[]});
+const nextId=(s,k)=>k+"-"+(s.nextIds[k]=(s.nextIds[k]??0)+1);
+const smtpBlank=()=>({email:"",host:"",port:"587",security:"starttls",username:"",password:""});
+export function serviceDefinitions(scenario){
+ return Object.fromEntries(["identity","mail","cloud"].filter(k=>Object.hasOwn(scenario,k)).map(k=>[k,copy(scenario[k])]));
+}
+export function withServiceDefinitions(scenario,definitions){
+ if(!definitions||typeof definitions!=="object"||Array.isArray(definitions)||Object.keys(definitions).some(k=>!["identity","mail","cloud"].includes(k)))throw Error("Définitions de services invalides.");
+ const next=copy(scenario);
+ for(const k of ["identity","mail","cloud"])delete next[k];
+ return {...next,...copy(definitions)};
+}
+export function prepareServiceChange({scenario,state,assembly,operation}){
+ const next=copy(scenario),saved=copy(state),modules=saved.modules;
+ required(next.storage&&modules.storage,"Stockage commun requis.");
+ required(operation&&typeof operation.type==="string","Opération de configuration invalide.");
+ const {type,assetId,portId}=operation;
+ const asset=required(assembly.query({type:"asset.get",targetId:assetId}).asset,"Matériel introuvable.");
+ const profile=assembly.query({type:"profile.list"}).profiles.find(p=>p.id===asset.profileId);
+ const mapping=assembly.query({type:"network.projection"}).mapping.find(m=>m.assetId===assetId&&m.portId===portId&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium));
+ required(mapping,"Choisir une interface réseau cliente projetée.");
+ const server=asset.values?.type_ordinateur==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(profile?.name);
+ const computer=profile?.name==="Ordinateur"&&!["Serveur","Smartphone","Tablette"].includes(asset.values?.type_ordinateur);
+ const mfc=profile?.name==="Photocopieur multifonction laser couleur";
+ const endpoint={assetId,portId};
+ const activate=[];
+ function identity(){
+  if(!next.identity){
+   next.identity={scenario:{format:"identity-access-scenario",schemaVersion:1,state:emptyIdentity()},machines:[],servers:{},scanPaths:{}};
+   modules.identity=emptyIdentity();modules.smb={};
+  }
+  return next.identity;
+ }
+ function mail(){
+  required(next.identity,"Raccorder Identity Access avant la messagerie Outlook.");
+  if(!next.mail){next.mail={servers:[],sources:[],smtpConfig:{},receivers:[],outlook:true};modules.mail={};modules.smtp={};modules.outlook={};}
+  required(next.mail.outlook===true,"La migration d'un ancien serveur sans Outlook n'est pas prise en charge.");
+  return next.mail;
+ }
+ function cloud(){
+  if(!next.cloud){next.cloud={services:[],sources:[]};modules.cloud={};}
+  return next.cloud;
+ }
+ switch(type){
+  case "identity.machine.add":{
+   required(server||computer||mfc,"Poste, serveur ou multifonction requis.");
+   const d=identity(),s=modules.identity;
+   required(!d.machines.some(m=>m.assetId===assetId),"Matériel déjà raccordé à Identity Access.");
+   d.machines.push({...endpoint,kind:server?"server":mfc?"mfc":"computer"});
+   if(mfc){d.scanPaths[assetId]=[];modules.smb[assetId]=[];}
+   else{
+    const login=str(operation.login,"Identifiant administrateur local obligatoire."),id=nextId(s,"account");
+    s.accounts.push({id,kind:"local",ownerId:assetId,login,displayName:login,enabled:true,locked:false,credentialRevision:0,ouId:null});
+    s.administratorAssignments.push({principalId:id,scope:"machine",machineId:assetId});
+    if(server){required(!/[\\/\s]/.test(asset.name)&&!Object.keys(d.servers).some(n=>n.toLowerCase()===asset.name.toLowerCase()),"Nom de serveur SMB unique, sans espace.");d.servers[asset.name]=assetId;}
+   }
+   break;
+  }
+  case "identity.domain.create":{
+   required(server,"Choisir un serveur pour le contrôleur de domaine.");
+   const d=identity(),s=modules.identity;
+   required(d.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Raccorder d'abord ce serveur à Identity Access.");
+   required(!s.domain,"Un domaine est déjà configuré.");
+   const shortName=str(operation.shortName,"Nom court obligatoire."),dnsName=str(operation.dnsName,"Nom DNS obligatoire."),login=str(operation.login,"Administrateur de domaine obligatoire.");
+   required(/^[A-Za-z0-9-]+$/.test(shortName)&&/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(dnsName),"Noms de domaine invalides.");
+   const id=nextId(s,"domain"),accountId=nextId(s,"account");
+   s.domain={id,shortName,dnsName,controllerAssetIds:[assetId]};
+   const membership=s.machineMemberships.find(x=>x.machineId===assetId);
+   if(membership)membership.joined=true;else s.machineMemberships.push({machineId:assetId,joined:true,ouId:null});
+   s.accounts.push({id:accountId,kind:"domain",ownerId:id,login,displayName:login,enabled:true,locked:false,credentialRevision:0,ouId:null});
+   s.administratorAssignments.push({principalId:accountId,scope:"domain"});activate.push("ad-ds");break;
+  }
+  case "identity.smb.enable":{
+   required(server&&next.identity?.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Serveur Identity requis.");
+   activate.push("smb");break;
+  }
+  case "mail.account.add":{
+   required(server,"Choisir un serveur de messagerie.");
+   const d=mail(),email=str(operation.email,"Adresse électronique obligatoire."),password=str(operation.password,"Mot de passe fictif obligatoire.");
+   const protocol=operation.protocol;required(["imap","pop3","m365"].includes(protocol),"Protocole invalide.");
+   required(!d.servers.some(s=>s.scenario.accounts.some(a=>a.email.toLowerCase()===email.toLowerCase())),"Compte déjà configuré.");
+   const smtpHost=str(operation.smtpHost,"Nom SMTP obligatoire."),incomingHost=protocol==="m365"?null:str(operation.incomingHost,"Nom entrant obligatoire.");
+   const account={email,type:protocol,settings:protocol==="m365"?{username:email,password}:{incomingHost,incomingPort:protocol==="imap"?"993":"995",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:password,outgoingHost:smtpHost,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:password}};
+   let entry=d.servers.find(s=>s.assetId===assetId);
+   required(!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId),"Un client ne peut pas être ce serveur.");
+   if(entry){required(entry.portId===portId,"Interface du serveur déjà définie.");entry.scenario.accounts.push(account);if(!entry.hostNames.includes(smtpHost))entry.hostNames.push(smtpHost);}
+   else{entry={...endpoint,hostNames:[smtpHost],scenario:{accounts:[account],messages:[]}};d.servers.push(entry);}
+   const initial=createMailEngine(entry.scenario,modules.mail[assetId]).exportState();modules.mail[assetId]=initial;
+   activate.push("smtp",protocol);break;
+  }
+  case "mail.client.add":{
+   const d=mail();
+   required(!d.servers.some(s=>s.assetId===assetId)&&!d.sources.some(s=>s.assetId===assetId)&&!d.receivers?.some(s=>s.assetId===assetId),"Équipement déjà raccordé à la messagerie.");
+   if(mfc){d.sources.push(endpoint);d.smtpConfig[assetId]=smtpBlank();modules.smtp[assetId]=smtpBlank();}
+   else{
+    required(computer&&next.identity.machines.some(m=>m.assetId===assetId&&m.kind==="computer"),"Poste Identity Access ou MFC requis.");
+    const email=str(operation.email,"Compte de réception requis."),s=required(d.servers.find(s=>s.scenario.accounts.some(a=>a.email===email&&["imap","pop3"].includes(a.type))),"Compte IMAP/POP inconnu.");
+    (d.receivers??=[]).push({...endpoint,serverId:s.assetId,email});
+   }
+   break;
+  }
+  case "cloud.account.add":{
+   required(server,"Choisir un serveur Cloud.");
+   const d=cloud(),url=str(operation.url,"URL HTTPS obligatoire."),login=str(operation.login,"Identifiant obligatoire."),password=str(operation.password,"Mot de passe fictif obligatoire."),path=str(operation.path,"Dossier obligatoire.");
+   required(!d.sources.some(s=>s.assetId===assetId),"Équipement déjà client Cloud.");
+   let entry=d.services.find(s=>s.assetId===assetId);
+   if(!entry){entry={...endpoint,service:{url,enabled:true},accounts:[]};d.services.push(entry);}
+   required(entry.portId===portId&&entry.service.url===url,"URL ou interface du serveur déjà définie.");
+   const account={id:"account-"+(entry.accounts.length+1),login,password,label:login,enabled:true,folders:[{id:"folder-1",path,files:[]}]};
+   entry.accounts.push(account);
+   const initial=modules.cloud[assetId]?{...modules.cloud[assetId],accounts:[...modules.cloud[assetId].accounts,account]}:undefined;
+   modules.cloud[assetId]=createCloudCore({service:entry.service,accounts:entry.accounts,saved:initial,observe:()=>({status:"unknown"})}).exportState();
+   activate.push("https");break;
+  }
+  case "cloud.client.add":{
+   const d=cloud();required(computer||mfc,"Poste ou multifonction requis.");
+   required(!d.services.some(s=>s.assetId===assetId)&&!d.sources.some(s=>s.assetId===assetId),"Équipement déjà raccordé au Cloud.");d.sources.push(endpoint);break;
+  }
+  default:throw Error("Opération de service inconnue.");
+ }
+ if(next.identity){
+  // La définition contient les correspondances, pas une copie de l'annuaire actif.
+  next.identity.scenario={format:"identity-access-scenario",schemaVersion:1,state:emptyIdentity()};
+  modules.identity??=emptyIdentity();modules.smb??={};
+ }
+ modules.scan??={};modules.print??={};
+ saved.schemaVersion=next.mail?.outlook?9:next.cloud?8:next.mail?7:next.identity?6:saved.schemaVersion;
+ if(next.mail?.outlook)modules.outlook??={};
+ next.registry=copy(modules.registry);
+ return {scenario:next,state:saved,activate:activate.map(service=>({type:"network.setApplicationService",targetId:assetId,params:{portId,service,enabled:true}}))};
+}

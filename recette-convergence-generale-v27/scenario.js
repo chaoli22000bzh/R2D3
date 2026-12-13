@@ -7,6 +7,7 @@ import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {burgerKingScenario,initializeBurgerKing} from "../recette-bibliotheque-profils-v27/bk-fixture.js";
 import {bkStorage} from "../recette-bibliotheque-profils-v27/park-restore.js";
 import {createAssembly} from "../src/assembly-v1.js";
+import {withServiceDefinitions} from "../src/service-authoring-v27.js";
 export function makeGeneralReference(identityTemplate){
 const registry=createAssetRegistry(undefined,{explicitInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
@@ -169,6 +170,7 @@ export function prepareGeneralPark({mode,raw,identityTemplate,identityModule,com
   if(saved.modules?.storage){const spaces=saved.modules.storage.spaces;scenario.storage=Array.isArray(spaces)&&spaces.length===1&&spaces[0].id==="usb-bk"?bkStorage:{spaces:[]};}
   else delete scenario.storage;
  }else throw Error("Scénario inconnu : "+(id??mode));
+ if(raw?.format==="r2d3-functional-state"&&raw.version===2){scenario=withServiceDefinitions(scenario,raw.serviceDefinitions);scenario.registry=structuredClone(saved.modules.registry);}
  const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential});
  if(!saved)initialize?.(native);
  return {scenario,native,initialAssembly:native.exportState(),sessions};
