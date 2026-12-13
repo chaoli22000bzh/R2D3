@@ -6,7 +6,7 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
  const q=request=>assembly.query({type:"identity.query",request}),items=type=>q({type}).data?.items??[];
  const notice=el("p");notice.setAttribute("role","status");
  if(!session){root.replaceChildren(el("p","Ouvrez une session Windows."));return {destroy(){root.replaceChildren();}};}
- const body=el("div");root.replaceChildren(el("h3","Administration des identités"),notice,body);
+ const body=el("div");body.className="identity-admin-surface";root.replaceChildren(el("h3","Administration des identités"),notice,body);
  function command(type,params){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request:{type,actorSessionId:session.id,params}},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=result.code??result.message??"";notice.dataset.success=String(result.success===true);return result;}
  const field=(title,node)=>{const l=el("label",title+" ");node.setAttribute("aria-label",title);l.append(node);return l;};
  const input=()=>{const n=el("input");n.required=true;return n;};

@@ -224,3 +224,16 @@ button.c2win-settingcard{border:1px solid #e0e0e0}.c2win-settingcard em{position
 .c2win .d303-scanner .d303-online{color:#2187b6}
 [data-ctp-theme="dark"] .c2win .d303-scanner .d303-online{color:#75caf5}
 .c2win .d303-status progress{width:100%;height:7px;display:block}.c2win .d303-status p{margin:4px 0 0;color:var(--scan-ink)}
+
+/* TH17 : habillage uniquement, aucune modification des droits ni des commandes Identity. */
+.identity-admin-surface{--ia-bg:var(--ctp-panel,#fff);--ia-fg:var(--ctp-text,#182230);--ia-line:var(--ctp-line,#d7dce5);--ia-field:var(--ctp-field-bg,#fff);background:var(--ia-bg);color:var(--ia-fg);padding:8px;display:grid;gap:12px;min-width:0}
+.identity-admin-surface section{padding:10px;border:1px solid var(--ia-line);border-radius:6px;min-width:0;background:var(--ia-bg)}
+.identity-admin-surface h4{margin:0 0 8px;color:var(--ia-fg)}
+.identity-admin-surface label{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;margin:3px;max-width:100%;color:var(--ia-fg)}
+.identity-admin-surface :is(select,input,textarea,button){font:inherit;background:var(--ia-field);color:var(--ia-fg);border:1px solid var(--ia-line);border-radius:4px;padding:5px;max-width:100%;min-width:0}
+.identity-admin-surface button{margin:3px;cursor:pointer}
+html[data-ctp-theme="pure"] .identity-login{--il-bg:#fff;--il-fg:#21364b;--il-line:#c6d4e2;--il-accent:#176b9f;--il-error:#ad3030;--il-success:#17643a;color-scheme:light}
+html[data-ctp-theme="dark"] .identity-login{--il-bg:#203041;--il-fg:#e9f1f9;--il-line:#617489;--il-accent:#176b9f;--il-error:#ffb0b0;--il-success:#94e8ab;color-scheme:dark}
+/* Outlook conserve la palette claire voulue par la recette historique. */
+html[data-ctp-theme] .c2win .ou-app{color-scheme:light}
+html[data-ctp-theme="dark"] .c2win .ou-app :is(input,textarea,select){background:#fff;color:#21364b;border-color:#c5d0dc}

@@ -1,3 +1,4 @@
+import {formatDisplayDns,formatNslookup,formatTypedNslookup} from "./windows-dns-format-v27.js";
 /* AUD-018 : raccordement de l'invite Windows au parc réel.
  * Aucun cache ARP dans l'interface, aucune simulation de réseau parallèle.
  */
@@ -48,22 +49,27 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
  if(!asset||asset.status!=="En service"||asset.poweredOn===false)return fail("Poste indisponible.");
  const ports=windowsArpInterfaces(assembly,assetId);
  if(words[0]==="ipconfig"&&(words.length===1||words.length===2&&words[1]==="/all"))return ipconfig(assembly,asset,words.length===2);
+ const addressed=ports.filter(p=>p.ipv4.address),source=addressed.find(p=>p.id===portId)??(!portId&&addressed.length===1?addressed[0]:null);
  if(words.join(" ")==="ipconfig /displaydns"){
-  const lines=["Cache de résolution DNS de Windows"];
-  for(const p of ports){const cache=assembly.query({type:"network.dns.cache",targetId:assetId,portId:p.id});for(const e of cache.entries??[])lines.push("",e.name,"   TTL : "+(e.remainingTtl??e.ttl??"?"),...((e.records??[]).map(r=>"   "+r.type+" : "+r.value)),...(e.address?["   A : "+e.address]:[]));}
-  return {success:true,output:lines.join("\n")};
+  const entries=ports.flatMap(p=>assembly.query({type:"network.dns.cache",targetId:assetId,portId:p.id}).entries??[]);
+  return {success:true,output:formatDisplayDns({entries}).split("\n").slice(1,-1).join("\n").trim()};
  }
  if(words.join(" ")==="ipconfig /flushdns"){
   for(const p of ports){const r=applied("network.dns.flushCache",{portId:p.id});if(r.status!=="applied")return fail(r.message??r.code);}
-  return {success:true,output:"Cache de résolution DNS vidé."};
+  return {success:true,output:"Configuration IP de Windows\n\nCache de résolution DNS vidé."};
  }
- if(words[0]==="nslookup"&&words.length===2){
-  const addressed=ports.filter(p=>p.ipv4.address),source=addressed.find(p=>p.id===portId)??(!portId&&addressed.length===1?addressed[0]:null);
+ if(words[0]==="ipconfig"&&["/release","/renew"].includes(words[1])&&words.length===2){
+  const clients=ports.filter(p=>p.ipv4.mode==="dhcp"&&(!portId||p.id===portId));
+  if(!clients.length)return fail("Aucune interface DHCP disponible.");
+  for(const p of clients){const r=applied(words[1]==="/release"?"network.dhcp.release":"network.dhcp.request",{portId:p.id});if(r.status!=="applied")return fail(r.message??r.code);}
+  return ipconfig(assembly,assembly.query({type:"asset.get",targetId:assetId}).asset,false);
+ }
+ if(words[0]==="nslookup"&&(words.length===2||words.length===3&&/^-(?:type|querytype)=(?:a|aaaa|cname|mx|txt|ptr)$/.test(words[1]))){
   if(!source)return fail("Interface source indisponible.");
-  const name=words[1],r=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.id,name,recordType:"A"});
-  const lines=["Serveur : "+(source.ipv4.dns?.[0]??"Non configuré"),""];
-  if(r.status!=="ok"||!r.found)return fail(lines.join("\n")+(r.reason??r.message??"Nom introuvable : "+name));
-  return {success:true,output:[...lines,"Nom : "+name,...(r.address?["Adresse : "+r.address]:(r.records??[]).map(x=>x.type+" : "+x.value))].join("\n")};
+  const name=words.at(-1),recordType=words.length===3?words[1].split("=")[1].toUpperCase():"A";
+  const result=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.id,name,recordType});
+  const output=(recordType==="A"?formatNslookup({name,result}):formatTypedNslookup({name,recordType,result})).split("\n").slice(1).join("\n").trim();
+  return {success:result.status==="ok"&&result.found===true,output};
  }
  if(words.join(" ")==="arp -a"){
   const tables=[];
@@ -88,12 +94,16 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
   return {success:true,output:""};
  }
  if(words[0]==="ping"&&words.length===2){
-  const address=words[1];
-  if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(address)||address.split(".").some(n=>Number(n)>255))
-   return fail("Adresse IPv4 invalide.");
-  const addressed=ports.filter(p=>p.ipv4.address);
-  const source=addressed.find(p=>p.id===portId)??(!portId&&addressed.length===1?addressed[0]:null);
+  let address=words[1];
   if(!source)return fail("Sélectionner une interface disposant d'une adresse IPv4.");
+  if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(address)){
+   if(/^[0-9.]+$/.test(address))return fail("Adresse IPv4 invalide.");
+   const dns=applied("network.dns.clientResolve",{portId:source.id,name:address,recordType:"A"});
+   const result=dns.result?.dnsResult;
+   if(dns.status!=="applied"||!result?.found||!result.address)return fail("La requête Ping n’a pas pu trouver l’hôte "+address+".");
+   address=result.address;
+  }
+  if(address.split(".").some(n=>Number(n)>255))return fail("Adresse IPv4 invalide.");
   const result=assembly.query({type:"network.pingAddress",sourceId:assetId,sourcePortId:source.id,address});
   if(!result.success)return fail(result.reason??"Destination inaccessible.");
   // La décision de prochain saut appartient exclusivement au moteur ARP.
