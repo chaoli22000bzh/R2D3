@@ -100,11 +100,44 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    required(server&&next.identity?.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Serveur Identity requis.");
    activate.push("smb");break;
   }
+  case "mail.domain.add":{
+   required(server,"Choisir un serveur de messagerie.");
+   const d=mail(),domain=str(operation.domain,"Nom de domaine obligatoire.").toLowerCase();
+   required(/^(?=.{4,253}$)[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain),"Nom de domaine invalide.");
+   required(!d.sources.some(m=>m.assetId===assetId)&&!d.receivers?.some(m=>m.assetId===assetId),"Un client ne peut pas être ce serveur.");
+   let entry=d.servers.find(s=>s.assetId===assetId);
+   if(!entry){entry={...endpoint,hostNames:[],scenario:{accounts:[],messages:[]}};d.servers.push(entry);}
+   required(entry.portId===portId,"Interface du serveur déjà définie.");
+   const settings={domain,imap:{port:"993",security:"ssl"},pop3:{port:"995",security:"ssl"},smtp:{port:"587",security:"starttls"}};
+   const existing=entry.scenario.mailServer;
+   if(!existing)entry.scenario.mailServer=settings;
+   const engine=createMailEngine(entry.scenario,modules.mail[assetId]);
+   if(existing){const result=engine.createDomain(domain);required(result.success,result.message);}
+   for(const name of ["imap."+domain,"pop."+domain,"smtp."+domain]){
+    required(!d.servers.some(s=>s!==entry&&s.hostNames.some(n=>n.toLowerCase()===name)),"Alias de serveur déjà utilisé.");
+    if(!entry.hostNames.some(n=>n.toLowerCase()===name))entry.hostNames.push(name);
+   }
+   modules.mail[assetId]=engine.exportState();activate.push("imap","pop3","smtp");break;
+  }
+  case "mail.mailbox.create":{
+   required(server,"Choisir un serveur de messagerie.");
+   const d=mail(),entry=required(d.servers.find(s=>s.assetId===assetId&&s.portId===portId&&s.scenario.mailServer),"Créer d'abord un domaine de messagerie.");
+   const email=str(operation.email,"Adresse électronique obligatoire.").toLowerCase();
+   required(!d.servers.some(s=>s!==entry&&[...s.scenario.accounts,...(modules.mail[s.assetId]?.mailboxes??[])].some(a=>a.email.toLowerCase()===email)),"Boîte déjà configurée sur un autre serveur.");
+   const engine=createMailEngine(entry.scenario,modules.mail[assetId]);
+   const result=engine.createMailbox({email,password:operation.password,type:operation.protocol});
+   required(result.success,result.message);modules.mail[assetId]=engine.exportState();activate.push("smtp",operation.protocol);break;
+  }
+  case "mail.service.set":{
+   const d=mail();required(d.servers.some(s=>s.assetId===assetId&&s.portId===portId),"Serveur de messagerie requis.");
+   required(["smtp","imap","pop3","m365"].includes(operation.service)&&typeof operation.enabled==="boolean","Service invalide.");
+   (operation.enabled?activate:deactivate).push(operation.service);break;
+  }
   case "mail.account.add":{
    required(server,"Choisir un serveur de messagerie.");
    const d=mail(),email=str(operation.email,"Adresse électronique obligatoire."),password=str(operation.password,"Mot de passe fictif obligatoire.");
    const protocol=operation.protocol;required(["imap","pop3","m365"].includes(protocol),"Protocole invalide.");
-   required(!d.servers.some(s=>s.scenario.accounts.some(a=>a.email.toLowerCase()===email.toLowerCase())),"Compte déjà configuré.");
+   required(!d.servers.some(s=>[...s.scenario.accounts,...(modules.mail[s.assetId]?.mailboxes??[])].some(a=>a.email.toLowerCase()===email.toLowerCase())),"Compte déjà configuré.");
    const smtpHost=str(operation.smtpHost,"Nom SMTP obligatoire."),incomingHost=protocol==="m365"?null:str(operation.incomingHost,"Nom entrant obligatoire.");
    const account={email,type:protocol,settings:protocol==="m365"?{username:email,password}:{incomingHost,incomingPort:protocol==="imap"?"993":"995",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:password,outgoingHost:smtpHost,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:password}};
    let entry=d.servers.find(s=>s.assetId===assetId);
@@ -120,7 +153,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    if(mfc){d.sources.push(endpoint);d.smtpConfig[assetId]=smtpBlank();modules.smtp[assetId]=smtpBlank();}
    else{
     required(computer&&next.identity.machines.some(m=>m.assetId===assetId&&m.kind==="computer"),"Poste Identity Access ou MFC requis.");
-    const email=str(operation.email,"Compte de réception requis."),s=required(d.servers.find(s=>s.scenario.accounts.some(a=>a.email===email&&["imap","pop3"].includes(a.type))),"Compte IMAP/POP inconnu.");
+    const email=str(operation.email,"Compte de réception requis."),s=required(d.servers.find(s=>[...s.scenario.accounts,...(modules.mail[s.assetId]?.mailboxes??[])].some(a=>a.email.toLowerCase()===email.toLowerCase()&&["imap","pop3"].includes(a.type))),"Compte IMAP/POP inconnu.");
     (d.receivers??=[]).push({...endpoint,serverId:s.assetId,email});
    }
    break;

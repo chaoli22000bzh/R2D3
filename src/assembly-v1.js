@@ -440,6 +440,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const inbox=mail?.inbox(q.targetId);return inbox?{status:"ok",...inbox}:{status:"unavailable",code:"not_configured"};
    }
    case "mail.receivers":return {status:"ok",assetIds:mail?.receiverIds()??[]};
+   case "mail.server.overview":{const overview=mail?.serverOverview(q.targetId);return overview?{status:"ok",...overview}:{status:"unavailable",code:"not_configured"};}
    case "scan.smtp.config":{
     if(!mail?.has(q.targetId))return {status:"unavailable",code:"not_configured"};
     return {status:"ok",config:mail.config(q.targetId)};
