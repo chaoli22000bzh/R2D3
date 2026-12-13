@@ -8,7 +8,7 @@ import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v
 export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false,fixedSessionId=null}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
- const networkApp={id:"network-command",label:"Invite de commandes",icon:"settings",mount:mountAssemblyWindowsNetwork};
+ const networkApp={id:"network-command",label:"Invite de commandes",icon:"command",mount:mountAssemblyWindowsNetwork};
  const scannerApp={id:"ip-scanner",label:"Scanner IP",icon:"ip-scanner",mount:mountAssemblyIpScanner};
  const apps=[...applications];
  for(const app of [networkApp,scannerApp])if(!apps.some(a=>a.id===app.id))apps.push(app);

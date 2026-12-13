@@ -6,7 +6,7 @@
 class C2Windows11{
  constructor(root,scenario={}){
   this.root=typeof root==='string'?document.querySelector(root):root;
-  this.scenario=scenario;this.host=scenario.host||null;this.activeView=null;this.state={connected:false,association:{...(scenario.association||{})},trace:[],openWindow:null,currentFile:null,currentApp:null};
+  this.scenario=scenario;this.host=scenario.host||null;this.activeView=null;this.hostedWindows=new Map();this.windowSerial=0;this.state={connected:false,association:{...(scenario.association||{})},trace:[],openWindow:null,currentFile:null,currentApp:null};
   if(!this.root)throw new Error('Windows C²: conteneur absent');
   this.render();this.bind();
  }
@@ -34,7 +34,7 @@ class C2Windows11{
  bind(){
   this.listener=e=>{
    if(this.host&&e.target.closest('.c2win-hosted'))return;
-   const close=e.target.closest('[data-close]');if(close){this.close();return}
+   const close=e.target.closest('[data-close]');if(close){this.close(close.closest('[data-hosted-window]')?.dataset.hostedWindow);return}
    const f=e.target.closest('[data-file]');if(f){this.openFile(f.dataset.file,f.dataset.with||'');return}
    const x=e.target.closest('[data-c2]');
    if(!x){const a=e.target.closest('[data-app]');if(a){this.openApp(a.dataset.app)}return}
@@ -53,10 +53,41 @@ class C2Windows11{
   this.root.addEventListener('click',this.listener);
  }
  releaseView(){const v=this.activeView;this.activeView=null;v?.destroy?.();}
- destroy(){this.releaseView();this.root.removeEventListener('click',this.listener);const toast=this.root.querySelector('.c2win-toast');if(toast)clearTimeout(toast._t);this.root.replaceChildren();this.root.classList.remove('c2win');}
- openHosted(id,label){this.window(label,'<div class="c2win-hosted"></div>','hosted');this.activeView=this.host.openApplication(id,this.root.querySelector('.c2win-hosted'))||null;}
+ destroy(){for(const id of [...this.hostedWindows.keys()])this.closeHosted(id);this.releaseView();this.root.removeEventListener('click',this.listener);const toast=this.root.querySelector('.c2win-toast');if(toast)clearTimeout(toast._t);this.root.replaceChildren();this.root.classList.remove('c2win');}
+ openHosted(id,label){
+ const existing=this.hostedWindows.get(id);if(existing){existing.node.hidden=false;this.focusHosted(id);return;}
+ const doc=this.root.ownerDocument,stage=this.root.querySelector('.c2win-stage'),taskbar=this.root.querySelector('.c2win-taskbar');
+ this.root.querySelector('.c2win-start').hidden=true;
+ const node=doc.createElement('section'),header=doc.createElement('header'),title=doc.createElement('span'),controls=doc.createElement('div'),host=doc.createElement('div'),resize=doc.createElement('span'),task=doc.createElement('button');
+ node.className='c2win-window hosted c2win-multi';node.dataset.hostedWindow=id;title.textContent=label;controls.className='c2win-window-controls';host.className='c2win-hosted';resize.className='c2win-resize';resize.setAttribute('aria-hidden','true');
+ task.type='button';task.className='c2win-hosted-task';task.textContent=label;task.title=label;task.setAttribute('aria-label','Afficher '+label);
+ const control=(symbol,name,action)=>{const b=doc.createElement('button');b.type='button';b.textContent=symbol;b.setAttribute('aria-label',name);b.title=name;b.onclick=e=>{e.stopPropagation();action();};return b;};
+ const item={node,task,view:null,previous:null,dispose:[]};this.hostedWindows.set(id,item);
+ const snap=where=>{
+  const width=stage.clientWidth,height=stage.clientHeight;if(!width||!height)return;
+  if(where==='restore'&&item.previous){Object.assign(node.style,item.previous);item.previous=null;}
+  else{item.previous??={left:node.style.left,top:node.style.top,width:node.style.width,height:node.style.height};const half=where==='left'||where==='right';Object.assign(node.style,{left:(where==='right'?width/2:0)+'px',top:'0px',width:(half?width/2:width)+'px',height:height+'px'});}
+  this.focusHosted(id);
+ };
+ controls.append(control('−','Réduire',()=>{node.hidden=true;task.setAttribute('aria-pressed','false');}),control('◧','Ancrer à gauche',()=>snap('left')),control('◨','Ancrer à droite',()=>snap('right')),control('□','Agrandir ou restaurer',()=>snap(item.previous?'restore':'max')),control('×','Fermer',()=>this.closeHosted(id)));
+ controls.lastChild.dataset.close='';header.append(title,controls);node.append(header,host,resize);stage.append(node);taskbar.insertBefore(task,taskbar.querySelector('time'));task.onclick=e=>{e.stopPropagation();node.hidden=false;this.focusHosted(id);};
+ const offset=Math.min(this.hostedWindows.size-1,4)*14;node.style.left=offset+Math.max(0,stage.clientWidth*.04)+'px';node.style.top=offset+Math.max(0,stage.clientHeight*.04)+'px';node.style.width=Math.max(0,stage.clientWidth*.92-offset)+'px';node.style.height=Math.max(0,stage.clientHeight*.91-offset)+'px';
+ const pointer=(handle,mode)=>{
+  const start=e=>{if(e.button!==0||e.target.closest('button')||stage.clientWidth<520)return;e.preventDefault();this.focusHosted(id);const bounds=node.getBoundingClientRect(),area=stage.getBoundingClientRect(),x=e.clientX,y=e.clientY,left=bounds.left-area.left,top=bounds.top-area.top,w=bounds.width,h=bounds.height;
+   handle.setPointerCapture?.(e.pointerId);
+   const move=ev=>{if(ev.pointerId!==e.pointerId)return;const dx=ev.clientX-x,dy=ev.clientY-y;if(mode==='move'){node.style.left=Math.max(0,Math.min(area.width-w,left+dx))+'px';node.style.top=Math.max(0,Math.min(area.height-h,top+dy))+'px';}else{node.style.width=Math.max(Math.min(300,area.width-left),Math.min(area.width-left,w+dx))+'px';node.style.height=Math.max(Math.min(160,area.height-top),Math.min(area.height-top,h+dy))+'px';}item.previous=null;};
+   const end=ev=>{if(ev.pointerId!==e.pointerId)return;handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);};
+   handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);item.dispose.push(()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);});};
+  handle.addEventListener('pointerdown',start);item.dispose.push(()=>handle.removeEventListener('pointerdown',start));
+ };
+ pointer(header,'move');pointer(resize,'resize');node.addEventListener('pointerdown',()=>this.focusHosted(id));this.focusHosted(id);
+ try{item.view=this.host.openApplication(id,host)||null;}catch(e){this.closeHosted(id);throw e;}
+}
+focusHosted(id){const item=this.hostedWindows.get(id);if(!item)return;item.node.style.zIndex=String(++this.windowSerial);for(const [key,w] of this.hostedWindows)w.task.setAttribute('aria-pressed',String(key===id&&!w.node.hidden));this.state.openWindow=id;}
+closeHosted(id){const item=this.hostedWindows.get(id);if(!item)return;this.hostedWindows.delete(id);for(const dispose of item.dispose)dispose();try{item.view?.destroy?.();}finally{item.node.remove();item.task.remove();if(this.state.openWindow===id)this.state.openWindow=null;}}
+
  window(title,body,cls=''){this.releaseView();this.root.querySelector('.c2win-start').hidden=true;const s=this.root.querySelector('.c2win-stage');s.innerHTML=`<section class="c2win-window ${cls}"><header><span>${title}</span><button data-close>×</button></header>${body}</section>`;this.state.openWindow=title}
- close(){this.releaseView();this.root.querySelector('.c2win-stage').innerHTML='';this.state.openWindow=null}
+ close(id){if(this.host){const key=id??this.state.openWindow;if(key)this.closeHosted(key);return;}this.releaseView();this.root.querySelector('.c2win-stage').innerHTML='';this.state.openWindow=null}
  explorer(openWith=''){
   if(this.host)return this.openHosted('explorer','Explorateur de fichiers');
   const files=this.scenario.files||[];
