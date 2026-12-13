@@ -1,0 +1,32 @@
+name: Recette Burger King V27 (exports natifs)
+on:
+  push:
+    branches: ['recette/v27-burgerking-migration']
+    paths:
+      - 'recette-burger-king-v27/**'
+      - '.github/workflows/recette-burger-king-v27.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exports:
+    if: github.ref == 'refs/heads/recette/v27-burgerking-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exports natifs et restauration
+        run: node recette-burger-king-v27/generate.mjs "${RUNNER_TEMP}/burger-king"
+      - name: Deux sauvegardes natives
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: R2-10-BurgerKing
+          path: ${{ runner.temp }}/burger-king/*.json
+          if-no-files-found: warn
