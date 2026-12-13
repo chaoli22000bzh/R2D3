@@ -305,7 +305,9 @@ try{
   await vpnPage.getByRole("button",{name:"Vue complète",exact:true}).click();
   assert.ok(await vpnPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await selectView("IPv4");assert.equal(await vpnPage.locator('path[data-ipv4-edge="vpn"]').count(),7);
-  await selectView("Géographique");assert.equal(await vpnPage.locator(".archir-vpn-relation").count(),7);
+  await selectView("Géographique");
+  assert.deepEqual(vpnErrors,[],"La vue géographique doit fonctionner même si tous les pairs VPN sont déterminés");
+  assert.equal(await vpnPage.locator(".archir-vpn-relation").count(),7);
   await selectView("VLAN");assert.equal(await vpnPage.locator('path[data-ipv4-edge="vpn"]').count(),0);
   await selectView("Physique");assert.equal(await vpnPage.locator('path[data-vpn-id],path[data-ipv4-edge="vpn"]').count(),0);
   await selectView("VPN");await vpnPage.getByRole("group",{name:"Cartographie VPN du parc"}).waitFor();
