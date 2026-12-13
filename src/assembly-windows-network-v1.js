@@ -125,8 +125,8 @@ export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId}){
  consoleRoot.className="c2win-terminal";form.append(el("span",prompt),input);consoleRoot.append(output,form);root.replaceChildren(label,consoleRoot);
  let history=[],cursor=0;
  function refresh(){
-  const previous=iface.value,ports=windowsArpInterfaces(assembly,assetId).filter(p=>p.ipv4.address);
-  const options=ports.map(p=>new Option(p.name+" · "+p.ipv4.address,p.id));
+  const previous=iface.value,ports=windowsArpInterfaces(assembly,assetId).filter(p=>p.ipv4.address||p.ipv4.mode==="dhcp");
+  const options=ports.map(p=>new Option(p.name+" · "+(p.ipv4.address??"IPv4 non attribuée"),p.id));
   if(ports.length!==1)options.unshift(new Option(ports.length?"Choisir une interface":"Aucune IPv4 attribuée",""));
   iface.replaceChildren(...options);label.hidden=ports.length===1;
   iface.value=ports.some(p=>p.id===previous)?previous:ports.length===1?ports[0].id:"";

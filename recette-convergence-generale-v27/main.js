@@ -292,7 +292,7 @@ async function start(mode="reference",raw){
     if(scenario.storage&&detail.asset.ports.some(p=>p.type==="usb-a")){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Stockage USB"),surface);root.append(section);
-     section.ontoggle=()=>{if(!disposed&&section.open&&!storage){storage=mountAssemblyStorage(options(surface));storage.selectAsset(id);}};
+     section.ontoggle=()=>{if(!disposed&&section.open&&!storage){storage=mountAssemblyStorage({...options(surface),fixedAssetId:id});}};
     }
     const computerTypes=["PC fixe","PC portable","Tout-en-un","Serveur"];
     if([primaryActorId,administratorId].includes(actorId)&&computerTypes.includes(detail.asset.values?.type_ordinateur)){

@@ -19,7 +19,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  function openApplication(id,host){
   if(id==="explorer"){
    const readers=doc.createElement("div"),files=doc.createElement("div");
-   host.append(readers,files);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
+   const explorerRoot=doc.createElement("div");explorerRoot.className="r2-usb-reader";readers.dataset.usbReaders="";files.dataset.usbFiles="";explorerRoot.append(readers,files);host.append(explorerRoot);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
    const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
    const unsub=assembly.subscribe(refresh);refresh();

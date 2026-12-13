@@ -1,7 +1,7 @@
 import {byAssetName} from "./asset-name-order.js";
 /* A3.2b : adaptateur de l'explorateur historique, sans stockage parallèle. */
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
-export function mountAssemblyStorage({root,assembly,commandId}){
+export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null}){
  const doc=root.ownerDocument,assets=()=>[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
  const profiles=()=>assembly.query({type:"profile.list"}).profiles;
  const type=a=>profiles().find(p=>p.id===a?.profileId)?.name;
@@ -11,7 +11,8 @@ export function mountAssemblyStorage({root,assembly,commandId}){
  asset.name="usb-asset";key.name="usb-space";port.name="usb-port";
  const field=(title,input)=>{const l=doc.createElement("label");l.textContent=title+" ";l.append(input);return l;};
  const controls=doc.createElement("div");controls.className="park-fields";
- controls.append(field("Équipement",asset),field("Support",key),field("Port USB",port));
+ const assetField=field("Équipement",asset);assetField.hidden=!!fixedAssetId;
+ controls.append(assetField,field("Support",key),field("Port USB",port));
  const location=doc.createElement("p"),message=doc.createElement("p");message.setAttribute("role","status");
  const insert=doc.createElement("button"),remove=doc.createElement("button");insert.type=remove.type="button";insert.textContent="Insérer la clé USB";remove.textContent="Retirer la clé USB";
  const readers=doc.createElement("div"),files=doc.createElement("div");
@@ -24,9 +25,9 @@ export function mountAssemblyStorage({root,assembly,commandId}){
   select.value=items.some(([,v])=>v===previous)?previous:"";
  };
  function render(){
-  const all=assets(),eligible=all.filter(a=>["Ordinateur","Photocopieur multifonction laser couleur"].includes(type(a))&&a.ports.some(p=>p.type==="usb-a"));
+  const all=assets(),eligible=all.filter(a=>(!fixedAssetId||a.id===fixedAssetId)&&["Ordinateur","Photocopieur multifonction laser couleur"].includes(type(a))&&a.ports.some(p=>p.type==="usb-a"));
   const keys=supports(),oldPort=port.value;
-  options(asset,"Choisir un équipement",eligible.map(a=>[a.name,a.id]),asset.value);
+  options(asset,"Choisir un équipement",eligible.map(a=>[a.name,a.id]),fixedAssetId??asset.value);
   options(key,"Choisir un support",keys.map(k=>[k.name,k.id]),key.value|| (keys.length===1?keys[0].id:""));
   const a=eligible.find(a=>a.id===asset.value),k=keys.find(k=>k.id===key.value),m=k?.mount;
   const ports=(a?.ports??[]).filter(p=>p.type==="usb-a"&&!p.connectedCableIds?.length&&!keys.some(k=>k.mount?.portId===p.id));
@@ -38,7 +39,7 @@ export function mountAssemblyStorage({root,assembly,commandId}){
   if(selectedAsset!==asset.value){selectedAsset=asset.value;explorer=a?createReaderExplorer({getStorage:()=>storage,assetId:a.id}):null;selectedMount=null;}
   if(explorer&&mountedHere&&(selectedMount!==mountedHere||selectedKey!==key.value))explorer.openUsb(mountedHere);
   selectedMount=mountedHere;selectedKey=key.value;
-  if(explorer)renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:type(a)!=="Photocopieur multifonction laser couleur",onChange:render,onWrite:(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:a.id,params:{letter,file},expectedRevision:assembly.getSnapshot().revision})});
+  if(explorer)renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:type(a)!=="Photocopieur multifonction laser couleur",onChange:render,onWrite:type(a)==="Ordinateur"?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:a.id,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
   else{readers.replaceChildren();files.replaceChildren();}
  }
  function change(){message.textContent="";render();}

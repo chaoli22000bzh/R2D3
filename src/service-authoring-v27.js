@@ -45,9 +45,10 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
   return next.identity;
  }
  function mail(){
-  required(next.identity,"Raccorder Identity Access avant la messagerie Outlook.");
+  // L’autorité Identity vide permet de configurer le serveur avant les postes.
+  identity();
   if(!next.mail){next.mail={servers:[],sources:[],smtpConfig:{},receivers:[],outlook:true};modules.mail={};modules.smtp={};modules.outlook={};}
-  required(next.mail.outlook===true,"La migration d'un ancien serveur sans Outlook n'est pas prise en charge.");
+  if(next.mail.outlook!==true){next.mail.outlook=true;modules.outlook??={};}
   return next.mail;
  }
  function cloud(){
@@ -174,7 +175,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    entry.accounts.push(account);
    const initial=modules.cloud[assetId]?{...modules.cloud[assetId],accounts:[...modules.cloud[assetId].accounts,account]}:undefined;
    modules.cloud[assetId]=createCloudCore({service:entry.service,accounts:entry.accounts,saved:initial,observe:()=>({status:"unknown"})}).exportState();
-   activate.push("https");break;
+   if(entry.service.enabled)activate.push("https");break;
   }
   case "cloud.service.set":{
    const d=cloud(),entry=required(d.services.find(s=>s.assetId===assetId&&s.portId===portId),"Serveur Cloud requis.");
