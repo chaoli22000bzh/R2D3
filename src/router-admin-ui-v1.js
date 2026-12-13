@@ -128,17 +128,17 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<form data-form="router-dhcp-state" class="router-dhcp-status">'+
    '<label class="router-check"><input type="checkbox" name="enabled"'+(confDhcp?.enabled?' checked':'')+'> Activer le serveur</label>'+
    '<button class="primary" type="submit"'+'>Appliquer</button></form>'+
-   '<p>Le DHCP est local au routeur. Chaque plage est associée à une interface LAN ou DMZ.</p>'+
+   '<p>Une plage locale est associée à une interface LAN ou DMZ. Une plage distante répond à un relais DHCP.</p>'+
    '<h3>Plages configurées</h3><button type="button" data-router-dhcp-new>+ Nouvelle plage</button>'+
    (allPools.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Interface</th><th>Début</th><th>Fin</th><th>Bail</th></tr></thead><tbody>'+
     allPools.map(pool=>'<tr><td><button type="button" class="table-port" data-router-dhcp-edit="'+esc(pool.id)+'">'+
-      esc(a.ports.find(p=>p.id===pool.portId)?.name??pool.portId)+'</button></td><td>'+esc(pool.start)+'</td><td>'+esc(pool.end)+
+      esc(pool.scope==="remote"?"Distante (relais)":a.ports.find(p=>p.id===pool.portId)?.name??pool.portId)+'</button></td><td>'+esc(pool.start)+'</td><td>'+esc(pool.end)+
       '</td><td>'+esc(Number((pool.leaseSeconds/3600).toFixed(4)))+' h</td></tr>').join("")+
     '</tbody></table></div>':'<p>Aucune plage configurée.</p>')+'</section>'+
    (editingPool?'<section class="admin-panel"><h3>'+(newDhcpPool?'Ajouter une plage':'Modifier la plage')+'</h3>'+
     '<form data-form="router-dhcp-pool" class="form-grid router-dhcp-grid">'+
     '<label>Interface<select name="portId" required>'+
-      eligiblePorts.map(p=>opt(p.id,p.name+' ('+ifs[p.id].role.toUpperCase()+')',currentPool?.portId)).join("")+'</select></label>'+
+      eligiblePorts.map(p=>opt(p.id,p.name+' ('+ifs[p.id].role.toUpperCase()+')',currentPool?.portId)).join("")+opt("remote","Distante (relais)",currentPool?.scope==="remote"?"remote":"")+'</select></label>'+
     '<label>Identifiant de plage<input name="poolId" required value="'+esc(currentPool?.id??'lan1')+'"'+(!newDhcpPool?' readonly':'')+'></label>'+
     '<label>Première IPv4<input name="start" required value="'+esc(currentPool?.start??'')+'"></label>'+
     '<label>Dernière IPv4<input name="end" required value="'+esc(currentPool?.end??'')+'"></label>'+
@@ -259,7 +259,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    }
    const lines=value=>value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
    const reservations=lines(f.reservations.value).map(x=>{const parts=x.split(";").map(v=>v.trim());return {mac:parts[0]??"",address:parts[1]??""};});
-   const pool={id:f.poolId.value.trim(),portId:f.portId.value,start:f.start.value.trim(),end:f.end.value.trim(),
+   const pool={id:f.poolId.value.trim(),...(f.portId.value==="remote"?{scope:"remote"}:{portId:f.portId.value}),start:f.start.value.trim(),end:f.end.value.trim(),
     prefix:Number(f.prefix.value),gateway:f.gateway.value.trim()||null,
     dns:[f.dns1.value.trim(),f.dns2.value.trim()].filter(Boolean),
     leaseSeconds:Math.round(Number(f.leaseHours.value)*3600),

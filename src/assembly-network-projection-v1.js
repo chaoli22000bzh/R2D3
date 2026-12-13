@@ -18,9 +18,10 @@ export function projectAssemblyNetwork(registry,definition){
   if(infrastructure)deferred.push({assetId:asset.id,reason:"active_infrastructure"});
   // Un service autonome possède une seule autorité de baux, indépendante
   // des interfaces physiques sur lesquelles il reçoit les requêtes.
-  if((!infrastructure||capabilities.includes("inter-vlan-routing"))&&asset.dhcpServerConfig?.pools.length){
+  const servicePools=asset.dhcpServerConfig?.pools.filter(p=>!capabilities.includes("ipv4-router")||p.scope==="remote")??[];
+  if((!infrastructure||capabilities.includes("inter-vlan-routing")||capabilities.includes("ipv4-router"))&&servicePools.length){
    objects.push({id:asset.id+"/dhcp-service",assetId:asset.id,kind:"dhcp-server",
-    name:asset.name+" / DHCP",ports:[],config:{dhcpPools:asset.dhcpServerConfig.pools.map(({vlanNumber,...pool})=>pool),
+    name:asset.name+" / DHCP",ports:[],config:{dhcpPools:servicePools.map(({vlanNumber,portId,scope,...pool})=>pool),
     dhcpEnabled:asset.status==="En service"&&asset.dhcpServerConfig.enabled}});
   }
   // Un client de gestion logique par switch ou borne Wi-Fi.

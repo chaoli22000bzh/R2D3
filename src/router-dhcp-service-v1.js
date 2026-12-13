@@ -34,7 +34,7 @@ export function configureRouterDhcp(reg,routerId,{enabled,pools}={}){
  if(!normalized.success)return normalized;
  return reg.setAssetDhcpServerConfig(routerId,{assetId:routerId,enabled,pools:normalized.pools});
 }
-const corePools=pools=>pools.map(({portId,...pool})=>copy(pool));
+const corePools=pools=>pools.map(({portId,scope,...pool})=>copy(pool));
 export function createRouterDhcpCoreObject(reg,routerId){
  const a=router(reg,routerId),conf=getRouterDhcpConfig(reg,routerId);
  if(!a||!conf)return null;

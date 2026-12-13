@@ -254,7 +254,8 @@ function validAssetDhcpServer(asset,conf){
  const val=x=>validIPv4(x)?x.split(".").reduce((a,n)=>(a*256+Number(n))>>>0,0):null;
  for(const p of conf.pools){
   if(!p||typeof p.id!=="string"||!/^[a-zA-Z0-9_-]+$/.test(p.id)||
-   seen.has(p.id)||(asset.networkCapabilities.includes("ipv4-router")
+   seen.has(p.id)||(p.scope!==undefined&&p.scope!=="remote")||
+   (p.scope==="remote"?p.portId!==undefined||p.vlanNumber!==undefined||standaloneDhcp(asset.networkCapabilities):asset.networkCapabilities.includes("ipv4-router")
      ? typeof p.portId!=="string"||p.vlanNumber!==undefined||
        !asset.routerConfig?.interfaces?.[p.portId]||!["lan","dmz"].includes(asset.routerConfig.interfaces[p.portId].role)
      : asset.networkCapabilities.includes("inter-vlan-routing")
@@ -276,7 +277,7 @@ function validAssetDhcpServer(asset,conf){
      new Set(p.reservations.map(r=>r.mac.toUpperCase())).size!==p.reservations.length||
      new Set(p.reservations.map(r=>r.address)).size!==p.reservations.length)))
    return false;
-  if(asset.networkCapabilities.includes("ipv4-router")){
+  if(asset.networkCapabilities.includes("ipv4-router")&&p.scope!=="remote"){
     const iface=asset.routerConfig.interfaces[p.portId];
     if(iface.mode!=="static"||(p.gateway!=null&&iface.address!==p.gateway)||iface.prefix!==p.prefix||!sameNet(p.start,iface.address,p.prefix))return false;
   }
