@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {executeWindowsNetworkCommand} from "../src/assembly-windows-network-v1.js";
 import {createAssembly} from "../src/assembly-v1.js";
 import {buildInitialRegistry} from "../recette-bibliotheque-profils-v27/bk-original.js";
 import {bkSites,burgerKingScenario,initializeBurgerKing} from "../recette-bibliotheque-profils-v27/bk-fixture.js";
@@ -10,8 +11,9 @@ test("R2-10 : parc historique, migration, DHCP réel, VPN maillé et nomade, res
  const initial=buildInitialRegistry(),before=JSON.stringify(initial),f=burgerKingScenario(initial);
  assert.equal(JSON.stringify(initial),before);
  const r=createAssetRegistry(f.scenario.registry);
- assert.equal(r.listAssets().length,15);assert.equal(r.listAssets().filter(a=>a.boxConfig).length,0);
+ assert.equal(r.listAssets().length,18);assert.equal(r.listAssets().filter(a=>a.boxConfig).length,0);
  assert.equal(r.listPlaces().length,4);
+ assert.ok(r.listAssets().every(a=>a.manufacturer&&a.model&&a.serialNumber));assert.equal(new Set(r.listAssets().map(a=>a.serialNumber)).size,18);
  for(const c of initial.cables.filter(c=>!c.internalBoxId))assert.ok(r.listCables().some(x=>x.id===c.id));
  for(const [i,s] of bkSites.entries()){
   const srv=f.servers[i],sw=r.getAsset(f.switches[i].id);
@@ -31,5 +33,17 @@ test("R2-10 : parc historique, migration, DHCP réel, VPN maillé et nomade, res
  }
  assert.equal(h.query({type:"network.vpn.remote.status",clientId:f.nomad.id}).connected,true);
  for(const b of f.servers){const q={type:"network.vpn.remote.ping",clientId:f.nomad.id,targetId:b.id,targetPortId:b.ports[0].id};assert.equal(h.query(q).success,true,JSON.stringify(h.query(q)));}
+ for(const [i,a] of f.clients.entries()){
+  const run=command=>executeWindowsNetworkCommand({assembly:h,assetId:a.id,portId:a.ports[0].id,commandId:id,command});
+  const config=run("ipconfig /all");assert.equal(config.success,true);
+  assert.match(config.output,/192\.168\.30\.1 \(BK-RTR-Republique\)/);assert.match(config.output,/Serveurs DNS[^\n]*192\.168\.30\.10/);
+  const dns=h.query({type:"network.dns.resolve",targetId:a.id,portId:a.ports[0].id,name:"www.bk.test"});
+  assert.equal(dns.address,"94.81.24.5",JSON.stringify(dns));
+  const printer=f.printers[i];assert.equal(h.query({type:"print.status",targetId:printer.id}).status,"ok");
+  const result=h.dispatch({commandVersion:1,id:id(),type:"print.submit",targetId:printer.id,params:{sourceAssetId:a.id,sourcePortId:a.ports[0].id,targetPortId:printer.ports[0].id,document:"test.pdf",pages:1}});
+  assert.equal(result.result?.success,true,JSON.stringify(result));
+ }
+ const nomadConfig=executeWindowsNetworkCommand({assembly:h,assetId:f.nomad.id,commandId:id,command:"ipconfig /all"});
+ assert.match(nomadConfig.output,/Carte VPN nomade/);assert.match(nomadConfig.output,/192\.168\.50\.10/);
  const saved=h.exportState();assert.deepEqual(restoreLibraryPark(f.scenario,saved).exportState(),saved);
 });

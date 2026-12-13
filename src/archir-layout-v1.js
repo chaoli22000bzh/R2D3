@@ -733,7 +733,7 @@ function orthogonalCost(layout){
  return {count,bends,length};
 }
 
-export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name].length*9}={}){
+export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name].length*9,spacious=false}={}){
  const graph=topology(view),sizes=minimumSizes(graph,measure),candidates=[];
  const inputs=new Map(view.edges.map(edge=>[edge.id,edge]));
  const refine=graph.edges.length<=REFINEMENT_LIMIT;
@@ -762,7 +762,8 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
   if(refine)arrangements.push(...(layered?[["ports",0]]:[["ports",-Math.PI/2],["ports",0],["affinity",-Math.PI/2]]));
   for(const [orderMode,rotation] of arrangements){
    const placed=place(graph,sizes,name,orderMode,rotation);
-   const compact=refine?compactPlacement(placed):null;
+   if(spacious){for(const r of placed.cards.values()){r.x*=1.45;r.y*=1.65;}}
+   const compact=refine&&!spacious?compactPlacement(placed):null;
    const routings=refine?[[placed,true],[placed,false]]:[[placed,true]];
    if(compact)routings.push([compact,false],[compact,true]);
    for(const [position,classic] of routings){
@@ -777,7 +778,7 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  if(candidates.length){
   const costs=new Map(candidates.map(candidate=>[candidate,totalCost(candidate)]));
   candidates.sort((a,b)=>compareCosts(costs.get(a),costs.get(b)));
-  const best=refine&&strategy==="auto"?compactChoice(candidates[0],placementVariants(graph,candidates)):candidates[0];
+  const best=refine&&strategy==="auto"&&!spacious?compactChoice(candidates[0],placementVariants(graph,candidates)):candidates[0];
   return orientLayout(best,inputs);
  }
  const modes=strategy==="auto"?["nearest","depth","bandwidth","wide","flat"]:["nearest"];

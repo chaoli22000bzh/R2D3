@@ -1,5 +1,5 @@
 import {confirmC2} from "../src/c2-modal-v1.js?v=1.0.0";
-import {createAssetRegistry} from "../src/asset-profiles.js";
+import {createAssetRegistry,installMonochromePrinterProfile,installColorPrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js";
 import {restoreLibraryPark} from "./park-restore.js";
 import {createParc} from "../src/parc-core-v1.js";
 import {mountParcView} from "../src/parc-ui-v1.js";
@@ -9,7 +9,8 @@ import {mountParkView} from "../src/assembly-park-ui-v1.js";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js";
-import {mountArchirCore} from "../src/archir-ui-v1.js?v=1.0.14";
+import {mountArchirCore} from "../src/archir-ui-v1.js?v=1.0.15";
+import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const btn=(text,action)=>{const b=el("button",text);b.type="button";b.onclick=action;return b;};
 const get=id=>document.getElementById(id);
@@ -18,7 +19,9 @@ function setTheme(){document.documentElement.dataset.ctpTheme=theme.value==="aut
 theme.onchange=setTheme;media.addEventListener("change",setTheme);setTheme();
 const root=get("parc"),status=get("status"),role=get("role");
 const commandId=()=>crypto.randomUUID();
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:createAssetRegistry(undefined,{explicitInternet:true}).exportState()};
+const emptyRegistry=createAssetRegistry(undefined,{explicitInternet:true});
+for(const install of [installMonochromePrinterProfile,installColorPrinterProfile,installColorMfcProfile]){const result=install(emptyRegistry);if(!result.success)throw Error(result.message);}
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:emptyRegistry.exportState()};
 let native,view,library,actor="teacher",pendingCable=null;
 const can=()=>actor==="teacher";
 const assembly={query:q=>native.query(q),getSnapshot:()=>native.getSnapshot(),subscribe:fn=>native.subscribe(fn),dispatch:c=>can()?native.dispatch(c):{status:"rejected",code:"forbidden",message:"Action non autorisée."}};
@@ -39,7 +42,7 @@ function mount(){
  function savings({root}){
   const block=el("section");block.className="parc-block";
   block.append(el("h3","Sauvegarde du parc"),el("p","La bibliothèque reste inchangée lors du changement de parc."));
-  block.append(btn("Exporter le parc",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(native.exportState(),null,2)],{type:"application/json"})),a=el("a");a.href=url;a.download="parc-v27.json";a.click();URL.revokeObjectURL(url);}));
+  block.append(btn("Exporter le parc",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(native.exportState(),null,2)],{type:"application/json"})),a=el("a");a.href=url;a.download=native.query({type:"asset.list"}).assets.some(a=>a.name==="BK-RTR-Republique")?"R2-10-Corrige.json":"parc-v27.json";a.click();URL.revokeObjectURL(url);}));
   const file=el("input");file.type="file";file.accept=".json,application/json";file.setAttribute("aria-label","Restaurer le parc");
   const feedback=el("p");feedback.className="r2-park-feedback";feedback.setAttribute("role","status");
   file.onchange=async()=>{const selected=file.files[0];if(!can()||!selected)return;file.disabled=true;feedback.textContent="";
@@ -58,9 +61,19 @@ function mount(){
   "Types de garantie":({root})=>mountParkView({...opts(root),mode:"warranties"}),
   "Sauvegardes":savings
  };
- const available=name=>!["Smartphones","Imprimantes","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Câblage","Types de garantie"].includes(name)||can());
+ const available=name=>!["Smartphones","Caméras IP","Tickets","Utilisateurs"].includes(name)&&(!["Bibliothèque de profils","Sauvegardes","Lieux","Câblage","Types de garantie"].includes(name)||can());
  view=mountParcView({root,parc,views,initial:"Parc",available,extraAdministration:["Types de garantie","Sauvegardes"],
- administration:{available:({asset:a,profile:p})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig||p?.name==="Ordinateur"),mount:({root,id,detail})=>{if(detail.profile?.name==="Ordinateur")return mountAssemblyNetwork({...opts(root),fixedAssetId:id});const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;}},
+ administration:{available:({asset:a,profile:p})=>!!(a.vlanConfig||a.routerConfig||a.boxConfig||a.wifiConfig||a.printerConsumables||p?.name==="Ordinateur"),mount:({root,id,detail})=>{
+  if(detail.profile?.name==="Ordinateur"||detail.asset.printerConsumables){
+   const network=el("div"),section=el("details"),surface=el("div");
+   section.append(el("summary",detail.asset.printerConsumables?"Impression et numérisation":"Bureau Windows"),surface);
+   root.append(network,section);
+   const h=mountAssemblyNetwork({...opts(network),fixedAssetId:id});let other;
+   section.ontoggle=()=>{if(section.open&&!other){if(detail.asset.printerConsumables){other=mountAssemblyAdmin({...opts(surface),fixedAssetId:id});other.selectAsset(id);}else other=mountAssemblyDesktop({...opts(surface),assetId:id});}else if(!section.open&&other){other.destroy();other=null;}};
+   return {async canLeave(){return !other?.canLeave||await other.canLeave();},destroy(){section.ontoggle=null;other?.destroy();h.destroy();root.replaceChildren();}};
+  }
+  const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;
+ }},
  technical:{mount:({root,id})=>{let h;return {selectPort(portId){if(!h)h=mountAssemblyNetwork({...opts(root),fixedAssetId:id,selectedOnly:true});return h.selectPort(portId);},destroy(){h?.destroy();root.replaceChildren();}};}}});
  status.textContent="";
 }

@@ -62,12 +62,4 @@ export function renderGeography(container,{model,assetCard,closedPlaces}){
  if(model.unplaced.length)render({name:"Sans localisation",count:model.unplaced.length,assets:model.unplaced,children:[]},zones);
  if(!zones.children.length)zones.textContent="Aucun lieu ni équipement dans le parc.";
  container.replaceChildren(zones);
- if(model.vpn?.length||model.unresolved?.length){
-  const section=d.createElement("section");section.className="archir-zone archir-vpn-geography";const heading=d.createElement("h3");heading.textContent="Tunnels VPN";section.append(heading);const legend=d.createElement("p");legend.textContent="Liaisons logiques · aucun cordon physique";section.append(legend);
-  for(const tunnel of model.vpn??[]){const row=d.createElement("div");row.className="archir-vpn-relation";row.dataset.vpnState=tunnel.active?"active":"inactive";row.dataset.vpnId=tunnel.id;
-   const end=e=>{const n=d.createElement("div"),place=d.createElement("small");place.textContent=e.place;n.append(assetCard(e.id),place);return n;};
-   const middle=d.createElement("div"),line=d.createElement("span");line.className="archir-vpn-line";line.textContent=tunnel.label;middle.append(line);row.append(end(tunnel.ends[0]),middle,end(tunnel.ends[1]));section.append(row);}
-  for(const v of model.unresolved??[]){const p=d.createElement("p");p.textContent=[v.endpoint.place,v.endpoint.name,"VPN "+v.state,"Pair indéterminé",v.network,v.reason].filter(Boolean).join(" · ");section.append(p);}
-  container.append(section);
- }
 }

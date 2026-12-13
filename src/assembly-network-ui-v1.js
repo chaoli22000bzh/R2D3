@@ -62,7 +62,7 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
   const physical=assets.find(a=>a.id===assetId).ports;
   const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
   for(const p of physical.filter(p=>p.type==="cellular"&&!ports.some(q=>q.id===p.id)))ports.push(p);
-  if(!ports.some(p=>p.id===portId))portId="";
+  if(!ports.some(p=>p.id===portId))portId=fixedAssetId&&!selectedOnly&&ports.length===1?ports[0].id:"";
   const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":p.type==="cellular"?"Mobile":"Ethernet")+")"])],portId);
   portSelect.onchange=()=>{portId=portSelect.value;render();};if(!selectedOnly)body.append(label("Interface",portSelect));
   const mapping=new Map(assembly.query({type:"network.projection"}).mapping.map(m=>[m.portId,m]));

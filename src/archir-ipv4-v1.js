@@ -167,7 +167,7 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   }:n);
   const widths=new Map();
   for(const n of drawingNodes)widths.set(n.name,Math.max(widths.get(n.name)??0,measure(n.name),measure(n.profile??"")*.75));
-  const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups,internetAssetCount:model.internetAssetCount},{measure:name=>widths.get(name)});
+  const geometry=layoutPhysicalPark({nodes:drawingNodes,edges,groups,internetAssetCount:model.internetAssetCount},{measure:name=>widths.get(name),...(vpnOnly?{strategy:"radial",spacious:true}:{})});
   cached={drawingNodes,geometry,byId:new Map(drawingNodes.map(n=>[n.id,n]))};
   layouts.set(model,cached);
  }
@@ -193,16 +193,20 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
  if(!edges.length&&!model.unresolved.length){container.replaceChildren(graph);return;}
  const notes=d.createElement("details"),title=d.createElement("summary"),list=d.createElement("ul");
  title.textContent=vpnOnly?(geometry.unrouted?.length?"Tunnels VPN · Tracé incomplet":"Détail des tunnels VPN"):geometry.unrouted?.length?"Relations IPv4 · Tracé incomplet":"Relations IPv4 et état des VPN";
- notes.open=!!geometry.unrouted?.length||edges.some(e=>e.kind==="vpn")||!!model.unresolved.length;
+ notes.open=vpnOnly||!!geometry.unrouted?.length||edges.some(e=>e.kind==="vpn")||!!model.unresolved.length;
+ if(vpnOnly)list.className="archir-vpn-details";
  for(const edge of edges){
   const row=d.createElement("li");
   row.textContent=edge.ends.map(({node})=>byId.get(node).name).join(" ↔ ")+" · "+edge.label;
   if(vpnOnly){row.dataset.vpnState=edge.active?"active":"inactive";row.dataset.vpnId=edge.id;}
-  for(const observation of edge.observations??[]){
+  const observations=edge.observations??[];
+  const details=vpnOnly&&observations.length?d.createElement("details"):null;
+  if(details){const summary=d.createElement("summary");summary.textContent="Paramètres du tunnel";details.append(summary);row.append(details);}
+  for(const observation of observations){
    const detail=d.createElement("div");
    detail.textContent=observation.tunnelId?
     [assetName(observation.sourceId),observation.tunnelId,observation.localNetworks.map(n=>n.network+"/"+n.prefix).join(", ")+" → "+observation.remoteNetworks.map(n=>n.network+"/"+n.prefix).join(", "),"Métrique "+observation.metric,observation.reason].join(" · "):observation.reason;
-   row.append(detail);
+   (details??row).append(detail);
   }
   list.append(row);
  }

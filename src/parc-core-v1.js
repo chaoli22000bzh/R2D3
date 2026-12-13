@@ -75,7 +75,7 @@ export function createParc({assembly,users,can=()=>false,commandId=()=>globalThi
  return assets().flatMap(a=>{
  const p=ps.find(p=>p.id===a.profileId),c=categoryOf(a,p);
  if(category&&category!==c)return [];
- return [{id:a.id,name:a.name,type:a.values?.type_ordinateur??(p?profileDisplayName(p):undefined),status:a.status,manufacturer:a.manufacturer,model:a.model,serialNumber:a.serialNumber,ipv4:inventoryIpv4(a,query("network.interfaces",{targetId:a.id})?.interfaces??[]),place:placeName(a.placeId,ls)||a.location,users:(users?.listForAsset(a.id)??[]).map(u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||u.id),category:c}];
+ return [{id:a.id,name:a.name,type:a.values?.type_ordinateur??(networkFamily(a)==="router"?"Routeur":p?profileDisplayName(p):undefined),status:a.status,manufacturer:a.manufacturer,model:a.model,serialNumber:a.serialNumber,ipv4:inventoryIpv4(a,query("network.interfaces",{targetId:a.id})?.interfaces??[]),place:placeName(a.placeId,ls)||a.location,users:(users?.listForAsset(a.id)??[]).map(u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||u.id),category:c}];
  });
  }
  function detail(id){

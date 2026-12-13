@@ -5,8 +5,8 @@ import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.10";
 import {projectGeography,renderGeography} from "./archir-geography-v1.js";
 import {projectVlans} from "./archir-ethernet-v1.js";
 import {renderVlans} from "./archir-vlan-view-v1.js";
-import {projectIpv4,projectVpn,renderIpv4} from "./archir-ipv4-v1.js?v=1.0.14";
-export const ARCHIR_UI_VERSION="1.0.14";
+import {projectIpv4,projectVpn,renderIpv4} from "./archir-ipv4-v1.js?v=1.0.15";
+export const ARCHIR_UI_VERSION="1.0.15";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -54,6 +54,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-vlan-tag { display: inline-block; border-radius: 8px; padding: 1px 5px; margin-inline: 1px;
    border: 1px solid hsl(var(--archir-hue) 65% 48%); background: color-mix(in srgb,hsl(var(--archir-hue) 68% 52%) 24%,Canvas); color: CanvasText; }
   .archir-alternate :is(ul,summary) { overflow-wrap: anywhere; }
+  .archir-vpn-details { list-style:none; padding:0; display:grid; gap:.65rem; }
+  .archir-vpn-details > li { padding:.65rem; border:1px solid #8795a5; border-radius:8px; }
+  .archir-vpn-details details { margin-top:.4rem; font-size:.9em; }
+  .archir-vpn-details details div { margin:.4rem 0; }
   .archir-vpn-geography{margin-top:12px}.archir-vpn-relation{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,1fr) minmax(0,1fr);align-items:center;gap:.45rem;margin:.75rem 0}.archir-vpn-relation>div{min-width:0}.archir-vpn-relation small{display:block;color:CanvasText;opacity:.8}.archir-vpn-relation>div:last-child{text-align:right}.archir-vpn-line{display:block;border-top:3px dashed #9560d2;padding-top:.25rem;font-size:.8rem;text-align:center;overflow-wrap:anywhere}.archir-vpn-relation[data-vpn-state=inactive] .archir-vpn-line{border-top-style:dotted}.archir-vpn-relation button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
  `);
  root.replaceChildren(css,heading,navigation,controls,summary,canvas,detail,physicalTools);
