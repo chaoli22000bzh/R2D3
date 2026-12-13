@@ -60,7 +60,12 @@ try{
   await inventory.getByRole("button",{name:"Ajouter le composant",exact:true}).waitFor();
   await inventory.locator('[name="new-name"]').fill("PC03");await inventory.getByRole("button",{name:"Ajouter un équipement",exact:true}).click();
   await places.getByRole("button",{name:"PC03 · En service",exact:true}).waitFor();
-  await inventory.getByRole("button",{name:"Supprimer",exact:true}).click();await page.getByRole("dialog",{name:"Confirmation",exact:true}).getByRole("button",{name:"Supprimer",exact:true}).click();
+  const assetFields=inventory.locator(".park-fields").filter({has:page.locator('[name="asset-name"]')});
+  assert.equal(await assetFields.locator('[name="asset-name"]').inputValue(),"PC03");
+  await assetFields.getByRole("button",{name:"Supprimer",exact:true}).click();
+  const confirmAsset=page.getByRole("dialog",{name:"Confirmation",exact:true});
+  assert.match(await confirmAsset.innerText(),/Supprimer cet équipement/);
+  await confirmAsset.getByRole("button",{name:"Supprimer",exact:true}).click();
   await places.getByRole("button",{name:"PC03 · En service",exact:true}).waitFor({state:"detached"});
   await inventory.locator('[name="quantite"]').fill("1");await inventory.locator('[name="capaciteGo"]').fill("16");await inventory.getByRole("button",{name:"Ajouter le composant",exact:true}).click();
   const download=page.waitForEvent("download");await page.locator("#save").click();const saved=await readFile(await (await download).path());
