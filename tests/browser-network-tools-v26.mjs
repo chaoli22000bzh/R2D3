@@ -51,10 +51,10 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.scannerCache()),["192.168.10.11","192.168.10.12"]);
   await root.locator(".c2win-icons [data-app=network-command]").click();
   await root.locator("[name=windows-network-command]").fill("arp -a");
-  await root.getByRole("button",{name:"Exécuter",exact:true}).click();
+  await root.locator("[name=windows-network-command]").press("Enter");
   assert.match(await root.getByRole("log").textContent(),/192\.168\.10\.12/);
   await root.locator("[name=windows-network-command]").fill("arp -d *");
-  await root.getByRole("button",{name:"Exécuter",exact:true}).click();
+  await root.locator("[name=windows-network-command]").press("Enter");
   assert.deepEqual(await page.evaluate(()=>window.scannerCache()),[]);
   await closeWindow();
   await open();await root.locator("[name=scan-range]").fill("192.168.10.11-12");
