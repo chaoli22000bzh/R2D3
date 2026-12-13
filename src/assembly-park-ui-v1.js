@@ -3,14 +3,14 @@ import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {warrantyEndDate} from "./asset-profiles.js";
 import {renderProfileHardware,groupEditor} from "./network-library-ui-v1.js";
 import {networkFamily} from "./network-library-v1.js";
-export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[],initialProfileId=null,embedded=false}){
- if(!root||!assembly||typeof commandId!=="function"||!["inventory","places","profiles","warranties"].includes(mode))throw Error("Vue de parc invalide");
+export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[],initialProfileId=null,embedded=false,fixedAssetId=null,canComponent=()=>true}){
+ if(!root||!assembly||typeof commandId!=="function"||!["inventory","places","profiles","warranties","components"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const label=(title,control)=>{const l=el("label",title+" ");l.append(control);return l;};
  const input=(name,value="")=>{const n=el("input");n.name=name;n.value=value;return n;};
  const select=(name,options,value)=>{const n=el("select");n.name=name;for(const [v,t] of options){const o=el("option",t);o.value=v;n.append(o);}if(options.some(([v])=>v===value))n.value=value;return n;};
  const btn=(title,action)=>{const b=el("button",title);b.type="button";b.addEventListener("click",action);return b;};
- const title=el("h2",mode==="warranties"?"Types de garantie":mode==="profiles"?"Profils du parc":mode==="inventory"?"Inventaire":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
+ const title=el("h2",mode==="warranties"?"Types de garantie":mode==="profiles"?"Profils du parc":mode==="inventory"?"Inventaire":mode==="components"?"Composants":"Lieux"),body=el("div"),notice=el("p");notice.setAttribute("role","status");
  root.classList.add("r2-park-editor");root.replaceChildren(...(embedded?[]:[title]),notice,body);
  let selection="",placeFilter="",componentKind="ram",componentId="",profileSelection=initialProfileId??"",searchText="",sortKey="name",sortDirection=1,warrantyOpen=false,warrantyEdit=null,fieldEdit=null,profileAction=null;
  function act(type,targetId,params){
@@ -193,9 +193,40 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   }
   body.append(section);
  }
+ function renderComponents(detail,a,p){
+   if(p?.processorInventory||a.scanner||p?.netcamProfile){
+    const kinds=p?.processorInventory?["cpu","ram","disk","screen","camera"]:a.scanner?["scanner"]:["camera"];
+    if(!kinds.includes(componentKind)){componentKind=kinds[0];componentId="";}
+    const names={cpu:"Processeur",ram:"RAM",disk:"Disque",screen:"Écran intégré",camera:"Caméra",scanner:"Scanner"};
+    const kind=select("component-kind",kinds.map(k=>[k,names[k]]),componentKind);
+    kind.onchange=()=>{componentKind=kind.value;componentId="";render();};
+    const items={cpu:a.processors??[],ram:a.ramModules??[],disk:a.disks??[],screen:a.integratedScreen?[a.integratedScreen]:[],camera:[a.integratedCamera??a.netCamera].filter(Boolean),scanner:a.scanner?[a.scanner]:[]}[componentKind];
+    const current=items.find(c=>c.id===componentId);
+    const item=select("component-id",[["","Nouveau"],...items.map(c=>[c.id,[c.marque,c.modele,c.capaciteGo?c.capaciteGo+" Go":"",c.resolution].filter(Boolean).join(" ")||c.id])],current?.id??"");item.onchange=()=>{componentId=item.value;render();};
+    const section=el("section");section.append(el("h3","Composants"),label("Type",kind),label("Composant",item));const fields=el("div");fields.className="park-fields";const controls=[];
+    for(const [key,title,format] of specs[componentKind]){
+     const v=current?.[key],display=typeof v==="boolean"?(v?"Oui":"Non"):String(v??"");
+     const control=Array.isArray(format)?select(key,[["","Non renseigné"],...format.map(x=>[x,x])],display):input(key,display);
+     if(format===true)control.inputMode="decimal";
+     controls.push([key,control,format]);fields.append(label(title,control));
+    }
+    if(canComponent(current?"component.update":"component.add",a.id))fields.append(btn(current?"Modifier le composant":"Ajouter le composant",()=>{
+     const info=Object.fromEntries(controls.map(([key,n])=>[key,["tactile","microphone","rectoVerso"].includes(key)?n.value===""?null:n.value==="Oui":n.value]));
+     const result=act(current?"component.update":"component.add",a.id,{kind:componentKind,...(current?{componentId:current.id}:{}),info});
+     if(result.status==="applied"){componentId=result.result.component?.id??result.result.processor?.id??"";render();}
+    }));
+    if(current&&canComponent("component.remove",a.id))fields.append(btn("Retirer le composant",()=>{const result=act("component.remove",a.id,{kind:componentKind,componentId:current.id});if(result.status==="applied"){componentId="";render();}}));
+    section.append(fields);detail.append(section);
+   }
+ }
  function render(){
   const {registry:r}=assembly.getSnapshot(),places=r.places,profiles=r.profiles,assets=r.assets;
   body.replaceChildren();
+  if(mode==="components"){
+   const a=assets.find(a=>a.id===fixedAssetId);
+   if(!a){body.append(el("p","Équipement indisponible."));return;}
+   renderComponents(body,a,profiles.find(p=>p.id===a.profileId));return;
+  }
   if(mode==="profiles"){renderProfiles(profiles);return;}
   if(mode==="warranties"){warrantyOpen=true;renderWarrantyTypes(r.warrantyTypes??[]);return;}
   const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,placePath(places,p.id)])];
@@ -228,30 +259,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
    renderWarranty(detail,a,r.warrantyTypes??[]);
    const p=profiles.find(p=>p.id===a.profileId);
    if(p?.fields.length)renderValues(detail,a,p);
-   if(p?.processorInventory||a.scanner||p?.netcamProfile){
-    const kinds=p?.processorInventory?["cpu","ram","disk","screen","camera"]:a.scanner?["scanner"]:["camera"];
-    if(!kinds.includes(componentKind)){componentKind=kinds[0];componentId="";}
-    const names={cpu:"Processeur",ram:"RAM",disk:"Disque",screen:"Écran intégré",camera:"Caméra",scanner:"Scanner"};
-    const kind=select("component-kind",kinds.map(k=>[k,names[k]]),componentKind);
-    kind.onchange=()=>{componentKind=kind.value;componentId="";render();};
-    const items={cpu:a.processors??[],ram:a.ramModules??[],disk:a.disks??[],screen:a.integratedScreen?[a.integratedScreen]:[],camera:[a.integratedCamera??a.netCamera].filter(Boolean),scanner:a.scanner?[a.scanner]:[]}[componentKind];
-    const current=items.find(c=>c.id===componentId);
-    const item=select("component-id",[["","Nouveau"],...items.map(c=>[c.id,[c.marque,c.modele,c.capaciteGo?c.capaciteGo+" Go":"",c.resolution].filter(Boolean).join(" ")||c.id])],current?.id??"");item.onchange=()=>{componentId=item.value;render();};
-    const section=el("section");section.append(el("h3","Composants"),label("Type",kind),label("Composant",item));const fields=el("div");fields.className="park-fields";const controls=[];
-    for(const [key,title,format] of specs[componentKind]){
-     const v=current?.[key],display=typeof v==="boolean"?(v?"Oui":"Non"):String(v??"");
-     const control=Array.isArray(format)?select(key,[["","Non renseigné"],...format.map(x=>[x,x])],display):input(key,display);
-     if(format===true)control.inputMode="decimal";
-     controls.push([key,control,format]);fields.append(label(title,control));
-    }
-    fields.append(btn(current?"Modifier le composant":"Ajouter le composant",()=>{
-     const info=Object.fromEntries(controls.map(([key,n])=>[key,["tactile","microphone","rectoVerso"].includes(key)?n.value===""?null:n.value==="Oui":n.value]));
-     const result=act(current?"component.update":"component.add",a.id,{kind:componentKind,...(current?{componentId:current.id}:{}),info});
-     if(result.status==="applied"){componentId=result.result.component?.id??result.result.processor?.id??"";render();}
-    }));
-    if(current)fields.append(btn("Retirer le composant",()=>{const result=act("component.remove",a.id,{kind:componentKind,componentId:current.id});if(result.status==="applied"){componentId="";render();}}));
-    section.append(fields);detail.append(section);
-   }
+   renderComponents(detail,a,p);
   }
   body.append(detail);
  }

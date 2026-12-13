@@ -85,7 +85,7 @@ export function renderProfileHardware({root,profile,perform,can=()=>true,onDirty
  root.append(s);return {read};
 }
 export function renderAssetExtensions({root,asset,add,remove,canAdd=true,canRemove=true}){
- if(!networkFamily(asset)||asset.boxConfig)return;
+ if(asset.boxConfig)return;
  if(asset.wifiConfig&&!asset.ports.some(p=>p.origin==="extension"))return;
  const s=block("Extensions matérielles");
  const groups=new Map();
@@ -98,7 +98,7 @@ export function renderAssetExtensions({root,asset,add,remove,canAdd=true,canRemo
   if(canRemove)d.append(btn("Retirer l’extension",()=>remove(id)));
   s.append(d);
  }
- if(canAdd&&!asset.wifiConfig)s.append(groupEditor(add,"Ajouter une extension",modelPortChoices(asset).filter(([t])=>!asset.routerConfig||!ethTypes.includes(t))));
+ if(canAdd&&!asset.wifiConfig)s.append(groupEditor(add,"Ajouter une extension",(networkFamily(asset)?modelPortChoices(asset):portChoices).filter(([t])=>!asset.routerConfig||!ethTypes.includes(t))));
  if(asset.routerConfig)s.append(el("p","Le nombre de ports Ethernet du routeur est fixe. Le registre contrôle les extensions autorisées."));
  root.append(s);
 }

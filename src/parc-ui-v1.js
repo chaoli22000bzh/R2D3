@@ -20,7 +20,7 @@ export function parcIcon(kind){
  s.setAttribute("viewBox",kind==="switch"?"0 0 43 24":"0 0 24 24");s.setAttribute("aria-hidden","true");s.classList.add("parc-icon");
  p.setAttribute("d",glyphs[kind]??glyphs.device);p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.5");s.append(p);return s;
 }
-const categoryIcons=["computer","phone","switch","printer","camera","panel","group"];
+const categoryIcons=["computer","phone","switch","printer","camera","computer","panel","group"];
 const external=new Set(["Câblage","Architecture","Tickets","Techniciens","Utilisateurs","Lieux","Bibliothèque de profils"]);
 export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],extraAssistance=[],available=()=>true}){
  root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map(),sections=new Map();

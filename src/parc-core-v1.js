@@ -1,7 +1,7 @@
 /* R2 V1: projection du registre unique, sans stockage métier. */
 import {warrantyEndDate} from "./asset-profiles.js";
 import {networkFamily,profileDisplayName} from "./network-library-v1.js";
-export const categories=Object.freeze(["Ordinateurs","Smartphones","Matériels réseau","Imprimantes","Caméras IP","Câblage","Architecture"]);
+export const categories=Object.freeze(["Ordinateurs","Smartphones","Matériels réseau","Imprimantes","Caméras IP","Écrans","Câblage","Architecture"]);
 export const generalColumns=Object.freeze([
  ["name","Nom"],["type","Type"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["ipv4","IPv4/CIDR"],["place","Lieu"],["users","Utilisateur"],["status","Statut"]
 ]);
@@ -9,6 +9,8 @@ export function categoryOf(asset,profile){
  const n=profile?.name??"",t=asset.values?.type_ordinateur;
  if(networkFamily(asset))return "Matériels réseau";
  if(t==="Smartphone"||n==="Smartphone")return "Smartphones";
+ if(n==="Écran")return "Écrans";
+ if(n==="Serveur DHCP"||n==="Serveur DNS")return "Ordinateurs";
  if(n==="Ordinateur"||n==="PC fixe"||["PC fixe","Serveur","PC portable","Tout-en-un","Tablette"].includes(t))return "Ordinateurs";
  if(/imprimante|photocopieur/i.test(n))return "Imprimantes";
  if(/netcam|caméra/i.test(n))return "Caméras IP";

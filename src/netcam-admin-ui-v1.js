@@ -11,7 +11,7 @@ const choices=(values,selected)=>values.map(([value,label])=>
 const ip=v=>typeof v==="string"&&/^\d{1,3}(\.\d{1,3}){3}$/.test(v)&&v.split(".").every(x=>Number(x)<=255);
 const security=[["open","Ouvert"],["wpa2-personal","WPA2-Personal"],["wpa3-personal","WPA3-Personal"],["wpa2-wpa3-personal","WPA2/WPA3-Personal"]];
 
-export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
+export function mountNetCamAdmin({root,registry,assetId,onChange,requestDhcp=requestAssetInterfaceDhcp,observeWifi}={}){
  if(!root||!registry?.getAsset||!registry?.getProfile||!registry?.listAssetNetworkInterfaces||
     !registry?.setAssetInterfaceIpv4||!registry?.setAssetClientWifi||!registry?.updateAssetComponent||!registry?.setAssetField)
   throw Error("Registre réseau R2D3 indisponible.");
@@ -28,7 +28,8 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
  const info=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value??"Non renseigné")+'</dd></div>';
  const message=(text,error=false)=>{feedback=text;isError=error;render();};
  function wifiDiagnosis(port){
-  if(port.type!=="wifi"||!port.clientWifi?.ssid||typeof registry.listAssets!=="function")return "";
+  if(!port||port.type!=="wifi"||!port.clientWifi?.ssid||typeof registry.listAssets!=="function")return "";
+  if(observeWifi){const r=observeWifi(port.id);return r?.success?" Vérifier le serveur DHCP.":" "+(r?.message??r?.reason??"Client non associé.");}
   const boxes=registry.listAssets().filter(a=>a.boxConfig?.mode!=="bridge"&&a.boxConfig?.wifi?.enabled).sort(byAssetName);
   const names=[...new Set(boxes.flatMap(b=>b.boxConfig.wifi.ssids.filter(s=>s.enabled).map(s=>s.name)))];
   if(!names.length)return " Aucune box Wi-Fi active disponible dans le parc.";
@@ -189,7 +190,7 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
    }
    editMode=null;
    if(mode==="dhcp"){
-    const requested=requestAssetInterfaceDhcp({registry,assetId,portId:p.id});
+    const requested=requestDhcp({registry,assetId,portId:p.id});
     const savedText=p.type==="wifi"?"Paramètres Wi-Fi enregistrés. ":"Configuration réseau enregistrée. ";
     if(!requested.success){onChange?.();return message(savedText+"Connexion : "+requested.message,true);}
     onChange?.();
@@ -219,7 +220,7 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
  function click(e){
   const renew=e.target.closest("[data-nc-renew]");
   if(renew){
-   const r=requestAssetInterfaceDhcp({registry,assetId,portId});
+   const r=requestDhcp({registry,assetId,portId});
    if(r.success)onChange?.();
    message(r.success?(r.code==="apipa"?
     "Adresse APIPA attribuée."+wifiDiagnosis(interfaces().find(v=>v.id===portId)):
@@ -238,7 +239,7 @@ export function mountNetCamAdmin({root,registry,assetId,onChange}={}){
  // Initialiser uniquement les interfaces DHCP sans adresse. Ouvrir la fenêtre
  // ne doit jamais renouveler un bail existant ni altérer le serveur DHCP.
  for(const p of interfaces().filter(p=>!p.ipv4||(p.ipv4.mode==="dhcp"&&!p.ipv4.address))){
-  const response=requestAssetInterfaceDhcp({registry,assetId,portId:p.id});
+  const response=requestDhcp({registry,assetId,portId:p.id});
   if(!response.success){feedback="DHCP "+p.name+" : "+response.message;isError=true;}
  }
  root.addEventListener("change",change);
