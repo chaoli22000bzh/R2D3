@@ -206,7 +206,7 @@ export function finishBurgerKing(bank,fixture,commandId){
     const account={id:"bk-"+pc,email,type:"imap",incomingHost:"imap."+domain,incomingPort:"993",incomingSecurity:"ssl",incomingUsername:email,incomingPassword:mailPassword,outgoingHost:"smtp."+domain,outgoingPort:"587",outgoingSecurity:"starttls",outgoingUsername:email,outgoingPassword:mailPassword};
     command(assembly,commandId,"outlook.operation",pc,{sessionId:session.id,account,operation:"validate",data:{}});
    }finally{
-    command(assembly,commandId,"identity.command","identity",{request:{type:"session.close",params:{sessionId:session.id}}});
+    command(assembly,commandId,"identity.command","identity",{request:{type:"session.close",actorSessionId:session.id,params:{sessionId:session.id}}});
    }
   });
  }
