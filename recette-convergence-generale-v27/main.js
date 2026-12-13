@@ -63,7 +63,7 @@ async function start(mode="reference",raw){
   if(!response.ok)throw Error("Le scénario Identity Access est indisponible.");
   identityTemplate=await response.json();
  }
- const {scenario,native,initialAssembly}=prepareGeneralPark({mode,raw,identityTemplate,identityModule,commandId});
+ const {scenario,native,initialAssembly,sessions}=prepareGeneralPark({mode,raw,identityTemplate,identityModule,commandId});
  const assets=native.query({type:"asset.list"}).assets;
  const pc=assets.find(a=>a.name==="PC01"),mobile=assets.find(a=>a.name==="MOBILE01");
  let actorId=administratorId;
@@ -98,6 +98,8 @@ async function start(mode="reference",raw){
   ]:[]}
  });
  if(raw?.format==="r2d3-functional-state")bank.restore(raw);
+ // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
+ for(const session of sessions){const r=bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});if(r.status!=="applied")throw Error(r.message??r.code);}
  const {assembly,users,tickets,adapters,permits} = bank;
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
  const options=root=>({root,assembly,commandId});

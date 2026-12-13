@@ -110,14 +110,33 @@ for(const [name,type] of [["PORTABLE01","PC portable"],["MOBILE01","Smartphone"]
  must(registry.setAssetField(a.id,"type_ordinateur",type));
  if(type==="Smartphone"||type==="Tablette"){const port=must(registry.addExtension(a.id,{type:"cellular",prefix:"SIM",start:1,count:1,digits:1})).ports[0];must(registry.setAssetCellular(a.id,port.id,{sim:"5G",active:true}));}
 }
+const extras={};
 for(const [profile,name] of [[profiles.screen,"ECRAN01"],[profiles.camera,"CAM01"],[profiles.mono,"IMP-MONO01"],[profiles.color,"IMP-COULEUR01"],[profiles.dhcp,"SRV-DHCP"]])
- must(registry.createAsset(profile.id,{name}));
+ extras[name]=must(registry.createAsset(profile.id,{name})).asset;
 const l2=must(registry.createProfile("Switch L2")).profile;
 must(registry.addPortGroup(l2.id,{type:"ethernet-rj45",prefix:"GE",start:1,count:8}));
 for(const c of ["ethernet-switching","vlan"])must(registry.setProfileNetworkCapability(l2.id,c,true));
-must(registry.createAsset(l2.id,{name:"SW-L2"}));
-must(registry.createPanel({name:"Panneau 01",placeId:office.id,start:1,count:12,prefix:"P"}));
-must(registry.createWallOutlet({name:"Prise 01",placeId:office.id}));
+const swL2=must(registry.createAsset(l2.id,{name:"SW-L2"})).asset;
+const panel=must(registry.createPanel({name:"Panneau 01",placeId:office.id,start:1,count:12,prefix:"P"})).panel;
+const outlet=must(registry.createWallOutlet({name:"Prise 01",placeId:office.id})).outlet;
+const wire=(from,to)=>must(registry.connectNewCable(from,to,["rj45-male","rj45-male"]));
+const eth=a=>a.ports.find(p=>p.type==="ethernet-rj45").id;
+wire(router.ports[1].id,globalSwitch.ports[11].id);
+wire(swL2.ports[0].id,globalSwitch.ports[12].id);
+wire(physicalSwitch.ports[0].id,globalSwitch.ports[13].id);
+wire(eth(physicalAp),globalSwitch.ports[14].id);
+wire(panel.ports[0].front.id,globalSwitch.ports[15].id);
+wire(panel.ports[0].back.id,outlet.ports[0].back.id);
+wire(outlet.ports[0].front.id,eth(extras["CAM01"]));
+for(const [index,name] of ["IMP-MONO01","IMP-COULEUR01","SRV-DHCP"].entries())wire(eth(extras[name]),swL2.ports[index+1].id);
+for(const [index,name] of ["CAM01","IMP-MONO01","IMP-COULEUR01","SRV-DHCP"].entries()){
+ const a=extras[name];must(registry.setAssetInterfaceIpv4(a.id,eth(a),{mode:"static",status:"connected",address:"192.168.10."+(60+index),prefix:24,gateway:"192.168.10.1",dns:["192.168.10.53"]}));
+}
+// Serveur DHCP autonome configuré, arrêté pour ne pas concurrencer le routeur.
+const dhcp=extras["SRV-DHCP"];
+must(registry.setAssetDhcpServerConfig(dhcp.id,{assetId:dhcp.id,enabled:false,pools:[{id:"atelier",start:"192.168.10.120",end:"192.168.10.139",prefix:24,gateway:"192.168.10.1",dns:["192.168.10.53"],leaseSeconds:600}]}));
+must(registry.addAssetProcessor(pc.id,{quantite:1,marque:"Intel",modele:"Core i5"}));
+must(registry.addAssetComponent(pc.id,"ram",{quantite:2,capaciteGo:8}));
 return {format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-convergence-generale-reference",scenarioVersion:"1.0.0",registry:registry.exportState(),identity,mail,cloud,storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}};
 }
 export const resolveSmbCredential=({login,password})=>{
@@ -138,11 +157,11 @@ export function prepareGeneralPark({mode,raw,identityTemplate,identityModule,com
  const saved=raw?.format==="r2d3-functional-state"?raw.assembly:raw;
  if(raw&&saved?.format!=="r2d3-assembly-state")throw Error("Format de sauvegarde inconnu.");
  const id=saved?.scenarioId;
- let scenario,initialize;
+ let scenario,initialize,sessions=[];
  if(mode==="reference"||id==="v27-convergence-generale-reference"){
   scenario=makeGeneralReference(identityTemplate);initialize=a=>initializeGeneralReference(a,scenario,commandId);
  }else if(mode==="burger-king"){
-  const fixture=burgerKingScenario();scenario=fixture.scenario;initialize=a=>initializeBurgerKing(a,fixture,commandId);
+  const fixture=burgerKingScenario();scenario=fixture.scenario;sessions=fixture.sessions??[];initialize=a=>initializeBurgerKing(a,fixture,commandId);
  }else if(mode==="empty"||id==="v27-convergence-generale-vide"){
   scenario=emptyGeneralScenario();
  }else if(["v27-network-library","tp-r2-10-burger-king"].includes(id)){
@@ -152,5 +171,5 @@ export function prepareGeneralPark({mode,raw,identityTemplate,identityModule,com
  }else throw Error("Scénario inconnu : "+(id??mode));
  const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential});
  if(!saved)initialize?.(native);
- return {scenario,native,initialAssembly:native.exportState()};
+ return {scenario,native,initialAssembly:native.exportState(),sessions};
 }
