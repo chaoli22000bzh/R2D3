@@ -16,3 +16,6 @@ main#parc { padding: .65rem; min-width: 0; }
 }
 
 .general-remote-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:12px}.general-remote-grid>section{min-width:0}.general-remote-grid iframe{max-width:100%}
+
+/* Console de messagerie issue du laboratoire historique, adaptée au thème C2. */
+.app-service-admin{display:grid;gap:12px;min-width:0}.app-service-admin section{min-width:0;overflow:auto}.app-service-admin form{margin:8px 0}.app-service-admin table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}.app-service-admin th,.app-service-admin td{padding:8px;border-bottom:1px solid var(--ctp-line,#d3dce7);text-align:left;overflow-wrap:anywhere}.app-service-admin details{margin:8px 0}.app-service-admin label{min-width:0}.app-service-admin input,.app-service-admin select{max-width:100%}.app-service-admin .park-fields>button{align-self:end}

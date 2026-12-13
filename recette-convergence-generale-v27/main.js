@@ -8,6 +8,7 @@ import {mountAssemblyVolumes} from "../src/assembly-volumes-ui-v1.js";
 import {mountAssemblyStandaloneServices} from "../src/assembly-standalone-services-ui-v1.js";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js";
 import {mountServiceAuthoring} from "../src/service-authoring-ui-v27.js";
+import {mountApplicationServiceAdmin} from "../src/assembly-app-service-admin-v27.js";
 import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js";
 import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js";
 import {createConvergence} from "../src/functional-host-v26.js";
@@ -258,8 +259,14 @@ async function start(mode="reference",raw){
     open:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;}
    },
    administration:{
-    available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera||a.dnsServerConfig||a.dhcpServerConfig),
+    available:({asset:a})=>!!(scenario.storage&&permits("services.configure",a.id)&&a.values?.type_ordinateur==="Serveur"||a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera||a.dnsServerConfig||a.dhcpServerConfig),
     mount:({root,id,detail})=>{
+     if(scenario.storage&&permits("services.configure",id)&&detail.asset.values?.type_ordinateur==="Serveur"){
+      const serviceRoot=element("div"),nativeRoot=element("div");root.append(nativeRoot,serviceRoot);
+      const native=detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig?mountAssemblyStandaloneServices({...options(nativeRoot),assetId:id}):null;
+      const services=mountApplicationServiceAdmin({...options(serviceRoot),bank,assetId:id,canConfigure:()=>permits("services.configure",id)});
+      return {destroy(){native?.destroy();services.destroy();root.replaceChildren();}};
+     }
      if(detail.asset.netCamera)return mountAssemblyNetCam({...options(root),assetId:id});
      if(!detail.asset.routerConfig&&!detail.asset.vlanConfig&&(detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig))return mountAssemblyStandaloneServices({...options(root),assetId:id});
      const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;
