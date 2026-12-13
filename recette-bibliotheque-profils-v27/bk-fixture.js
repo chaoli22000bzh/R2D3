@@ -9,6 +9,7 @@ import {upsertSiteVpn} from "../src/router-vpn-site-v01.js";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
 import {buildInitialRegistry,sites} from "./bk-original.js";
+import {bkStorage} from "./park-restore.js";
 const ok=r=>{if(!r?.success)throw Error(r?.message??JSON.stringify(r));return r};
 export const bkSites=sites.map((site,i)=>({...site,n:[10,20,30][i],wan:"94.81."+(20+i)+".5",wanGateway:"94.81."+(20+i)+".1"}));
 export function burgerKingScenario(initial=buildInitialRegistry()){
@@ -52,6 +53,7 @@ export function burgerKingScenario(initial=buildInitialRegistry()){
   ok(r.setAssetInterfaceIpv4(pc.id,pc.ports[0].id,{mode:"dhcp",status:"disconnected",address:null,prefix:null,gateway:null,dns:[]}));
   const printer=ok(r.createAsset(printProfiles[i].id,{name:(i===2?"BK-MFC-":"BK-IMP-")+site.suffix,status:"En service"})).asset;
   move(printer,srv.placeId);wire(printer.ports[0].id,port(sw,"LAN02"));
+  if(i===2)ok(r.addExtension(printer.id,{type:"usb-a",prefix:"USB",start:1,count:1}));
   ip(printer,"192.168."+site.n+".20",24,"192.168."+site.n+".1");
   identify(rt,"Teltonika","RUTX08","RTR-"+site.n);
   identify(sw,"TP-Link","TL-SG1024DE","SW-"+site.n);
@@ -77,16 +79,18 @@ export function burgerKingScenario(initial=buildInitialRegistry()){
  ok(r.setAssetDnsServerConfig(dnsAsset.id,{assetId:dnsAsset.id,enabled:true,zones:[{domain:"bk.test",records:[
   ...bkSites.map(site=>({name:"srv-"+site.suffix.toLowerCase()+".bk.test",type:"A",value:"192.168."+site.n+".10"})),
   {name:"www.bk.test",type:"A",value:"94.81.24.5"},{name:"mail.bk.test",type:"A",value:"94.81.25.5"}]}]}));
- const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:r.exportState()};
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:r.exportState(),storage:bkStorage};
  const services=[{targetId:web.id,params:{portId:web.ports[0].id,service:"https",enabled:true}},...["smtp","imap"].map(service=>({targetId:mail.id,params:{portId:mail.ports[0].id,service,enabled:true}}))];
  const requests=clients.map(a=>({targetId:a.id,params:{portId:a.ports[0].id}}));
  const session={targetId:nomad.id,params:{routerId:central.id,clientPortId:nomad.ports[0].id,serverAddress:bkSites[2].wan,protocol:"udp",port:1194,username:"dirigeant",password:"BK-recette"}};
- return {scenario,routers,clients,servers,switches,printers,nomad,web,mail,services,requests,sessions:[session]};
+ return {scenario,routers,clients,servers,switches,printers,nomad,web,mail,services,requests,sessions:[session],usbPort:r.getAsset(printers[2].id).ports.find(p=>p.type==="usb-a").id};
 }
 export function initializeBurgerKing(assembly,fixture,commandId){
  const dispatch=(type,request)=>{const result=assembly.dispatch({commandVersion:1,id:commandId(),type,...request});if(result.status!=="applied")throw Error(type+" : "+JSON.stringify(result));return result.result};
  for(const service of fixture.services)dispatch("network.setApplicationService",service);
  for(const [i,request] of fixture.requests.entries()){const result=dispatch("network.dhcp.request",request);if(result.dhcpStatus!=="lease"||result.configuration.address!=="192.168."+bkSites[i].n+".100")throw Error("DHCP BK : "+JSON.stringify(result));}
  for(const session of fixture.sessions)dispatch("network.vpn.remote.connect",session);
+ const mounted=dispatch("storage.usb.mount",{targetId:fixture.printers[2].id,params:{spaceId:"usb-bk",portId:fixture.usbPort}});
+ if(!mounted.success)throw Error("Montage clé BK refusé.");
  return assembly;
 }

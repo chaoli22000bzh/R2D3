@@ -38,7 +38,7 @@ function ipconfig(assembly,asset,all){
  }
  const vpn=assembly.query({type:"network.vpn.remote.status",clientId:asset.id});
  if(vpn.connected)lines.push("","Carte VPN nomade :", "   Adresse IPv4 . . . . . . . . . : "+vpn.session.vpnAddress,"   État . . . . . . . . . . . . : Connecté");
- return {success:true,output:lines.join("\\n")};
+ return {success:true,output:lines.join("\n")};
 }
 export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,command}){
  const line=String(command??"").trim(),words=line.toLowerCase().split(/\s+/);

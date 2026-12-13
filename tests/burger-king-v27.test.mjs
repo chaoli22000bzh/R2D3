@@ -35,7 +35,7 @@ test("R2-10 : parc historique, migration, DHCP réel, VPN maillé et nomade, res
  for(const b of f.servers){const q={type:"network.vpn.remote.ping",clientId:f.nomad.id,targetId:b.id,targetPortId:b.ports[0].id};assert.equal(h.query(q).success,true,JSON.stringify(h.query(q)));}
  for(const [i,a] of f.clients.entries()){
   const run=command=>executeWindowsNetworkCommand({assembly:h,assetId:a.id,portId:a.ports[0].id,commandId:id,command});
-  const config=run("ipconfig /all");assert.equal(config.success,true);
+  const config=run("ipconfig /all");assert.equal(config.success,true);assert.ok(config.output.split("\n").length>=10);
   assert.match(config.output,/192\.168\.30\.1 \(BK-RTR-Republique\)/);assert.match(config.output,/Serveurs DNS[^\n]*192\.168\.30\.10/);
   const dns=h.query({type:"network.dns.resolve",targetId:a.id,portId:a.ports[0].id,name:"www.bk.test"});
   assert.equal(dns.address,"94.81.24.5",JSON.stringify(dns));
@@ -45,5 +45,10 @@ test("R2-10 : parc historique, migration, DHCP réel, VPN maillé et nomade, res
  }
  const nomadConfig=executeWindowsNetworkCommand({assembly:h,assetId:f.nomad.id,commandId:id,command:"ipconfig /all"});
  assert.match(nomadConfig.output,/Carte VPN nomade/);assert.match(nomadConfig.output,/192\.168\.50\.10/);
+ for(const a of f.servers){const result=executeWindowsNetworkCommand({assembly:h,assetId:f.nomad.id,portId:f.nomad.ports[0].id,commandId:id,command:"ping "+r.getAsset(a.id).interfaceIpv4[a.ports[0].id].address});assert.equal(result.success,true,JSON.stringify(result));}
+ assert.equal(h.query({type:"scan.attempts",targetId:f.printers[2].id}).status,"ok");
+ const scan=h.dispatch({commandVersion:1,id:id(),type:"scan.submit",targetId:f.printers[2].id,params:{destination:"usb_key",spaceId:"usb-bk",document:"recette.pdf"}});
+ assert.equal(scan.result?.success,true,JSON.stringify(scan));
+ assert.ok(h.query({type:"storage.files",targetId:f.printers[2].id,letter:"D:"}).files.includes("recette.pdf"));
  const saved=h.exportState();assert.deepEqual(restoreLibraryPark(f.scenario,saved).exportState(),saved);
 });

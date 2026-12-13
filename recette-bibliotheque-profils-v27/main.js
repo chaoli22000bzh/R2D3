@@ -21,13 +21,13 @@ const root=get("parc"),status=get("status"),role=get("role");
 const commandId=()=>crypto.randomUUID();
 const emptyRegistry=createAssetRegistry(undefined,{explicitInternet:true});
 for(const install of [installMonochromePrinterProfile,installColorPrinterProfile,installColorMfcProfile]){const result=install(emptyRegistry);if(!result.success)throw Error(result.message);}
-const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:emptyRegistry.exportState()};
+const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-network-library",scenarioVersion:"1.0.0",registry:emptyRegistry.exportState(),storage:{spaces:[]}};
 let native,view,library,actor="teacher",pendingCable=null;
 const can=()=>actor==="teacher";
 const assembly={query:q=>native.query(q),getSnapshot:()=>native.getSnapshot(),subscribe:fn=>native.subscribe(fn),dispatch:c=>can()?native.dispatch(c):{status:"rejected",code:"forbidden",message:"Action non autorisée."}};
 function start(saved,reference,initialize){
  // Construct before replacing the current park, so invalid imports are non-destructive.
- const candidate=restoreLibraryPark(reference?{...scenario,registry:reference.scenario.registry}:scenario,saved);
+ const candidate=restoreLibraryPark(reference?{...scenario,registry:reference.scenario.registry,...(reference.scenario.storage?{storage:reference.scenario.storage}:{})}:scenario,saved);
  if(initialize)initialize(candidate,reference,commandId);
  else for(const session of reference?.sessions??[]){
   const result=candidate.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});
@@ -67,7 +67,7 @@ function mount(){
   if(detail.profile?.name==="Ordinateur"||detail.asset.printerConsumables){
    const network=el("div"),section=el("details"),surface=el("div");
    section.append(el("summary",detail.asset.printerConsumables?"Impression et numérisation":"Bureau Windows"),surface);
-   root.append(network,section);
+   root.append(section,network);
    const h=mountAssemblyNetwork({...opts(network),fixedAssetId:id});let other;
    section.ontoggle=()=>{if(section.open&&!other){if(detail.asset.printerConsumables){other=mountAssemblyAdmin({...opts(surface),fixedAssetId:id});other.selectAsset(id);}else other=mountAssemblyDesktop({...opts(surface),assetId:id});}else if(!section.open&&other){other.destroy();other=null;}};
    return {async canLeave(){return !other?.canLeave||await other.canLeave();},destroy(){section.ontoggle=null;other?.destroy();h.destroy();root.replaceChildren();}};
