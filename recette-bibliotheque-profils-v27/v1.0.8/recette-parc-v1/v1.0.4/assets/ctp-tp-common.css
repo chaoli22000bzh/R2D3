@@ -1,0 +1,81 @@
+@import url("themes.css");
+/* C² — dimensions communes des illustrations d'ouverture.
+   Les illustrations documentaires et les portraits ne sont pas concernés. */
+:root{--ctp-tp-content-width:1080px;--ctp-tp-gutter:18px}
+body img.hero,body img.hero-img,body img.opening-image{
+  display:block!important;
+  box-sizing:border-box!important;
+  width:calc(100% - 2 * var(--ctp-tp-gutter))!important;
+  max-width:calc(var(--ctp-tp-content-width) - 2 * var(--ctp-tp-gutter))!important;
+  height:auto!important;
+  aspect-ratio:17/10;
+  object-fit:cover;
+  object-position:center;
+  margin:18px auto!important;
+  border-radius:12px;
+}
+@media(max-width:650px){:root{--ctp-tp-gutter:12px}}
+
+/* Barre et indicateurs injectés dans les TP : suivent le thème choisi. */
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .ctp-v411-topbar{background:var(--ctp-field-bg)!important;color:var(--ctp-field-text)!important;border-color:var(--ctp-field-border)!important}
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .ctp-v411-right{color:var(--ctp-muted)!important}
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) #ctp-save-status{background:var(--ctp-field-bg)!important;border-color:var(--ctp-field-border)!important}
+
+
+/* V4.6.137 — les composants pédagogiques des TP suivent le thème C². */
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-panel,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .case,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .message,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .mail,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-tools-check,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-takeover,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-help,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-row{background:var(--ctp-panel)!important;color:var(--ctp-text)!important;border-color:var(--ctp-line)!important}
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-screen .st,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-screen h3,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-screen b,
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-help summary{color:var(--ctp-text)!important}
+html[data-ctp-theme]:not([data-ctp-theme="pure"]) .d3-next{background:var(--ctp-accent)!important;color:var(--ctp-accent-text)!important;border-color:var(--ctp-accent)!important}
+
+/* V4.6.163 — exceptions de gabarit pour les deux anciens TP dont le conteneur diffère du moteur commun. */
+body[data-ctp-code="D1-01"] img.hero{width:calc(100% - 116px)!important;max-width:964px!important;margin-left:auto!important;margin-right:auto!important}
+body[data-ctp-code="R2-10"] img.hero{width:calc(100% - 10%)!important;max-width:none!important;margin-left:5%!important;margin-right:5%!important}
+@media(max-width:800px){body[data-ctp-code="D1-01"] img.hero{width:calc(100% - 36px)!important;max-width:calc(100% - 36px)!important}}
+
+/* V4.6.168 — R1-10 utilise le même gabarit intérieur que D1-01. */
+body[data-ctp-code="R1-10"] img.hero{width:calc(100% - 116px)!important;max-width:964px!important;margin-left:auto!important;margin-right:auto!important}
+@media(max-width:800px){body[data-ctp-code="R1-10"] img.hero{width:calc(100% - 36px)!important;max-width:calc(100% - 36px)!important}}
+
+
+/* Signature professionnelle commune à tous les TP. */
+.ctp-mail-signature{display:flex;align-items:center;gap:18px;margin-top:18px;padding:14px 16px;border-top:1px solid var(--ctp-line,#c9d2d8);font-size:14px;line-height:1.45}
+.ctp-mail-signature img{width:145px;max-width:32%;height:auto;object-fit:contain;flex:0 0 auto}
+.ctp-mail-signature .ctp-mail-signature-text{min-width:0}
+.ctp-mail-signature strong{font-size:15px}
+@media(max-width:650px){.ctp-mail-signature{align-items:flex-start}.ctp-mail-signature img{width:110px}}
+
+
+/* V4.6.233 — Contrat CSS commun des TP D3.
+   .c2-theme-surface : composant pédagogique qui suit C².
+   .c2-sim-surface   : simulation réaliste, indépendante des thèmes C². */
+.c2-theme-surface{
+ background:var(--ctp-panel,#fff)!important;
+ color:var(--ctp-text,#182230)!important;
+ border-color:var(--ctp-line,#e7eaf0)!important;
+}
+.c2-theme-surface .c2-theme-panel{
+ background:var(--ctp-panel2,#fafbfc)!important;
+ color:var(--ctp-text,#182230)!important;
+ border-color:var(--ctp-line,#e7eaf0)!important;
+}
+.c2-theme-surface .c2-theme-muted{color:var(--ctp-muted,#6b7280)!important}
+.c2-theme-surface input,.c2-theme-surface select,.c2-theme-surface textarea,.c2-theme-surface button.c2-theme-control{
+ background:var(--ctp-field-bg,#fff)!important;color:var(--ctp-field-text,#172033)!important;border-color:var(--ctp-field-border,#d7dce5)!important;
+}
+/* Une simulation ne reçoit aucune variable C² : son propre CSS fixe son rendu.
+   Ces resets neutralisent les règles globales de thèmes chargées avant ET les règles D3 communes chargées ici. */
+html[data-ctp-theme] body .c2-sim-surface,
+html[data-ctp-theme] body .c2-sim-surface *{text-shadow:none!important;letter-spacing:normal!important;text-transform:none!important}
+html[data-ctp-theme] body .c2-sim-surface input,
+html[data-ctp-theme] body .c2-sim-surface select,
+html[data-ctp-theme] body .c2-sim-surface textarea{box-shadow:none!important}
