@@ -5,8 +5,8 @@ import {layoutPhysicalPark} from "./archir-layout-v1.js?v=1.0.10";
 import {projectGeography,renderGeography} from "./archir-geography-v1.js";
 import {projectVlans} from "./archir-ethernet-v1.js";
 import {renderVlans} from "./archir-vlan-view-v1.js";
-import {projectIpv4,renderIpv4} from "./archir-ipv4-v1.js";
-export const ARCHIR_UI_VERSION="1.0.13";
+import {projectIpv4,projectVpn,renderIpv4} from "./archir-ipv4-v1.js?v=1.0.14";
+export const ARCHIR_UI_VERSION="1.0.14";
 export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
@@ -28,7 +28,8 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  physicalContent.style.cssText="display:flow-root;width:max-content";
  alternate.className="archir-alternate";
  const css=el("style",`
-  .archir-navigation { margin-bottom: 12px; }
+  nav.park-fields.archir-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .65rem; margin-bottom:12px; }
+  nav.park-fields.archir-navigation button { margin:0; width:auto; flex:0 0 auto; padding-inline:.85rem; }
   .archir-navigation button[aria-pressed=true] { border-color: #527eab; box-shadow: inset 0 -3px #527eab; }
   .archir-alternate { display: flow-root; box-sizing: border-box; padding: 12px; }
   .archir-geography .archir-zone > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
@@ -56,7 +57,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-vpn-geography{margin-top:12px}.archir-vpn-relation{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,1fr) minmax(0,1fr);align-items:center;gap:.45rem;margin:.75rem 0}.archir-vpn-relation>div{min-width:0}.archir-vpn-relation small{display:block;color:CanvasText;opacity:.8}.archir-vpn-relation>div:last-child{text-align:right}.archir-vpn-line{display:block;border-top:3px dashed #9560d2;padding-top:.25rem;font-size:.8rem;text-align:center;overflow-wrap:anywhere}.archir-vpn-relation[data-vpn-state=inactive] .archir-vpn-line{border-top-style:dotted}.archir-vpn-relation button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
  `);
  root.replaceChildren(css,heading,navigation,controls,summary,canvas,detail,physicalTools);
- const titles={physical:"Physique",geography:"Géographique",vlan:"VLAN",ipv4:"IPv4"};
+ const titles={physical:"Physique",geography:"Géographique",vlan:"VLAN",ipv4:"IPv4",vpn:"VPN"};
  let active="physical",alternateModel,assetCatalog=new Map();
  const buttons=new Map();
  for(const [key,title] of Object.entries(titles)){
@@ -211,13 +212,14 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  function drawAlternate(){
   const scale=Number(zoom.value)/100;
   const options={model:alternateModel,assetCard,assetName};
-  alternate.style.width=fitRequested&&active==="ipv4"?"max-content":"";
-  alternate.style.zoom=fitRequested||active==="ipv4"?"":String(scale);
+  const graphical=active==="ipv4"||active==="vpn";
+  alternate.style.width=fitRequested&&graphical?"max-content":"";
+  alternate.style.zoom=fitRequested||graphical?"":String(scale);
   if(active==="geography")renderGeography(alternate,{...options,closedPlaces});
   else if(active==="vlan")renderVlans(alternate,{...options,filter:filters.value});
-  else renderIpv4(alternate,{...options,svg,drawCard:drawLogicalCard,measure,scale:fitRequested?1:scale});
+  else renderIpv4(alternate,{...options,svg,drawCard:drawLogicalCard,measure,scale:fitRequested?1:scale,vpnOnly:active==="vpn"});
   if(canvas.firstChild!==alternate)canvas.replaceChildren(alternate);
-  if(fitRequested)fitContent(alternate,{reflow:active!=="ipv4"});
+  if(fitRequested)fitContent(alternate,{reflow:!graphical});
   zoomLabel.textContent=zoom.value+" %";
  }
  function draw(){
@@ -340,7 +342,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  function refresh(){
   const physical=active==="physical";
   heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active].toLocaleLowerCase("fr");
-  if(active==="ipv4"||active==="vlan")heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active];
+  if(active==="ipv4"||active==="vlan"||active==="vpn")heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active];
   for(const [key,button] of buttons)button.setAttribute("aria-pressed",String(key===active));
   search.hidden=physicalTools.hidden=summary.hidden=!physical;
   filters.hidden=active!=="vlan";
@@ -351,7 +353,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
    assetCatalog=new Map(assembly.query({type:"asset.list"}).assets.map(a=>[a.id,
     {...a,icon:assetIcon(a,byProfile.get(a.profileId)),switchLevel:switchProfileLevel(a)}]));
    detail.hidden=true;
-   alternateModel=({geography:projectGeography,vlan:projectVlans,ipv4:projectIpv4})[active](assembly);
+   alternateModel=({geography:projectGeography,vlan:projectVlans,ipv4:projectIpv4,vpn:projectVpn})[active](assembly);
    if(active==="vlan"){
     const value=filters.value;
     filters.replaceChildren(new Option("Tous les VLAN",""),...alternateModel.numbers.map(n=>new Option("VLAN "+n,n)));

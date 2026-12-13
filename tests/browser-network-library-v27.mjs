@@ -9,8 +9,8 @@ try{
   const context=await browser.newContext({colorScheme,viewport}),page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("Dialogue natif : "+d.message());await d.dismiss();});
   await page.goto(base);
-  await page.getByText("V1.0.7",{exact:true}).waitFor();
-  assert.match(await page.title(),/V1\.0\.7/);
+  await page.getByText("V1.0.8",{exact:true}).waitFor();
+  assert.match(await page.title(),/V1\.0\.8/);
   const surface=page.locator(".parc-main");
   const nav=name=>page.locator(".parc-nav").getByRole("button",{name,exact:true});
   await nav("Bibliothèque de profils").click();
@@ -262,6 +262,9 @@ try{
   await page.getByRole("dialog").getByRole("button",{name:"Remplacer",exact:true}).click();
   await page.getByText("Parc restauré : parc-r2-10.json",{exact:true}).waitFor();
   assert.equal(await surface.locator(".parc-inventory-table tbody tr").count(),9);
+  await nav("Architecture").click();
+  await surface.getByRole("navigation",{name:"Vues ArchirCore"}).getByRole("button",{name:"VPN",exact:true}).click();
+  await surface.getByText("Aucun tunnel VPN ni session VPN nomade dans ce parc.",{exact:true}).waitFor();
   await nav("Ordinateurs").click();assert.equal(await surface.locator(".parc-inventory-table tbody tr").count(),3);
   await nav("Matériels réseau").click();assert.equal(await surface.locator(".parc-inventory-table tbody tr").count(),6);
   await nav("Sauvegardes").click();
@@ -278,6 +281,35 @@ try{
   await page.locator("#role").selectOption("reader");
   assert.equal(await nav("Bibliothèque de profils").count(),0);
   assert.deepEqual(errors,[]);
+  const vpnPage=await context.newPage(),vpnErrors=[];
+  vpnPage.on("pageerror",e=>vpnErrors.push(e.message));
+  const vpnUrl=new URL(base);vpnUrl.searchParams.set("recette","vpn");
+  await vpnPage.goto(vpnUrl.href);
+  await vpnPage.getByText("Parc de recette multi-VPN",{exact:true}).waitFor();
+  const viewNav=vpnPage.getByRole("navigation",{name:"Vues ArchirCore"});
+  assert.deepEqual(await viewNav.getByRole("button").allTextContents(),["Physique","Géographique","VLAN","IPv4","VPN"]);
+  const gap=await viewNav.evaluate(el=>parseFloat(getComputedStyle(el).columnGap));
+  assert.ok(gap>=8,"Espacement des onglets");
+  const selectView=name=>viewNav.getByRole("button",{name,exact:true}).click();
+  await selectView("VPN");
+  await vpnPage.getByRole("heading",{name:"ArchirCore 1.0.14 • Vue VPN",exact:true}).waitFor();
+  const map=vpnPage.getByRole("group",{name:"Cartographie VPN du parc"});
+  await map.waitFor();
+  assert.equal(await map.locator('path[data-vpn-id]').count(),7);
+  assert.equal(await map.locator('path[data-vpn-state="active"]').count(),6);
+  assert.equal(await map.locator('path[data-vpn-state="inactive"]').count(),1);
+  assert.equal(await map.locator('[data-ipv4-node="network"],[data-ipv4-node="internet"]').count(),0);
+  assert.match(await vpnPage.locator(".archir-alternate").innerText(),/VPN nomade · 10\.66\.0\.10 · opérationnel/);
+  assert.match(await vpnPage.locator(".archir-alternate").innerText(),/VPN nomade · 10\.66\.0\.11 · opérationnel/);
+  assert.match(await vpnPage.locator(".archir-alternate").innerText(),/VPN site à site · désactivé/);
+  await vpnPage.getByRole("button",{name:"Vue complète",exact:true}).click();
+  assert.ok(await vpnPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await selectView("IPv4");assert.equal(await vpnPage.locator('path[data-ipv4-edge="vpn"]').count(),7);
+  await selectView("Géographique");assert.equal(await vpnPage.locator(".archir-vpn-relation").count(),7);
+  await selectView("VLAN");assert.equal(await vpnPage.locator('path[data-ipv4-edge="vpn"]').count(),0);
+  await selectView("Physique");assert.equal(await vpnPage.locator('path[data-vpn-id],path[data-ipv4-edge="vpn"]').count(),0);
+  await selectView("VPN");await vpnPage.getByRole("group",{name:"Cartographie VPN du parc"}).waitFor();
+  assert.deepEqual(vpnErrors,[]);
   await context.close();
  }
 }finally{await browser.close();}

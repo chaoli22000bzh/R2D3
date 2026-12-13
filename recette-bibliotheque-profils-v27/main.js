@@ -9,7 +9,7 @@ import {mountParkView} from "../src/assembly-park-ui-v1.js";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js";
 import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js";
-import {mountArchirCore} from "../src/archir-ui-v1.js";
+import {mountArchirCore} from "../src/archir-ui-v1.js?v=1.0.14";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const btn=(text,action)=>{const b=el("button",text);b.type="button";b.onclick=action;return b;};
 const get=id=>document.getElementById(id);
@@ -22,9 +22,13 @@ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-
 let native,view,library,actor="teacher",pendingCable=null;
 const can=()=>actor==="teacher";
 const assembly={query:q=>native.query(q),getSnapshot:()=>native.getSnapshot(),subscribe:fn=>native.subscribe(fn),dispatch:c=>can()?native.dispatch(c):{status:"rejected",code:"forbidden",message:"Action non autorisée."}};
-function start(saved){
+function start(saved,reference){
  // Construct before replacing the current park, so invalid imports are non-destructive.
- const candidate=restoreLibraryPark(scenario,saved);
+ const candidate=restoreLibraryPark(reference?{...scenario,registry:reference.scenario.registry}:scenario,saved);
+ for(const session of reference?.sessions??[]){
+  const result=candidate.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});
+  if(result.status!=="applied")throw Error(result.message??"Session VPN de recette refusée.");
+ }
  view?.destroy();native=candidate;mount();
 }
 function mount(){
@@ -61,4 +65,12 @@ function mount(){
 }
 get("home").onclick=e=>{e.preventDefault();view?.select("Parc");};
 role.onchange=async()=>{const next=role.value;if(view&&!await view.select("Parc")){role.value=actor;return;}actor=next;mount();};
-try{library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});start();}catch(e){status.textContent="Démarrage impossible : "+e.message;}
+try{
+ library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});
+ if(new URLSearchParams(location.search).get("recette")==="vpn"){
+  const {referenceScenario}=await import("../assembly-park-demo/archir-international-fixture.js");
+  start(undefined,referenceScenario());
+  await view.select("Architecture");
+  status.textContent="Parc de recette multi-VPN";
+ }else start();
+}catch(e){status.textContent="Démarrage impossible : "+e.message;}
