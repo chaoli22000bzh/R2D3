@@ -11,6 +11,7 @@ const base=process.env.BK_URL??"http://127.0.0.1:3000/recette-burger-king-v27/";
 const results=[];
 for(const [theme,viewport] of [["light",{width:1440,height:900}],["dark",{width:390,height:844}]]){
  const page=await browser.newPage({colorScheme:theme,viewport,acceptDownloads:true});
+ page.setDefaultTimeout(7000);
  const pageErrors=[];
  page.on("pageerror",error=>pageErrors.push(error.message));
  const check=async(id,fn)=>{try{const evidence=await fn();results.push({theme,id,status:"OK",evidence});console.log("OK "+theme+" "+id+" "+JSON.stringify(evidence??""));}catch(e){results.push({theme,id,status:"ECHEC",evidence:e.message});console.error("ECHEC "+theme+" "+id+" "+e.message);await page.screenshot({path:resolve(out,theme+"-"+id+".png"),fullPage:true}).catch(()=>{});}};
@@ -21,7 +22,7 @@ for(const [theme,viewport] of [["light",{width:1440,height:900}],["dark",{width:
  const admin=async name=>{await open(name);await page.getByRole("button",{name:"Administration",exact:true}).last().click();const d=page.getByRole("dialog");await d.waitFor();return d;};
  const close=async d=>{await d.getByRole("button",{name:"Fermer l’administration",exact:true}).click();await d.waitFor({state:"detached"});};
  const arch=async()=>{await nav("Architecture");await page.getByRole("navigation",{name:"Vues ArchirCore"}).getByRole("button",{name:"VPN",exact:true}).click();};
- const connect=async()=>{await open("BK-PC-Dirigeant");await page.getByText("Interfaces réseau",{exact:true}).first().click();await page.locator('select[name="network-vpn-router"],#network-vpn-router').selectOption({label:"BK-RTR-Republique"});await page.locator('input[name="network-vpn-user"],#network-vpn-user').fill("dirigeant");await page.locator('input[name="network-vpn-password"],#network-vpn-password').fill("BK-recette");await page.getByRole("button",{name:"Connecter le VPN",exact:true}).click();await page.getByText(/VPN connecté.*192\.168\.50\.10/).waitFor({timeout:7000});};
+ const connect=async()=>{await open("BK-PC-Dirigeant");await page.getByText("Interfaces réseau",{exact:true}).first().click();await page.locator('select[name="network-port"],#network-port').selectOption({label:"LAN1 (Ethernet)"});await page.locator('select[name="network-vpn-router"],#network-vpn-router').selectOption({label:"BK-RTR-Republique"});await page.locator('input[name="network-vpn-user"],#network-vpn-user').fill("dirigeant");await page.locator('input[name="network-vpn-password"],#network-vpn-password').fill("BK-recette");await page.getByRole("button",{name:"Connecter le VPN",exact:true}).click();await page.getByText(/VPN connecté.*192\.168\.50\.10/).waitFor({timeout:7000});};
  try{
   await check("UI-AV",async()=>{assert.equal((await page.goto(base+"?parc=before")).status(),200);await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await restore("Avant");await arch();await page.getByText("Aucun tunnel VPN ni session VPN nomade dans ce parc.",{exact:true}).waitFor();});
   await check("UI-AP",async()=>{await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-RTR-Republique",exact:true}).waitFor();await restore("Apres");await arch();await page.getByText(/3 liaisons VPN.*3 opérationnelles/).waitFor();});
