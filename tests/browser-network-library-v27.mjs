@@ -106,6 +106,25 @@ try{
    assert.equal(await surface.locator(".parc-detail").isVisible(),true);
    await dialog.getByRole("button",{name:"Fermer l’administration",exact:true}).click();
   }
+  async function remoteDhcpPool(kind){
+   await surface.getByRole("button",{name:"Administration",exact:true}).click();
+   const dialog=surface.getByRole("dialog");await dialog.waitFor();
+   await dialog.getByRole("button",{name:"Serveur DHCP",exact:true}).click();
+   await dialog.getByRole("button",{name:"+ Nouvelle plage",exact:true}).click();
+   const form=dialog.locator(kind==="router"?'form[data-form="router-dhcp-pool"]':'form[data-form="dhcp-pool"]');
+   const scope=form.locator(kind==="router"?'select[name="portId"]':'select[name="vlanNumber"]');
+   await scope.selectOption("remote");
+   await form.locator('[name="start"]').fill("192.168.70.100");
+   await form.locator('[name="end"]').fill("192.168.70.199");
+   await form.locator('[name="gateway"]').fill("192.168.70.1");
+   await form.getByRole("button",{name:kind==="router"?"Enregistrer la plage":"Ajouter la plage",exact:true}).click();
+   const row=dialog.locator("tr").filter({hasText:"192.168.70.100"});
+   await row.getByRole("button",{name:"Distante (relais)",exact:true}).waitFor();
+   await row.getByRole("button",{name:"Distante (relais)",exact:true}).click();
+   assert.equal(await scope.inputValue(),"remote");
+   assert.equal(await form.locator('[name="gateway"]').inputValue(),"192.168.70.1");
+   await dialog.getByRole("button",{name:"Fermer l’administration",exact:true}).click();
+  }
   async function setPoe(form,yes){
    const field=form.getByLabel("PoE",{exact:true});await field.waitFor();await field.setChecked(yes);
   }
@@ -156,6 +175,7 @@ try{
   await checkPoe(false);
   await create("Modèle switch-l3 · Bibliothèque","SW3",form=>setPoe(form,true));await checkPoe(true);
   await consoleHas(["Ports","VLAN","IPv4 de gestion","Routage inter-VLAN","Serveur DHCP"]);
+  await remoteDhcpPool("switch");
   await create("Modèle switch-l3","SW3-NON",form=>setPoe(form,false));await checkPoe(false);
   await nav("Parc").click();
   const columns=await surface.locator(".parc-inventory-table thead th").allTextContents();
@@ -213,6 +233,7 @@ try{
   await surface.locator(".r2-compact-table").getByText("Garantie recette",{exact:true}).waitFor();
   await create("Modèle router · Bibliothèque","RTR",async form=>{assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);});
   await consoleHas(["Ports et IPv4","Serveur DHCP","IP Helper","PAT entrant","VPN nomade","VPN site à site"]);
+  await remoteDhcpPool("router");
   await nav("Matériels réseau").click();const routerRow=surface.locator(".parc-inventory-table tbody tr").filter({has:page.getByRole("link",{name:"RTR",exact:true})});assert.equal((await routerRow.locator("[data-column=ipv4]").textContent()).match(/169\.254\.\d+\.\d+\/16/g)?.length,8,"Routeur personnalisé : une APIPA par interface, soit 6 RJ45 + 2 fibre");
   await createFromLibrary("box","BOX",async form=>{
    assert.equal(await form.getByLabel("PoE",{exact:true}).count(),0);
