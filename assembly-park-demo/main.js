@@ -151,7 +151,8 @@ for(const session of reference?.sessions??[]){
  if(result.status!=="applied")throw Error(result.message);
 }
 if(smbMode)for(const m of identity.machines.filter(m=>m.kind==="server")){const service=m.assetId===identity.servers["SRV-FICHIERS"]?"smb":"ad-ds";const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:m.assetId,params:{portId:m.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
-if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","imap","pop3","m365"]:["smtp"])){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
+// Les postes destinataires des scénarios SMTP et global consultent leur boîte en IMAP.
+if(mail)for(const server of mail.servers)for(const service of (a4Mode?["smtp","imap","pop3","m365"]:["smtp","imap"])){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 if(cloud)for(const server of cloud.services){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId:server.assetId,params:{portId:server.portId,service:"https",enabled:true}});if(r.status!=="applied")throw Error(r.message);}
 function mount(){
  for(const v of views)v.destroy();
