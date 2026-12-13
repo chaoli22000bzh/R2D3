@@ -24,7 +24,7 @@ export function createCablingAdapter(assembly,commandId){
   deleteCable:id=>act("cable.remove",id,{})
  };
 }
-export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=()=>true}){
+export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=()=>true,initiallyExpanded=false}){
  const registry=createCablingAdapter(assembly,commandId);
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const button=(text,action)=>{const b=el("button",text);b.type="button";b.onclick=action;return b;};
@@ -105,11 +105,11 @@ export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=
  button("Retirer le point Internet sélectionné",()=>{if(selectedPort){say(registry.removeInternetPort(selectedPort));refresh();}}),
  button("Annuler la sélection",()=>{pending=null;selectedPort=null;selectedCable=null;refresh();}));
  visual.id="cabling-visual";front.id="cabling-frontpanel";
- const cableDetails=el("details");cableDetails.className="parc-block";cableDetails.append(el("summary","Gestion des cordons et raccordements détaillés"),controls,status,availability,visual);
+ const cableDetails=el("details");cableDetails.className="parc-block";cableDetails.open=initiallyExpanded;cableDetails.append(el("summary","Gestion des cordons et raccordements détaillés"),controls,status,availability,visual);
  root.replaceChildren(title,infra,front,cableDetails);
  const panel=mountCablingFrontpanel({root:front,registry,showCableList:false});
  // Notifications synchrones : le composant ayant lancé l'action termine d'abord son traitement.
  const unsub=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refresh();panel.refresh();}}));
  refresh();
- return {selectPort(id){const point=registry.listCablePoints().find(p=>p.portId===id);if(!point)return false;pending=null;const cable=registry.listCables().find(c=>c.ends.some(e=>e?.portId===id));selectedCable=cable?.id??null;selectedPort=cable?null:id;cableDetails.open=true;say({success:true,message:point.assetName+" / "+point.portName+(cable?" : cordon raccordé.":" : choisir un deuxième port compatible.")});refresh();const row=visual.querySelector(cable?".cv-connection-selected":".cv-port.cv-selected");row?.scrollIntoView({block:"center"});return true;},selectCable(id){if(!registry.listCables().some(c=>c.id===id))return false;selectedCable=id;selectedPort=null;pending=null;cableDetails.open=true;refresh();const row=visual.querySelector(".cv-connection-selected");row?.scrollIntoView({block:"center"});return true;},selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;selectedPort=null;selectedCable=null;pending=null;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();root.classList.remove("r2-cabling");}};
+ return {selectPort(id){const point=registry.listCablePoints().find(p=>p.portId===id);if(!point)return false;pending=null;const cable=registry.listCables().find(c=>c.ends.some(e=>e?.portId===id));selectedCable=cable?.id??null;selectedPort=cable?null:id;cableDetails.open=true;say({success:true,message:point.assetName+" / "+point.portName+(cable?" : cordon raccordé.":" : choisir un deuxième port compatible.")});refresh();const row=visual.querySelector(cable?".cv-connection-selected":".cv-port.cv-selected");row?.scrollIntoView({block:"center"});return true;},selectCable(id){if(!registry.listCables().some(c=>c.id===id))return false;selectedCable=id;selectedPort=null;pending=null;cableDetails.open=true;refresh();const row=visual.querySelector(".cv-connection-selected");row?.scrollIntoView({block:"center"});return true;},selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;selectedPort=null;selectedCable=null;pending=null;cableDetails.open=true;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();root.classList.remove("r2-cabling");}};
 }

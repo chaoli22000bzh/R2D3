@@ -738,13 +738,22 @@ export function layoutPhysicalPark(view,{strategy="auto",measure=name=>[...name]
  const inputs=new Map(view.edges.map(edge=>[edge.id,edge]));
  const refine=graph.edges.length<=REFINEMENT_LIMIT;
  if(graph.internet&&["auto","cloud-top"].includes(strategy)){
+  // Un tracé valide peut encore présenter des croisements évitables.
+  // Chercher parmi les ordres existants avant de retenir un tracé non optimal.
+  let bestNatural=null;
   for(const mode of ["places","ports","affinity","name"]){
    const position=place(graph,sizes,"cloud-top",mode,0,true);
-   const links=naturalLinks(graph,position);
-   if(!links)continue;
-   const candidate=decorate(fitCanvas({...position,links,strategy:"cloud-top",internetBar:graph.internet}));
-   if(candidate)return orientLayout(candidate,inputs);
+   for(const classic of (refine?[false,true]:[false])){
+    const links=naturalLinks(graph,position,{classic});
+    if(!links)continue;
+    const candidate=decorate(fitCanvas({...position,links,strategy:"cloud-top",internetBar:graph.internet}));
+    if(!candidate)continue;
+    if(candidate.crossings===0&&candidate.links.every(link=>link.points.length===2))
+     return orientLayout(candidate,inputs);
+    if(!bestNatural||compareCosts(totalCost(candidate),totalCost(bestNatural))<0)bestNatural=candidate;
+   }
   }
+  if(bestNatural)return orientLayout(bestNatural,inputs);
   const stableView={...view,edges:graph.edges,groups:graph.groups,byNode:graph.byNode,byEdge:graph.byEdge,internetBar:graph.internet};
   for(const spacing of [32,44,52]){
    const drawing=trackLayout(stableView,sizes,"wide",spacing);

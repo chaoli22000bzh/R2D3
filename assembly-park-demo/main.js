@@ -177,7 +177,7 @@ function mount(){
   const grid=document.createElement("div");grid.className="desktop-grid";desktopRoot.append(grid);
   for(const a of identity.machines.filter(m=>m.kind==="computer")){const panel=document.createElement("div");panel.dataset.desktopAsset=a.assetId;grid.append(panel);views.push(mountAssemblyDesktop({root:panel,assembly,assetId:a.assetId,commandId,identityEnabled:true,remote:true,applications:[{id:"ip-scanner",label:"Scanner IP",icon:"ip-scanner",mount:mountAssemblyIpScanner},{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]}));}
  }
- register("cabling",mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId}));
+ register("cabling",mountAssemblyCabling({root:document.getElementById("cabling"),assembly,commandId,initiallyExpanded:true}));
 }
 mount();
 const status=document.getElementById("save-status"),file=document.getElementById("restore-file");
