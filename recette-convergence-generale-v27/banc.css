@@ -1,0 +1,16 @@
+:root { color-scheme: light; }
+:root[data-ctp-theme="dark"] { color-scheme: dark; }
+body { margin: 0; font: 1rem Arial, sans-serif; background: var(--ctp-page, Canvas); color: var(--ctp-text, CanvasText); }
+main#parc { padding: .65rem; min-width: 0; }
+.banc-toolbar { display: flex; flex-wrap: wrap; gap: .45rem .8rem; align-items: center; }
+.banc-toolbar label { display: flex; gap: .35rem; align-items: center; font-size: .8rem; }
+.banc-toolbar select { font: inherit; max-width: 100%; }
+#startup-status { margin-inline: 1rem; }
+#parc-breadcrumb { min-width: 0; overflow-wrap: anywhere; }
+#parc .parc-nav-home { font-weight: 700; }
+#parc .parc-main > :is(.d3,.users-module) { width: auto; max-width: 100%; }
+.d3 .d3-rich { display: grid; min-width: 0; gap: .25rem; }
+.banc-save input { max-width: 100%; }
+@media (max-width: 700px) {
+ .banc-toolbar { flex: 1 1 100%; }
+}

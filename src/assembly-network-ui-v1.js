@@ -124,5 +124,5 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
   }
   renderVpn(assets);
  }
- const unsubscribe=assembly.subscribe(render);render();return {selectPort(id){portId=id;render();return portId===id;},selectAsset(id){assetId=id;portId="";render();return assetId===id;},destroy(){unsubscribe();root.replaceChildren();}};
+ const unsubscribe=assembly.subscribe(render);render();return {selectPort(id){portId=id;render();return portId===id;},selectAsset(id){if(fixedAssetId&&id!==fixedAssetId)return false;assetId=id;portId="";render();return assetId===id;},destroy(){unsubscribe();root.replaceChildren();}};
 }
