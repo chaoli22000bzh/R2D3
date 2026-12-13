@@ -10,7 +10,7 @@ import {configureSwitchManagementStatic} from "../src/switch-management-ip-v01.j
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
 import {upsertSiteVpn} from "../src/router-vpn-site-v01.js";
 import {configureRemoteVpn} from "../src/router-vpn-remote-v1.js";
-import {internetPool,internetDns} from "../src/internet-addressing-v1.js";
+import {staticInternetPlan,internetDns} from "../src/internet-addressing-v1.js";
 import {prepareGeneralPark,resolveSmbCredential} from "../recette-convergence-generale-v27/scenario.js";
 export {resolveSmbCredential};
 
@@ -50,12 +50,13 @@ function computer(r,p,place,name,model,serial,type){
  ok(r.setAssetField(a.id,"type_ordinateur",type),"Type "+a.name);
  components(r,a,type==="Serveur",type==="PC portable");return r.getAsset(a.id);
 }
-function makeInternet(r,assetPort){
+function makeInternet(r,assetPort,subnet){
  const inet=ok(r.addInternetPort("ethernet-rj45"),"Point Internet").port;
  wire(r,assetPort,inet.id);
- // Le plan dépend du véritable domaine Internet créé par le moteur.
- const plan=internetPool(inet);
- return {pointId:inet.id,address:plan.start,prefix:plan.prefix,gateway:plan.gateway,dns:[...internetDns]};
+ // Les IPv4 statiques Internet sont hors du bloc réservé au DHCP natif.
+ const address="94.81."+subnet+".5",plan=staticInternetPlan(address,29);
+ if(!plan)throw Error("Plan WAN statique invalide : "+address);
+ return {pointId:inet.id,address,prefix:plan.prefix,gateway:plan.gateway,dns:[...internetDns]};
 }
 function printerFields(r,a,i){
  for(const [k,v] of Object.entries({printer_bac1:250,printer_recto_verso:true,printer_vitesse:[34,31,31][i]}))
@@ -83,7 +84,7 @@ function buildBefore(){
    ok(r.setAssetField(screen.id,k,v),"Écran "+screen.name);
   const pr=create(r,[profiles.mono,profiles.color,profiles.mfc][i],place,(i===2?"BK-MFC-":"BK-IMP-")+s.suffix,"Brother",["HL-L2370DN","HL-L8260CDW","MFC-L8690CDW"][i],"IMP-"+s.n);
   printerFields(r,pr,i);
-  const wan=makeInternet(r,port(box,"WAN1"));
+  const wan=makeInternet(r,port(box,"WAN1"),20+i);
   const c=r.getAsset(box.id).boxConfig;
   ok(r.setBoxWanConfig(box.id,{mode:"static",address:wan.address,prefix:wan.prefix,gateway:wan.gateway,dns:wan.dns}),"WAN Livebox");
   ok(r.setBoxLanConfig(box.id,{...c.lan,address:lan(s.n,1),prefix:24,dhcpEnabled:true,pools:[{...c.lan.pools[0],start:lan(s.n,100),end:lan(s.n,199),prefix:24,gateway:lan(s.n,1),dns:[...internetDns],leaseSeconds:86400}]}),"DHCP Livebox");
@@ -100,7 +101,7 @@ function buildBefore(){
  }
  const externalPlace=ok(r.createPlace({name:"Internet - hors restaurants"})).place.id;
  const nomad=computer(r,profiles.computer,externalPlace,"BK-PC-Dirigeant","Latitude 5440","NOMADE","PC portable");
- const wan=makeInternet(r,eth(nomad));stat(r,nomad,wan.address,wan.prefix,wan.gateway,wan.dns);
+ const wan=makeInternet(r,eth(nomad),23);stat(r,nomad,wan.address,wan.prefix,wan.gateway,wan.dns);
  return {registry:r.exportState(),records,externalPlace,nomad:nomad.id,nomadWan:wan,computerProfile:profiles.computer.id};
 }
 let seed;
@@ -141,7 +142,7 @@ function makeFixture(after){
   ok(configureRemoteVpn(r,central.id,{wanPortId:port(central,"GE01"),lanPortId:port(central,"GE02"),vpnNetwork:nomadPool,vpnPrefix:24,transport:{protocol:"udp",port:1194},accounts:[{username:vpnUser,password:vpnPassword,enabled:true}],dnsServers:[centralDns],enabled:true}),"Serveur VPN nomade");
   const wp=computer(r,r.getProfile(computerProfile),externalPlace,"SRV-WEB-PUBLIC","PowerEdge R350","WEB","Serveur");
   const mp=computer(r,r.getProfile(computerProfile),externalPlace,"SRV-MESSAGERIE-PUBLIC","PowerEdge R350","MAIL","Serveur");
-  web=wp.id;mail=mp.id;webWan=makeInternet(r,eth(wp));mailWan=makeInternet(r,eth(mp));
+  web=wp.id;mail=mp.id;webWan=makeInternet(r,eth(wp),24);mailWan=makeInternet(r,eth(mp),25);
   stat(r,wp,webWan.address,webWan.prefix,webWan.gateway,webWan.dns);
   stat(r,mp,mailWan.address,mailWan.prefix,mailWan.gateway,mailWan.dns);
   ok(r.setAssetDnsServerConfig(records[2].srv,{assetId:records[2].srv,enabled:true,zones:[{domain,records:[
