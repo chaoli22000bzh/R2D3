@@ -13,7 +13,7 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
+ identityModule, resolveSmbCredential, initialAssembly, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
@@ -90,8 +90,8 @@ export function createFunctionalHost({
   return {native, users, tickets, adapters};
  }
 
- const start = build(null, true);
- const initial = {users:start.users.exportState(), d3:start.tickets.export()};
+ const start = build(initialAssembly===undefined?null:{assembly:initialAssembly}, true);
+ const initial = {...(initialAssembly===undefined?{}:{assembly:copy(initialAssembly)}),users:start.users.exportState(), d3:start.tickets.export()};
  current = start;
  let deleting = false;
  const assembly = {
