@@ -280,7 +280,7 @@ async function start(mode="reference",raw){
     let handle,desktop,components,storage,volumes,disposed=false;
     const network=()=>handle??(handle=mountAssemblyNetwork({...options(panel),fixedAssetId:id}));
     details.ontoggle=()=>{if(!disposed&&details.open)network();};
-    if(detail.profile?.name==="Ordinateur"){
+    if(detail.profile?.name==="Ordinateur"||detail.profile?.netcamProfile||detail.asset.netCamera||detail.profile?.name==="Photocopieur multifonction laser couleur"||detail.asset.scanner){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Composants"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!components)components=mountParkView({...options(surface),mode:"components",fixedAssetId:id,embedded:true,canComponent:permits});};

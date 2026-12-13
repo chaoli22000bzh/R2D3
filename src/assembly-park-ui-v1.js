@@ -194,15 +194,17 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   body.append(section);
  }
  function renderComponents(detail,a,p){
-   if(p?.processorInventory||a.scanner||p?.netcamProfile){
-    const kinds=p?.processorInventory?["cpu","ram","disk","screen","camera"]:a.scanner?["scanner"]:["camera"];
+   const mfc=p?.name==="Photocopieur multifonction laser couleur";
+   if(p?.processorInventory||a.scanner||p?.netcamProfile||mfc){
+    const kinds=p?.processorInventory?["cpu","ram","disk","screen","camera"]:p?.netcamProfile?["camera"]:["scanner"];
     if(!kinds.includes(componentKind)){componentKind=kinds[0];componentId="";}
     const names={cpu:"Processeur",ram:"RAM",disk:"Disque",screen:"Écran intégré",camera:"Caméra",scanner:"Scanner"};
     const kind=select("component-kind",kinds.map(k=>[k,names[k]]),componentKind);
     kind.onchange=()=>{componentKind=kind.value;componentId="";render();};
     const items={cpu:a.processors??[],ram:a.ramModules??[],disk:a.disks??[],screen:a.integratedScreen?[a.integratedScreen]:[],camera:[a.integratedCamera??a.netCamera].filter(Boolean),scanner:a.scanner?[a.scanner]:[]}[componentKind];
+    if((p?.netcamProfile||mfc)&&items.length&&!items.some(c=>c.id===componentId))componentId=items[0].id;
     const current=items.find(c=>c.id===componentId);
-    const item=select("component-id",[["","Nouveau"],...items.map(c=>[c.id,[c.marque,c.modele,c.capaciteGo?c.capaciteGo+" Go":"",c.resolution].filter(Boolean).join(" ")||c.id])],current?.id??"");item.onchange=()=>{componentId=item.value;render();};
+    const item=select("component-id",[...((p?.netcamProfile||mfc)&&items.length?[]:[["","Nouveau"]]),...items.map(c=>[c.id,[c.marque,c.modele,c.capaciteGo?c.capaciteGo+" Go":"",c.resolution].filter(Boolean).join(" ")||c.id])],current?.id??"");item.onchange=()=>{componentId=item.value;render();};
     const section=el("section");section.append(el("h3","Composants"),label("Type",kind),label("Composant",item));const fields=el("div");fields.className="park-fields";const controls=[];
     for(const [key,title,format] of specs[componentKind]){
      const v=current?.[key],display=typeof v==="boolean"?(v?"Oui":"Non"):String(v??"");
@@ -215,7 +217,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
      const result=act(current?"component.update":"component.add",a.id,{kind:componentKind,...(current?{componentId:current.id}:{}),info});
      if(result.status==="applied"){componentId=result.result.component?.id??result.result.processor?.id??"";render();}
     }));
-    if(current&&canComponent("component.remove",a.id))fields.append(btn("Retirer le composant",()=>{const result=act("component.remove",a.id,{kind:componentKind,componentId:current.id});if(result.status==="applied"){componentId="";render();}}));
+    if(current&&!p?.netcamProfile&&canComponent("component.remove",a.id))fields.append(btn("Retirer le composant",()=>{const result=act("component.remove",a.id,{kind:componentKind,componentId:current.id});if(result.status==="applied"){componentId="";render();}}));
     section.append(fields);detail.append(section);
    }
  }

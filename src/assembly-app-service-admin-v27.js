@@ -44,6 +44,10 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   if(disposed)return;container.replaceChildren();
   if(!canConfigure()){container.append(el("p","Configuration réservée à l’administrateur."));return;}
   const defs=bank.serviceDefinitions(),identity=defs.identity?.machines.find(m=>m.assetId===assetId),mail=defs.mail?.servers.find(s=>s.assetId===assetId),cloud=defs.cloud?.services.find(s=>s.assetId===assetId);
+  const httpSection=section("Serveur HTTP"),httpPort=portChoice(null,httpSection),httpStatus=el("div");
+  httpSection.append(el("p","Le serveur doit être en service et disposer d’une adresse IPv4."),httpStatus);
+  const refreshHttp=()=>{httpStatus.replaceChildren();statusButton(httpStatus,httpPort,"http","HTTP",{type:"http.service.set"});};
+  httpPort.onchange=refreshHttp;refreshHttp();
   const identitySection=section("Identity Access et SMB"),identityPort=portChoice(identity,identitySection);
   if(!identity){const login=input("Administrateur");actionForm(identitySection,[field("Administrateur local",login)],"Raccorder Identity Access",()=>execute({type:"identity.machine.add",login:login.value},identityPort.value));}
   else{

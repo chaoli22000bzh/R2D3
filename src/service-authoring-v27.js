@@ -113,6 +113,12 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    if(m)m.joined=true;else s.machineMemberships.push({machineId:assetId,joined:true,ouId:null});
    break;
   }
+  case "http.service.set":{
+   required(server,"Choisir un serveur HTTP.");
+   required(typeof operation.enabled==="boolean","État de service invalide.");
+   requireAddress(endpoint);
+   (operation.enabled?activate:deactivate).push("http");break;
+  }
   case "identity.smb.enable":{
    required(server&&next.identity?.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Serveur Identity requis.");
    activate.push("smb");break;

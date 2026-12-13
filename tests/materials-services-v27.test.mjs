@@ -105,12 +105,13 @@ for (const [service, type, options] of [
         });
       bank.configureServices({ type: "identity.machine.add", assetId, portId, login: "Administrateur" });
       const before = bank.exportState();
-      try {
-        bank.configureServices({ type, assetId, portId, ...options });
-      } catch (error) {
+      if (!configured) {
+        // S01 : l'activation d'un service exige une configuration IPv4 explicite.
+        assert.throws(() => bank.configureServices({ type, assetId, portId, ...options }), /IPv4/i);
         assert.deepEqual(bank.exportState(), before, "Un refus doit rester atomique");
-        throw error;
+        return;
       }
+      bank.configureServices({ type, assetId, portId, ...options });
       const state = bank.exportState();
       assert.notDeepEqual(state.assembly, before.assembly);
       const restored = host(prepare("import", state));
@@ -240,3 +241,24 @@ for (const destination of ["smtp", "cloud", "smb"])
     restored.restore(state);
     assert.deepEqual(restored.exportState(), state);
   });
+
+test("M23 · administration HTTP native, refus sans IPv4 puis activation et arrêt persistants", () => {
+  const bank = host(prepare("empty")), a = bank.assembly;
+  const server = bank.parc.create(bank.parc.profiles().find(p => p.name === "Ordinateur").id, "WEB").result.asset;
+  assert.equal(bank.parc.field(server.id, "type_ordinateur", "Serveur").status, "applied");
+  const assetId = server.id, portId = server.ports.find(p => p.type === "ethernet-rj45").id;
+  const op = enabled => bank.configureServices({type:"http.service.set", assetId, portId, enabled});
+  const status = h => h.assembly.query({type:"network.applicationService", targetId:assetId, portId, service:"http"}).status;
+  const before = bank.exportState();
+  assert.throws(() => op(true), /IPv4/i);
+  assert.deepEqual(bank.exportState(), before);
+  send(a, "network.ipv4.set", assetId, {portId, configuration:{mode:"static",status:"disconnected",address:"192.168.10.5",prefix:24,gateway:null,dns:[]}});
+  op(true);
+  assert.equal(status(bank), "available");
+  const saved = bank.exportState(), restored = host(prepare("import", saved));
+  restored.restore(saved);
+  assert.equal(status(restored), "available");
+  assert.deepEqual(restored.exportState(), saved);
+  op(false);
+  assert.equal(status(bank), "unavailable");
+});
