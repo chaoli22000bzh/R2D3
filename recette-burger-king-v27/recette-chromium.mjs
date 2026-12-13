@@ -27,9 +27,64 @@ for(const [theme,viewport] of [["light",{width:1440,height:900}],["dark",{width:
   await check("UI-AV",async()=>{assert.equal((await page.goto(base+"?parc=before")).status(),200);await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await restore("Avant");await arch();await page.getByText("Aucun tunnel VPN ni session VPN nomade dans ce parc.",{exact:true}).waitFor();});
   await check("UI-AP",async()=>{await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-RTR-Republique",exact:true}).waitFor();await restore("Apres");await arch();await page.getByText(/3 liaisons VPN.*3 opérationnelles/).waitFor();});
   await check("UI-ROUTEUR",async()=>{const d=await admin("BK-RTR-Republique");const tab=d.getByRole("button",{name:"VPN nomade",exact:true});assert.equal(await tab.count(),1);await tab.click();await d.getByRole("heading",{name:"Serveur VPN nomade",exact:true}).waitFor();assert.equal(await d.locator('input[name="vpnNetwork"]').inputValue(),"192.168.50.0");await d.getByText("dirigeant",{exact:true}).first().waitFor();await page.screenshot({path:resolve(out,theme+"-routeur.png"),fullPage:true});await close(d);});
-  await check("UI-NOMADE",async()=>{await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await connect();await arch();await page.getByText(/4 liaisons VPN.*4 opérationnelles/).waitFor();await page.getByText(/VPN nomade.*192\.168\.50\.10.*opérationnel/).first().waitFor();await page.screenshot({path:resolve(out,theme+"-archir.png"),fullPage:true});});
+  await check("UI-NOMADE",async()=>{await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await connect();await arch();await page.getByText(/4 liaisons VPN.*4 opérationnelles/).waitFor();await page.locator(".archir-vpn-details li").filter({hasText:/VPN nomade.*192\.168\.50\.10.*opérationnel/}).waitFor();const graph=page.getByRole("group",{name:"Cartographie VPN du parc"});assert.equal(await graph.locator('path[data-vpn-state="active"]').count(),4);assert.equal(await graph.locator("path title").filter({hasText:/VPN nomade.*192\.168\.50\.10/}).count(),1);await page.screenshot({path:resolve(out,theme+"-archir.png"),fullPage:true});});
+  await check("UI-LABEL",async()=>{const graph=page.getByRole("group",{name:"Cartographie VPN du parc"});assert.ok(await graph.locator("text").filter({hasText:/VPN nomade|192\.168\.50\.10/}).count()>0,"Le trait VPN nomade existe mais ne porte pas de libellé visible dans le graphe.");});
   await check("UI-WINDOWS",async()=>{await open("BK-PC-Dirigeant");await page.getByText("Bureau Windows",{exact:true}).click();const desktop=page.getByText("Invite de commandes",{exact:true});await desktop.first().waitFor({timeout:5000});const vpn=page.getByText("VPN nomade",{exact:true});assert.ok(await vpn.count()>0,"Client VPN absent du bureau Windows (exigence conservée)");});
   await check("UI-RESTAURE",async()=>{await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await connect();await nav("Sauvegardes");const p=page.waitForEvent("download");await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();const dl=await p;const data=await readFile(await dl.path());await page.locator('input[type="file"]').setInputFiles({name:"active.json",mimeType:"application/json",buffer:data});await confirm("Restaurer");await arch();await page.getByText(/3 liaisons VPN.*3 opérationnelles/).waitFor();});
+  await check("UI-MIG-SG",async()=>{
+   await page.goto(base+"?parc=before");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await restore("Avant");
+   await nav("Bibliothèque de profils");
+   await page.locator('[data-profile-id="builtin:router"]').getByRole("button",{name:"Créer un actif",exact:true}).click();
+   const form=page.locator("form.netlib-editor");
+   await form.getByLabel("Nom",{exact:true}).fill("BK-RTR-Saint-Gregoire");
+   await form.getByLabel("Fabricant",{exact:true}).fill("Teltonika");
+   await form.getByLabel("Modèle",{exact:true}).fill("RUTX08");
+   await form.getByLabel("N° de série",{exact:true}).fill("BK-FICT-RTR-10");
+   await form.getByLabel("Lieu",{exact:true}).selectOption({label:"Saint-Grégoire"});
+   await form.getByLabel("Ports RJ45",{exact:true}).fill("4");
+   await form.getByRole("button",{name:"Créer",exact:true}).click();
+   await page.getByRole("heading",{name:"BK-RTR-Saint-Gregoire",exact:true}).waitFor();
+   await nav("Câblage");
+   const details=()=>page.locator("details").filter({has:page.getByText("Gestion des cordons et raccordements détaillés",{exact:true})});
+   const expand=async()=>{if(!await details().evaluate(e=>e.open))await details().getByText("Gestion des cordons et raccordements détaillés",{exact:true}).click();};
+   const device=name=>page.locator(".cv-device").filter({has:page.getByText(name,{exact:true})});
+   await expand();await page.locator(".cv-cable-choice").getByText("cable-4",{exact:true}).click();
+   await page.locator(".cv-connection-selected").getByRole("button",{name:"Débrancher A",exact:true}).click();
+   const d=await admin("BK-LIVEBOX-Saint-Gregoire");
+   const mode=d.locator('form[data-form="box-mode"]');
+   await mode.locator('select[name="mode"]').selectOption("bridge");
+   await mode.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
+   await d.getByText("Mode Bridge activé.",{exact:true}).waitFor();await close(d);
+   await nav("Câblage");await expand();
+   await page.locator(".cv-cable-choice").getByText("cable-4",{exact:true}).click();
+   await page.locator(".cv-connection-selected").getByRole("button",{name:"Raccorder A",exact:true}).click();
+   await device("BK-RTR-Saint-Gregoire").getByRole("button",{name:"GE02",exact:true}).click();
+   await device("BK-LIVEBOX-Saint-Gregoire").getByRole("button",{name:"LAN1",exact:true}).click();
+   await device("BK-RTR-Saint-Gregoire").getByRole("button",{name:"GE01",exact:true}).click();
+   const router=await admin("BK-RTR-Saint-Gregoire");
+   await router.getByRole("button",{name:"Ports et IPv4",exact:true}).click();
+   for(const [name,role,address,prefix,gateway] of [["GE01","wan","94.81.20.5","29","94.81.20.1"],["GE02","lan","192.168.10.1","24",""]]){
+    await router.locator("button.table-port").filter({hasText:name}).click();
+    const f=router.locator('form[data-form="router-port"]');
+    await f.locator('select[name="role"]').selectOption(role);
+    await f.locator('select[name="mode"]').selectOption("static");
+    await f.locator('input[name="address"]').fill(address);
+    await f.locator('input[name="prefix"]').fill(prefix);
+    await f.locator('input[name="gateway"]').fill(gateway);
+    await f.getByRole("button",{name:"Appliquer au port",exact:true}).click();
+   }
+   await close(router);await nav("Sauvegardes");
+   const p=page.waitForEvent("download");await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();
+   const data=JSON.parse(await readFile(await (await p).path(),"utf8")),r=data.assembly.modules.registry;
+   const box=r.assets.find(a=>a.name==="BK-LIVEBOX-Saint-Gregoire"),rt=r.assets.find(a=>a.name==="BK-RTR-Saint-Gregoire");
+   const id=(a,n)=>a.ports.find(p=>p.name===n).id;
+   assert.equal(box.boxConfig.mode,"bridge");assert.equal(r.assets.length,20);
+   assert.ok(r.cables.some(c=>c.ends.some(e=>e?.portId===id(box,"LAN1"))&&c.ends.some(e=>e?.portId===id(rt,"GE01"))));
+   assert.ok(r.cables.find(c=>c.id==="cable-4").ends.some(e=>e?.portId===id(rt,"GE02")));
+   assert.equal(rt.routerConfig.interfaces[id(rt,"GE01")].address,"94.81.20.5");
+   assert.equal(rt.routerConfig.interfaces[id(rt,"GE02")].address,"192.168.10.1");
+   return "Création, débranchement, bridge, raccordements et IP WAN/LAN de SG réalisés dans le navigateur";
+  });
   await check("UI-ERREURS",()=>assert.deepEqual(pageErrors,[]));
  }finally{await page.close();}
 }
