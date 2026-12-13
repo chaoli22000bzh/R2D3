@@ -140,10 +140,12 @@ must(registry.addAssetProcessor(pc.id,{quantite:1,marque:"Intel",modele:"Core i5
 must(registry.addAssetComponent(pc.id,"ram",{quantite:2,capaciteGo:8}));
 return {format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-convergence-generale-reference",scenarioVersion:"1.0.0",registry:registry.exportState(),identity,mail,cloud,storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}};
 }
-export const resolveSmbCredential=({login,password})=>{
+export const resolveSmbCredential=({login,password,account})=>{
  const slash=String.fromCharCode(92);
  if(login==="CYBERNET"+slash+"julie"&&password==="demo-julie")return {accountId:"account-2",credentialRevision:0};
  if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
+ // Le code fictif correspond à la révision du secret native Identity Access.
+ if(account&&password===String(account.credentialRevision))return {accountId:account.id,credentialRevision:account.credentialRevision};
  return null;
 };
 

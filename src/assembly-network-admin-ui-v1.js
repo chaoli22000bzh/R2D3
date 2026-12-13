@@ -117,7 +117,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
   if(!list.children.length){const p=document.createElement("p");p.textContent="Aucun client associé.";clients.append(p);}else clients.append(list);
  }
  function refresh(){
-  const assets=registry.listAssets().filter(eligible).sort(byAssetName),old=selected;
+  const assets=registry.listAssets().filter(a=>eligible(a)&&(!fixedAssetId||a.id===fixedAssetId)).sort(byAssetName),old=selected;
   picker.replaceChildren(new Option("Choisir un équipement",""),...assets.map(a=>new Option(a.name,a.id)));
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();refreshClients();

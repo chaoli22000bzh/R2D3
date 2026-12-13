@@ -1,0 +1,73 @@
+/* Console de configuration enseignant : raccordements explicites aux
+ * interfaces du registre, aucun compte de démonstration ni succès simulé. */
+import {confirmC2} from "./c2-modal-v1.js";
+export function mountServiceAuthoring({root,assembly,bank,canConfigure,onConfigured}){
+ const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const q=request=>assembly.query({type:"identity.query",request});
+ const ops=[["identity.machine.add","Raccorder un poste, serveur ou MFC à Identity Access"],["identity.domain.create","Créer le domaine et son administrateur initial"],["identity.smb.enable","Activer le service SMB"],["mail.account.add","Créer une boîte de messagerie"],["mail.client.add","Raccorder un client de messagerie"],["cloud.account.add","Créer un compte et un dossier Cloud"],["cloud.client.add","Raccorder un client Cloud"]];
+ const heading=el("h2","Configuration des services applicatifs"),notice=el("p");notice.setAttribute("role","status");
+ const summary=el("section"),form=el("form");form.className="parc-block";
+ const select=(name,choices)=>{const n=el("select");n.name=name;n.required=true;for(const [v,t] of choices)n.add(new Option(t,v));return n;};
+ const label=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
+ const action=select("type",ops),asset=select("assetId",[]),port=select("portId",[]),fields=el("div"),submit=el("button","Appliquer le raccordement");submit.type="submit";fields.className="park-fields";
+ form.append(label("Opération",action),label("Matériel",asset),label("Interface réseau",port),fields,submit);
+ root.replaceChildren(heading,summary,form,notice);
+ function textField(name,title,value="",secret=false){
+  const n=el("input");n.name=name;n.value=value;n.required=true;n.type=secret?"password":"text";n.autocomplete="off";fields.append(label(title,n));return n;
+ }
+ function redrawSummary(){
+  const defs=bank.serviceDefinitions(),assets=assembly.query({type:"asset.list"}).assets;
+  const name=id=>assets.find(a=>a.id===id)?.name??id;
+  summary.replaceChildren(el("h3","Raccordements existants"));
+  const list=el("ul");
+  for(const m of defs.identity?.machines??[])list.append(el("li","Identity Access · "+name(m.assetId)+" · "+m.kind));
+  for(const s of defs.mail?.servers??[])list.append(el("li","Messagerie · "+name(s.assetId)+" · "+s.scenario.accounts.map(a=>a.email).join(", ")));
+  for(const m of [...(defs.mail?.receivers??[]),...(defs.mail?.sources??[])])list.append(el("li","Client de messagerie · "+name(m.assetId)));
+  for(const s of defs.cloud?.services??[])list.append(el("li","Cloud · "+name(s.assetId)+" · "+s.service.url+" · "+s.accounts.map(a=>a.login).join(", ")));
+  for(const s of defs.cloud?.sources??[])list.append(el("li","Client Cloud · "+name(s.assetId)));
+  if(!list.children.length)summary.append(el("p","Aucun service applicatif raccordé."));else summary.append(list);
+ }
+ function refreshPorts(){
+  const old=port.value,mapping=assembly.query({type:"network.projection"}).mapping.filter(m=>m.assetId===asset.value&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium));
+  const a=assembly.query({type:"asset.get",targetId:asset.value}).asset;
+  port.replaceChildren(new Option("Choisir une interface",""),...mapping.map(m=>new Option(a?.ports.find(p=>p.id===m.portId)?.name??m.portId,m.portId)));
+  if(mapping.some(m=>m.portId===old))port.value=old;else if(mapping.length===1)port.value=mapping[0].portId;
+ }
+ function refreshFields(){
+  fields.replaceChildren();
+  const a=assembly.query({type:"asset.get",targetId:asset.value}).asset,mfc=!!a?.scanner&&!!a?.printerConsumables;
+  if(action.value==="identity.machine.add"&&!mfc){textField("login","Administrateur local","Administrateur");fields.append(el("p","Code fictif initial : 0."));}
+  if(action.value==="identity.domain.create"){textField("shortName","Nom court");textField("dnsName","Nom DNS");textField("login","Administrateur de domaine","admin");fields.append(el("p","Code fictif initial : 0."));}
+  if(action.value==="mail.account.add"){
+   textField("email","Adresse électronique");textField("password","Mot de passe fictif","",true);
+   const p=select("protocol",[["imap","IMAP"],["pop3","POP3"],["m365","Microsoft 365"]]);fields.append(label("Protocole",p));
+   textField("smtpHost","Serveur SMTP");const incoming=textField("incomingHost","Serveur entrant");
+   p.onchange=()=>{incoming.required=p.value!=="m365";incoming.parentElement.hidden=p.value==="m365";};
+  }
+  if(action.value==="mail.client.add"&&!mfc){
+   const accounts=(bank.serviceDefinitions().mail?.servers??[]).flatMap(s=>s.scenario.accounts.filter(a=>["imap","pop3"].includes(a.type)).map(a=>[a.email,a.email]));
+   fields.append(label("Boîte de réception",select("email",[["","Choisir une boîte"],...accounts])));
+  }
+  if(action.value==="cloud.account.add"){textField("url","URL HTTPS");textField("login","Identifiant");textField("password","Mot de passe fictif","",true);textField("path","Dossier","/Numerisations");}
+  submit.disabled=!canConfigure()||!asset.value;
+ }
+ function refreshAssets(){
+  const old=asset.value,assets=assembly.query({type:"asset.list"}).assets,profiles=assembly.query({type:"profile.list"}).profiles;
+  const rows=assets.filter(a=>profiles.some(p=>p.id===a.profileId&&["Ordinateur","Serveur DHCP","Serveur DNS","Photocopieur multifonction laser couleur"].includes(p.name)));
+  asset.replaceChildren(new Option("Choisir un matériel",""),...rows.map(a=>new Option(a.name,a.id)));
+  if(rows.some(a=>a.id===old))asset.value=old;
+  refreshPorts();refreshFields();redrawSummary();
+ }
+ action.onchange=refreshFields;asset.onchange=()=>{refreshPorts();refreshFields();};
+ form.onsubmit=async e=>{
+  e.preventDefault();if(!canConfigure())return;
+  const data=Object.fromEntries(new FormData(form));
+  if(!await confirmC2("Appliquer cette configuration ? Les connexions applicatives volatiles seront refermées, les données enregistrées conservées.",doc,"Appliquer"))return;
+  if(!canConfigure())return;
+  try{bank.configureServices(data);form.querySelectorAll('input[type="password"]').forEach(n=>n.value="");redrawSummary();notice.textContent="Raccordement enregistré.";onConfigured?.();}
+  catch(error){notice.textContent=error.message;}
+ };
+ refreshAssets();
+ const unsub=assembly.subscribe(event=>{if(event.type==="convergence.restore")redrawSummary();else if(event.type.startsWith("asset."))refreshAssets();});
+ return {destroy(){unsub();root.replaceChildren();}};
+}

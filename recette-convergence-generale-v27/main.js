@@ -7,6 +7,7 @@ import {mountAssemblyStorage} from "../src/assembly-storage-ui-v1.js";
 import {mountAssemblyVolumes} from "../src/assembly-volumes-ui-v1.js";
 import {mountAssemblyStandaloneServices} from "../src/assembly-standalone-services-ui-v1.js";
 import {mountAssemblyServices} from "../src/assembly-services-ui-v1.js";
+import {mountServiceAuthoring} from "../src/service-authoring-ui-v27.js";
 import {mountAssemblyCloudView} from "../src/assembly-cloud-view-v1.js";
 import {mountAssemblyMailInbox} from "../src/assembly-mail-inbox-ui-v1.js";
 import {createConvergence} from "../src/functional-host-v26.js";
@@ -71,13 +72,13 @@ async function start(mode="reference",raw){
  let actorId=administratorId;
  const d3 = {prioritySort:true,allowImpossible:true};
  const bank = createConvergence({
-  scenario,identityModule,resolveSmbCredential,initialAssembly,
+  scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,
   scope:{studentId:"eleve-recette",tpId:"convergence-generale-v27"},
   clock:()=>new Date().toISOString(),
   getContext:()=>({actorId,provenance:"student",identitySessionId:[primaryActorId,administratorId].includes(actorId)?"session-1":null}),
   // Les droits sont propres au scénario et non déduits de la compétence Users.
   can:(action,target,context)=> (context.actorId===administratorId && !(action==="users.setActive"&&target===administratorId)) ||
-   (context.actorId===primaryActorId && !["users.addUser","users.updateUser","users.setActive"].includes(action)) ||
+   (context.actorId===primaryActorId && !["users.addUser","users.updateUser","users.setActive","services.configure"].includes(action)) ||
    (context.actorId===ordinaryN2Id && [
     "d3.create","d3.assign","d3.qualify","d3.start","d3.wait","d3.resume","d3.escalate","d3.return",
     "d3.note.add","d3.note.edit","d3.resolve","d3.impossible","d3.reject","d3.close"
@@ -87,7 +88,7 @@ async function start(mode="reference",raw){
    format:"r2d3-users",version:1,nextId:8,
    services:[{id:"service-1",name:"Support"}],
    users:[
-    {id:"user-2",firstName:"Julie",lastName:"Bernard",email:"julie@example.test",active:true,serviceIds:["service-1"],assetIds:pc?[pc.id]:[],accountRefs:scenario.identity?[{engine:"identity-access",context:"domain-1",id:"account-2"}]:[]},
+    {id:"user-2",firstName:"Julie",lastName:"Bernard",email:"julie@example.test",active:true,serviceIds:["service-1"],assetIds:pc?[pc.id]:[],accountRefs:initialAssembly.modules.identity?.accounts.some(a=>a.id==="account-2"&&a.ownerId==="domain-1"&&a.login==="julie")?[{engine:"identity-access",context:"domain-1",id:"account-2"}]:[]},
     {id:"user-3",firstName:"Julie",lastName:"Bernard",email:"julie.accueil@example.test",active:true,serviceIds:[],assetIds:mobile?[mobile.id]:[],accountRefs:[]},
     {id:primaryActorId,firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
     {id:secondaryActorId,firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
@@ -112,6 +113,7 @@ async function start(mode="reference",raw){
  let pendingCable = null;
  const available = name => {
   if (["Lieux","Bibliothèque de profils","Types de garantie","Câblage","Services réseau","Stockage","Messagerie","Cloud"].includes(name)) return [primaryActorId,administratorId].includes(actorId);
+  if(name==="Configuration des services")return permits("services.configure",null)&&!!scenario.storage;
   if (name==="Sauvegardes") return ["save.export","save.restore","save.reset"].some(action=>permits(action,null));
   return true;
  };
@@ -208,6 +210,7 @@ async function start(mode="reference",raw){
   }})}),
   "Types de garantie":({root})=>mountParkView({...options(root),mode:"warranties"}),
   "Services réseau":({root})=>mountAssemblyServices(options(root)),
+  "Configuration des services":({root})=>mountServiceAuthoring({...options(root),bank,canConfigure:()=>permits("services.configure",null),onConfigured:()=>queueMicrotask(()=>mount("Configuration des services"))}),
   "Stockage":({root})=>mountAssemblyStorage(options(root)),
   "Messagerie":({root})=>mountAssemblyMailInbox(options(root)),
   "Cloud":({root})=>mountAssemblyCloudView({...options(root),mountIdentityLogin}),
@@ -240,7 +243,7 @@ async function start(mode="reference",raw){
   view?.destroy();
   refreshActor();
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage"]:[]),...(scenario.mail?["Messagerie"]:[]),...(scenario.cloud?["Cloud"]:[]),"Sauvegardes"],
+   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
@@ -283,12 +286,13 @@ async function start(mode="reference",raw){
      section.ontoggle=()=>{
       if(disposed)return;
       if(section.open&&!desktop){
-       const identityEnabled=!!scenario.identity?.machines.some(m=>m.assetId===id&&m.kind==="computer");
+       const definitions=bank.serviceDefinitions();
+       const identityEnabled=!!definitions.identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
        const applications=identityEnabled?[
         {id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin},
-        ...(scenario.mail?.outlook?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[])
+        ...(definitions.mail?.outlook&&definitions.mail.receivers?.some(m=>m.assetId===id)?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[])
        ]:[];
-       desktop=mountAssemblyDesktop({...options(surface),assetId:id,identityEnabled,remote:true,applications});
+       desktop=mountAssemblyDesktop({...options(surface),assetId:id,identityEnabled,remote:false,applications});
       }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
      };
     }

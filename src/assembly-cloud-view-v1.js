@@ -7,7 +7,7 @@ export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLog
  function refreshPicker(){
   const previous=picker.value;
   const pcs=assembly.query({type:"asset.list"}).assets
-   .filter(a=>/^PC/.test(a.name)&&assembly.query({type:"cloud.status",targetId:a.id}).status==="ok").sort(byAssetName);
+   .filter(a=>!a.printerConsumables&&assembly.query({type:"cloud.status",targetId:a.id}).status==="ok").sort(byAssetName);
   picker.replaceChildren(...pcs.map(a=>new Option(a.name,a.id)));
   if(pcs.some(a=>a.id===previous))picker.value=previous;
  }

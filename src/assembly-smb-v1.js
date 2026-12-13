@@ -66,7 +66,7 @@ export function createAssemblySmb({assembly,definition,identityModule,resolveSmb
    a.kind==="domain"&&a.ownerId===state.domain?.id&&authority.toLowerCase()===state.domain.shortName.toLowerCase()||
    a.kind==="local"&&a.ownerId===machineId&&resolveServer(authority)===machineId));
   if(!account||!account.enabled||account.locked)return null;
-  const proof=resolveSmbCredential({machineId,login,password});
+  const proof=resolveSmbCredential({machineId,login,password,account:{id:account.id,credentialRevision:account.credentialRevision}});
   if(proof?.accountId!==account.id||proof.credentialRevision!==account.credentialRevision)return null;
   return {accountId:account.id,credentialRevision:account.credentialRevision,label:account.displayName??account.login};
  };
