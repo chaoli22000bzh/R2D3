@@ -1,0 +1,190 @@
+import {createAssembly} from "./assembly-v1.js";
+import {createParc} from "./parc-core-v1.js";
+import {createUsers} from "./users-core-v1.js";
+import {createUsersAdapters} from "./users-adapters-v1.js";
+import {createD3} from "./d3-core-v1.js";
+import {createFunctionalAdapters} from "./functional-adapters-v26.js";
+
+export const CONVERGENCE_VERSION = "1.0.0";
+const copy = structuredClone;
+const reject = (code, message) => ({status:"rejected", code, message});
+const forbidden = () => reject("forbidden", "Action non autorisée.");
+
+export function createFunctionalHost({
+ scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
+ identityModule, resolveSmbCredential, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
+} = {}) {
+ if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
+  throw Error("Le contexte élève et TP est obligatoire.");
+ }
+ if (typeof getContext !== "function" || typeof clock !== "function") throw Error("Contexte et horloge hôte requis.");
+ const instanceScope = {studentId:scope.studentId, tpId:scope.tpId};
+ const definition = copy(scenario);
+ const people = copy(initialUsers);
+ const actors = copy(d3.actors ?? []);
+ const initialTickets = copy(d3.initialTickets ?? []);
+ const listeners = new Set();
+ const emit = event => {
+  for (const listener of [...listeners]) {
+   try { listener(copy(event)); } catch {/* La publication est déjà validée. */}
+  }
+ };
+ const context = () => {
+  const {actorId, provenance, step = null} = getContext();
+  if (typeof actorId !== "string" || !["actor","student","simulated","system"].includes(provenance)) {
+   throw Error("Identité et provenance hôte requises.");
+  }
+  return {actorId, provenance, step, scope:copy(instanceScope)};
+ };
+ const permits = (action, target) => can(action, target, context()) === true;
+
+ function build(saved, seed) {
+  const native = createAssembly({scenario:definition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
+  const readIdentity = request => native.query({type:"identity.query", request});
+  function getAgdlpSession() {
+   const sessionId = getContext().identitySessionId;
+   const session = readIdentity({type:"session.list"}).data?.items.find(s => s.id === sessionId && s.active);
+   if (!session) return null;
+   const account = readIdentity({type:"account.list"}).data?.items.find(a => a.id === session.accountId);
+   return account?.enabled && !account.locked ? session : null;
+  }
+  const sources = createUsersAdapters({assembly:native, openAgdlp(reference) {
+   const session = getAgdlpSession();
+   if (!permits("identity.agdlp", reference) || !session) throw Error("Une session Windows habilitée est requise.");
+   return openAgdlp ? openAgdlp({session, reference}) : {session, reference};
+  }});
+  const users = createUsers({adapters:sources, initialState:people});
+  if (saved && Object.hasOwn(saved, "users")) users.restore(saved.users);
+  const adapters = createFunctionalAdapters({assembly:native,users});
+  let initializing = seed;
+  const tickets = createD3({
+   ...d3, actors, clock, scope:instanceScope,
+   initialTickets:seed ? initialTickets : [],
+   authorize:(action, payload, ctx) => initializing || permits("d3."+action, payload) &&
+    (d3.authorize?.(action, payload, ctx) ?? true),
+   guard:(action, payload, ctx, state) => {
+    const current = state.tickets.find(t => t.id === payload.ticketId);
+    if (action === "create" || action === "qualify") {
+     for (const [field, adapter] of [["requester",adapters.d3.users],["asset",adapters.d3.assets]]) {
+      const id = payload[field];
+      if (id != null && id !== current?.[field] && !adapter.get(id)?.available) {
+       throw Error("Référence indisponible : "+id);
+      }
+     }
+    }
+    return d3.guard?.(action, payload, ctx, state) ?? true;
+   }
+  });
+  initializing = false;
+  if (saved && Object.hasOwn(saved,"d3")) {
+   const savedScope=saved.d3.scope;
+   if(savedScope?.tpId!==instanceScope.tpId||savedScope?.studentId!==instanceScope.studentId) {
+    throw Error("Sauvegarde D3 incompatible avec le contexte élève et TP.");
+   }
+   tickets.restore({...saved.d3,scope:instanceScope});
+  }
+  return {native, users, tickets, adapters};
+ }
+
+ const start = build(null, true);
+ const initial = {users:start.users.exportState(), d3:start.tickets.export()};
+ let current = start;
+ let deleting = false;
+ const assembly = {
+  query: request => current.native.query(request),
+  getSnapshot: () => current.native.getSnapshot(),
+  subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  dispatch(command) {
+   if (!command || !permits(command.type, command.targetId)) return forbidden();
+   if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
+   let event;
+   const unsubscribe = current.native.subscribe(value => { event = value; });
+   try {
+    if (command.type !== "asset.remove") return current.native.dispatch(command);
+    deleting = true;
+    return current.users.removeAssetWith(command.targetId, () => current.native.dispatch(command));
+   } finally {
+    deleting = false;
+    unsubscribe();
+    if (event) emit(event);
+   }
+  }
+ };
+ const readUsers = ["listServices","listAssets","listAccounts","getUser","getPhoto","listUsers","usersForAsset","openAgdlp","canOpenAgdlp"];
+ const writeUsers = ["addService","renameService","removeService","addUser","updateUser","setActive"];
+ const users = Object.fromEntries(readUsers.map(method => [method, (...args) => current.users[method](...args)]));
+ for (const method of writeUsers) users[method] = (...args) => {
+  if (!permits("users."+method, args[0])) throw Error("Action non autorisée.");
+  if ((method === "addUser" || method === "updateUser") && !permits("users.associate", null)) {
+   const patch = method === "addUser" ? args[0] : args[1];
+   const before = method === "updateUser" ? current.users.getUser(args[0]) : {};
+   if (["assetIds","accountRefs"].some(key => Object.hasOwn(patch, key) &&
+    JSON.stringify(patch[key]) !== JSON.stringify(before[key] ?? []))) throw Error("Rattachement non autorisé.");
+  }
+  const result = current.users[method](...args);
+  emit({type:"users."+method});
+  return result;
+ };
+ const parc = createParc({assembly, commandId, can:permits, users:{
+  listForAsset:users.usersForAsset,
+  setForAsset(id, ids) {
+   const result=current.adapters.parc.setForAsset(id,ids);
+   if(result.status==="applied")emit({type:"users.associate",targetId:id});
+   return result;
+  }
+ }});
+ const format = "r2d3-functional-state";
+ function exportState() {
+  if (!permits("save.export", null)) throw Error("Export non autorisé.");
+  return {format, version:1, scope:copy(instanceScope),
+   assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export()};
+ }
+ function replace(candidate) {
+  current = candidate;
+  emit({type:"convergence.restore"});
+ }
+ function restore(raw) {
+  if (!permits("save.restore", null)) throw Error("Restauration non autorisée.");
+  if (raw?.format === "r2d3-assembly-state") {
+   replace(build({...initial, assembly:raw}, false));
+   return;
+  }
+  if (raw?.format !== format || raw.version !== 1 || !raw.assembly ||
+      raw.scope?.tpId !== instanceScope.tpId || raw.scope?.studentId !== instanceScope.studentId ||
+      Object.hasOwn(raw,"users") && !raw.users || Object.hasOwn(raw,"d3") && !raw.d3) {
+   throw Error("Sauvegarde incompatible avec le contexte élève et TP.");
+  }
+  replace(build({...initial, ...raw}, false));
+ }
+ const tickets = {
+  command: (action, payload) => current.tickets.command(action, payload, context()),
+  observe: () => current.tickets.observe(),
+  list: filters => current.tickets.list(filters),
+  isBusy: id => current.tickets.isBusy(id),
+  subscribe(listener) {
+   let unsubscribe = current.tickets.subscribe(listener);
+   const onReplace = ({type}) => {
+    if (type !== "convergence.restore") return;
+    unsubscribe();
+    unsubscribe = current.tickets.subscribe(listener);
+    listener(current.tickets.observe());
+   };
+   listeners.add(onReplace);
+   return () => { unsubscribe(); listeners.delete(onReplace); };
+  }
+ };
+ return {
+  assembly, parc, users, tickets,
+  adapters: {
+   get users() { return current.adapters.d3.users; },
+   get assets() { return current.adapters.d3.assets; }
+  },
+  permits, context, exportState, restore,
+  reset() {
+   if (!permits("save.reset", null)) throw Error("Réinitialisation non autorisée.");
+   replace(build(initial, false));
+  }
+ };
+}
+
+export {createFunctionalHost as createConvergence};
