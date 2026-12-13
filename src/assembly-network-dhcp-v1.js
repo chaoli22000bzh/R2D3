@@ -73,7 +73,7 @@ function relayServiceAnchors(registry,topology,asset,port){
  // de la terminaison doivent réellement être configurés.
  const uplink=asset.routingConfig.vpnUplink,transit=asset.vlanConfig.vlans.find(v=>v.number===uplink?.vlan);
  const ip=transit&&asset.routingConfig.interfaces[transit.number];
- if(!ip?.enabled||!uplink.nextHop)return [];
+ if(!ip?.enabled||!uplink.nextHop||!Array.isArray(uplink.networks))return [];
  const anchors=[];
  for(const router of topology.routers){
   for(const [id,i] of Object.entries(router.routerConfig.interfaces)){
@@ -83,22 +83,33 @@ function relayServiceAnchors(registry,topology,asset,port){
       !observeAssemblyLayer2(registry,{asset,vlanId:transit.id},id).success)continue;
    const network=vpnSelector(port.ipv4.address,port.ipv4.prefix);
    const route=router.routerConfig.vpnLanRoutes?.[id];
-   if(port.vlan!==transit.number&&(route?.nextHop!==ip.address||!route.networks?.some(n=>vpnSelectorKey(n)===vpnSelectorKey(network))))continue;
+   if(port.vlan!==transit.number&&(route?.nextHop!==ip.address||!Array.isArray(route.networks)||!route.networks.some(n=>n&&vpnSelectorKey(n)===vpnSelectorKey(network))))continue;
    anchors.push({routerId:router.id,portId:id,address:port.ipv4.address,network,kind:"lan",uplink,
     conflict:checkAssemblyConflicts(registry,[{assetId:asset.id,portId:port.id},{assetId:asset.id,portId:"svi:"+transit.id},{assetId:router.id,portId:id}])});
   }
  }
  return anchors;
 }
-function relayLocalReturn(asset,port,relayAddress){
+function relayLocalReturn(asset,port,relayAddress,nextHop){
  if(!port.integrated)return true; // comportement historique du serveur autonome
  if(subnet(relayAddress,port.ipv4.prefix)===subnet(port.ipv4.address,port.ipv4.prefix))return true;
  if(port.integrated==="router"){
   const route=asset.routerConfig.vpnLanRoutes?.[port.id];
-  return !!route?.nextHop&&route.networks?.some(n=>vpnSelectorIncludes(n,relayAddress))&&subnet(route.nextHop,port.ipv4.prefix)===subnet(port.ipv4.address,port.ipv4.prefix);
+  return route?.nextHop===nextHop&&Array.isArray(route.networks)&&route.networks.some(n=>n&&vpnSelectorIncludes(n,relayAddress))&&subnet(route.nextHop,port.ipv4.prefix)===subnet(port.ipv4.address,port.ipv4.prefix);
  }
  const uplink=asset.routingConfig.vpnUplink;
- return uplink?.vlan===port.vlan&&!!uplink.nextHop&&uplink.networks?.some(n=>vpnSelectorIncludes(n,relayAddress))&&subnet(uplink.nextHop,port.ipv4.prefix)===subnet(port.ipv4.address,port.ipv4.prefix);
+ return uplink?.vlan===port.vlan&&uplink.nextHop===nextHop&&Array.isArray(uplink.networks)&&uplink.networks.some(n=>n&&vpnSelectorIncludes(n,relayAddress))&&subnet(uplink.nextHop,port.ipv4.prefix)===subnet(port.ipv4.address,port.ipv4.prefix);
+}
+function observeSwitchVpnRelay(registry,authority,vlanNumber,iface,asset,port){
+ const vlan=authority.vlanConfig.vlans.find(v=>v.number===vlanNumber);
+ if(!vlan)return noResponse("relay_vlan_not_determined");
+ const topology=observeVpnTopology(registry);
+ const sources=relayServiceAnchors(registry,topology,authority,{id:"svi:"+vlan.id,ipv4:iface,vlan:vlanNumber,integrated:"switch"});
+ const targets=relayServiceAnchors(registry,topology,asset,port);
+ if(sources.length!==1||targets.length!==1||sources[0].routerId===targets[0].routerId||
+    !vpnDestinationDeclared(topology,sources[0],port.ipv4.address))return noResponse("relay_path_down");
+ const proof=observeVpnRoute(registry,topology,sources[0],targets[0]);
+ return proof.success?{status:"ok",enabled:true}:noResponse(proof.code);
 }
 function observeRelay(registry,assetId,portId,authority,clientInterface,iface,helper){
  const servers=[];
@@ -142,14 +153,19 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
   if(serverDomain.storm)return noResponse("broadcast_storm");
   if(serverDomain.status!=="ok")return unknownRelay("relay_server_domain_not_evaluated");
   const vlans=authority.vlanConfig.vlans.filter(v=>serverDomain.sourceVlans.some(x=>x.assetId===authority.id&&x.vlanId===v.id));
-  if(!vlans.length)return noResponse("relay_path_down");
+  if(!vlans.length){
+   const result=observeSwitchVpnRelay(registry,authority,clientInterface,iface,asset,port);
+   if(!result.enabled)return result;
+   viaVpn=true;
+  }else{
   if(vlans.length!==1||vlans[0].number===clientInterface)return unknownRelay("relay_vlan_not_determined");
   const svi=authority.routingConfig.interfaces[String(vlans[0].number)];
   if(!svi?.enabled)return noResponse("server_svi_disabled");
-  if(!relayLocalReturn(asset,port,iface.address))return noResponse("relay_return_down");
+  if(!relayLocalReturn(asset,port,iface.address,svi.address))return noResponse("relay_return_down");
   if(subnet(svi.address,svi.prefix)===null||subnet(helper.serverAddress,svi.prefix)!==subnet(svi.address,svi.prefix))
    return noResponse("server_network");
   // L'exception DHCP ne rend jamais le trafic IP ordinaire autorisé.
+  }
  }else{
   // Le domaine client est déjà prouvé par observeDirectDhcp, y compris
   // pour un SSID associé. Le domaine serveur doit atteindre le même routeur.
@@ -170,7 +186,7 @@ function observeRelay(registry,assetId,portId,authority,clientInterface,iface,he
    if(ports.length!==1)return unknownRelay("relay_router_port_not_determined");
    const path=validateRouterRelayInterfaces(registry,authority.id,clientInterface.id,ports[0].id,helper.serverAddress);
    if(!path.success)return unknownRelay(path.code);
-   if(!relayLocalReturn(asset,port,iface.address))return noResponse("relay_return_down");
+   if(!relayLocalReturn(asset,port,iface.address,authority.routerConfig.interfaces[ports[0].id].address))return noResponse("relay_return_down");
   }
  }
  if(port.integrated&&checkAssemblyConflicts(registry,[{assetId:asset.id,portId:port.id}]))return noResponse("ip_conflict");
