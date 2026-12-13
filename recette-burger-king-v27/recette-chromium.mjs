@@ -54,7 +54,7 @@ for(const [theme,viewport] of [["light",{width:1440,height:900}],["dark",{width:
    const mode=d.locator('form[data-form="box-mode"]');
    await mode.locator('select[name="mode"]').selectOption("bridge");
    await mode.getByRole("button",{name:"Enregistrer le mode",exact:true}).click();
-   await d.getByText("Mode Bridge activé.",{exact:true}).waitFor();await close(d);
+   await mode.getByText("Mode Bridge activé.",{exact:true}).waitFor();await close(d);
    await nav("Câblage");await expand();
    await page.locator(".cv-cable-choice").getByText("cable-4",{exact:true}).click();
    await page.locator(".cv-connection-selected").getByRole("button",{name:"Raccorder A",exact:true}).click();
@@ -64,7 +64,7 @@ for(const [theme,viewport] of [["light",{width:1440,height:900}],["dark",{width:
    const router=await admin("BK-RTR-Saint-Gregoire");
    await router.getByRole("button",{name:"Ports et IPv4",exact:true}).click();
    for(const [name,role,address,prefix,gateway] of [["GE01","wan","94.81.20.5","29","94.81.20.1"],["GE02","lan","192.168.10.1","24",""]]){
-    await router.locator("button.table-port").filter({hasText:name}).click();
+    await router.locator("button.mini-port").filter({hasText:name}).click();
     const f=router.locator('form[data-form="router-port"]');
     await f.locator('select[name="role"]').selectOption(role);
     await f.locator('select[name="mode"]').selectOption("static");
