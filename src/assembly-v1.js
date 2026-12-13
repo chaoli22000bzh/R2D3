@@ -748,6 +748,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "storage.volume.layout":
     if(!storageEnabled||!["create","modify","remove"].includes(p.action)||!obj(p.info))break;
     run=()=>registry.applyStorageLayout(target,p.action,p.info);break;
+   case "storage.file.write":{
+    if(!storageEnabled||!registry.getAsset(target)||typeof p.letter!=="string"||!/^[A-Z]:$/.test(p.letter)||typeof p.file!=="string")break;
+    run=()=>{const storage=storageFor(registry,definition,storageState),result=storage.writeFile({assetId:target,letter:p.letter,file:p.file});if(result.success)storageCandidate=storage.exportState();return result;};break;
+   }
    case "storage.usb.mount":
    case "storage.usb.remove":
    case "storage.volume.setReader":{
