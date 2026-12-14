@@ -21,12 +21,12 @@ try{
   await page.getByRole("button",{name:"Déplacer l’équipement",exact:true}).click();
   const bounds=await panel.boundingBox();assert.ok(bounds?.width>0&&bounds.height>0);
   // Déplacement vers B, en évitant le symbole de la borne.
-  await panel.click({position:{x:bounds.width*95/120,y:bounds.height*28/65}});
+  await panel.click({position:{x:bounds.width*95/120,y:bounds.height*35/65}});
   assert.match(await proof.innerText(),/AP-B \| 192\.168\.10\.100 \| Ping : OK/);
   const second=(await info.innerText()).match(/BSSID : ([\da-f:]+)/i)?.[1];assert.ok(second&&second!==first);
   await select.selectOption({label:"AP-B"});
   await page.getByRole("button",{name:"Déplacer l’équipement",exact:true}).click();
-  await panel.click({position:{x:bounds.width*80/120,y:bounds.height*30/65}});
+  await panel.click({position:{x:bounds.width*75/120,y:bounds.height*38/65}});
   assert.match(await page.locator("[data-status]").innerText(),/Débrancher/);
   await page.getByRole("button",{name:"Exporter / restaurer (recette)"}).click();
   assert.match(await proof.innerText(),/AP-B \| 192\.168\.10\.100 \| Ping : OK/);
