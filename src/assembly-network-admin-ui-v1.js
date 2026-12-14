@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
@@ -7,11 +8,11 @@ import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
 import {mountRouterAdmin} from "./router-admin-ui-v1.js?v=1.4.0";
 import {mountWifiAdmin} from "./wifi-admin-ui-v1.js?v=1.4.0";
 import {mountSwitchAccessPolicy} from "./inter-vlan-policy-ui-v1.js?v=1.4.0";
-export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin}){
+export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,fixedAssetId=null}){
  const registry=createAssemblyAdminRegistry({assembly,commandId});
  const title=document.createElement("h2");title.textContent="Administration réseau";
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
- const host=document.createElement("div"),policy=document.createElement("div"),clients=document.createElement("section");root.replaceChildren(title,picker,host,policy,clients);
+ const host=document.createElement("div"),policy=document.createElement("div"),clients=document.createElement("section");root.replaceChildren(title,picker,host,policy,clients);picker.hidden=!!fixedAssetId;
  let mounted=[],selected="";
  const eligible=a=>(a.boxConfig||a.vlanConfig||a.routerConfig||a.wifiConfig||assembly.query({type:"print.status",targetId:a.id}).status==="ok");
  function mountPrint(a){
@@ -29,7 +30,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
    const assets=registry.listAssets(),mapping=assembly.query({type:"network.projection"}).mapping;
    const sourceValue=source.value,targetValue=destination.value;
    const byId=new Map(assets.map(asset=>[asset.id,asset]));
-   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur"))
+   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&nativeProfileName(registry.getProfile(x.profileId))==="Ordinateur"))
     .sort((left,right)=>byAssetName(byId.get(left.assetId),byId.get(right.assetId))).map(m=>{
     const asset=assets.find(x=>x.id===m.assetId),port=asset.ports.find(p=>p.id===m.portId);
     return new Option(asset.name+" / "+(port?.name??m.portId),JSON.stringify([m.assetId,m.portId]));
@@ -117,7 +118,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   if(!list.children.length){const p=document.createElement("p");p.textContent="Aucun client associé.";clients.append(p);}else clients.append(list);
  }
  function refresh(){
-  const assets=registry.listAssets().filter(eligible).sort(byAssetName),old=selected;
+  const assets=registry.listAssets().filter(a=>eligible(a)&&(!fixedAssetId||a.id===fixedAssetId)).sort(byAssetName),old=selected;
   picker.replaceChildren(new Option("Choisir un équipement",""),...assets.map(a=>new Option(a.name,a.id)));
   picker.value=assets.some(a=>a.id===old)?old:"";
   if(old!==picker.value)open();refreshClients();
@@ -132,6 +133,6 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin})
   if(event.type==="simulation.advanceTime"||current?.printerConsumables||(current?.routerConfig||current?.boxConfig)&&wanChanged){
    for(const ui of mounted)(ui.refresh??ui.render)?.();
   }
- });refresh();
- return {selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
+ });refresh();if(fixedAssetId){picker.value=fixedAssetId;open();refreshClients();}
+ return {async canLeave(){for(const m of mounted)if(m?.canLeave&&!await m.canLeave())return false;return true;},selectPort(id){return mounted.some(m=>m?.selectPort?.(id)===true);},selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }

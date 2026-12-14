@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {makeParcScenario,makeParcAssembly} from "../recette-convergence-fonctionnelle-v26/scenario.js";
-import {createParc,categoryOf,sortRows,filterRows,displayValue,typedValue,generalColumns} from "../src/parc-core-v1.js";
+import {createParc,categoryOf,sortRows,filterRows,displayValue,typedValue,generalColumns,categories,computerEnvironment} from "../src/parc-core-v1.js";
 import {parcColumns} from "../src/parc-ui-v1.js";
 function setup(options={}){
  const scenario=makeParcScenario(),assembly=makeParcAssembly(scenario);let seq=0;
@@ -14,15 +14,26 @@ const applied=r=>assert.equal(r.status,"applied",JSON.stringify(r));
 const find=(p,name)=>p.rows().find(r=>r.name===name);
 test("R01: catégories issues des profils réels",()=>{
  const {parc:p}=setup();
- for(const [category,name] of [["Ordinateurs","PC01"],["Smartphones","MOBILE01"],["Matériels réseau","SW01"],["Imprimantes","IMP01"],["Caméras IP","CAM01"]])assert.ok(p.rows(category).some(r=>r.name===name),category);
+ for(const [category,name] of [["Ordinateurs","PC01"],["Ordinateurs","MOBILE01"],["Matériels réseau","SW01"],["Imprimantes","IMP01"],["Caméras IP","CAM01"]])assert.ok(p.rows(category).some(r=>r.name===name),category);
  assert.equal(p.rows().length,5);
  assert.equal(categoryOf({values:{type_ordinateur:"Tablette"}},{name:"Ordinateur"}),"Ordinateurs");
 });
+test("BK-R13 : les six types du profil Ordinateur déterminent le bureau",()=>{
+ const {parc}=setup(),profile=parc.profiles().find(p=>p.name==="Ordinateur");
+ const expected={"PC fixe":"windows","PC portable":"windows","Tout-en-un":"windows","Serveur":"windows-server","Smartphone":"android","Tablette":"android-tablet"};
+ assert.deepEqual([...profile.fields.find(f=>f.key==="type_ordinateur").options].sort(),Object.keys(expected).sort());
+ for(const [type,environment] of Object.entries(expected)){
+  const asset={values:{type_ordinateur:type}};
+  assert.equal(categoryOf(asset,profile),"Ordinateurs");
+  assert.equal(computerEnvironment(asset,profile),environment);
+ }
+ assert.ok(!categories.includes("Smartphones"));
+});
 test("R02: colonnes, recherche et tri sans mutation",()=>{
  const {parc:p}=setup();
- assert.deepEqual(generalColumns.map(c=>c[0]),["name","type","status","manufacturer","model","serialNumber","place","users"]);
+ assert.deepEqual(generalColumns.map(c=>c[0]),["name","type","manufacturer","model","serialNumber","ipv4","place","users","status"]);
  assert.deepEqual(parcColumns(null,p.profiles()),generalColumns);
- assert.ok(parcColumns("Ordinateurs",p.profiles().filter(x=>x.name==="Ordinateur")).length>=8);
+ assert.ok(parcColumns("Ordinateurs",p.profiles().filter(x=>x.name==="Ordinateur")).length>=9);
  assert.equal(filterRows(p.rows(),"DEMO-001")[0].name,"PC01");
  const rows=[{x:10},{x:0},{x:null},{x:2}];
  assert.deepEqual(sortRows(rows,"x").map(r=>r.x),[0,2,10,null]);

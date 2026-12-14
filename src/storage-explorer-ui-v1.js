@@ -7,7 +7,7 @@ export function createReaderExplorer({getStorage,assetId}){
  function snapshot(){const list=readers();if(!list.some(r=>r.letter===selected&&r.available))selected=null;return {readers:list,selected,files:selected?getStorage().listFiles({assetId,letter:selected}):null};}
  return {select,openUsb,snapshot,reset:()=>{selected=null;}};
 }
-export function renderReaderExplorer({explorer,readersRoot,filesRoot,showLetters=true,onChange=()=>{}}){
+export function renderReaderExplorer({explorer,readersRoot,filesRoot,showLetters=true,onChange=()=>{},onWrite=null}){
  const {readers,selected,files}=explorer.snapshot(),doc=readersRoot.ownerDocument;
  readersRoot.replaceChildren();filesRoot.replaceChildren();
  if(!readers.length){readersRoot.textContent="Aucun lecteur accessible.";return;}
@@ -15,8 +15,9 @@ export function renderReaderExplorer({explorer,readersRoot,filesRoot,showLetters
  if(!files)return;
  if(!files.success){filesRoot.textContent="Lecteur inaccessible.";return;}
  const h=doc.createElement("p");h.textContent="Fichiers : "+files.files.length;filesRoot.append(h);
- if(!files.files.length){filesRoot.append("Aucun fichier.");return;}
- const ul=doc.createElement("ul");ul.className="files";for(const name of files.files){const li=doc.createElement("li");li.textContent=name;ul.append(li);}filesRoot.append(ul);
+ if(!files.files.length)filesRoot.append("Aucun fichier.");
+ else{const ul=doc.createElement("ul");ul.className="files";for(const name of files.files){const li=doc.createElement("li");li.textContent=name;ul.append(li);}filesRoot.append(ul);}
+ if(onWrite){const form=doc.createElement("form"),label=doc.createElement("label"),input=doc.createElement("input"),submit=doc.createElement("button"),notice=doc.createElement("p");label.textContent="Nom du fichier ";input.required=true;label.append(input);submit.type="submit";submit.textContent="Créer le fichier";notice.setAttribute("role","status");form.append(label,submit);form.onsubmit=e=>{e.preventDefault();const result=onWrite(selected,input.value.trim());if(result?.status==="applied"&&result.result?.success){onChange();}else notice.textContent=result?.message??result?.result?.message??result?.code??"Opération refusée.";};filesRoot.append(form,notice);}
 }
 
 /* Adaptateur de manipulation physique d'un support existant, indépendant du scanner. */

@@ -23,6 +23,8 @@ export function observeAssemblyInternet(registry,source,request,services,service
  }
  const service=catalog&&services.find(s=>s.address===request.targetAddress&&s.kind===request.service);
  if(!service)return {status:"unavailable",success:false,reason:"Service Internet simulé non déclaré"};
+ if(webPorts[request.service]&&(Number(request.port??webPorts[request.service])!==webPorts[request.service]||(request.protocol??"tcp")!=="tcp"))
+  return transportFailure("Port ou protocole du service incorrect");
  const route=observeInternetEgress(registry,source,request.targetAddress);
  if(!route.success)return route;
  if(!service.available)return transportFailure("Service Internet simulé arrêté");

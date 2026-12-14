@@ -31,7 +31,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
   root.innerHTML='<section class="r2d3-vpn-client" style="max-width:460px;width:100%;color:inherit">'+
    '<h3>Client VPN</h3>'+
    '<form data-vpn="connect" style="display:grid;grid-template-columns:1fr;gap:9px">'+
-   '<label>Serveur VPN<input name="serverAddress" inputmode="decimal" placeholder="203.0.113.10" style="width:100%" required></label>'+
+   '<label>Adresse du serveur VPN<input name="serverAddress" inputmode="decimal" placeholder="203.0.113.10" style="width:100%" required></label>'+
    '<label>Identifiant<input name="username" autocomplete="off" style="width:100%" required></label>'+
    '<label>Mot de passe<input name="password" type="password" autocomplete="off" style="width:100%" required></label>'+
    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit">Se connecter</button>'+
@@ -80,7 +80,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
  };
  const onClick=e=>{
   if(!root.contains(e.target)||!e.target.closest('[data-vpn-action="disconnect"]'))return;
-  if(ipHost){ipHost.disconnect(clientId);session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();
+  if(ipHost){const r=ipHost.disconnect(clientId);if(r?.success===false){message=r.message??"Déconnexion refusée.";error=true;render();return;}session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();
  };
  root.addEventListener("submit",onSubmit);root.addEventListener("click",onClick);render();
  return {
@@ -89,4 +89,49 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
   disconnect(){if(ipHost){ipHost.disconnect(clientId);session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();},
   destroy(){root.removeEventListener("submit",onSubmit);root.removeEventListener("click",onClick);root.replaceChildren();}
  };
+}
+
+// Raccordement du client historique au bureau assemblé. Seul l'hôte possède
+// les sessions, l'adresse virtuelle et les preuves de transport.
+export function mountAssemblyVpnClient({root,assembly,assetId,commandId}){
+ const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const router=el("select"),port=el("select"),protocol=el("select"),remotePort=el("input"),host=el("div"),options=el("div");
+ options.className="park-fields";router.name="vpn-router";port.name="vpn-interface";protocol.name="vpn-protocol";remotePort.name="vpn-port";
+ remotePort.type="number";remotePort.min=1;remotePort.max=65535;remotePort.inputMode="numeric";
+ protocol.append(new Option("UDP","udp"),new Option("TCP","tcp"));
+ const label=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
+ options.append(label("Service VPN",router),label("Interface réseau",port),label("Protocole",protocol),label("Port distant",remotePort));
+ root.replaceChildren(options,host);
+ const query=q=>assembly.query(q);
+ const registry={getAsset:id=>query({type:"asset.get",targetId:id}).asset};
+ const status=()=>query({type:"network.vpn.remote.status",clientId:assetId});
+ const dispatch=(type,params)=>{const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params,expectedRevision:assembly.getSnapshot().revision});return r.status==="applied"?{success:true,...r.result}:{success:false,code:r.code,message:r.message};};
+ const choices=(control,items,placeholder)=>{const old=control.value;control.replaceChildren(new Option(placeholder,""),...items.map(([id,text])=>new Option(text,id)));control.value=items.some(([id])=>id===old)?old:items.length===1?items[0][0]:"";};
+ function refreshChoices(){
+  choices(router,query({type:"asset.list"}).assets.filter(a=>a.id!==assetId&&a.routerConfig?.remoteVpn).map(a=>[a.id,a.name]),"Choisir un service VPN");
+  choices(port,(query({type:"network.interfaces",targetId:assetId}).interfaces??[]).filter(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type)&&p.ipv4?.address).map(p=>[p.id,p.name+" · "+p.ipv4.address]),"Choisir une interface");
+ }
+ refreshChoices();
+ const existing=status().session;
+ if(existing&&[...router.options].some(o=>o.value===existing.routerId))router.value=existing.routerId;
+ const entry=existing&&query({type:"network.vpn.tunnels"}).tunnels?.find(t=>t.sessionId===existing.sessionId);
+ if(entry&&[...port.options].some(o=>o.value===entry.clientPortId))port.value=entry.clientPortId;
+ const view=mountRemoteVpnClient({root:host,registry,routerId:router.value,clientId:assetId,
+  ipHost:{
+   getSession:()=>status().session??null,getStatus:status,
+   connect:({credentials})=>dispatch("network.vpn.remote.connect",{routerId:router.value,clientPortId:port.value,...credentials,protocol:protocol.value,...(remotePort.value?{port:Number(remotePort.value)}:{})}),
+   disconnect:()=>dispatch("network.vpn.remote.disconnect",{})
+  }});
+ function populateServer(){
+  const cfg=registry.getAsset(router.value)?.routerConfig?.remoteVpn;
+  const form=host.querySelector('form[data-vpn="connect"]');
+  form.elements.serverAddress.value=cfg?(query({type:"network.interfaces",targetId:router.value}).interfaces??[]).find(p=>p.id===cfg.wanPortId)?.ipv4?.address??"":"";
+  form.elements.username.value="";form.elements.password.value="";
+  remotePort.value=cfg?.transport?.port??"";protocol.value=cfg?.transport?.protocol??"udp";
+ }
+ router.onchange=populateServer;populateServer();
+ if(existing){const form=host.querySelector('form[data-vpn="connect"]');form.elements.serverAddress.value=existing.serverAddress;form.elements.username.value=existing.username;}
+ let disposed=false;
+ const unsubscribe=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refreshChoices();view.refresh();}}));
+ return {destroy(){disposed=true;unsubscribe();view.destroy();root.replaceChildren();}};
 }

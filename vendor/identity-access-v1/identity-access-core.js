@@ -228,7 +228,11 @@ function buildEngine(initial,host){let s=initial;
     if(!key(p.name))return deny('invalid_folder');const m=requireMachine(p.machineId);if(!m.ok)return deny(m.code);if(p.parentId){const parent=get('folders',p.parentId);if(!parent||parent.machineId!==p.machineId)return deny('invalid_parent_folder');if(actor.session.machineId!==p.machineId)return deny('local_machine_mismatch');const a=app(parent.id,'write');if(!a.ok)return a;}
     else {if(actor.session.machineId!==p.machineId)return deny('local_machine_mismatch');const a=checkScope('machine',p.machineId);if(!a.ok)return deny(a.code);}
     if(next.folders.some(x=>x.machineId===p.machineId&&x.parentId===(p.parentId||null)&&x.name.toLowerCase()===p.name.toLowerCase()))return deny('duplicate_folder');
-    const folder={id:nextId(next,'folder'),machineId:p.machineId,parentId:p.parentId||null,name:p.name,inheritanceEnabled:true,acl:[]};next.folders.push(folder);data={folder};code='folder_created';break;
+    // Le créateur d'une racine est déjà administrateur de cette machine, contrôlé ci-dessus.
+    // Matérialiser son droit initial dans l'ACL, sans modifier effectiveNtfs ni
+    // accorder de droit administratif au créateur d'un sous-dossier en écriture.
+    const acl=p.parentId?[]:[{principalId:actor.account.id,level:'admin',inheritable:true}];
+    const folder={id:nextId(next,'folder'),machineId:p.machineId,parentId:p.parentId||null,name:p.name,inheritanceEnabled:true,acl};next.folders.push(folder);data={folder};code='folder_created';break;
    }
    case 'folder.rename':case 'folder.delete': {
     const f=get('folders',p.folderId);if(!f)return deny('folder_not_found');if(actor.session.machineId!==f.machineId)return deny('local_machine_mismatch');const a=app(f.parentId||f.id,'write');if(!a.ok)return a;

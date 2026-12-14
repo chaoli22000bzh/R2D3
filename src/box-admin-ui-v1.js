@@ -67,7 +67,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    '<section class="admin-panel"><h3>Mode de fonctionnement</h3><form data-form="box-mode" class="box-form">'+
    '<label>Mode<select name="mode">'+options([["router","Routeur"],["bridge","Bridge"]],c.mode??"router")+'</select></label>'+
    '<p class="box-note box-span">En mode bridge, seuls LAN 1 et WAN sont utilisables. Wi-Fi, DHCP, routage et NAT/PAT sont neutralisés. Les réglages sont conservés.</p>'+ 
-   (feedback&&!feedbackError?'<p class="box-feedback box-span" role="status">'+esc(feedback)+'</p>':'')+
+
    '<div class="form-actions box-span"><button class="primary" type="submit">Enregistrer le mode</button></div></form></section>'+
    '<section class="admin-panel"><h3>Connectiques externes</h3><div class="box-port-bank">'+
    (registry.usesExplicitInternet?.()?portButton(a,c.ports.wanPortId,"WAN / RJ45"):
@@ -76,7 +76,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     '<span class="mini-socket box-wan-virtual"><span></span></span>'+
     '<small>Internet</small></div>')+
    c.ports.lanPortIds.map((p,i)=>portButton(a,p,"LAN "+(i+1),bridge&&i!==0)).join("")+
-   '</div><p class="box-note">'+(bridge?'Bridge : LAN 1 et WAN actifs, LAN 2 à 5 inactifs. LAN 6 conserve sa liaison interne ; passage WAN logique réservé au LAN 1. Les câbles restent branchés.':'Mode routeur : LAN 1 à 6 appartiennent au même réseau. LAN 5 relie le Wi-Fi ; LAN 6 relie le routeur. Les liaisons internes sont permanentes.')+'</p></section>'+ 
+   '</div><p class="box-note">'+(bridge?'Bridge : LAN 1 et WAN actifs, LAN 2 à 4 inactifs. Les câbles restent branchés. Sur le switch interne, LAN 2 à 5 inactifs (LAN 5 dessert le point d’accès).':'Mode routeur : LAN 1 à 4 et Wi-Fi appartiennent au même réseau. Sur le switch interne, LAN 1 à 6 appartiennent au même réseau. LAN 5 et 6 relient le point d’accès et le routeur.')+'</p></section>'+
    '<section class="admin-panel"><h3>Connexion Internet</h3>'+
    '<p class="box-note">'+(bridge?'Mode bridge : aucune traduction NAT/PAT, aucun routage ni service DHCP/Wi-Fi de la box. Le WAN reste logiquement destiné au seul LAN 1 ; la communication directe avec un pare-feu externe fera l’objet d’une recette propre.':(registry.usesExplicitInternet?.()?'Raccordez le port WAN en RJ45 au point Internet dans Câblage. ':'Le WAN est relié directement à Internet simulé. ')+'Routage et PAT sortant disponibles pour les services déclarés ; une connexion doit être prouvée par un test.')+'</p></section>';
  }
@@ -126,7 +126,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
   return '<section class="admin-panel"><h3>Point d’accès intégré</h3>'+ 
     (bridge?'<p class="box-feedback" role="status">Wi-Fi désactivé en mode Bridge. Les paramètres sont conservés pour le retour en mode Routeur.</p>':'')+
    '<label class="box-check"><input data-global-wifi type="checkbox"'+(bridge?' disabled':checked(wifi.enabled))+'> Activer le Wi-Fi</label>'+
-   '<p class="box-note">La borne est reliée en interne au port LAN 5. Les clients Wi-Fi appartiennent au même LAN que les PC filaires. Aucun VLAN par SSID.</p></section>'+
+   '<p class="box-note">Les clients Wi-Fi appartiennent au même LAN que les PC filaires. Aucun VLAN par SSID.</p></section>'+
    '<section class="admin-panel"><h3>SSID ('+ssids.length+')</h3>'+
    '<div class="box-actions"><label>Réseau à configurer<select data-ssid-select'+(bridge?' disabled':'')+'>'+options(optionsSsid,ssidIndex)+'</select></label>'+
    '<button type="button" data-action="ssid-add"'+(bridge?' disabled':'')+'>Ajouter un SSID</button>'+
@@ -292,6 +292,6 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
  }
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {render,setAssetId(next){id=next;page="overview";ssidIndex=0;editingPatId=null;feedback="";ssidFeedback="";radioFeedback="";lan=copy(get().boxConfig.lan);wifi=copy(get().boxConfig.wifi);render();},
+ return {selectPort(portId){const a=get(),p=a.ports.find(p=>p.id===portId);if(!p||a.boxConfig.internalPortIds?.includes(portId))return false;page=p.type==="wifi"?"wifi":portId===a.boxConfig.ports.wanPortId?"wan":"lan";feedback="";render();return true;},render,setAssetId(next){id=next;page="overview";ssidIndex=0;editingPatId=null;feedback="";ssidFeedback="";radioFeedback="";lan=copy(get().boxConfig.lan);wifi=copy(get().boxConfig.wifi);render();},
   destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }

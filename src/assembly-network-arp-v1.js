@@ -4,7 +4,7 @@ import {observeAssemblyLayer2} from "./assembly-network-ethernet-v1.js?v=1.3.0";
 import {observeWifiAttachment} from "./assembly-network-wifi-v1.js?v=1.3.0";
 import {checkAssemblyConflicts} from "./assembly-network-conflicts-v1.js?v=1.3.0";
 import {assemblyLinkLocalDomain} from "./assembly-network-dhcp-v1.js?v=1.3.0";
-export function assemblyArpNextHop(registry,projection){
+export function assemblyArpNextHop(registry,projection,observeSiteVpn=()=>false){
  const local=assemblyLinkLocalDomain(registry,projection);
  const mapping=id=>projection.mapping.find(m=>m.objectId===id);
  const ip=m=>{
@@ -32,9 +32,10 @@ export function assemblyArpNextHop(registry,projection){
    const mac=registry.getAssetInterfaceMac(target.assetId,target.portId);
    return mac?{address:dst.address,mac}:null;
   }
-  // Aucun repli VPN ni transport Internet inventé. Un trajet routé existant
-  // doit être prouvé et le prochain saut local doit être unique.
-  if(!src.gateway||!same(src.address,src.gateway,src.prefix)||!observeAssemblyIp(registry,source,target).success)return null;
+  // Le trajet routé doit être prouvé par le moteur IP ou le moteur VPN site à site.
+  // Même dans ce dernier cas, seul le prochain saut Ethernet local est appris.
+  if(!src.gateway||!same(src.address,src.gateway,src.prefix)||
+     !(observeAssemblyIp(registry,source,target).success||observeSiteVpn(source,target)))return null;
   const path=source.medium==="wifi"?observeWifiAttachment(registry,source.assetId,source.portId):{success:true,endpoint:source.portId};
   if(!path.success)return null;
   const candidates=[];

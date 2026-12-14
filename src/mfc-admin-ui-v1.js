@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {parseSmbUnc} from "./smb-scan-client-v1.js";
 import {mountDeviceJournal} from "./device-journal-v1.js";
 /* Administration du multifonction R2D3 V1.
@@ -46,7 +47,7 @@ export function mountMfcAdmin({root,registry,mfcAssetId,sourceAssetId,savedQueue
  if(!root?.addEventListener||!registry?.getAsset||!registry?.getProfile)
   throw Error("Interface ou registre d'actifs R2D3 indisponible.");
  const asset=registry.getAsset(mfcAssetId);
- if(!asset||registry.getProfile(asset.profileId)?.name!==name)
+ if(!asset||nativeProfileName(registry.getProfile(asset.profileId))!==name)
   throw Error("Actif multifonction laser couleur introuvable.");
  root.innerHTML='<div class="mfc-admin"><header><h2>'+esc(asset.name)+'</h2>'+
   '<p>Photocopieur multifonction laser couleur | Un seul actif réseau | '+esc(asset.ports.filter(p=>p.type==="ethernet-rj45").map(p=>p.name).join(", "))+'</p></header>'+

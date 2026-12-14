@@ -1,4 +1,5 @@
 import {createAssembly} from "./assembly-v1.js";
+import {prepareServiceChange,serviceDefinitions,withServiceDefinitions} from "./service-authoring-v27.js";
 import {createParc} from "./parc-core-v1.js";
 import {createUsers} from "./users-core-v1.js";
 import {createUsersAdapters} from "./users-adapters-v1.js";
@@ -13,14 +14,15 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
+ identityModule, resolveSmbCredential, initialAssembly, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
  }
  if (typeof getContext !== "function" || typeof clock !== "function") throw Error("Contexte et horloge hôte requis.");
  const instanceScope = {studentId:scope.studentId, tpId:scope.tpId};
- const definition = copy(scenario);
+ let definition = copy(scenario);
+ const initialDefinition=copy(scenario);
  const people = copy(initialUsers);
  if (d3.actors?.length) throw Error("Définition D3 incompatible : les techniciens doivent être déclarés dans Users.");
  const systemActors = copy(d3.systemActors ?? []);
@@ -42,8 +44,8 @@ export function createFunctionalHost({
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
  const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&can(action,target,ctx)===true;};
 
- function build(saved, seed) {
-  const native = createAssembly({scenario:definition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
+ function build(saved, seed, candidateDefinition=definition) {
+  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;
@@ -87,11 +89,14 @@ export function createFunctionalHost({
    }
    tickets.restore({...saved.d3,scope:instanceScope});
   }
+  native.subscribe(e=>{
+   if(current?.native===native&&e.type==="network.hosted"&&e.commandId.startsWith("resume-"))emit(e);
+  });
   return {native, users, tickets, adapters};
  }
 
- const start = build(null, true);
- const initial = {users:start.users.exportState(), d3:start.tickets.export()};
+ const start = build(initialAssembly===undefined?null:{assembly:initialAssembly}, true);
+ const initial = {...(initialAssembly===undefined?{}:{assembly:copy(initialAssembly)}),users:start.users.exportState(), d3:start.tickets.export()};
  current = start;
  let deleting = false;
  const assembly = {
@@ -99,7 +104,7 @@ export function createFunctionalHost({
   getSnapshot: () => current.native.getSnapshot(),
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   dispatch(command) {
-   if (!command || !permits(command.type, command.targetId)) return forbidden();
+   if (!command || !permits(command.type==="network.hosted"?"services.configure":command.type, command.targetId)) return forbidden();
    if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
    let event;
    const unsubscribe = current.native.subscribe(value => { event = value; });
@@ -149,10 +154,12 @@ export function createFunctionalHost({
  const format = "r2d3-functional-state";
  function exportState() {
   if (!permits("save.export", null)) throw Error("Export non autorisé.");
-  return {format, version:1, scope:copy(instanceScope),
+  return {format, version:authoring?2:1, scope:copy(instanceScope),
+   ...(authoring?{serviceDefinitions:serviceDefinitions(definition)}:{}),
    assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export()};
  }
- function replace(candidate) {
+ function replace(candidate,candidateDefinition=definition) {
+  definition=candidateDefinition;
   current = candidate;
   emit({type:"convergence.restore"});
  }
@@ -162,12 +169,13 @@ export function createFunctionalHost({
    replace(build({...initial, assembly:raw}, false));
    return;
   }
-  if (raw?.format !== format || raw.version !== 1 || !raw.assembly ||
+  if (raw?.format !== format || !(raw.version===1||authoring&&raw.version===2) || !raw.assembly ||
       raw.scope?.tpId !== instanceScope.tpId || raw.scope?.studentId !== instanceScope.studentId ||
       Object.hasOwn(raw,"users") && !raw.users || Object.hasOwn(raw,"d3") && !raw.d3) {
    throw Error("Sauvegarde incompatible avec le contexte élève et TP.");
   }
-  replace(build({...initial, ...raw}, false));
+  const candidateDefinition=raw.version===2?withServiceDefinitions(definition,raw.serviceDefinitions):definition;
+  replace(build({...initial, ...raw}, false,candidateDefinition),candidateDefinition);
  }
  const tickets = {
   command: (action, payload) => current.tickets.command(action, payload, context()),
@@ -200,9 +208,18 @@ export function createFunctionalHost({
    get assets() { return current.adapters.d3.assets; }
   },
   permits, context, exportState, restore,
+  ...(authoring?{configureServices(operation){
+   if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
+   const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export()};
+   const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
+   const candidate=build({...before,assembly:change.state},false,change.scenario);
+   for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}
+   replace(candidate,change.scenario);
+   return {success:true};
+  },serviceDefinitions:()=>serviceDefinitions(definition)}:{}),
   reset() {
    if (!permits("save.reset", null)) throw Error("Réinitialisation non autorisée.");
-   replace(build(initial, false));
+   replace(build(initial, false,initialDefinition),copy(initialDefinition));
   }
  };
 }

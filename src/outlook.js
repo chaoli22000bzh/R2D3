@@ -42,7 +42,7 @@ export function mountOutlook(host, options = {}) {
       root.querySelector('.ou-account-notice')?.remove();
     },4000);
   }
-  const avatar={photoUrl:options.avatar?.photoUrl||'',initials:options.avatar?.initials||'',fallbackUrl:options.avatar?.fallbackUrl??'https://cscybersecurite.github.io/ressources/ipv4/assets/pepette.webp',alt:options.avatar?.alt||'Pépette'};
+  const avatar={photoUrl:options.avatar?.photoUrl||'',initials:options.avatar?.initials||'',fallbackUrl:options.avatar?.fallbackUrl??new URL('./assets/pepette.webp',import.meta.url).href,alt:options.avatar?.alt||'Pépette'};
   function avatarHtml(){const src=avatar.photoUrl||(!avatar.initials?avatar.fallbackUrl:'');return src?`<img class="ou-avatar-photo" src="${esc(src)}" alt="${esc(avatar.alt)}">`:esc(avatar.initials||'');}
   // R2D3 identifies mailboxes with accountEmail; legacy UI callers may use accountId.
   const normEmail=v=>String(v||'').trim().toLowerCase();

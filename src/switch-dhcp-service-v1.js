@@ -51,7 +51,7 @@ export function configureSwitchDhcp(registry,switchId,{enabled,pools}){
  const normalized=norm.pools;
  return registry.setAssetDhcpServerConfig(switchId,{assetId:switchId,enabled,pools:normalized});
 }
-const corePools=pools=>pools.map(({vlanNumber,...pool})=>copy(pool));
+const corePools=pools=>pools.map(({vlanNumber,scope,...pool})=>copy(pool));
 export function createSwitchDhcpCoreObject(registry,switchId){
  const sw=registry?.getAsset?.(switchId),conf=getSwitchDhcpConfig(registry,switchId);
  if(!sw||!conf)return null;

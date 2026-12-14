@@ -85,7 +85,8 @@ const collator=new Intl.Collator('fr',{sensitivity:'base'});
     assert.ok((await port.boundingBox()).width>65);
    }
    await page.locator('#admin select[name="admin-asset"]').selectOption({label:'BOX01'});
-   const wan=await page.locator('#admin dl div').filter({has:page.getByText('WAN IPv4',{exact:true})}).locator('dd').innerText();
+   const wan=await page.locator('#admin dl div').filter({has:page.getByText('IPv4 WAN de la box',{exact:true})}).locator('dd').innerText();
+   assert.match(wan,/^\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}$/,"IPv4 WAN effective de BOX01");
    await network.locator('[name=network-vpn-router]').selectOption({label:'VPN-INTERNE'});
    await network.locator('[name=network-vpn-ip]').fill(wan.split('/')[0]);
    await network.locator('[name=network-vpn-user]').fill('user');

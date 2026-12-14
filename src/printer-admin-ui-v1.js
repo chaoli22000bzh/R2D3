@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {mountDeviceJournal} from "./device-journal-v1.js?v=1.10.2";
 /* Interface d'administration réutilisable de l'impression R2D3 V1.9.
  * Aucun état réseau ou métier duplicatif : registre d'actifs et service TCP 9100 partagés.
@@ -19,7 +20,7 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
   throw Error("Le PC source de l'impression est introuvable.");
  let printerId=printerAssetId,spool=sharedSpool??createPrintServiceV1({registry,printerAssetId:printerId,saved:savedQueue});
  let feedback="",feedbackOk=true,activeTab="printing",journal=null;
- const standalone=()=>showJournal||registry.getProfile(registry.getAsset(printerId)?.profileId)?.name!=="Photocopieur multifonction laser couleur";
+ const standalone=()=>showJournal||nativeProfileName(registry.getProfile(registry.getAsset(printerId)?.profileId))!=="Photocopieur multifonction laser couleur";
  function info(){return {printer:registry.getAsset(printerId),status:spool.getStatus(),jobs:spool.getJobs()};}
  function render(){
   journal?.destroy();journal=null;

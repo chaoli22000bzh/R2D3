@@ -1,0 +1,11 @@
+/* Palette historique C2 Parc V1.0.4, sans règles globales des anciens TP. */
+html[data-ctp-theme="pure"]{--ctp-accent:#1769e0;--ctp-accent-text:#fff;--ctp-field-bg:#fff;--ctp-field-text:#172033;--ctp-field-border:#d7dce5;--ctp-choice-bg:#fff;--ctp-choice-text:#172033;--ctp-muted:#6b7280;--ctp-logo-c:#172033;--ctp-logo-square:#1769e0}
+html[data-ctp-theme="dark"]{--ctp-accent:#78a8ff;--ctp-accent-text:#101722;--ctp-field-bg:#171c25;--ctp-field-text:#eef2f7;--ctp-field-border:#465064;--ctp-choice-bg:#171c25;--ctp-choice-text:#eef2f7;--ctp-muted:#aab5c5;--ctp-logo-c:#eef2f7;--ctp-logo-square:#78a8ff}
+html[data-ctp-theme="pure"]{--ctp-page:#f5f7fa;--ctp-panel:#fff;--ctp-panel2:#fafbfc;--ctp-line:#e7eaf0;--ctp-text:#182230}
+html[data-ctp-theme="dark"]{--ctp-page:#151922;--ctp-panel:#202633;--ctp-panel2:#171c25;--ctp-line:#394252;--ctp-text:#e8edf5}
+:root{--ctp-tp-content-width:1080px;--ctp-tp-gutter:18px;--ctp-border:var(--ctp-line);--ctp-card:var(--ctp-panel);--ctp-primary:var(--ctp-accent)}
+html[data-ctp-theme="pure"]{color-scheme:light}
+html[data-ctp-theme="dark"]{color-scheme:dark}
+@media(max-width:650px){:root{--ctp-tp-gutter:12px}}
+html[data-ctp-theme="pure"] :is(.users-module,.d3){color-scheme:light}
+html[data-ctp-theme="dark"] :is(.users-module,.d3){color-scheme:dark}

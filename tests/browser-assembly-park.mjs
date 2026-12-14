@@ -37,7 +37,9 @@ try{
   await inventory.getByRole("button",{name:"Interfaces réseau",exact:true}).click();
   assert.equal(await page.locator('#network [name="network-asset"] option:checked').innerText(),"PC01");
   await inventory.getByRole("button",{name:"Câblage de l’équipement",exact:true}).click();
-  assert.match(await page.locator('#cabling [role="status"]').first().innerText(),/PC01/);
+  const selectedCabling=page.locator('#cabling details [role="status"][data-success="true"]');
+  await selectedCabling.waitFor({state:"visible"});
+  assert.match(await selectedCabling.innerText(),/Équipement : PC01 \(\d+ points de câblage\)\./);
   const table=inventory.locator("table.park-table");
   assert.equal(await table.count(),1);
   const search=inventory.locator('[name="inventory-search"]');
@@ -58,7 +60,12 @@ try{
   await inventory.getByRole("button",{name:"Ajouter le composant",exact:true}).waitFor();
   await inventory.locator('[name="new-name"]').fill("PC03");await inventory.getByRole("button",{name:"Ajouter un équipement",exact:true}).click();
   await places.getByRole("button",{name:"PC03 · En service",exact:true}).waitFor();
-  await inventory.getByRole("button",{name:"Supprimer",exact:true}).click();await page.getByRole("dialog",{name:"Confirmation",exact:true}).getByRole("button",{name:"Supprimer",exact:true}).click();
+  const assetFields=inventory.locator(".park-fields").filter({has:page.locator('[name="asset-name"]')});
+  assert.equal(await assetFields.locator('[name="asset-name"]').inputValue(),"PC03");
+  await assetFields.getByRole("button",{name:"Supprimer",exact:true}).click();
+  const confirmAsset=page.getByRole("dialog",{name:"Confirmation",exact:true});
+  assert.match(await confirmAsset.innerText(),/Supprimer cet équipement/);
+  await confirmAsset.getByRole("button",{name:"Supprimer",exact:true}).click();
   await places.getByRole("button",{name:"PC03 · En service",exact:true}).waitFor({state:"detached"});
   await inventory.locator('[name="quantite"]').fill("1");await inventory.locator('[name="capaciteGo"]').fill("16");await inventory.getByRole("button",{name:"Ajouter le composant",exact:true}).click();
   const download=page.waitForEvent("download");await page.locator("#save").click();const saved=await readFile(await (await download).path());
@@ -523,6 +530,11 @@ try{
   const start=async(to,doc)=>{await form.locator("[name=to]").fill(to);await form.locator("[name=document]").fill(doc);await form.getByRole("button",{name:"Numériser",exact:true}).click();await admin.locator('[data-scan-progress][data-phase="running"]').waitFor();};
   await page.clock.install({time:new Date("2026-12-04T12:00:00Z")});await page.clock.pauseAt(new Date("2026-12-04T12:01:00Z"));
   const finish=async phase=>{await page.clock.runFor(3200);await admin.locator('[data-scan-progress][data-phase="'+phase+'"]').waitFor();};
+  // Le serveur SMTP doit aussi offrir le protocole entrant du poste destinataire.
+  await selectReceiver("PC01");
+  await inbox.getByRole("status").getByText("accueil@atelier.test : Connecté",{exact:true}).waitFor();
+  await selectReceiver("PC02");
+  await inbox.getByRole("status").getByText("accueil@bureau.test : Connecté",{exact:true}).waitFor();
   await selectReceiver("PC01");
   const mfcCable=cableFor("MFC01"),receiverCable=cableFor("PC01");
   await start("accueil@atelier.test","smtp-incident.pdf");await page.clock.runFor(400);

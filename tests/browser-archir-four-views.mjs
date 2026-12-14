@@ -107,7 +107,12 @@ try{
     await page.mouse.wheel(0,120);
     await page.waitForFunction(value=>Number(document.querySelector('[aria-label="Zoom graphique"]').value)===value,before);
    }
-   for(const name of viewNames){
+   // Le banc canonique 1.0.15 dispose d'une vue VPN dédiée.
+   // Le snapshot Internet 1.0.12 conserve ses quatre vues historiques.
+   const modern=!route.startsWith("recette-internet-v1/");
+   const expectedViews=modern?[...viewNames,"VPN"]:viewNames;
+   assert.deepEqual(await root.getByRole("navigation",{name:"Vues ArchirCore"}).getByRole("button").allTextContents(),expectedViews);
+   for(const name of expectedViews){
     await button(name).click();
     assert.equal(await button(name).getAttribute("aria-pressed"),"true");
     if(name==="Géographique"){
@@ -115,6 +120,7 @@ try{
      assert.equal(await root.getByText("Extension",{exact:true}).count(),4);
      assert.equal(await root.getByText("Sans localisation",{exact:true}).count(),1);
      assert.equal(await root.locator("path[data-edge-id]").count(),0);
+     assert.equal(await root.locator(".archir-vpn-relation[data-vpn-state=active]").count(),0);
      await root.getByRole("button",{name:"Vue complète"}).click();
      assert.ok(await root.locator(".archir-geography [data-asset-id]").count()>0);
      const belgium=root.locator(".archir-geography > details").filter({has:page.getByText("Belgique",{exact:true})});
@@ -137,8 +143,16 @@ try{
      assert.equal(await root.locator('[data-ipv4-node="network"]').filter({hasText:"10.90.0.0/30"}).count(),1);
      assert.equal(await root.locator('[data-ipv4-node="asset"]').filter({hasText:"Poste "}).count(),0);
      assert.equal(await root.locator('path[data-ipv4-edge="vpn"]').count(),3);
+     assert.equal(await root.locator('path[data-ipv4-edge="vpn"][stroke-dasharray="9 4"]').count(),3);
      assert.match(await root.innerText(),/VPN site à site · opérationnel/);
      assert.doesNotMatch(await root.innerText(),/94\.81\.0\.5/);
+    }
+    if(name==="VPN"){
+     const vpn=root.getByRole("group",{name:"Cartographie VPN du parc"});
+     await vpn.waitFor();
+     assert.equal(await vpn.locator('path[data-vpn-id]').count(),3);
+     assert.equal(await vpn.locator('path[data-vpn-state="active"]').count(),3);
+     assert.equal(await vpn.locator('[data-ipv4-node="network"],[data-ipv4-node="internet"]').count(),0);
     }
     const viewportFits=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
     assert.ok(viewportFits,label+" "+colorScheme+" "+name);
@@ -149,7 +163,7 @@ try{
     }
    }
    assert.deepEqual(errors,[]);
-   console.log(label+" "+colorScheme+" : 4 vues");
+   console.log(label+" "+colorScheme+" : "+expectedViews.length+" vues");
    await page.close();
   }
  }

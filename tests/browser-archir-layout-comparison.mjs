@@ -131,13 +131,20 @@ try{
    const archir=page.locator("#archir"),zoom=archir.getByLabel("Zoom graphique");
    const fit=archir.getByRole("button",{name:"Vue complète",exact:true});
    const search=archir.getByLabel("Rechercher un équipement");
-   const state=()=>graph.evaluate(svg=>({
-    level:svg.dataset.zoomLevel,cards:svg.querySelectorAll("g[data-node-id]").length,
-    painted:svg.querySelectorAll("path[data-edge-id]").length,
-    viewport:[svg.parentElement.clientWidth,svg.parentElement.clientHeight],
-    extent:[svg.parentElement.scrollWidth,svg.parentElement.scrollHeight],
-    scroll:[svg.parentElement.scrollLeft,svg.parentElement.scrollTop],
-   }));
+   const state=()=>graph.evaluate(svg=>{
+    // En mode Vue complète, physicalContent enveloppe le SVG et porte le zoom.
+    // Mesurer le véritable conteneur défilant, pas son contenu intrinsèque.
+    let viewport=svg.parentElement;
+    while(viewport&&viewport.id!=="archir"&&getComputedStyle(viewport).overflowX!=="auto")viewport=viewport.parentElement;
+    if(!viewport||viewport.id==="archir")throw Error("Zone défilante ArchirCore introuvable");
+    return {
+     level:svg.dataset.zoomLevel,cards:svg.querySelectorAll("g[data-node-id]").length,
+     painted:svg.querySelectorAll("path[data-edge-id]").length,
+     viewport:[viewport.clientWidth,viewport.clientHeight],
+     extent:[viewport.scrollWidth,viewport.scrollHeight],
+     scroll:[viewport.scrollLeft,viewport.scrollTop],
+    };
+   });
    await fit.click();
    const initial=await state();
    if(key==="parc-c"&&mode==="candidate")assert.deepEqual(initial.extent,initial.viewport);
@@ -166,7 +173,9 @@ try{
    await fit.click();
    const resized=await state();
    assert.deepEqual(resized.scroll,[0,0]);
-   assert.ok(resized.viewport[0]<initial.viewport[0]);
+   assert.ok(resized.viewport[0]<initial.viewport[0],JSON.stringify({initial,resized}));
+   assert.ok(resized.viewport[0]<=768,"La zone défilante doit tenir dans la largeur de la tablette");
+   if(key==="parc-c"&&mode==="candidate")assert.deepEqual(resized.extent,resized.viewport);
    const view=await page.evaluate(level=>window.archirView(level),resized.level);
    assert.deepEqual(verifyGeometry(await graph.evaluate(readGeometry),view.edges).errors,[]);
    console.log(JSON.stringify({key,fit:{initial,resized,group:hasGroup}}));

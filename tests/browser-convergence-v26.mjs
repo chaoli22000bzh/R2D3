@@ -81,7 +81,7 @@ try {
   await desktop.locator("[data-close]").click();
   await desktop.locator(".c2win-icons [data-app=network-command]").click();
   await desktop.locator("[name=windows-network-command]").fill("arp -a");
-  await desktop.getByRole("button",{name:"Exécuter",exact:true}).click();
+  await desktop.locator("[name=windows-network-command]").press("Enter");
   const arp=await desktop.getByRole("log").textContent();
   assert.match(arp,/192\.168\.10\.21/);
   assert.match(arp,/192\.168\.10\.22/);

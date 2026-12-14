@@ -26,8 +26,7 @@ export function arrangePorts(device,config={},face="front"){
   }
   return ports;
 }
-export function buildFrontpanelSnapshot(registry,face="front",layout={}){
-  const model=buildCablingViewModel(registry);
+export function buildFrontpanelSnapshot(registry,face="front",layout={},model=buildCablingViewModel(registry)){
   return {devices:model.devices.map(d=>({
     ...d,config:layout[d.id]||layout[d.name]||{},slots:arrangePorts(d,layout[d.id]||layout[d.name]||{},face)
   })),connections:model.connections};
@@ -39,7 +38,7 @@ export function buildFrontpanelSnapshot(registry,face="front",layout={}){
  *          "SW01":{"switchPairs":true,"columns":12}}
  * L'affichage ne modifie pas le registre en dehors des actions partagées.
  */
-export function mountCablingFrontpanel({root,registry,layout={},face="front",devices=null,showCableList=false}={}){
+export function mountCablingFrontpanel({root,registry,layout={},face="front",devices=null,showCableList=false,getModel}={}){
   if(!root||!registry?.listCablePoints)throw Error("Façade ou registre R2D3 indisponible.");
   let currentFace=face==="back"?"back":"front",mode="connect",first=null,pathFrom=null,chosenCable=null,activePort=null;
   let highlightedPorts=[],highlightedCables=[],observer=null,disposed=false,pendingAttach=null;
@@ -152,7 +151,7 @@ export function mountCablingFrontpanel({root,registry,layout={},face="front",dev
       actions.append(cancel);
     }
     el.board=elt("div","cf-board");
-    const snapshot=buildFrontpanelSnapshot(registry,currentFace,layout);
+    const snapshot=buildFrontpanelSnapshot(registry,currentFace,layout,getModel?.());
     const visibleDevices=Array.isArray(devices)?snapshot.devices.filter(d=>devices.includes(d.id)||devices.includes(d.name)):snapshot.devices;
     const visiblePortIds=new Set(visibleDevices.flatMap(d=>d.slots.filter(Boolean).map(p=>p.id)));
     const portMap=getPointMap();
@@ -230,6 +229,6 @@ export function mountCablingFrontpanel({root,registry,layout={},face="front",dev
   observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(drawCords):null;
   render();
   if(observer)observer.observe(root);
-  return {render,refresh:render,setFace(next){currentFace=next==="back"?"back":"front";render();},
+  return {render,refresh:render,resetSelection(){first=pathFrom=chosenCable=activePort=pendingAttach=null;highlightedPorts=[];highlightedCables=[];render();},setFace(next){currentFace=next==="back"?"back":"front";render();},
     destroy(){disposed=true;observer?.disconnect();root.replaceChildren();root.classList.remove("cf-root");}};
 }

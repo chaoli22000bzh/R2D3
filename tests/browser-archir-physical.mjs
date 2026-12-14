@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {chromium} from "playwright";
+import {ARCHIR_UI_VERSION} from "../src/archir-ui-v1.js";
 
 const url=process.env.ARCHIR_URL??"http://127.0.0.1:8766/assembly-park-demo/";
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE});
@@ -15,11 +16,11 @@ try{
   page.on("request",request=>{if(request.resourceType()==="script")modules.push(request.url());});
   await page.goto(url+"?multicable=1");
   const archir=page.locator("#archir"),canvas=archir.locator("svg[data-zoom-level]");
-  await archir.getByRole("heading",{name:"ArchirCore 1.0.12 • Vue physique",exact:true}).waitFor();
+  await archir.getByRole("heading",{name:"ArchirCore "+ARCHIR_UI_VERSION+" • Vue physique",exact:true}).waitFor();
   for(const name of ["archir-core","archir-ui","assembly-network-ui","assembly-network-admin-ui"]){
    const requests=modules.filter(url=>url.includes("/"+name+"-v1.js"));
    assert.equal(requests.length,1,JSON.stringify(requests));
-   assert.equal(new URL(requests[0]).searchParams.get("archir"),name==="archir-ui"?"1.0.12":"1.0.10");
+   assert.equal(new URL(requests[0]).searchParams.get("archir"),name==="archir-ui"?ARCHIR_UI_VERSION:"1.0.10");
   }
   const zoom=archir.getByLabel("Zoom graphique",{exact:true});
   const fit=archir.getByRole("button",{name:"Vue complète",exact:true});

@@ -1,25 +1,9 @@
-name: Tests R2D3 V1
+name: Tests R2D3
 
 on:
   push:
     branches: [main, 'assembly/**']
-    paths:
-      - "src/**"
-      - "vendor/identity-access-v1/**"
-      - "scenarios/**"
-      - "tests/**"
-      - "assembly-park-demo/**"
-      - "package.json"
-      - ".github/workflows/test.yml"
   pull_request:
-    paths:
-      - "src/**"
-      - "vendor/identity-access-v1/**"
-      - "scenarios/**"
-      - "tests/**"
-      - "assembly-park-demo/**"
-      - "package.json"
-      - ".github/workflows/test.yml"
   workflow_dispatch:
 
 permissions:
@@ -27,7 +11,8 @@ permissions:
 
 jobs:
   core-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Récupérer R2D3
         uses: actions/checkout@v4
@@ -37,3 +22,41 @@ jobs:
           node-version: "22"
       - name: Exécuter les tests
         run: npm test
+
+  product-conformite:
+    name: Produit autonome / C04 V08 V09
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Installer Chromium et vérifier le candidat
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+          test ! -e tests/recette-v28-product-independent.mjs
+          cp tests/recette-v28/product-autonomous.mjs tests/recette-v28-product-independent.mjs
+          cp tests/recette-v28/final-service-cases.mjs tests/recette-v28-final-service-cases.mjs
+          node --check tests/recette-v28-final-service-cases.mjs
+          node --check tests/recette-v28-product-independent.mjs
+          python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/product-conformite-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:3000/index.html" > /dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Exécuter les témoins indépendants C04 V08 V09 et compléments finaux
+        env:
+          PRODUCT_URL: http://127.0.0.1:3000/index.html
+          PRODUCT_EVIDENCE: ${{ runner.temp }}/product-v28
+          PRODUCT_FINAL_SERVICES: '1'
+        run: node tests/recette-v28-product-independent.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-produit-C04-V08-V09
+          path: ${{ runner.temp }}/product-v28
+          if-no-files-found: warn

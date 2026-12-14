@@ -1,13 +1,13 @@
 import {byAssetName} from "./asset-name-order.js";
 /* Consultation pédagogique Cloud sur un poste déclaré, sans stockage local. */
-export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLogin}){
+export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLogin,fixedAssetId=null}){
  const el=(tag,text)=>{const n=root.ownerDocument.createElement(tag);if(text)n.textContent=text;return n;};
  const title=el("h2","Consultation Cloud"),label=el("label","Poste "),picker=el("select"),host=el("div"),status=el("p"),folders=el("select"),folderLabel=el("label","Dossier "),files=el("ul");
- picker.name="cloud-pc";folders.name="cloud-folder";status.setAttribute("role","status");label.append(picker);folderLabel.append(folders);root.replaceChildren(title,label,host,folderLabel,status,files);
+ picker.name="cloud-pc";folders.name="cloud-folder";status.setAttribute("role","status");label.append(picker);label.hidden=!!fixedAssetId;folderLabel.append(folders);root.replaceChildren(title,label,host,folderLabel,status,files);
  function refreshPicker(){
   const previous=picker.value;
   const pcs=assembly.query({type:"asset.list"}).assets
-   .filter(a=>/^PC/.test(a.name)&&assembly.query({type:"cloud.status",targetId:a.id}).status==="ok").sort(byAssetName);
+   .filter(a=>(!fixedAssetId||a.id===fixedAssetId)&&!a.printerConsumables&&assembly.query({type:"cloud.status",targetId:a.id}).status==="ok").sort(byAssetName);
   picker.replaceChildren(...pcs.map(a=>new Option(a.name,a.id)));
   if(pcs.some(a=>a.id===previous))picker.value=previous;
  }

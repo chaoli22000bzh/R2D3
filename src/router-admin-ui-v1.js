@@ -25,7 +25,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
  }).join("")+'</div><div class="port-legend"><span>Gris : libre</span><span>Vert : raccordé</span></div></section>';
  const effective=(a,portId)=>{
   const configured=a.routerConfig.interfaces[portId];
-  if(configured.role!=="wan"||configured.mode!=="dhcp")return configured;
+  if(configured.mode!=="dhcp")return configured;
   const port=registry.listAssetNetworkInterfaces?.(a.id).find(p=>p.id===portId);
   return port?.ipv4?.mode==="dhcp"||port?.ipv4?.address?.startsWith("169.254.")?port.ipv4:null;
  };
@@ -35,7 +35,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
   const a=get(),cfg=getRouterConfig(registry,id);
   if(!selectedPort||!cfg.interfaces[selectedPort])selectedPort=a.ports[0]?.id;
   const p=a.ports.find(p=>p.id===selectedPort),v=cfg.interfaces[selectedPort];
-  const tabs='<nav class="device-tabs">'+[['overview',"Vue d’ensemble"],['ports',"Ports et IPv4"],['dhcp',"Serveur DHCP"],['helper',"IP Helper"],['pat',"PAT entrant"],['vpn',"VPN nomade"],['site-vpn',"VPN site à site"]].filter(([key])=>includeWanServices||!["pat","vpn","site-vpn"].includes(key)).filter(([key])=>key!=="dhcp"||a.networkCapabilities.includes("dhcp-server")).filter(([key])=>key!=="helper"||a.networkCapabilities.includes("ip-helper")).map(([key,label])=>'<button type="button" class="menu-item'+(page===key?' active':'')+'" data-page="'+key+'">'+label+'</button>').join("")+'</nav>';
+  const tabs='<nav class="device-tabs" aria-label="Administration du routeur" style="flex-wrap:wrap;gap:4px 16px;white-space:normal;overflow:visible">'+[['overview',"Vue d’ensemble"],['ports',"Ports et IPv4"],['dhcp',"Serveur DHCP"],['helper',"IP Helper"],['pat',"PAT entrant"],['vpn',"VPN nomade"],['site-vpn',"VPN site à site"]].filter(([key])=>includeWanServices||!["pat","vpn","site-vpn"].includes(key)).filter(([key])=>key!=="dhcp"||a.networkCapabilities.includes("dhcp-server")).filter(([key])=>key!=="helper"||a.networkCapabilities.includes("ip-helper")).map(([key,label])=>'<button type="button" class="menu-item'+(page===key?' active':'')+'" data-page="'+key+'">'+label+'</button>').join("")+'</nav>';
   const overview='<section class="admin-panel"><h3>Équipement</h3><dl class="device-details">'+row("Nom",a.name)+row("Type","Routeur générique")+row("Interfaces Ethernet",a.ports.length)+row("WAN",Object.values(cfg.interfaces).filter(i=>i.role==="wan").length)+row("LAN",Object.values(cfg.interfaces).filter(i=>i.role==="lan").length)+row("DMZ",Object.values(cfg.interfaces).filter(i=>i.role==="dmz").length)+'</dl></section>'+table(a);
   const ip=effective(a,selectedPort);
   const editor='<section class="admin-panel"><h3>Configurer '+esc(p.name)+'</h3><form data-form="router-port" class="form-grid" style="max-width:530px;grid-template-columns:repeat(2,minmax(0,1fr))">'+
@@ -128,17 +128,17 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    '<form data-form="router-dhcp-state" class="router-dhcp-status">'+
    '<label class="router-check"><input type="checkbox" name="enabled"'+(confDhcp?.enabled?' checked':'')+'> Activer le serveur</label>'+
    '<button class="primary" type="submit"'+'>Appliquer</button></form>'+
-   '<p>Le DHCP est local au routeur. Chaque plage est associée à une interface LAN ou DMZ.</p>'+
+   '<p>Une plage locale est associée à une interface LAN ou DMZ. Une plage distante répond à un relais DHCP.</p>'+
    '<h3>Plages configurées</h3><button type="button" data-router-dhcp-new>+ Nouvelle plage</button>'+
    (allPools.length?'<div class="table-scroll"><table class="admin-table"><thead><tr><th>Interface</th><th>Début</th><th>Fin</th><th>Bail</th></tr></thead><tbody>'+
     allPools.map(pool=>'<tr><td><button type="button" class="table-port" data-router-dhcp-edit="'+esc(pool.id)+'">'+
-      esc(a.ports.find(p=>p.id===pool.portId)?.name??pool.portId)+'</button></td><td>'+esc(pool.start)+'</td><td>'+esc(pool.end)+
+      esc(pool.scope==="remote"?"Distante (relais)":a.ports.find(p=>p.id===pool.portId)?.name??pool.portId)+'</button></td><td>'+esc(pool.start)+'</td><td>'+esc(pool.end)+
       '</td><td>'+esc(Number((pool.leaseSeconds/3600).toFixed(4)))+' h</td></tr>').join("")+
     '</tbody></table></div>':'<p>Aucune plage configurée.</p>')+'</section>'+
    (editingPool?'<section class="admin-panel"><h3>'+(newDhcpPool?'Ajouter une plage':'Modifier la plage')+'</h3>'+
     '<form data-form="router-dhcp-pool" class="form-grid router-dhcp-grid">'+
     '<label>Interface<select name="portId" required>'+
-      eligiblePorts.map(p=>opt(p.id,p.name+' ('+ifs[p.id].role.toUpperCase()+')',currentPool?.portId)).join("")+'</select></label>'+
+      eligiblePorts.map(p=>opt(p.id,p.name+' ('+ifs[p.id].role.toUpperCase()+')',currentPool?.portId)).join("")+opt("remote","Distante (relais)",currentPool?.scope==="remote"?"remote":"")+'</select></label>'+
     '<label>Identifiant de plage<input name="poolId" required value="'+esc(currentPool?.id??'lan1')+'"'+(!newDhcpPool?' readonly':'')+'></label>'+
     '<label>Première IPv4<input name="start" required value="'+esc(currentPool?.start??'')+'"></label>'+
     '<label>Dernière IPv4<input name="end" required value="'+esc(currentPool?.end??'')+'"></label>'+
@@ -259,7 +259,7 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
    }
    const lines=value=>value.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
    const reservations=lines(f.reservations.value).map(x=>{const parts=x.split(";").map(v=>v.trim());return {mac:parts[0]??"",address:parts[1]??""};});
-   const pool={id:f.poolId.value.trim(),portId:f.portId.value,start:f.start.value.trim(),end:f.end.value.trim(),
+   const pool={id:f.poolId.value.trim(),...(f.portId.value==="remote"?{scope:"remote"}:{portId:f.portId.value}),start:f.start.value.trim(),end:f.end.value.trim(),
     prefix:Number(f.prefix.value),gateway:f.gateway.value.trim()||null,
     dns:[f.dns1.value.trim(),f.dns2.value.trim()].filter(Boolean),
     leaseSeconds:Math.round(Number(f.leaseHours.value)*3600),
@@ -314,5 +314,5 @@ export function mountRouterAdmin({root,registry,assetId,onVpnChange,includeWanSe
  };
  root.addEventListener("click",click);root.addEventListener("change",change);root.addEventListener("submit",submit);
  render();
- return {refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;editingVpnId=null;newVpn=false;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
+ return {selectPort(portId){if(!get().routerConfig.interfaces[portId])return false;selectedPort=portId;page="ports";feedback="";render();return true;},refresh:render,setAssetId(next){id=next;page="overview";selectedPort=null;editingPatId=null;editingVpnId=null;newVpn=false;feedback="";render();},destroy(){root.removeEventListener("click",click);root.removeEventListener("change",change);root.removeEventListener("submit",submit);root.replaceChildren();}};
 }

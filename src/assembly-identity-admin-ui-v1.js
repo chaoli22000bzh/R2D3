@@ -1,12 +1,13 @@
+import {confirmC2} from "./c2-modal-v1.js";
 import {byAssetName} from "./asset-name-order.js";
 /* Administration pédagogique : les autorisations sont évaluées par Identity Access. */
-export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId,accountId}){
+export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId,accountId,role=null}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const q=request=>assembly.query({type:"identity.query",request}),items=type=>q({type}).data?.items??[];
  const notice=el("p");notice.setAttribute("role","status");
  if(!session){root.replaceChildren(el("p","Ouvrez une session Windows."));return {destroy(){root.replaceChildren();}};}
- const body=el("div");root.replaceChildren(el("h3","Administration des identités"),notice,body);
- function command(type,params){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request:{type,actorSessionId:session.id,params}},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=result.code??result.message??"";notice.dataset.success=String(result.success===true);}
+ const body=el("div");body.className="identity-admin-surface";root.replaceChildren(el("h3","Administration des identités"),notice,body);
+ function command(type,params){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request:{type,actorSessionId:session.id,params}},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=result.code??result.message??"";notice.dataset.success=String(result.success===true);return result;}
  const field=(title,node)=>{const l=el("label",title+" ");node.setAttribute("aria-label",title);l.append(node);return l;};
  const input=()=>{const n=el("input");n.required=true;return n;};
  const select=choices=>{const n=el("select");for(const [v,t] of choices)n.add(new Option(t,v));return n;};
@@ -25,7 +26,9 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
   const accountOptions=accounts.map(a=>[a.id,labelOwner(a.ownerId)+" / "+a.login]);
   const groupOptions=groups.map(g=>[g.id,labelOwner(g.ownerId)+" / "+g.name]);
   const principals=[...accountOptions,...groupOptions];
-  function section(title){const d=el("section");d.append(el("h4",title));body.append(d);return d;}
+  function section(title){const d=el("section");d.append(el("h4",title));
+   const visible=!role||role==="smb"&&["Dossiers locaux et permissions NTFS","Partages SMB"].includes(title)||["identity","ad-ds"].includes(role)&&(["Comptes","Groupes","Rôles administratifs"].includes(title)||role==="ad-ds"&&(title==="Unités d'organisation"||title.startsWith("Domaine ")));
+   if(visible)body.append(d);return d;}
   const ac=section("Comptes"),a=select(accountOptions),login=input(),scope=select([["local","Local"],...(domain?[["domain","Domaine"]]:[])]);
   if(accountId&&accounts.some(account=>account.id===accountId)){
    a.value=accountId;
@@ -46,6 +49,12 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
   }
   const roles=section("Rôles administratifs"),principal=select(principals),roleScope=select([["machine","Machine"],["domain","Domaine"]]);
   roles.append(field("Identité",principal),field("Portée",roleScope));for(const [title,type] of [["Accorder","administrator.grant"],["Retirer","administrator.revoke"]])roles.append(button(title,()=>command(type,{principalId:principal.value,scope:roleScope.value,...(roleScope.value==="machine"?{machineId:assetId}:{})})));
+  const fs=section("Dossiers locaux et permissions NTFS"),folders=items("folder.list").filter(f=>f.machineId===assetId),folder=assetPicker("folder",folders.map(f=>[f.id,f.name])),parent=select([["","Racine"],...folders.map(f=>[f.id,f.name])]),folderName=input(),ace=select(principals),level=select([["read","Lecture"],["write","Écriture"],["admin","Contrôle total"]]),inherit=el("input");inherit.type="checkbox";inherit.checked=true;
+  const acl=el("ul"),showAcl=()=>{acl.replaceChildren(...(folders.find(f=>f.id===folder.value)?.acl??[]).map(e=>el("li",(principals.find(([id])=>id===e.principalId)?.[1]??e.principalId)+" : "+e.level)));};folder.onchange=showAcl;showAcl();
+  fs.append(field("Dossier",folder),field("Parent",parent),field("Nom",folderName),button("Créer le dossier",()=>command("folder.create",{machineId:assetId,parentId:parent.value||null,name:folderName.value})),button("Renommer le dossier",()=>command("folder.rename",{folderId:folder.value,name:folderName.value})),button("Supprimer le dossier",async()=>{if(await confirmC2("Supprimer ce dossier ?",doc,"Supprimer"))command("folder.delete",{folderId:folder.value});}),field("Identité",ace),field("Permission",level),field("Héritable",inherit),button("Appliquer NTFS",()=>command("ntfs.setPermission",{folderId:folder.value,principalId:ace.value,level:level.value,inheritable:inherit.checked})),button("Retirer NTFS",()=>command("ntfs.removePermission",{folderId:folder.value,principalId:ace.value})),acl);
+  const smb=section("Partages SMB"),shares=items("share.list").filter(s=>s.machineId===assetId),chosenShare=assetPicker("share",shares.map(s=>[s.id,s.name])),shareFolder=assetPicker("share-folder",folders.map(f=>[f.id,f.name])),shareName=input(),shareAce=select(principals),shareLevel=select([["read","Lecture"],["write","Écriture"],["admin","Contrôle total"]]);
+  const shareAcl=el("ul"),showShareAcl=()=>{shareAcl.replaceChildren(...(shares.find(s=>s.id===chosenShare.value)?.acl??[]).map(e=>el("li",(principals.find(([id])=>id===e.principalId)?.[1]??e.principalId)+" : "+e.level)));};chosenShare.onchange=showShareAcl;showShareAcl();
+  smb.append(field("Partage",chosenShare),field("Dossier partagé",shareFolder),field("Nom",shareName),button("Créer le partage",()=>command("share.create",{machineId:assetId,folderId:shareFolder.value,name:shareName.value})),button("Renommer le partage",()=>command("share.rename",{shareId:chosenShare.value,name:shareName.value})),button("Supprimer le partage",async()=>{if(await confirmC2("Supprimer ce partage ?",doc,"Supprimer"))command("share.delete",{shareId:chosenShare.value});}),field("Identité",shareAce),field("Permission de partage",shareLevel),button("Appliquer le droit de partage",()=>command("share.setPermission",{shareId:chosenShare.value,principalId:shareAce.value,level:shareLevel.value})),button("Retirer le droit de partage",()=>command("share.removePermission",{shareId:chosenShare.value,principalId:shareAce.value})),shareAcl);
   const rules=section("Lecteurs réseau"),rule=select(items("driveRule.list").map(r=>[r.id,r.letter+":"])),share=select(items("share.list").map(s=>[s.id,s.name])),who=select(principals),letter=input();letter.maxLength=1;
   rules.append(field("Règle",rule),field("Identité",who),field("Partage",share),field("Lettre",letter),button("Créer la règle",()=>command("driveRule.create",{principalId:who.value,shareId:share.value,letter:letter.value.toUpperCase()})),button("Modifier la règle",()=>command("driveRule.update",{ruleId:rule.value,principalId:who.value,shareId:share.value,letter:letter.value.toUpperCase()})),button("Supprimer la règle",()=>command("driveRule.delete",{ruleId:rule.value})));
  }

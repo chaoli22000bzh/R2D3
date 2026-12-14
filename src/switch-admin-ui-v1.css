@@ -731,58 +731,66 @@
  * En thème clair, les styles professionnels déjà recettés restent inchangés.
  */
 @media (prefers-color-scheme: dark) {
- .switch-admin.v4{color-scheme:dark;--line:#536775;--ink:#e6eff6;--muted:#b8cbd7;--green:#4bbf94;background:#202f3c;color:#e6eff6}
- .switch-admin.v4 .device-bar,.switch-admin.v4 .device-tabs,
- .switch-admin.v4 .admin-content,.switch-admin.v4 .admin-panel,
- .switch-admin.v4 .port-panel{background:#202f3c;color:#e6eff6;border-color:#536775}
- .switch-admin.v4 .device-ident h2,.switch-admin.v4 .device-label h2,
- .switch-admin.v4 .port-panel-head,.switch-admin.v4 .port-panel-head strong,
- .switch-admin.v4 .admin-panel h3,.switch-admin.v4 .check-label,
- .switch-admin.v4 .routing-switch,.switch-admin.v4 .device-details dd,
- .switch-admin.v4 .form-grid label,.switch-admin.v4 .router-dhcp-grid label{color:#e6eff6}
- .switch-admin.v4 .device-label span,.switch-admin.v4 .device-details dt,
- .switch-admin.v4 .port-legend,.switch-admin.v4 .mini-port .mini-label{color:#b8cbd7}
- .switch-admin.v4 .menu-item{color:#b8cbd7;background:transparent}
- .switch-admin.v4 .menu-item.active{color:#7be0b3;border-bottom-color:#4bbf94}
- .switch-admin.v4 .device-details>div,.switch-admin.v4 .admin-table td{border-color:#445a69}
- .switch-admin.v4 .admin-table th,.switch-admin.v4 .admin-table tbody tr,
- .switch-admin.v4 .admin-table tbody tr:hover{background:#25394a;color:#e6eff6}
- .switch-admin.v4 .port-panel .mini-port:hover,.switch-admin.v4 .port-panel .mini-port.chosen{background:#284f4a;border-color:#4bbf94}
- .switch-admin.v4 input:not([type="checkbox"]),.switch-admin.v4 select,.switch-admin.v4 textarea,
- .switch-admin.v4 form[data-form="router-dhcp-pool"] input,
- .switch-admin.v4 form[data-form="router-dhcp-pool"] select,
- .switch-admin.v4 form[data-form="router-dhcp-pool"] textarea{
+:where(html:not([data-ctp-theme])) .switch-admin.v4{color-scheme:dark;--line:#536775;--ink:#e6eff6;--muted:#b8cbd7;--green:#4bbf94;background:#202f3c;color:#e6eff6}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-bar,:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-tabs,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-content,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-panel,:where(html:not([data-ctp-theme])) .switch-admin.v4 .port-panel{background:#202f3c;color:#e6eff6;border-color:#536775}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-ident h2,:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-label h2,:where(html:not([data-ctp-theme])) .switch-admin.v4 .port-panel-head,:where(html:not([data-ctp-theme])) .switch-admin.v4 .port-panel-head strong,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-panel h3,:where(html:not([data-ctp-theme])) .switch-admin.v4 .check-label,:where(html:not([data-ctp-theme])) .switch-admin.v4 .routing-switch,:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-details dd,:where(html:not([data-ctp-theme])) .switch-admin.v4 .form-grid label,:where(html:not([data-ctp-theme])) .switch-admin.v4 .router-dhcp-grid label{color:#e6eff6}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-label span,:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-details dt,:where(html:not([data-ctp-theme])) .switch-admin.v4 .port-legend,:where(html:not([data-ctp-theme])) .switch-admin.v4 .mini-port .mini-label{color:#b8cbd7}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .menu-item{color:#b8cbd7;background:transparent}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .menu-item.active{color:#7be0b3;border-bottom-color:#4bbf94}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-details>div,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table td{border-color:#445a69}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table th,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table tbody tr,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table tbody tr:hover{background:#25394a;color:#e6eff6}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .port-panel .mini-port:hover,:where(html:not([data-ctp-theme])) .switch-admin.v4 .port-panel .mini-port.chosen{background:#284f4a;border-color:#4bbf94}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 input:not([type="checkbox"]),:where(html:not([data-ctp-theme])) .switch-admin.v4 select,:where(html:not([data-ctp-theme])) .switch-admin.v4 textarea,:where(html:not([data-ctp-theme])) .switch-admin.v4 form[data-form="router-dhcp-pool"] input,:where(html:not([data-ctp-theme])) .switch-admin.v4 form[data-form="router-dhcp-pool"] select,:where(html:not([data-ctp-theme])) .switch-admin.v4 form[data-form="router-dhcp-pool"] textarea{
    color-scheme:dark;background:#25394a;color:#e6eff6;border-color:#637c8a;
  }
- .switch-admin.v4 input:disabled{background:#344350;color:#b4c4cd}
- .switch-admin.v4 .feedback{background:#214d43;color:#e6eff6;border-color:#4bbf94}
- .switch-admin.v4 .feedback.error{background:#4e3036;border-color:#ef7474}
- .switch-admin.v4 .device-glyph{background:#25394a;color:#c9dde7;border-color:#637c8a}
- .switch-admin.v4 .device-state{background:#214d43;color:#a2efd0}
- .switch-admin.v4 .table-port{color:#7be0b3}
- .switch-admin.v4 .secondary-danger{background:#25394a;color:#ffaaa3;border-color:#d9867f}
- .switch-admin.v4 .secondary-danger:hover{background:#4e3036}
- .switch-admin.v4 form[data-form="router-dhcp-pool"].router-dhcp-grid label{color:#e6eff6}
- /* Routage inter-VLAN : titres, champs, consignes et ligne sélectionnée lisibles. */
- .switch-admin.v4 .grouped-routing-form label,
- .switch-admin.v4 .grouped-routing-form .routing-field-group h4,
- .switch-admin.v4 .grouped-routing-form .routing-fields .check-label,
- .switch-admin.v4 .dhcp-fields label,
- .switch-admin.v4 .dhcp-advanced summary,
- .switch-admin.v4 .dhcp-advanced details label{color:#e6eff6}
- .switch-admin.v4 .routing-table-hint,
- .switch-admin.v4 .routing-select-label,
- .switch-admin.v4 .dhcp-note,
- .switch-admin.v4 .dhcp-advanced .dhcp-input-help{color:#b8cbd7}
- .switch-admin.v4 .grouped-routing-form .routing-field-group,
- .switch-admin.v4 .dhcp-advanced details{border-color:#536775}
- .switch-admin.v4 .routing-data-row.row-selected,
- .switch-admin.v4 .routing-data-row.row-selected:hover{background:#315448;box-shadow:inset 3px 0 #4bbf94}
- .switch-admin.v4 .routing-data-row.row-selected .routing-select-label{color:#a2efd0}
- .switch-admin.v4 .dhcp-add{background:#25394a;border-color:#637c8a;color:#a2efd0}
- .switch-admin.v4 .dhcp-add:hover{background:#294657}
- .switch-admin.v4 .dhcp-advanced textarea{background:#25394a;color:#e6eff6;border-color:#637c8a}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 input:disabled{background:#344350;color:#b4c4cd}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .feedback{background:#214d43;color:#e6eff6;border-color:#4bbf94}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .feedback.error{background:#4e3036;border-color:#ef7474}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-glyph{background:#25394a;color:#c9dde7;border-color:#637c8a}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .device-state{background:#214d43;color:#a2efd0}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .table-port{color:#7be0b3}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .secondary-danger{background:#25394a;color:#ffaaa3;border-color:#d9867f}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .secondary-danger:hover{background:#4e3036}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 form[data-form="router-dhcp-pool"].router-dhcp-grid label{color:#e6eff6}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .grouped-routing-form label,:where(html:not([data-ctp-theme])) .switch-admin.v4 .grouped-routing-form .routing-field-group h4,:where(html:not([data-ctp-theme])) .switch-admin.v4 .grouped-routing-form .routing-fields .check-label,:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-fields label,:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-advanced summary,:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-advanced details label{color:#e6eff6}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .routing-table-hint,:where(html:not([data-ctp-theme])) .switch-admin.v4 .routing-select-label,:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-note,:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-advanced .dhcp-input-help{color:#b8cbd7}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .grouped-routing-form .routing-field-group,:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-advanced details{border-color:#536775}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .routing-data-row.row-selected,:where(html:not([data-ctp-theme])) .switch-admin.v4 .routing-data-row.row-selected:hover{background:#315448;box-shadow:inset 3px 0 #4bbf94}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .routing-data-row.row-selected .routing-select-label{color:#a2efd0}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-add{background:#25394a;border-color:#637c8a;color:#a2efd0}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-add:hover{background:#294657}
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .dhcp-advanced textarea{background:#25394a;color:#e6eff6;border-color:#637c8a}
 }
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4{color-scheme:dark;--line:#536775;--ink:#e6eff6;--muted:#b8cbd7;--green:#4bbf94;background:#202f3c;color:#e6eff6}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-bar,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-tabs,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-content,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-panel,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .port-panel{background:#202f3c;color:#e6eff6;border-color:#536775}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-ident h2,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-label h2,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .port-panel-head,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .port-panel-head strong,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-panel h3,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .check-label,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .routing-switch,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-details dd,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .form-grid label,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .router-dhcp-grid label{color:#e6eff6}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-label span,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-details dt,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .port-legend,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .mini-port .mini-label{color:#b8cbd7}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .menu-item{color:#b8cbd7;background:transparent}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .menu-item.active{color:#7be0b3;border-bottom-color:#4bbf94}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-details>div,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table td{border-color:#445a69}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table th,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table tbody tr,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table tbody tr:hover{background:#25394a;color:#e6eff6}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .port-panel .mini-port:hover,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .port-panel .mini-port.chosen{background:#284f4a;border-color:#4bbf94}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 input:not([type="checkbox"]),:where(html[data-ctp-theme="dark"]) .switch-admin.v4 select,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 textarea,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 form[data-form="router-dhcp-pool"] input,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 form[data-form="router-dhcp-pool"] select,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 form[data-form="router-dhcp-pool"] textarea{
+   color-scheme:dark;background:#25394a;color:#e6eff6;border-color:#637c8a;
+ }
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 input:disabled{background:#344350;color:#b4c4cd}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .feedback{background:#214d43;color:#e6eff6;border-color:#4bbf94}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .feedback.error{background:#4e3036;border-color:#ef7474}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-glyph{background:#25394a;color:#c9dde7;border-color:#637c8a}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .device-state{background:#214d43;color:#a2efd0}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .table-port{color:#7be0b3}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .secondary-danger{background:#25394a;color:#ffaaa3;border-color:#d9867f}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .secondary-danger:hover{background:#4e3036}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 form[data-form="router-dhcp-pool"].router-dhcp-grid label{color:#e6eff6}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .grouped-routing-form label,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .grouped-routing-form .routing-field-group h4,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .grouped-routing-form .routing-fields .check-label,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-fields label,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-advanced summary,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-advanced details label{color:#e6eff6}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .routing-table-hint,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .routing-select-label,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-note,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-advanced .dhcp-input-help{color:#b8cbd7}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .grouped-routing-form .routing-field-group,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-advanced details{border-color:#536775}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .routing-data-row.row-selected,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .routing-data-row.row-selected:hover{background:#315448;box-shadow:inset 3px 0 #4bbf94}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .routing-data-row.row-selected .routing-select-label{color:#a2efd0}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-add{background:#25394a;border-color:#637c8a;color:#a2efd0}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-add:hover{background:#294657}
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .dhcp-advanced textarea{background:#25394a;color:#e6eff6;border-color:#637c8a}
+
 
 /* VLAN administrables dans un éditeur hôte : les règles globales du
    laboratoire (label flex:1 / min-width:135px) ne doivent pas élargir
@@ -801,17 +809,24 @@
 }
 /* Contraste explicite pour la sélection dans les tableaux VLAN. */
 @media (prefers-color-scheme: dark){
- .switch-admin.v4 .admin-table tbody tr.row-selected,
- .switch-admin.v4 .admin-table tbody tr.row-selected:hover{
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table tbody tr.row-selected,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table tbody tr.row-selected:hover{
   background:#315448;
   color:#f2fff8;
  }
- .switch-admin.v4 .admin-table tbody tr.row-selected td,
- .switch-admin.v4 .admin-table tbody tr.row-selected td .table-port{
+:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table tbody tr.row-selected td,:where(html:not([data-ctp-theme])) .switch-admin.v4 .admin-table tbody tr.row-selected td .table-port{
   background:transparent;
   color:#f2fff8;
  }
 }
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table tbody tr.row-selected,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table tbody tr.row-selected:hover{
+  background:#315448;
+  color:#f2fff8;
+ }
+:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table tbody tr.row-selected td,:where(html[data-ctp-theme="dark"]) .switch-admin.v4 .admin-table tbody tr.row-selected td .table-port{
+  background:transparent;
+  color:#f2fff8;
+ }
+
 
 
 /* Routeur : préfixes CIDR compacts, sans flèches d'incrémentation.
@@ -900,7 +915,11 @@
 .switch-admin select:hover:not(:disabled){border-color:#2688ca;box-shadow:0 0 0 2px #2688ca22}
 .switch-admin select:focus-visible{outline:2px solid #2688ca;outline-offset:2px;border-color:#2688ca}
 .switch-admin select:disabled{cursor:not-allowed;opacity:.65}
-@media(prefers-color-scheme:dark){.switch-admin select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c1cfdd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
+@media(prefers-color-scheme:dark){
+:where(html:not([data-ctp-theme])) .switch-admin select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c1cfdd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+}
+:where(html[data-ctp-theme="dark"]) .switch-admin select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c1cfdd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+
 
 .switch-admin.v4 form input[type="number"],
 input[name="network-vpn-port"]{appearance:textfield;-moz-appearance:textfield}

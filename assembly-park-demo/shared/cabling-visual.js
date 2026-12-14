@@ -1,11 +1,12 @@
 /* Vue de câblage pédagogique : projection pure puis affichage en lecture seule. */
-export function buildCablingViewModel(registry, selectedPlaceId = "") {
+export function buildCablingViewModel(registry, selectedPlaceId = "", {includeInternet=true,includeDescendants=false,siteInternetOnly=false}={}) {
   const places = registry.listPlaces();
   const assets = registry.listAssets();
   const panels = registry.listPanels();
   const outlets = registry.listWallOutlets();
-  const cables = registry.listCables();
-  const points = registry.listCablePoints();
+  const cables = registry.listCables().filter(c=>!c.internalBoxId);
+  const internalPorts=new Set(assets.flatMap(a=>a.boxConfig?.internalPortIds??[]));
+  const points = registry.listCablePoints().filter(p=>!internalPorts.has(p.portId));
   const byPort = new Map(points.map(p => [p.portId, p]));
   const cablesAtPort = new Map();
   for (const cable of cables) for (const end of cable.ends)
@@ -35,7 +36,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
     })),
     ...outlets.map(o => ({
       id: o.id, name: o.name, kind: "Prise murale (" + o.location + ")",
-      placeId: null, unlocated: true,
+      placeId: o.placeId??null, unlocated: !o.placeId,
       ports: o.ports.flatMap(slot => [
         port(slot.front, slot.label + " avant"),
         port(slot.back, slot.label + " arrière")
@@ -44,15 +45,23 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
   ];
   // Les prises historiques n'ont pas de placeId canonique : ne pas déduire
   // leur emplacement d'une simple chaîne et les afficher hors filtre.
-  const visible = selectedPlaceId
-    ? devices.filter(d => d.placeId === selectedPlaceId || d.id === internet?.id)
-    : devices;
+  const allowedPlaces=new Set(selectedPlaceId?[selectedPlaceId]:[]);
+  if(selectedPlaceId&&includeDescendants){
+    let changed=true;
+    while(changed){changed=false;for(const p of places)if(allowedPlaces.has(p.parentId)&&!allowedPlaces.has(p.id)){allowedPlaces.add(p.id);changed=true;}}
+  }
+  const localDevices=devices.filter(d=>allowedPlaces.has(d.placeId));
+  const localPorts=new Set(localDevices.flatMap(d=>d.ports.map(p=>p.id)));
+  const visible=selectedPlaceId?[...localDevices,...(includeInternet?devices.filter(d=>d.internet).map(d=>({
+    ...d,ports:siteInternetOnly?d.ports.filter(p=>!p.cableId||cables.some(c=>c.id===p.cableId&&c.ends.some(e=>localPorts.has(e?.portId)))):d.ports
+  })):[])]:devices;
   const visiblePorts = new Set(visible.flatMap(d => d.ports.map(p => p.id)));
   // Les câbles entièrement libres restent sélectionnables pour raccordement,
   // même lorsque le filtre par lieu est actif.
   const connections = cables.filter(c => !selectedPlaceId ||
     c.ends.every(end => !end?.portId) ||
-    c.ends.some(end => end && visiblePorts.has(end.portId))
+    (siteInternetOnly?c.ends.every(end=>!end?.portId||visiblePorts.has(end.portId)):
+    c.ends.some(end => end && visiblePorts.has(end.portId)))
   ).map(c => {
     const ends = c.ends.map((end, i) => {
       if (!end?.portId) return {label: "Extrémité " + (i ? "B" : "A") + " libre", free: true};
@@ -64,7 +73,7 @@ export function buildCablingViewModel(registry, selectedPlaceId = "") {
   });
   return {places: places.map(p => ({id:p.id, name:p.name})), selectedPlaceId,
     devices: visible, connections,
-    unlocatedOutlets: outlets.length > 0 && !!selectedPlaceId};
+    unlocatedOutlets: outlets.some(o=>!o.placeId) && !!selectedPlaceId};
 }
 
 export function renderCablingVisual(root, model, actions = {}) {

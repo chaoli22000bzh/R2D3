@@ -8,6 +8,8 @@ import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRemoteVpn,setRemoteVpnEnabled} from "../src/router-vpn-remote-v1.js";
 import {configureSiteVpn} from "../src/router-vpn-site-v01.js";
 import {setInterfaceIpHelper} from "../src/ip-helper-v1.js";
+import {executeWindowsNetworkCommand} from "../src/assembly-windows-network-v1.js";
+import {navigateAssemblyWeb} from "../src/assembly-web-browser-v27.js";
 function fixture(){
  const r=createAssetRegistry(),p=r.createProfile("Ordinateur").profile;
  assert.ok(r.addPortGroup(p.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1}).success);
@@ -73,6 +75,17 @@ test("A2.5.3 site à site : coupure WAN, reprise automatique et restauration",()
  assert.equal(cmd("network.setApplicationService",y.id,{portId:y.ports[0].id,service:"http",enabled:true}).status,"applied");
  assert.equal(h.query(q).success,true,JSON.stringify(h.query(q)));
  assert.equal(h.query(common).success,true);assert.equal(h.query(app).status,"reachable");
+ let winSeq=0;
+ const windows=command=>executeWindowsNetworkCommand({assembly:h,assetId:x.id,portId:x.ports[0].id,commandId:()=>"bk-site-"+(++winSeq),command});
+ const p=windows("ping 192.168.20.2");assert.equal(p.success,true,p.output);assert.doesNotMatch(p.output,/Cache ARP non actualisé/i);
+ const arp=windows("arp -a");assert.equal(arp.success,true,arp.output);assert.match(arp.output,/192\.168\.10\.1\b/);assert.doesNotMatch(arp.output,/192\.168\.20\.2\b/);
+ const web=address=>navigateAssemblyWeb({assembly:h,assetId:x.id,portId:x.ports[0].id,address});
+ assert.equal(web("http://192.168.20.2").success,true);
+ assert.equal(web("https://192.168.20.2").success,false);
+ assert.equal(web("http://192.168.20.2:8080").success,false);
+ assert.equal(cmd("network.setApplicationService",y.id,{portId:y.ports[0].id,service:"http",enabled:false}).status,"applied");
+ assert.equal(h.query(common).success,true);assert.equal(web("http://192.168.20.2").success,false);
+ assert.equal(cmd("network.setApplicationService",y.id,{portId:y.ports[0].id,service:"http",enabled:true}).status,"applied");
  assert.equal(cmd("cable.detach",wan.id,{end:1}).status,"applied");assert.equal(h.query(q).success,false);assert.equal(h.query(common).success,false);assert.notEqual(h.query(app).status,"reachable");
  assert.equal(cmd("cable.attach",wan.id,{end:1,portId:b.ports[0].id}).status,"applied");assert.equal(h.query(q).success,true);
  const saved=h.exportState();assert.equal(createAssembly({scenario,savedState:saved}).query(q).success,true);assert.deepEqual(h.exportState(),saved);
@@ -88,7 +101,18 @@ test("A2.5.3b DNS nomade : DNS poussé, résolution réelle et déconnexion",()=
  assert.equal(lookup().status,"unavailable");
  assert.equal(cmd("network.vpn.remote.connect",client.id,{routerId:a.id,clientPortId:client.ports[0].id,serverAddress:"203.0.113.1",username:"julie",password:"test"}).status,"applied");
  assert.equal(lookup().address,"192.168.10.2",JSON.stringify(lookup()));
+ let winSeq=0;
+ const windows=command=>executeWindowsNetworkCommand({assembly:h,assetId:client.id,portId:client.ports[0].id,commandId:()=>"bk-remote-"+(++winSeq),command});
+ assert.match(windows("ipconfig /all").output,/Carte VPN nomade[\s\S]*DNS[^\n]*192\.168\.10\.2/);
+ const ping=windows("ping 192.168.10.2");assert.equal(ping.success,true,ping.output);assert.doesNotMatch(ping.output,/Cache ARP non actualisé/i);
+ assert.doesNotMatch(windows("arp -a").output,/192\.168\.10\.2\b/);
+ assert.equal(cmd("network.setApplicationService",dns.id,{portId:dns.ports[0].id,service:"https",enabled:true}).status,"applied");
+ const web=address=>navigateAssemblyWeb({assembly:h,assetId:client.id,portId:client.ports[0].id,address});
+ assert.equal(web("https://srv.atelier.test").success,true);
+ assert.equal(web("http://srv.atelier.test").success,false);
  assert.equal(cmd("network.vpn.remote.disconnect",client.id,{}).status,"applied");
+ assert.doesNotMatch(windows("ipconfig /all").output,/Carte VPN nomade/);
+ assert.equal(web("https://srv.atelier.test").success,false);
  assert.equal(lookup().status,"unavailable");
 });
 test("A2.5.3b DNS site à site : coupure WAN et rétablissement automatique",()=>{
