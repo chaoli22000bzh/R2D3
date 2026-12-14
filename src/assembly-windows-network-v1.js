@@ -115,6 +115,7 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
   if(!result.success)return fail(result.reason??"Destination inaccessible.");
   // La décision de prochain saut appartient exclusivement au moteur ARP.
   if(source.ipv4.address===address)return {success:true,output:"Réponse de "+address+" : adresse locale."};
+  if(result.virtualTransport)return {success:true,output:"Réponse de "+address+"."};
   const learned=applied("network.arpLearn",{portId:source.id,peerAddress:address});
   const output="Réponse de "+address+".";
   return {success:true,output:learned.status==="applied"?output:output+"\nCache ARP non actualisé : "+(learned.message??"prochain saut non confirmé.")};

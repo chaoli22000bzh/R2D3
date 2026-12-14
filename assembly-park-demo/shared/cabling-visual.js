@@ -4,8 +4,9 @@ export function buildCablingViewModel(registry, selectedPlaceId = "", {includeIn
   const assets = registry.listAssets();
   const panels = registry.listPanels();
   const outlets = registry.listWallOutlets();
-  const cables = registry.listCables();
-  const points = registry.listCablePoints();
+  const cables = registry.listCables().filter(c=>!c.internalBoxId);
+  const internalPorts=new Set(assets.flatMap(a=>a.boxConfig?.internalPortIds??[]));
+  const points = registry.listCablePoints().filter(p=>!internalPorts.has(p.portId));
   const byPort = new Map(points.map(p => [p.portId, p]));
   const cablesAtPort = new Map();
   for (const cable of cables) for (const end of cable.ends)
@@ -59,7 +60,8 @@ export function buildCablingViewModel(registry, selectedPlaceId = "", {includeIn
   // même lorsque le filtre par lieu est actif.
   const connections = cables.filter(c => !selectedPlaceId ||
     c.ends.every(end => !end?.portId) ||
-    c.ends.some(end => end && visiblePorts.has(end.portId))
+    (siteInternetOnly?c.ends.every(end=>!end?.portId||visiblePorts.has(end.portId)):
+    c.ends.some(end => end && visiblePorts.has(end.portId)))
   ).map(c => {
     const ends = c.ends.map((end, i) => {
       if (!end?.portId) return {label: "Extrémité " + (i ? "B" : "A") + " libre", free: true};

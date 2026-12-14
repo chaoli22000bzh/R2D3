@@ -31,7 +31,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
   root.innerHTML='<section class="r2d3-vpn-client" style="max-width:460px;width:100%;color:inherit">'+
    '<h3>Client VPN</h3>'+
    '<form data-vpn="connect" style="display:grid;grid-template-columns:1fr;gap:9px">'+
-   '<label>Serveur VPN<input name="serverAddress" inputmode="decimal" placeholder="203.0.113.10" style="width:100%" required></label>'+
+   '<label>Adresse du serveur VPN<input name="serverAddress" inputmode="decimal" placeholder="203.0.113.10" style="width:100%" required></label>'+
    '<label>Identifiant<input name="username" autocomplete="off" style="width:100%" required></label>'+
    '<label>Mot de passe<input name="password" type="password" autocomplete="off" style="width:100%" required></label>'+
    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit">Se connecter</button>'+

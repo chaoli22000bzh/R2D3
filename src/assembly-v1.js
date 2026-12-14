@@ -338,14 +338,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function commonReach(source,target,options){
   if(options?.targetVpnAddress!==undefined&&source&&target){
    const tunnel=vpnEngine().reach(source,target,options);
-   return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})};
+   return {status:tunnel?.status??"ok",success:tunnel?.success===true,reason:tunnel?.reason??"Adresse VPN inaccessible",...(tunnel?.success&&(tunnel.virtualSource||tunnel.source?.sessionId||tunnel.target?.sessionId)?{virtualTransport:true}:{}),...(tunnel?.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})};
   }
   const direct=observeAssemblyIp(registry,source,target,options);
   if(!source||!target)return direct;
   const domain=assemblyLinkLocalDomain(registry,projection);
   if(domain({sourceId:source.objectId,targetId:target.objectId})===true)return direct;
   const tunnel=vpnEngine().reach(source,target,options);
-  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})}:direct;
+  return tunnel?{status:tunnel.status??"ok",success:tunnel.success,reason:tunnel.reason??tunnel.message,...(tunnel.success&&(tunnel.virtualSource||tunnel.source?.sessionId||tunnel.target?.sessionId)?{virtualTransport:true}:{}),...(tunnel.forward?{forward:tunnel.forward,reverse:tunnel.reverse,source:tunnel.source,target:tunnel.target}:{})}:direct;
  }
  function virtualEndpoint(source,address){
   const virtual=source?vpnEngine().resolveVirtualAddress(source,address):null;
@@ -625,7 +625,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "network.pingAddress":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const virtual=virtualEndpoint(source,q.address);
-    if(virtual)return virtual.result;
+    if(virtual)return {...virtual.result,...(virtual.result?.success?{virtualTransport:true}:{})};
     const resolved=resolveAddressTarget(source,q.address);
     if(!resolved.target)return resolved.failure;
     const target=resolved.target;
@@ -836,9 +836,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection,(source,target)=>{
       // Une carte VPN nomade n'est pas un domaine ARP : aucun apprentissage
       // Ethernet déduit d'un paquet interne à une session virtuelle.
-      if(vpnEngine().sessionInfo(source.assetId))return false;
       const proof=vpnEngine().reach(source,target);
-      return proof?.success===true&&!proof.source?.sessionId;
+      return proof?.success===true&&!proof.virtualSource&&!proof.source?.sessionId&&!proof.target?.sessionId;
      })});
      const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:source.objectId,params:peer?{peerId:peer.objectId}:{}});
      if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
