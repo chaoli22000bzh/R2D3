@@ -118,8 +118,8 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
    const dns=assembly.query({type:"network.dns.resolve",targetId:assetId,portId:source.portId,name:host,recordType:"A"});
    if(dns.status!=="ok"||!dns.found||!dns.address)return {success:false,code:"mail_dns_failed",message:"Résolution DNS impossible."};
    targetAddress=dns.address;
-   const addressed=assembly.query({type:"network.ping",sourceId:assetId,sourcePortId:source.portId,targetId:key,targetPortId:server.portId,targetAddress});
-   if(!addressed.success)return {success:false,code:"mail_dns_failed",message:"Adresse DNS non joignable pour ce serveur."};
+   // La résolution réussie ne garantit pas la disponibilité du service.
+   // Le contrôle applicatif adressé ci-dessous vérifie le trajet sans ICMP.
   }
   const r=assembly.query({type:"network.applicationReachability",sourceId:assetId,sourcePortId:source.portId,targetId:key,targetPortId:server.portId,service,...(targetAddress===undefined?{}:{targetAddress})});
   if(r.status!=="reachable")return {success:false,code:"mail_network_unreachable",message:"Service de messagerie inaccessible."};

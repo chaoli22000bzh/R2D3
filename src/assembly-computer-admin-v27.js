@@ -3,7 +3,7 @@
 import {computerEnvironment} from "./parc-core-v1.js";
 import {mountAssemblyDesktop} from "./assembly-desktop-ui-v1.js";
 import {mountAssemblyNetwork} from "./assembly-network-ui-v1.js";
-import {mountAssemblyWebBrowser} from "./assembly-web-browser-v27.js";
+import {mountAssemblyWebBrowser} from "./assembly-web-browser-v27.js?v=28.1";
 import "./android-c2.js";
 export function mountAssemblyMobileDesktop({root,assembly,assetId,commandId,environment}){
  let desktop=null,signature=null;

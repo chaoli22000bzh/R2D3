@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {createDeviceJournal} from "./device-journal-v1.js";
 /* Impression réseau pédagogique V1 : travaux fictifs, port RAW TCP 9100.
  * Aucune socket réelle, aucun pilote ni moteur de rendu papier.

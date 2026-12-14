@@ -1,4 +1,4 @@
-import {serviceTargets} from "./profile-kind-v28.js";
+import {serviceTargets} from "./profile-kind-v28.js?v=28.1";
 /* Configuration enseignant additive des autorités natives.
  * Le parc, les baux, les journaux, les fichiers et les profils existants ne sont
  * jamais reconstruits à partir d'une fixture. Le candidat est validé par

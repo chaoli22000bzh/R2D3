@@ -1,4 +1,4 @@
-import {serviceTargets} from "./profile-kind-v28.js";
+import {serviceTargets} from "./profile-kind-v28.js?v=28.1";
 /* Console de configuration enseignant : raccordements explicites aux
  * interfaces du registre, aucun compte de démonstration ni succès simulé. */
 import {confirmC2} from "./c2-modal-v1.js";

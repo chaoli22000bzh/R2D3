@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {legacyServer} from "./asset-profiles.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */

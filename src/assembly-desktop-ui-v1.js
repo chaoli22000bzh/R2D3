@@ -2,7 +2,7 @@
 import "./windows-c2.js";
 import {mountAssemblyIpScanner} from "./assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyVpnClient} from "./router-vpn-client-ui-v1.js";
-import {mountAssemblyWebBrowser} from "./assembly-web-browser-v27.js";
+import {mountAssemblyWebBrowser} from "./assembly-web-browser-v27.js?v=28.1";
 import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.4.14";
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";

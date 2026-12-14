@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {parseSmbUnc} from "./smb-scan-client-v1.js";
 import {mountDeviceJournal} from "./device-journal-v1.js";
 /* Administration du multifonction R2D3 V1.

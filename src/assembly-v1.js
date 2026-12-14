@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {legacyServer} from "./asset-profiles.js";
 import {projectActivePark} from "./archir-core-v1.js";
 import {observeArchirIpv4} from "./archir-ipv4-v1.js";
@@ -24,7 +24,7 @@ import {observeAssemblyPat} from "./assembly-network-pat-v1.js?v=1.3.0";
 import {createAssemblyVpn} from "./assembly-network-vpn-v1.js?v=1.3.0";
 
 import {createPrintServiceV1} from "./print-service-v1.js";
-import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.12";
+import {createAssemblyMail,validAssemblySmtpConfig} from "./assembly-mail-v1.js?v=1.4.12&v28=1";
 import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
 import {createAssemblyCloud} from "./assembly-cloud-v1.js";
 import {createScanServiceV1} from "./scan-service-v1.js";

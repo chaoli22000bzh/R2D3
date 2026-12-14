@@ -1,4 +1,4 @@
-import {nativeProfileName,retainFamily} from "./profile-kind-v28.js";
+import {nativeProfileName,retainFamily} from "./profile-kind-v28.js?v=28.1";
 import {validSiteVpnStorage,validRemoteVpnStorage,validSiteVpnMutation} from "./vpn-site-config-v1.js";
 import {allocateInternetDomain,internetAddressPlan,internetPool,validInternetDomain} from "./internet-addressing-v1.js";
 import {createEngine,validDnsConfig,validDhcpExclusions,dhcpExcluded} from "./r2d3-core.js";

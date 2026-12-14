@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {preparePark,resolveSmbCredential} from "./general-park-v28.js";
 import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "./network-library-v1.js";
@@ -61,13 +61,18 @@ function breadcrumb({section,page,asset}) {
 }
 
 // L’administrateur du parc autonome ne fait pas partie des utilisateurs du TP.
-function genericContext(d3){
+function genericContext(d3,getTickets){
  const administratorId="system-admin";
+ const canOperate=id=>id===administratorId||getTickets()?.listTechnicians().some(a=>a.id===id)===true;
  return {
   administratorId,
   actorIds:tickets=>[administratorId,...tickets.listTechnicians().map(a=>a.id)],
-  canOperate:id=>id===administratorId,
-  can:(action,target,context)=>context.actorId===administratorId||action.startsWith("d3."),
+  // C04 : mêmes droits techniques pour les techniciens actifs N1 et N2.
+  // Users, préparation des services et sauvegardes restent à l'administration.
+  canOperate,
+  can:(action,target,context)=>context.actorId===administratorId||
+   (canOperate(context.actorId)&&!action.startsWith("users.")&&!action.startsWith("save.")&&
+    action!=="services.configure"&&action!=="identity.agdlp"),
   d3:{...d3,systemActors:[{id:administratorId,label:"Administration"}]}
  };
 }
@@ -98,17 +103,18 @@ async function start(mode,raw){
  const optionsPark={mode,raw,identityTemplate,identityModule,commandId};
  const {scenario,native,initialAssembly,sessions}=legacy?preparePark(optionsPark,legacy):prepare(optionsPark);
  const d3={prioritySort:true,allowImpossible:true};
+ let bank;
  const {administratorId,actorIds,canOperate,...hostOptions}=demo
   ?fixtures.demoContext({native,initialAssembly,raw,d3})
-  :genericContext(d3);
+  :genericContext(d3,()=>bank?.tickets);
  let actorId=administratorId;
- const bank = createConvergence({
+ bank = createConvergence({
   scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,
   scope:{studentId:"eleve-recette",tpId:convergence
    ?(raw?.scope?.tpId==="convergence-fonctionnelle-v26"?"convergence-fonctionnelle-v26":"techniciens-v27-1.0.2")
    :"convergence-generale-v27"},
   clock:()=>new Date().toISOString(),
-  getContext:()=>({actorId,provenance:"student",identitySessionId:(scenario.scenarioId==="v27-convergence-generale-reference"||convergence)&&canOperate(actorId)&&initialAssembly.modules.identity?.sessions.some(s=>s.id==="session-1"&&s.accountId==="account-1")?"session-1":null}),
+  getContext:()=>({actorId,provenance:"student",identitySessionId:(scenario.scenarioId==="v27-convergence-generale-reference"||convergence)&&(demo?canOperate(actorId):actorId===administratorId)&&initialAssembly.modules.identity?.sessions.some(s=>s.id==="session-1"&&s.accountId==="account-1")?"session-1":null}),
   ...hostOptions
  });
  if(raw?.format==="r2d3-functional-state")bank.restore(raw);

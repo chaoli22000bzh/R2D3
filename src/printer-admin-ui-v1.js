@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {mountDeviceJournal} from "./device-journal-v1.js?v=1.10.2";
 /* Interface d'administration réutilisable de l'impression R2D3 V1.9.
  * Aucun état réseau ou métier duplicatif : registre d'actifs et service TCP 9100 partagés.

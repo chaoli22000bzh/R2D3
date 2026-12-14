@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";

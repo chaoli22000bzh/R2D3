@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 const computerIcons={
  "PC fixe":"computer", "Tout-en-un":"computer", "PC portable":"laptop",
  Serveur:"server", Smartphone:"phone", Tablette:"tablet",

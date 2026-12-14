@@ -1,4 +1,4 @@
-import {nativeProfileName} from "./profile-kind-v28.js";
+import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 /* A3.2b : adaptateur de l'explorateur historique, sans stockage parallèle. */
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
