@@ -1,17 +1,59 @@
-name: Recette Burger King V27 (parcs acceptés)
+name: Recette Burger King V27 - non-regression indépendante
+# STRICTEMENT MANUEL : lancement seulement après livraison V2 et accord coordinateur.
 on:
   workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: SHA complet du commit livré par Convergence-V2
+        required: true
+        type: string
+      bank_path:
+        description: Chemin du banc CANDIDAT dans le dépôt (avec support import BK)
+        required: true
+        type: string
+        default: recette-burger-king-v27/
+      approved:
+        description: Livraison V2 reçue ET recette autorisée par le coordinateur
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: bk-non-regression-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  native:
+  gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    if: github.ref == 'refs/heads/recette/v27-burgerking-migration'
+    steps:
+      - name: Autorisation et référence immuable
+        env:
+          APPROVED: ${{ inputs.approved }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          BANK_PATH: ${{ inputs.bank_path }}
+        run: |
+          set -eu
+          test "$APPROVED" = true
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BANK_PATH" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*(/index\.html|/)?$ ]]
+          test "$CANDIDATE_SHA" != "4ad454fb256a5aeddbf0bc65217732f4ebdb4fa2"
+          test "$CANDIDATE_SHA" != "55cc84358dd8cd078d82d1a308a6cf9740c6b1d5"
+  native:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -22,21 +64,38 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           name: R2-10-BurgerKing
           path: ${{ runner.temp }}/bk-accepted
-      - name: Recette native approfondie des exports acceptés
-        run: node recette-burger-king-v27/recette-native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-resultats"
+      - name: Préparer les contrôles sans toucher au code candidat
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/bk-accepted"
+          printf '%s\n' '10951942bf3d322829232dc99be893f76ad4e678c53bf881be2c1d2266b27a77  R2-10-BurgerKing-Avant.json' 'f705d481096fce61f2576818ae2844e37121550e289aaf1d1ebeca01edfb007b  R2-10-BurgerKing-Apres.json' | sha256sum --check
+          cd "$GITHUB_WORKSPACE"
+          test ! -e candidate/recette-bk-independent
+          mkdir -p candidate/recette-bk-independent
+          cp suite/recette-burger-king-v27/recette-native.mjs suite/recette-burger-king-v27/scenario.js candidate/recette-bk-independent/
+          git -C candidate rev-parse HEAD
+      - name: 41 contrôles natifs historiques, assertions intactes
+        run: node candidate/recette-bk-independent/recette-native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-native"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: recette-native-BK
-          path: ${{ runner.temp }}/bk-resultats
+          path: ${{ runner.temp }}/bk-native
           if-no-files-found: warn
   chromium:
+    needs: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -47,17 +106,44 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           name: R2-10-BurgerKing
           path: ${{ runner.temp }}/bk-accepted
-      - name: Installer Chromium
+      - name: Installer Chromium et préparer la suite
+        working-directory: candidate
         run: |
+          set -eu
+          cd "$RUNNER_TEMP/bk-accepted"
+          printf '%s\n' '10951942bf3d322829232dc99be893f76ad4e678c53bf881be2c1d2266b27a77  R2-10-BurgerKing-Avant.json' 'f705d481096fce61f2576818ae2844e37121550e289aaf1d1ebeca01edfb007b  R2-10-BurgerKing-Apres.json' | sha256sum --check
+          cd "$GITHUB_WORKSPACE/candidate"
+          test ! -e recette-bk-independent
+          mkdir recette-bk-independent
+          cp ../suite/recette-burger-king-v27/recette-chromium.mjs recette-bk-independent/
+          cp -r ../suite/recette-burger-king-v27/non-regression recette-bk-independent/
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
-      - name: Serveur statique
+      - name: Servir uniquement le banc du candidat (aucun repli)
+        id: prepare
+        env:
+          BANK_PATH: ${{ inputs.bank_path }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
         run: |
-          python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/bk-http.log 2>&1 &
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/recette-burger-king-v27/ && exit 0; sleep 1; done
+          set -eu
+          [[ "$BANK_PATH" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*(/index\.html|/)?$ ]]
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -f "candidate/${BANK_PATH%/}/index.html" || test -f "candidate/$BANK_PATH"
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory candidate > /tmp/bk-http.log 2>&1 &
+          url="http://127.0.0.1:3000/$BANK_PATH"
+          for i in $(seq 1 30); do
+            if curl -fsS "$url" > /dev/null; then echo "BK_URL=$url" >> "$GITHUB_ENV"; exit 0; fi
+            sleep 1
+          done
           exit 1
-      - name: Recette Chromium clair et sombre
-        run: node recette-burger-king-v27/recette-chromium.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - name: 18 contrôles Chromium historiques, assertions intactes
+        run: node candidate/recette-bk-independent/recette-chromium.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - name: Corrections BK-R01 à BK-R11 et services
+        if: always() && steps.prepare.outcome == 'success'
+        run: node candidate/recette-bk-independent/non-regression/corrections.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - name: Rejeu graphique intégral du TP
+        if: always() && steps.prepare.outcome == 'success'
+        run: node candidate/recette-bk-independent/non-regression/migration.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
