@@ -61,10 +61,10 @@ async function run(mode,viewport){
   const spare=await add(panel,8000,"REC-NEW-SPARE");
   await panel.getByLabel("Nouveau Spare",{exact:true}).selectOption(spare);await button(panel,"Ajouter comme Spare").click();
   await remove(panel,disks[1]);await panel.getByRole("progressbar").waitFor();
-  await remove(panel,disks[2]);await panel.getByText(/RAID 5.*HS/).waitFor();
+  await remove(panel,disks[2]);await f(panel,"raid-list").getByText(/RAID 5.*HS/).waitFor();
   const hs=await save();assert.equal(state(hs).registry.raids.find(x=>x.id===raidId).failed,true);
-  await restore(hs);panel=await open("PC-RAID");await install(panel,disks[1]);await install(panel,disks[2]);await panel.getByText(/RAID 5.*HS/).waitFor();
-  await button(panel,"Dissoudre").click();await confirm("Annuler");await panel.getByText(/RAID 5.*HS/).waitFor();
+  await restore(hs);panel=await open("PC-RAID");await install(panel,disks[1]);await install(panel,disks[2]);await f(panel,"raid-list").getByText(/RAID 5.*HS/).waitFor();
+  await button(panel,"Dissoudre").click();await confirm("Annuler");await f(panel,"raid-list").getByText(/RAID 5.*HS/).waitFor();
   await button(panel,"Dissoudre").click();await confirm("Dissoudre");await f(panel,"raid-list").getByText(/RAID 5.*HS/).waitFor({state:"detached"});
   let saved=await save();assert.ok(!state(saved).registry.raids.some(x=>x.id===raidId));assert.ok(!state(saved).registry.storageLayout.volumes.some(v=>v.supportId===raidId));
   // Transfert USB, identité persistante et réserve toujours disponible.
@@ -86,9 +86,9 @@ async function run(mode,viewport){
   await f(panel,"support").selectOption(moved);await f(panel,"layout-map").getByRole("button",{name:/Non alloué/}).click();
   await f(panel,"volume-name").fill("Mobilité");await f(panel,"volume-capacity").fill("200");await f(panel,"volume-form").getByRole("button",{name:"Enregistrer",exact:true}).click();
   await field(panel,"Lettre de Mobilité").selectOption("F");
-  await button(panel,/Mobilité \(F:\)/).click();await field(panel,"Nom du fichier").fill("mobilite.txt");await button(panel,"Créer le fichier").click();
+  await button(panel,"Mobilité (F:)").click();await field(panel,"Nom du fichier").fill("mobilite.txt");await button(panel,"Créer le fichier").click();
   await remove(panel,moved);panel=await open("PC-USB");await install(panel,moved);await f(panel,"support").selectOption(moved);
-  await field(panel,"Lettre de Mobilité").selectOption("G");await button(panel,/Mobilité \(G:\)/).click();await panel.getByText("mobilite.txt",{exact:true}).waitFor();
+  await field(panel,"Lettre de Mobilité").selectOption("G");await button(panel,"Mobilité (G:)").click();await panel.getByText("mobilite.txt",{exact:true}).waitFor();
   // MFC depuis un parc vide et utilisateur ordinaire rattaché à un seul PC.
   await nav("Parc");await button(page,/Nouvel équipement/).click();
   await page.getByRole("group",{name:"Choisir un profil"}).locator("[data-profile-id]").filter({has:page.getByText("Imprimante",{exact:true})}).click();
