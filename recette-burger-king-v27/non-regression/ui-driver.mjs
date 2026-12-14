@@ -33,7 +33,7 @@ export class UI{
   if(label)await writeFile(resolve(this.out,this.theme+"-"+label+".json"),bytes);return raw;
  }
  async screenshot(label){await this.page.screenshot({path:resolve(this.out,this.theme+"-"+label+".png"),fullPage:true});}
- async expand(label){const summary=this.page.locator("details > summary").filter({hasText:new RegExp("^"+label.replace(/[.*+?^$()|[\]\\]/g,"\\const details=this.page.locator("details").filter({has:this.page.locator("summary").getByText(label,{exact:true})}).filter({visible:true});const summary=details.locator(":scope > summary");")+"$")}).filter({visible:true});const details=summary.locator("..");await visibleOne(summary,label);if(!await details.evaluate(e=>e.open))await summary.click();return details;}
+ async expand(label){const summary=this.page.locator("details > summary").and(this.page.getByText(label,{exact:true})).filter({visible:true});await visibleOne(summary,label);const details=summary.locator("..");if(!await details.evaluate(e=>e.open))await summary.click();return details;}
  async desktop(n,{login=true}={}){
   await this.open(n);const d=await this.expand("Bureau Windows");
   const account=select(d,"identity-account");
