@@ -20,8 +20,13 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   try{const p=frame?.contentDocument?.querySelector(".preview");if(p&&frameLoaded)frame.style.height=Math.ceil(p.getBoundingClientRect().height+2)+"px";}catch{/* Origine vérifiée lors du message. */}
  }
  function onMessage(e){
-  if(disposed||!frame||!frameLoaded||e.source!==frame.contentWindow||e.origin!==url.origin||e.data?.type!=="teamviewer:connected"||!attempt||!last?.authorized||!last.networkAvailable||last.assetId!==assetId)return;
-  // Le composant historique émet uniquement après validation des deux saisies.
+  if(disposed||!frame||!frameLoaded||e.source!==frame.contentWindow||e.origin!==url.origin||!attempt||!last?.authorized||!last.networkAvailable||last.assetId!==assetId)return;
+  if(e.data?.type==="teamviewer:rejected"){
+   if(["partner_id_rejected","credential_rejected"].includes(e.data.code))controller.recordInterfaceOutcome?.(assetId,"teamviewer",e.data.code,attempt);
+   return;
+  }
+  if(e.data?.type!=="teamviewer:connected")return;
+  // Le succès reste émis uniquement après validation des deux saisies.
   // La tentative est invalidée au changement de fenêtre ou de disponibilité.
   const a=attempt,grant=activeGrant; if(!grant||grant.attempt!==a)return;
   const r=controller.connectTeamViewer(a,grant.partnerId,grant.password);show(r);
@@ -61,8 +66,8 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   account.append(new Option("Sélectionner un compte",""),...controller.rdsAccounts(assetId).map(a=>new Option((a.kind==="domain"?"Domaine : ":"Local : ")+a.login,a.id)));
   account.required=true;
   const submit=el("button","Connexion");submit.type="submit";
-  form.append(label("Ordinateur",computer),label("Nom d’utilisateur",account),label("Mot de passe fictif",password),submit,button("Annuler",()=>{mode=null;clear();render(controller.observe());}));
-  form.onsubmit=e=>{e.preventDefault();const raw=password.value;password.value="";if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))){show({code:"credential_rejected"});return;}show(controller.openRds(assetId,account.value,Number(raw)));};
+  form.append(label("Ordinateur",computer),label("Nom d’utilisateur",account),label("Mot de passe fictif",password),submit,button("Annuler",()=>{controller.recordInterfaceOutcome?.(assetId,"rds","cancelled");mode=null;clear();render(controller.observe());}));
+  form.onsubmit=e=>{e.preventDefault();const raw=password.value;password.value="";if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))){controller.recordInterfaceOutcome?.(assetId,"rds","credential_rejected");show({code:"credential_rejected"});return;}show(controller.openRds(assetId,account.value,Number(raw)));};
   box.append(legend,form);body.append(box);
  }
  function render(rows){

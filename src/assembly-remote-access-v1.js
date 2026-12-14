@@ -217,7 +217,18 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   // actif, même si sa trace a été détruite par une restauration.
   return cleanup&&result?.code==="trace_context_obsolete"?fn():result;
  };
- return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,
+ // Les refus traités par le formulaire historique avant l'appel natif
+ // sont des tentatives, pas des connexions ni une source d'autorisation.
+ function recordInterfaceOutcome(id,mode,code,attempt=null){
+  const t=configurations.get(id);
+  if(disposed||!t?.modes.includes(mode)||!allowed("open",t,{mode}))return false;
+  if(mode==="teamviewer"){
+   if(attempts.get(id)!==attempt||!["partner_id_rejected","credential_rejected"].includes(code))return false;
+  }else if(mode!=="rds"||!["credential_rejected","cancelled"].includes(code))return false;
+  if(code==="cancelled"){traced("remote.rds.cancel",id,()=>({success:false,code}),{status:"annulee"});return true;}
+  traced("remote."+mode+".connect",id,()=>reject(code));return true;
+ }
+ return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,recordInterfaceOutcome,
   setTeamViewerAuthorization:(id,value,meta)=>traced("remote.teamviewer.authorization",id,()=>setTeamViewerAuthorization(id,value),{provenance:meta?.provenance??"simulated",request:{allowed:value},cleanup:meta?.cleanup}),
   beginTeamViewer:id=>traced("remote.teamviewer.prepare",id,()=>beginTeamViewer(id),{provenance:"system"}),
   connectTeamViewer:(attempt,partnerId,password)=>traced("remote.teamviewer.connect",attempt?.assetId,()=>connectTeamViewer(attempt,partnerId,password)),

@@ -121,6 +121,10 @@ html.embedded h1{font-size:19px}
     status.textContent=message;
     status.setAttribute('role',error?'alert':'status');
   }
+  // Signal minimal pour la correction pédagogique : jamais les saisies.
+  function reportRejected(code){
+    if(parentOrigin)window.parent.postMessage({type:'teamviewer:rejected',code},parentOrigin);
+  }
   function lock(){
     authorized=false;connected=false;expectedId='';expectedPassword='';
     input.value='';input.disabled=true;password.value='';
@@ -144,7 +148,7 @@ html.embedded h1{font-size:19px}
   connect.addEventListener('click',()=>{
     if(!authorized||connect.disabled||connected)return;
     if(normalize(input.value)!==expectedId){
-      panel.hidden=true;inform('Partner ID incorrect. Vérifie le numéro communiqué par le client.',true);return;
+      panel.hidden=true;inform('Partner ID incorrect. Vérifie le numéro communiqué par le client.',true);reportRejected('partner_id_rejected');return;
     }
     panel.hidden=false;
     inform('Identifiant reconnu. Saisis le mot de passe communiqué par le client.');
@@ -152,9 +156,9 @@ html.embedded h1{font-size:19px}
   });
   confirm.addEventListener('click',()=>{
     if(!authorized||connected||panel.hidden)return;
-    if(normalize(input.value)!==expectedId){panel.hidden=true;inform('Partner ID incorrect.',true);return;}
+    if(normalize(input.value)!==expectedId){panel.hidden=true;inform('Partner ID incorrect.',true);reportRejected('partner_id_rejected');return;}
     if(normalize(password.value)!==expectedPassword){
-      inform('Mot de passe incorrect. Vérifie les chiffres communiqués par le client.',true);return;
+      inform('Mot de passe incorrect. Vérifie les chiffres communiqués par le client.',true);reportRejected('credential_rejected');return;
     }
     connected=true;connect.disabled=true;input.disabled=true;confirm.disabled=true;
     inform('Connexion établie.');
