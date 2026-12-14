@@ -23,7 +23,7 @@ async function cableView(u){
  await field(u.page,"Affichage du câblage").selectOption("all");
  return u.page.locator("#cabling-visual");
 }
-const device=(root,n)=>root.locator(".cv-device").filter({has:root.getByText(n,{exact:true})});
+const device=(root,n)=>root.locator(".cv-device").filter({has:root.page().locator(".cv-name").filter({hasText:re(n)})});
 const jack=(root,n,p)=>button(device(root,n),p);
 async function createServer(u,n,subnet){
  await u.nav("Parc");await button(u.page,/Nouvel équipement/).click();
@@ -47,10 +47,14 @@ async function createServer(u,n,subnet){
   await select(components,"component-id").selectOption("");
   await setFields(components,fields);await button(components,"Ajouter le composant").click();
  }
- const v=await cableView(u);await jack(v,n,"LAN1").click();
+ const before=await u.snapshot("migration-"+n+"-avant-cablage");const server=asset(before,n),lan1=port(server,"LAN1");
+ assert.ok(server.placeId,"Lieu Internet du serveur renseigné");assert.ok(!registry(before).cables.some(c=>c.ends.some(e=>e?.portId===lan1)),"Port LAN1 initialement libre");
+ const v=await cableView(u);await visibleOne(device(v,n),"Carte du serveur "+n);const physical=jack(v,n,"LAN1");await visibleOne(physical,"Port LAN1 du serveur");await physical.click();
  const free=device(v,"Internet").locator("button.cv-port.cv-free").filter({hasText:/RJ45|Ethernet/i});
  // Le libellé du point est issu du banc, jamais d'un identifiant inventé.
  await free.first().waitFor();await free.first().click();
+ const after=await u.snapshot("migration-"+n+"-apres-cablage"),r=registry(after);const connected=r.cables.filter(c=>c.ends.some(e=>e?.portId===lan1)&&c.ends.some(e=>r.internet.ports.some(p=>p.id===e?.portId)));
+ assert.equal(connected.length,1,"Cordon réel entre LAN1 et Internet");assert.equal(asset(after,n).id,server.id);
  await ipv4(u,n,staticIp("94.81."+subnet+".5",29,"94.81."+subnet+".1",dnsOrange));
 }
 async function configureRole(u,n,role,fn){
@@ -168,14 +172,13 @@ async function mailSetup(u){
  await setFields(f,{email:"scan@bk.test",host:"smtp.bk.test",port:"587",security:"starttls",username:"scan@bk.test",password:"BK-mail-2026"});await button(f,"Enregistrer").click();await u.close(d);
  for(const s of sites){const o=await u.outlook(name("PC",s));await u.configureOutlook(o,s.mail);}
  for(const [i,s] of sites.entries()){
-  const target=sites[(i+1)%sites.length];const o=await u.outlook(name("PC",s));await u.sendMail(o,target.mail,"Migration "+s.suffix);
-  const dest=await u.outlook(name("PC",target));await u.receive(dest,"Migration "+s.suffix);
+  const target=sites[(i+1)%sites.length];const o=await u.outlook(name("PC",s));await u.sendMail(o,target.mail,"Migration "+s.suffix,s.mail);
+  const dest=await u.outlook(name("PC",target));await u.receive(dest,"Migration "+s.suffix,target.mail);
  }
  const mf=await u.admin(mfc);await button(mf,"Scanner").click();const scan=mf.locator('[data-mfc-form="smtp-scan"]');
  await setFields(scan,{to:sites[2].mail,document:"migration-scan.pdf"});await button(scan,"Numériser").click();
  await mf.getByText(/numéris.*(?:réussi|terminé)|message envoyé|document envoyé/i).filter({visible:true}).first().waitFor({timeout:20000});await u.close(mf);
- const o=await u.outlook("BK-PC-Republique");await u.receive(o,"migration-scan.pdf");
- await o.getByText("migration-scan.pdf",{exact:true}).filter({visible:true}).first().waitFor();
+ await u.receiveScan("BK-PC-Republique",mfc,sites[2].mail,"migration-scan.pdf");
 }
 async function nomadSetup(u){
  const d=await u.admin(central);await button(d,"VPN nomade").click();const f=d.locator('[data-form="vpn"]');
@@ -187,9 +190,9 @@ async function nomadSetup(u){
  for(const s of sites){await u.ping(t,lan(s,10));await u.nslookup(t,"srv-"+s.suffix.toLowerCase()+".bk.test",lan(s,10));}
  const cfg=await u.command(t,"ipconfig /all");assert.match(cfg,/Carte VPN nomade[\s\S]*192\.168\.50\.10[\s\S]*192\.168\.30\.10/);
  await u.vpnGraph(4);await u.printFromAdmin(mfc,nomad,"migration-nomade.pdf");
- let o=await u.outlook(nomad);await u.configureOutlook(o,"dirigeant@bk.test");await u.sendMail(o,sites[2].mail,"Migration nomade");
- o=await u.outlook("BK-PC-Republique");await u.receive(o,"Migration nomade");await u.sendMail(o,"dirigeant@bk.test","Migration retour");
- o=await u.outlook(nomad);await u.receive(o,"Migration retour");
+ let o=await u.outlook(nomad);await u.configureOutlook(o,"dirigeant@bk.test");await u.sendMail(o,sites[2].mail,"Migration nomade","dirigeant@bk.test");
+ o=await u.outlook("BK-PC-Republique");await u.receive(o,"Migration nomade",sites[2].mail);await u.sendMail(o,"dirigeant@bk.test","Migration retour",sites[2].mail);
+ o=await u.outlook(nomad);await u.receive(o,"Migration retour","dirigeant@bk.test");
  // Revenir au client Windows déjà connecté (pas de réinitialisation du parc).
  const n=await u.desktop(nomad);await u.app(n,/VPN nomade|Client VPN/i);const win=n.locator('[data-hosted-window="vpn-client"]:visible');await visibleOne(win,"Fenêtre VPN du poste nomade");
  await button(win,/Déconnecter|Se déconnecter/i).click();
@@ -204,7 +207,7 @@ await runSuite("recette-nr-migration",[
    const t=await u.terminal(await u.desktop(name("PC",s)));const config=await u.command(t,"ipconfig /all");assert.ok(config.includes(lan(s,1)));assert.ok(config.includes(dnsOrange[0]));
    await u.ping(t,lan(s,10));await u.ping(t,lan(s,20));await u.ping(t,lan(sites.find(x=>x!==s),10),false);
   }});
-  await step("M3-WEB-PREPARATION",async()=>{await createServer(u,"SRV-WEB-PUBLIC",24);await configureRole(u,"SRV-WEB-PUBLIC",webRole,async d=>{await button(d,"Démarrer").click();await u.confirm("Appliquer");});});
+  await step("M3-WEB-PREPARATION",async()=>{await createServer(u,"SRV-WEB-PUBLIC",24);await configureRole(u,"SRV-WEB-PUBLIC",webRole,async d=>{const http=d.locator(".park-fields").filter({has:u.page.getByText("HTTP",{exact:true})});await visibleOne(http,"Ligne HTTP du serveur Web");const start=button(http,"Démarrer");if(await start.count()){await start.click();await u.confirm("Appliquer");}await button(http,"Arrêter").waitFor();});});
   for(const s of sites)await step("M3-BASCULE-"+s.suffix,()=>migrateSite(u,s));
   await step("M3-MAIL-SERVEUR",()=>createServer(u,"SRV-MESSAGERIE-PUBLIC",25));
   await step("M3-VPN-SITES",()=>mesh(u));
