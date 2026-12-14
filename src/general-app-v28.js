@@ -382,7 +382,7 @@ async function start(mode,raw,stillAllowed=()=>true){
   }})}),
   "Types de garantie":({root})=>mountParkView({...options(root),mode:"warranties"}),
   "Services réseau":({root})=>mountAssemblyServices(options(root)),
-  "Accès aux équipements":({root})=>mountGeneralRemoteAccess({...options(root),bank,applicationsFor,can:remoteCan}),
+  "Accès aux équipements":({root})=>{disposeDiagnosticAccess();return mountGeneralRemoteAccess({...options(root),bank,applicationsFor,can:remoteCan});},
   "Configuration des services":({root})=>mountServiceAuthoring({...options(root),bank,canConfigure:()=>permits("services.configure",null),onConfigured:()=>queueMicrotask(()=>mount("Configuration des services"))}),
   "Stockage":({root})=>mountAssemblyStorage(options(root)),
   "Messagerie":({root})=>mountAssemblyMailInbox(options(root)),
