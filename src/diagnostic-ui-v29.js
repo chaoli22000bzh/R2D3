@@ -23,11 +23,11 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
   const section=el("section"),feedback=el("p");feedback.setAttribute("role","status");section.append(el("h3","Contrôles"));
   for(const control of controls){
    const b=el("button",control.label);b.type="button";b.onclick=()=>{
-    if(!canObserve(assetId)){feedback.textContent="Contrôle non autorisé.";return;}
+    const operationId=session.nextOperationId(),spec={source:"diagnostic.query",action:control.query.type,targetId:assetId,operationId,request:control.query};
+    if(!canObserve(assetId)){session.traceOperation?.(spec,()=>({status:"rejected",code:"diagnostic_scope"}));feedback.textContent="Contrôle non autorisé.";return;}
     const actor=getContext();
     try{
-     const result=scoped.query(control.query);
-     const operationId=session.nextOperationId();
+     const result=session.traceOperation?session.traceOperation(spec,()=>scoped.query(control.query)):scoped.query(control.query);
      Promise.resolve(session.recordNative({operationId,assetId,kind:"query",request:control.query,result,actor:{actorId:actor.actorId,provenance:actor.provenance}})).catch(report);
      const entry=session.observe().observations.find(o=>o.operationId===operationId);
      const observation=entry?.result.observation;

@@ -7,6 +7,7 @@ const obj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const rev=v=>Number.isSafeInteger(v)&&v>=0;
 const origins=new Set(["actor","student","simulated","system"]);
 const statuses=new Set(["reussie","echouee","refusee","annulee","impossible"]);
+const errorCode=e=>{const message=String(e?.message??"");return /non autoris|inactif|interdit/i.test(message)?"forbidden":/non clôturé|escalade active/i.test(message)?"responsibility_conflict":/indisponible|introuvable|joignable/i.test(message)?"unavailable":/invalide|incompatible|interface/i.test(message)?"invalid_request":"exception";};
 const sources=new Set(["assembly","radio","users","services","windows.command","scanner.ip","remote","d3","chat","diagcore","diagnostic.query","system"]);
 const outcomes=new WeakMap();
 export const traceOperationId=result=>obj(result)?outcomes.get(result):undefined;
@@ -66,9 +67,9 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
  const definition={scenarioId:scenario.scenarioId,scenarioVersion:scenario.scenarioVersion};
  const generation=scope.generation??null;
  if(generation!==null&&(!Number.isSafeInteger(generation)||generation<1))throw Error("Génération pédagogique invalide.");
- let identity=scope.copyId??workspaceId,coverage=legacy?"since-import":"since-start",entries=[],sequence=0,disposed=false,active=null;
+ let identity=scope.copyId??workspaceId,coverage=legacy?"since-import":"since-start",entries=[],sequence=0,completion=0,disposed=false,active=null;
  if(!str(identity))throw Error("Identifiant de copie pédagogique invalide.");
- const ids=new Set(),pending=new Set();
+ const ids=new Set(),pending=new Set(),completionIds=new Set();
  if(saved!==undefined){
   if(!obj(saved)||saved.format!=="r2d3-pedagogical-trace"||saved.schemaVersion!==1||saved.scope?.studentId!==fixed.studentId||saved.scope?.tpId!==fixed.tpId||
    saved.definition?.scenarioId!==definition.scenarioId||saved.definition?.scenarioVersion!==definition.scenarioVersion||
@@ -76,15 +77,16 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
    !(saved.generation===null||Number.isSafeInteger(saved.generation)&&saved.generation>=1)||!["since-start","since-import"].includes(saved.coverage)||!Array.isArray(saved.entries))throw Error("Traçabilité incompatible avec la copie.");
   identity=saved.workspaceId;coverage=saved.coverage;
   for(const e of saved.entries){
-   if(!obj(e)||e.sequence!==sequence+1||!str(e.operationId)||ids.has(e.operationId)||!sources.has(e.source)||!str(e.action)||!validContext(e.context)||!statuses.has(e.outcome?.status)||!rev(e.revisionBefore)||!rev(e.revisionAfter)||!str(e.at)||!Array.isArray(e.effects)||!checkSafe(e))throw Error("Trace pédagogique invalide ou dupliquée.");
+   if(!obj(e)||e.sequence!==sequence+1||!str(e.operationId)||ids.has(e.operationId)||!sources.has(e.source)||!str(e.action)||!validContext(e.context)||!statuses.has(e.outcome?.status)||!rev(e.revisionBefore)||!rev(e.revisionAfter)||!str(e.at)||!str(e.completedAt)||!rev(e.completionSequence)||e.completionSequence<1||completionIds.has(e.completionSequence)||!Array.isArray(e.effects)||!checkSafe(e))throw Error("Trace pédagogique invalide ou dupliquée.");
    if(e.ref!==undefined&&(!obj(e.ref)||!["d3","chat","diagcore","observation"].includes(e.ref.source)))throw Error("Référence pédagogique invalide.");
-   sequence=e.sequence;ids.add(e.operationId);
+   sequence=e.sequence;ids.add(e.operationId);completionIds.add(e.completionSequence);completion=Math.max(completion,e.completionSequence);
    for(const f of e.effects){
     if(!obj(f)||!sources.has(f.source)||!str(f.action)||!origins.has(f.provenance)||!statuses.has(f.outcome?.status)||f.operationId!==undefined&&(!str(f.operationId)||ids.has(f.operationId)))throw Error("Effet pédagogique invalide ou dupliqué.");
     if(f.operationId!==undefined)ids.add(f.operationId);
    }
    entries.push(clone(e));
   }
+  if(completion!==sequence)throw Error("Ordre d'achèvement pédagogique invalide.");
  }
  const savedGeneration=saved?.generation??generation;
  function context(spec){
@@ -98,7 +100,8 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
  const stale=()=>({status:"rejected",success:false,code:"trace_context_obsolete",message:"Contexte de travail obsolète.",output:"Contexte de travail obsolète."});
  function start(spec){
   if(disposed)return null;
-  if(!sources.has(spec.source)||!str(spec.action))throw Error("Action de trace invalide.");
+  if(!sources.has(spec.source))throw Error("Source de trace invalide.");
+  if(!str(spec.action))spec={...spec,action:"invalid_request"};
   const operationId=str(spec.operationId)?spec.operationId:("trace:"+identity+":"+(sequence+1));
   if(!str(operationId)||ids.has(operationId))return null;
   const e={sequence:sequence+1,operationId,source:spec.source,action:spec.action,context:context(spec),
@@ -111,7 +114,7 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
   function finish(result,{status,ref}={}){
    if(done||disposed)return result;
    const o=cleanOutcome(spec,result,status);
-   e.outcome=o;e.revisionAfter=getRevision();if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
+   e.outcome=o;e.revisionAfter=getRevision();e.completedAt=String(clock());e.completionSequence=++completion;if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
    pending.delete(e);done=true;
    if(obj(result))outcomes.set(result,e.operationId);
    return result;
@@ -135,12 +138,12 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
    const effect={source:spec.source,action:spec.action,provenance:spec.provenance??"system",targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),...(str(spec.operationId)?{operationId:spec.operationId}:{})};
    parent.effects.push(effect);
    try{const r=fn();effect.outcome=cleanOutcome(spec,r,typeof options.status==="function"?options.status(r):options.status);if(obj(r))outcomes.set(r,effect.operationId??parent.operationId);return r;}
-   catch(error){effect.outcome={status:options.errorStatus??"echouee",result:{code:"exception"}};throw error;}
+   catch(error){effect.outcome={status:options.errorStatus??"echouee",result:{code:errorCode(error)}};throw error;}
   }
   const op=start(spec);if(!op)return duplicate();
   const finish=r=>op.finish(r,{status:typeof options.status==="function"?options.status(r):options.status,ref:options.ref?.(r)});
-  try{const r=op.within(fn);if(r&&typeof r.then==="function")return r.then(finish,error=>{op.finish({code:"exception"},{status:options.errorStatus??"echouee"});throw error;});return finish(r);}
-  catch(error){op.finish({code:"exception"},{status:options.errorStatus??"echouee"});throw error;}
+  try{const r=op.within(fn);if(r&&typeof r.then==="function")return r.then(finish,error=>{op.finish({code:errorCode(error)},{status:options.errorStatus??"echouee"});throw error;});return finish(r);}
+  catch(error){op.finish({code:errorCode(error)},{status:options.errorStatus??"echouee"});throw error;}
  }
  function reference(spec,ref){
   if(disposed)return false;

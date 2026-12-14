@@ -193,7 +193,7 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  }
  return Object.freeze({key:copy(key),chatScenario:definition.chat??null,source,observe:snapshot,choose:choice,recordNative,bindRemote,unbindRemote,refreshActor,getRevision:currentRevision,
   ...(trace?{traceOperation,beginTrace}:{}),
-  nextOperationId:()=>{let id;do{id=definition.id+":observation:"+(++serial);}while(seen.has(id));return id;},
+  nextOperationId:()=>{let id;do{id=JSON.stringify([key.scenarioId,key.scenarioVersion,key.ticketId])+":observation:"+(++serial);}while(seen.has(id)||trace?.has(id));return id;},
   whenIdle:()=>queue,exportState,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},subscribeTurn(fn){turnListeners.add(fn);return()=>turnListeners.delete(fn);},
   destroy(){if(disposed)return;disposed=true;unNative();unChat();unDiag();unbindRemote();diag?.destroy();listeners.clear();turnListeners.clear();remote=null;}
  });
