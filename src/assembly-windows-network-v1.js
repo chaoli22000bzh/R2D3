@@ -1,3 +1,4 @@
+import {createPingAnimator} from "./ping-animation-v29.js";
 import {formatDisplayDns,formatNslookup,formatTypedNslookup} from "./windows-dns-format-v27.js";
 /* AUD-018 : raccordement de l'invite Windows au parc réel.
  * Aucun cache ARP dans l'interface, aucune simulation de réseau parallèle.
@@ -122,7 +123,7 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
  }
  return fail("'"+line+"' n’est pas reconnu en tant que commande interne ou externe, un programme exécutable ou un fichier de commandes.");
 }
-export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId,onResult}){
+export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId,onResult,animatePing=false}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const form=el("form"),iface=el("select"),input=el("input"),output=el("pre"),consoleRoot=el("div");
  const label=el("label","Interface source ");label.append(iface);
@@ -131,8 +132,17 @@ export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId,onR
  const prompt="C:\\Users\\technicien>";
  output.textContent="Microsoft Windows [version 10.0]\n\n";
  consoleRoot.className="c2win-terminal";form.append(el("span",prompt),input);consoleRoot.append(output,form);root.replaceChildren(label,consoleRoot);
+ const ping=animatePing?createPingAnimator(output):null;
+ let showingPing=false;
+ function resetPing(){
+  if(!showingPing)return;
+  showingPing=false;
+  ping.cancel();
+ }
+ iface.onchange=resetPing;
  let history=[],cursor=0;
  function refresh(){
+  resetPing();
   const previous=iface.value,ports=windowsArpInterfaces(assembly,assetId).filter(p=>p.ipv4.address||p.ipv4.mode==="dhcp");
   const options=ports.map(p=>new Option(p.name+" · "+(p.ipv4.address??"IPv4 non attribuée"),p.id));
   if(ports.length!==1)options.unshift(new Option(ports.length?"Choisir une interface":"Aucune IPv4 attribuée",""));
@@ -145,10 +155,22 @@ export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId,onR
  form.onsubmit=event=>{
   event.preventDefault();const command=input.value.trim();if(!command)return;
   history.push(command);cursor=history.length;
+  resetPing();
   if(command.toLowerCase()==="cls")output.textContent="";
-  else{const portId=iface.value,r=executeWindowsNetworkCommand({assembly,assetId,portId,commandId,command});output.textContent+=prompt+command+"\n"+(r.output?r.output+"\n":"")+"\n";try{onResult?.({command,portId,result:r});}catch{/* Un observateur ne modifie pas le résultat natif. */}}
+  else{
+   const portId=iface.value,r=executeWindowsNetworkCommand({assembly,assetId,portId,commandId,command});
+   const target=ping&&/^ping\s+(\S+)$/i.exec(command)?.[1];
+   const resolved=/^Réponse de (\d+(?:\.\d+){3})/.exec(r.output)?.[1];
+   const address=resolved||target;
+   if(target&&/^\d+(?:\.\d+){3}$/.test(address)&&address.split(".").every(n=>Number(n)<=255)&&portId&&!/^Sélectionner/.test(r.output)){
+    showingPing=true;
+    const scroll=()=>{consoleRoot.scrollTop=consoleRoot.scrollHeight;};
+    ping.run({targetInput:target,targetAddress:address,outcome:r,onProgress:scroll,onComplete:scroll});
+   }else output.textContent+=prompt+command+"\n"+(r.output?r.output+"\n":"")+"\n";
+   try{onResult?.({command,portId,result:r});}catch{/* Un observateur ne modifie pas le résultat natif. */}
+  }
   input.value="";input.focus();consoleRoot.scrollTop=consoleRoot.scrollHeight;
  };
  refresh();const unsubscribe=assembly.subscribe(refresh);
- return {destroy(){unsubscribe();form.onsubmit=null;root.replaceChildren();}};
+ return {destroy(){resetPing();unsubscribe();form.onsubmit=null;root.replaceChildren();}};
 }

@@ -1,7 +1,7 @@
 /* V27 : vues de connexion et montage du bureau natif. Aucun simulateur de bureau. */
 import {mountAssemblyDesktop} from "./assembly-desktop-ui-v1.js";
 const messages={authorization_required:"En attente de l’autorisation de l’utilisateur.",network_unavailable:"Équipement inaccessible par le réseau.",credential_rejected:"Informations d’identification incorrectes.",rds_permission_required:"Compte non habilité au Bureau à distance.",user_session_unavailable:"Session utilisateur indisponible.",session_already_open:"Une session est déjà ouverte.",mode_forbidden:"Mode non autorisé.",domain_controller_unavailable:"Contrôleur de domaine indisponible.",domain_status_unknown:"Disponibilité du domaine inconnue."};
-export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,applications=[],teamviewerUrl=new URL("../vendor/teamviewer-v1/teamviewer.html?embed=1",import.meta.url),mountDesktop=mountAssemblyDesktop}){
+export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,applications=[],listAccounts=false,teamviewerUrl=new URL("../vendor/teamviewer-v1/teamviewer.html?embed=1",import.meta.url),mountDesktop=mountAssemblyDesktop}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const button=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;return b;};
@@ -55,7 +55,7 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   const r=last.authorized&&last.networkAvailable&&last.userSessionAvailable?controller.beginTeamViewer(assetId):null;
   if(r?.status==="ok"){activeGrant=r;attempt=r.attempt;}
   const data={type:"teamviewer:authorization",allowed:!!attempt,partnerId:attempt?r.partnerId:"",password:attempt?r.password:""};
-  if(messageWindow===win)frame.contentWindow.postMessage(data,url.origin);
+  if(typeof messageWindow.postToHostedFrame!=="function")frame.contentWindow.postMessage(data,url.origin);
   else messageWindow.postToHostedFrame(frame,data,url.origin);
   if(last.authorized&&!last.userSessionAvailable)notice.textContent=messages.user_session_unavailable;
   else if(last.authorized&&!last.networkAvailable)notice.textContent=messages.network_unavailable;
@@ -67,6 +67,11 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   account.name="rds-account";password.name="rds-password";password.type="password";password.inputMode="numeric";password.autocomplete="off";password.required=true;
   const label=(text,node)=>{const l=el("label",text);l.append(node);return l;};
   account.append(new Option("Sélectionner un compte",""),...controller.rdsAccounts(assetId).map(a=>new Option((a.kind==="domain"?"Domaine : ":"Local : ")+a.login,a.id)));
+  // In detached views avoid native dropdowns anchored to the original window.
+  if(listAccounts){
+   account.size=Math.max(2,Math.min(6,account.options.length));
+   account.firstElementChild.disabled=true;
+  }
   account.required=true;
   const submit=el("button","Connexion");submit.type="submit";
   form.append(label("Ordinateur",computer),label("Nom d’utilisateur",account),label("Mot de passe fictif",password),submit,button("Annuler",()=>{mode=null;clear();render(controller.observe());}));

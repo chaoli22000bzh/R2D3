@@ -47,6 +47,7 @@ export function floatingView(title,mount,onClose=()=>{}){
   if(!popup)return;
   const old=popup;
   popup=null;
+  window.removeEventListener("message",ready);
   observer.disconnect();
   clearInterval(timer);
   if(root.parentNode!==frame.content)frame.content.append(root);
@@ -55,30 +56,37 @@ export function floatingView(title,mount,onClose=()=>{}){
   if(!closed)frame.show();
   if(closePopup&&!old.closed)old.close();
  }
- function blocked(){
+ function blocked(reason="Fenêtre bloquée"){
   attach();
-  detach.textContent="Fenêtre bloquée · Réessayer";
+  detach.textContent=reason+" · Réessayer";
   detach.focus();
+ }
+ function ready(event){
+  if(!popup||event.origin!==location.origin||event.source!==popup||event.data!=="floating-view-ready")return;
+  try{
+   const doc=popup.document;
+   if(!doc.body?.hasAttribute("data-floating-view"))return;
+   window.removeEventListener("message",ready);
+   clearInterval(timer);
+   present(popup,doc);
+  }catch{blocked("Affichage impossible");}
  }
  function openPopup(){
   if(closed||popup)return;
-  // A real same-origin URL supplies the referrer required by embedded tools.
+  // Open synchronously on the user's gesture. The child signals when it is ready.
   const url=new URL("./floating-view.html",import.meta.url);
   try{
    popup=window.open(url.href,"_blank","popup,width=1200,height=820");
    if(!popup||popup.closed)return blocked();
    minimize.disabled=detach.disabled=true;
-   const child=popup,deadline=Date.now()+10000;
+   detach.textContent="Ouverture…";
+   window.addEventListener("message",ready);
+   const child=popup,deadline=Date.now()+20000;
    timer=setInterval(()=>{
     if(child!==popup)return;
-    try{
-     if(child.closed||Date.now()>deadline)return blocked();
-     const doc=child.document;
-     if(doc.URL!==url.href||!doc.body?.hasAttribute("data-floating-view"))return;
-     clearInterval(timer);
-     present(child,doc);
-    }catch{blocked();}
-   },50);
+    if(child.closed)blocked("Fenêtre fermée");
+    else if(Date.now()>deadline)blocked("Chargement trop long");
+   },300);
   }catch{blocked();}
  }
  function present(child,doc){

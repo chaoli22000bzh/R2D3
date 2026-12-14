@@ -8,7 +8,18 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
  root.classList.add("diagnostic-v29");const layout=el("div"),left=el("section"),right=el("aside"),tabs=el("div"),panels=el("div"),diag=el("section"),chat=el("div"),notice=el("p");
  layout.className="diagnostic-workspace";left.className="diagnostic-technical";right.className="diagnostic-conversation";tabs.className="diagnostic-targets";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Équipements");panels.className="diagnostic-panels";diag.className="diagnostic-deduction";notice.setAttribute("role","status");
  const history=el("details"),historyBody=el("div");history.className="diagnostic-technical-history";
- history.append(el("summary","Historique technique"),historyBody);history.hidden=true;
+ const summary=el("summary","Historique technique"),empty=el("p","Aucun contrôle ni intervention enregistré pour cet équipement.");
+ history.append(summary,empty,historyBody);
+ const controlsById=new Map(queryControls.map(c=>[c.id,c]));
+ function describeValue(value,control){
+  if(typeof value==="boolean"){
+   if(control?.query.type==="network.transportReachability")return value?"Liaison établie entre les deux équipements.":"Liaison indisponible entre les deux équipements.";
+   return value?"Contrôle réussi.":"Contrôle non confirmé.";
+  }
+  const text=typeof value==="string"?value:value?.text??(value==null?"":JSON.stringify(value));
+  // Older exports contain only the native success message, not packet measurements.
+  return text.replace(/^Réponse de (\d+(?:\.\d+){3})\.(?=\n|$)/,"Ping vers $1 réussi · réponse ICMP reçue.");
+ }
  left.setAttribute("aria-label","Environnement technique");
  right.setAttribute("aria-label","Conversation avec le client");
  left.append(tabs,panels,diag,history,notice);
@@ -33,7 +44,7 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
      Promise.resolve(session.recordNative({operationId,assetId,kind:"query",request:control.query,result,actor:{actorId:actor.actorId,provenance:actor.provenance}})).catch(report);
      const entry=session.observe().observations.find(o=>o.operationId===operationId);
      const observation=entry?.result.observation;
-     feedback.textContent=typeof observation==="string"?observation:observation?.text??(observation==null?result.message??result.code??"Contrôle effectué.":JSON.stringify(observation));
+     feedback.textContent=describeValue(observation??result.message??result.code??"Contrôle effectué.",control);
     }catch(error){report(error);}
    };section.append(b);
   }section.append(feedback);host.append(section);
@@ -62,7 +73,9 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
    }
   }
   for(const row of historyBody.children)row.hidden=!!id&&row.dataset.asset!==id;
-  history.hidden=!historyBody.querySelector("section:not([hidden])");
+  empty.hidden=!!historyBody.querySelector("section:not([hidden])");
+  history.hidden=!id&&!empty.hidden;
+  summary.textContent="Historique technique"+(id?" · "+labelForAsset(id):"");
  }
  function renderRemote(rows){
   if(disposed)return;
@@ -71,15 +84,15 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
     const p=registerTarget(row.assetId,row.name),panel=p.panel,host=el("div");
     panel.append(host);
     if(manualAuthorization.includes(row.assetId)){
-     const label=el("label","Autorisation donnée par l’utilisateur fictif "),check=el("input");check.type="checkbox";
+     const label=el("label","TeamViewer · Accord de l’utilisateur simulé"),check=el("input");check.type="checkbox";label.className="diagnostic-consent";
      check.onchange=()=>{const result=controller.setTeamViewerAuthorization(row.assetId,check.checked);if(result.status!=="ok"){check.checked=false;notice.textContent=result.message??result.code;}};
      label.prepend(check);panel.prepend(label);p.manual=check;
     }
-    p.handle=mountAssemblyRemoteAccess({root:host,controller,assetId:row.assetId,commandId,applications:applicationsFor(row.assetId),
+    p.handle=mountAssemblyRemoteAccess({root:host,listAccounts:true,controller,assetId:row.assetId,commandId,applications:applicationsFor(row.assetId),
      mountDesktop:args=>{
       const guarded=diagnosticAssembly({assembly:args.assembly,session,assetId:args.assetId,getContext,onError:report});
       const apps=args.applications.filter(a=>a.id!=="network-command");
-      apps.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:app=>mountAssemblyWindowsNetwork({...app,onResult:event=>recordWindowsResult({session,assetId:args.assetId,...event,context:getContext(),revision:session.getRevision(),onError:report})})});
+      apps.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:app=>mountAssemblyWindowsNetwork({...app,animatePing:true,onResult:event=>recordWindowsResult({session,assetId:args.assetId,...event,context:getContext(),revision:session.getRevision(),onError:report})})});
       const desktopHost=el("div"),extras=el("div");args.root.replaceChildren(desktopHost,extras);
       const desktop=mountAssemblyDesktop({...args,root:desktopHost,assembly:guarded,applications:apps});
       mountControls(extras,args.assetId,guarded);
@@ -88,7 +101,10 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
 
      }});
    }
-   const p=views.get(row.assetId);p.panel.classList.toggle("diagnostic-connected",row.state==="connected");if(p.manual)p.manual.checked=row.authorized;
+   const p=views.get(row.assetId);p.panel.classList.toggle("diagnostic-connected",row.state==="connected");if(p.manual){
+    p.manual.checked=row.authorized;
+    p.manual.parentElement.hidden=row.mode==="local";
+   }
   }
   if(!selected&&rows.length)selected=rows[0].assetId;select(selected);
  }
@@ -104,7 +120,7 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
    for(const entry of s.observations){
     const row=el("section"),title=el("strong",labelForAsset(entry.assetId)+" · "+(entry.kind==="verification"?"Contrôle":"Intervention")),author=el("small",labelForActor(entry.actorId)+(entry.provenance==="simulated"?" (simulé)":""));
     row.dataset.asset=entry.assetId;row.append(title,author);
-    const value=entry.result.observation,output=typeof value==="string"?value:value?.text??(value===undefined?"":typeof value==="boolean"?(value?"Oui":"Non"):JSON.stringify(value));
+    const output=describeValue(entry.result.observation,controlsById.get(entry.id));
     if(output)row.append(el("pre",output));
     historyBody.append(row);
    }

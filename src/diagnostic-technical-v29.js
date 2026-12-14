@@ -50,7 +50,7 @@ export function mountDiagnosticTechnical({registerTarget,assembly,session,target
    else if(target.view==="computer"){
     const detail=detailFor(selected);if(!detail)throw Error("Équipement indisponible.");
     const applications=applicationsFor(selected).filter(a=>a.id!=="network-command");
-    applications.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:args=>mountAssemblyWindowsNetwork({...args,onResult:event=>recordWindowsResult({session,assetId:target.assetId,...event,context:getContext(),onError})})});
+    applications.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:args=>mountAssemblyWindowsNetwork({...args,animatePing:true,onResult:event=>recordWindowsResult({session,assetId:target.assetId,...event,context:getContext(),onError})})});
     handle=mountComputerAdmin({...common,detail,canDesktop:true,identityEnabled:identityFor(selected),applications,
      mountRoles:asset.dnsServerConfig||asset.dhcpServerConfig?targetRoot=>mountAssemblyStandaloneServices({...common,root:targetRoot}):null});
    }
