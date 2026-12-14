@@ -11,7 +11,7 @@ const sources=new Set(["assembly","radio","users","services","windows.command","
 const outcomes=new WeakMap();
 export const traceOperationId=result=>obj(result)?outcomes.get(result):undefined;
 const uid=()=>globalThis.crypto?.randomUUID?.()??("local-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
-const fields=new Set(("id assetId targetId sourceId sourcePortId targetPortId portId fromPortId toPortId cableId end placeId profileId modelId componentId spaceId diskId volumeId partitionId raidId readerId accountId machineId groupId sessionId userId serviceId ticketId scenarioId scenarioVersion name manufacturer model type kind mode medium address ip ipv4 prefix gateway dns mac macAddress peerAddress network mask vlan vlanId pvid nativeVlan allowedVlans tagged untagged enabled active poweredOn automatic bridge role direction status state connected available reachable found success executed changed passed revision code count total processed port ports interfaces addresses records recordType value values ssid band channel width security radius x y floorId planId length capacity size sizeBytes letter format filesystem level raidLevel members disks volumes partitions destination path fileId folderId jobId function operation request result data lease dnsResult rows effects params").split(" "));
+const fields=new Set(("id assetId targetId sourceId sourcePortId targetPortId portId fromPortId toPortId cableId end placeId profileId modelId componentId spaceId diskId volumeId partitionId raidId readerId accountId machineId groupId sessionId userId serviceId ticketId scenarioId scenarioVersion name manufacturer model type kind mode medium address ip ipv4 prefix gateway dns mac macAddress peerAddress network mask vlan vlanId pvid nativeVlan allowedVlans tagged untagged enabled active poweredOn automatic bridge role direction status state connected available reachable found success executed changed passed revision code count total processed port ports interfaces addresses records recordType value values ssid band channel width security radius x y floorId planId length capacity size sizeBytes letter format filesystem level raidLevel members disks volumes partitions destination path fileId folderId jobId function operation request result data lease dnsResult rows effects params configuration config field supportLevel assetIds accountRefs serviceIds radioTransitions transitions buildingId z floors apId bssid rssi quality subnet start endAddress protocol record source destinationId oldValue newValue").split(" "));
 const sensitive=/password|passwd|secret|credential|token|authorization|partnerid|pincode|passphrase|pin\b|privatekey|pre.shared.key|psk/i;
 // Liste positive : pas de texte libre de message, de mot de passe, de formulaire
 // ni de dump intégral d'un objet métier. Les textes D3/ChatCore restent à leur source.
@@ -21,7 +21,8 @@ function safe(value,depth=0){
  if(typeof value==="string")return value.slice(0,512);
  if(Array.isArray(value))return value.slice(0,2048).map(x=>safe(x,depth+1)??null);
  if(!obj(value))return undefined;
- return Object.fromEntries(Object.entries(value).filter(([k])=>fields.has(k)&&!sensitive.test(k)).map(([k,v])=>[k,safe(v,depth+1)]).filter(([,v])=>v!==undefined));
+ const privateValue=typeof value.field==="string"&&sensitive.test(value.field)||typeof value.type==="string"&&sensitive.test(value.type);
+ return Object.fromEntries(Object.entries(value).filter(([k])=>fields.has(k)&&!sensitive.test(k)&&!(privateValue&&["value","oldValue","newValue"].includes(k))).map(([k,v])=>[k,safe(v,depth+1)]).filter(([,v])=>v!==undefined));
 }
 export function traceWindowsCommand(command){
  const line=String(command??"").trim().toLowerCase().replace(/\s+/g," ");
@@ -31,12 +32,19 @@ export function traceWindowsCommand(command){
 }
 function cleanRequest(spec){
  const request=safe(spec.request)??{};
+ if(spec.source==="assembly"&&/^(?:identity\.command|outlook\.|mail\.|cloud\.|scan\.(?:smb|smtp)\.)/.test(spec.action)){
+  // Les formulaires d'authentification et leurs réponses ne sont pas
+  // copiés. Conserver des références et le type d'opération seulement.
+  const p=spec.request?.params??{},q=p.request??{};
+  return safe({params:{operation:p.operation,sessionId:p.sessionId,portId:p.portId,accountId:p.accountId,request:{type:q.type,actorSessionId:q.actorSessionId,params:{machineId:q.params?.machineId,accountId:q.params?.accountId,groupId:q.params?.groupId}}}})??{};
+ }
  if(spec.source==="windows.command")request.command=traceWindowsCommand(spec.request?.command);
  if(spec.source==="scanner.ip"&&typeof spec.request?.range==="string"&&/^[0-9./ -]{1,64}$/.test(spec.request.range))request.range=spec.request.range;
  return request;
 }
 function cleanOutcome(spec,result,status){
- const v=safe(result)??{};
+ let v=safe(result)??{};
+ if(spec.source==="assembly"&&/^(?:identity\.command|outlook\.|mail\.|cloud\.|scan\.(?:smb|smtp)\.)/.test(spec.action))v=safe({status:result?.status,code:result?.code,changed:result?.changed,revision:result?.revision,result:{success:result?.result?.success,code:result?.result?.code}})??{};
  const state=status??(result===false?"refusee":result?.status==="rejected"?"refusee":result?.status==="unavailable"?"impossible":result?.cancelled||result?.stale?"annulee":result?.success===false||result?.result?.success===false||result?.status==="error"?"echouee":"reussie");
  if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)!=="commande_non_reconnue"&&typeof result?.output==="string")v.output=result.output.slice(0,65536);
  if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)==="commande_non_reconnue")v.code="unknown_command";
@@ -78,16 +86,16 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
   return result;
  }
  const duplicate=()=>({status:"rejected",code:"duplicate_command",message:"Commande déjà enregistrée."});
- const stale=()=>({status:"rejected",code:"trace_context_obsolete",message:"Contexte de travail obsolète."});
+ const stale=()=>({status:"rejected",success:false,code:"trace_context_obsolete",message:"Contexte de travail obsolète.",output:"Contexte de travail obsolète."});
  function start(spec){
   if(disposed)throw Error("Contexte de trace détruit.");
   if(!sources.has(spec.source)||!str(spec.action))throw Error("Action de trace invalide.");
   const operationId=spec.operationId??("trace:"+identity+":"+(sequence+1));
   if(!str(operationId)||ids.has(operationId))return null;
-  const e={sequence:++sequence,operationId,source:spec.source,action:spec.action,context:context(spec),
-   at:String(clock()),revisionBefore:getRevision(),targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),effects:[]};
+  const e={sequence:sequence+1,operationId,source:spec.source,action:spec.action,context:context(spec),
+   at:String(clock()),revisionBefore:spec.revisionBefore??getRevision(),targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),effects:[]};
   if(!rev(e.revisionBefore)||!str(e.at))throw Error("Révision de trace invalide.");
-  ids.add(operationId);entries.push(e);pending.add(e);
+  sequence=e.sequence;ids.add(operationId);entries.push(e);pending.add(e);
   let done=false;
   const stillValid=()=>!disposed&&(!spec.guardActor||getContext().actorId===e.context.actorId);
   function finish(result,{status,ref}={}){
@@ -106,16 +114,17 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
   // Le wrapper d'une façade et celui de l'hôte peuvent voir la même mutation.
   // Une seule intention ; les autres commandes natives sont des effets corrélés.
   if(active){
-   if(spec.operationId&&spec.operationId===active.operationId)return fn();
+   if(spec.operationId&&(spec.operationId===active.operationId||active.effects.some(f=>f.operationId===spec.operationId)))return fn();
    const parent=active;
-   const effect={source:spec.source,action:spec.action,targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),...(str(spec.operationId)?{operationId:spec.operationId}:{})};
-   try{const r=fn();effect.outcome=cleanOutcome(spec,r,options.status);parent.effects.push(effect);return r;}
-   catch(error){effect.outcome={status:"echouee",result:{code:"exception"}};parent.effects.push(effect);throw error;}
+   const effect={source:spec.source,action:spec.action,provenance:spec.provenance??"system",targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),...(str(spec.operationId)?{operationId:spec.operationId}:{})};
+   parent.effects.push(effect);
+   try{const r=fn();effect.outcome=cleanOutcome(spec,r,typeof options.status==="function"?options.status(r):options.status);if(obj(r))outcomes.set(r,effect.operationId??parent.operationId);return r;}
+   catch(error){effect.outcome={status:options.errorStatus??"echouee",result:{code:"exception"}};throw error;}
   }
   const op=start(spec);if(!op)return duplicate();
   const finish=r=>op.finish(r,{status:typeof options.status==="function"?options.status(r):options.status,ref:options.ref?.(r)});
-  try{const r=op.within(fn);if(r&&typeof r.then==="function")return r.then(finish,error=>{op.finish({code:"exception"},{status:"echouee"});throw error;});return finish(r);}
-  catch(error){op.finish({code:"exception"},{status:"echouee"});throw error;}
+  try{const r=op.within(fn);if(r&&typeof r.then==="function")return r.then(finish,error=>{op.finish({code:"exception"},{status:options.errorStatus??"echouee"});throw error;});return finish(r);}
+  catch(error){op.finish({code:"exception"},{status:options.errorStatus??"echouee"});throw error;}
  }
  function reference(spec,ref){
   if(disposed)return false;
