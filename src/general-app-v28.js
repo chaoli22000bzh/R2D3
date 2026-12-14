@@ -27,6 +27,9 @@ import {mountAssemblyNetwork} from "./assembly-network-ui-v1.js";
 import {mountComputerAdmin} from "./assembly-computer-admin-v27.js";
 import {computerEnvironment} from "./parc-core-v1.js";
 import {mountGeneralRemoteAccess} from "./general-remote-access-ui-v27.js";
+import {createAssemblyRemoteAccess} from "./assembly-remote-access-v1.js";
+import {mountDiagnosticWorkspace} from "./diagnostic-ui-v29.js";
+import {mountDiagnosticTechnical} from "./diagnostic-technical-v29.js";
 import {mountAssemblyOutlook} from "./assembly-outlook-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "./assembly-identity-admin-ui-v1.js";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
@@ -132,10 +135,10 @@ async function start(mode,raw,stillAllowed=()=>true){
   getContext:()=>({actorId,provenance:"student",identitySessionId:windows?.id??null}),
   ...hostOptions
  });
- if(raw?.format==="r2d3-functional-state")bank.restore(raw);
+ try{if(raw?.format==="r2d3-functional-state")bank.restore(raw);}catch(error){bank.diagnostic.destroy();throw error;}
  // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
  for(const session of sessions){const r=bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});if(r.status!=="applied")throw Error(r.message??r.code);}
- const {assembly,users,tickets,adapters,permits} = bank;
+ const {assembly,users,tickets,adapters,permits,diagnostic} = bank;
  const exportPark=()=>demo?bank.exportState():exportAutonomousPark(bank,scenario);
  const initialPark=demo?null:exportPark();
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
@@ -147,12 +150,13 @@ async function start(mode,raw,stillAllowed=()=>true){
   ...(definitions.cloud?.sources.some(m=>m.assetId===id)?[{id:"cloud",label:"Cloud",icon:"network",mount:args=>mountAssemblyCloudView({...args,mountIdentityLogin,fixedAssetId:id})}]:[])
  ];};
  const remoteCan=({action,assetId,type,command})=>canOperate(actorId)&&permits("remote."+action,assetId)&&(!type||permits(type,command?.targetId??assetId));
- let view, userToOpen, activeUser, ticketNavigation;
+ let view, userToOpen, activeUser, ticketNavigation,diagnosticNavigation,diagnosticKey,diagnosticAccess;
  windows=createAgdlpSessions(assembly,permits);
  const root=previousRoot.cloneNode(false);
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
+  if(name==="Diagnostic")return diagnostic.list().length>0||!!diagnosticNavigation&&diagnostic.list({ticketId:diagnosticNavigation.ticketId}).length>0||!!diagnosticKey&&diagnostic.can(diagnosticKey);
   if (["Lieux","Bibliothèque de profils","Types de garantie","Câblage","Services réseau","Stockage","Messagerie","Cloud"].includes(name)) return canOperate(actorId);
   if(name==="Accès aux équipements")return !!bank.serviceDefinitions().identity&&canOperate(actorId);
   if(name==="Configuration des services")return permits("services.configure",null)&&!!scenario.storage;
@@ -214,7 +218,92 @@ async function start(mode,raw,stillAllowed=()=>true){
   root.append(section);
   return {destroy:()=>section.remove()};
  }
+ // Le diagnostic est un espace hôte optionnel. Le parc vide ne reçoit ni
+ // scénario ni ticket, et aucune navigation de diagnostic n'est imposée.
+ const identityFor=id=>!!bank.serviceDefinitions().identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
+ const sameDiagnostic=(a,b)=>a?.scenarioId===b?.scenarioId&&a?.scenarioVersion===b?.scenarioVersion&&a?.ticketId===b?.ticketId;
+ function disposeDiagnosticAccess(){
+  const previous=diagnosticAccess;if(!previous)return;
+  diagnosticAccess=null;
+  try{previous.session.unbindRemote(previous.controller);}finally{previous.controller.destroy();}
+ }
+ function controllerFor(key,session,descriptor){
+  if(diagnosticAccess&&(!sameDiagnostic(diagnosticAccess.key,key)||diagnosticAccess.actorId!==actorId||diagnosticAccess.session!==session))disposeDiagnosticAccess();
+  if(!descriptor?.access||!diagnostic.can(key,"access")){disposeDiagnosticAccess();return null;}
+  if(diagnosticAccess)return diagnosticAccess.controller;
+  const {source,targets}=descriptor.access,activeActor=actorId;
+  // Conserver les références historiques d'équipements retirés dans le TP,
+  // sans fabriquer de cible ni faire échouer le reste du dialogue.
+  const availableTargets=targets.filter(t=>assembly.query({type:"asset.get",targetId:t.assetId}).asset&&identityFor(t.assetId)&&diagnostic.can(key,"access",t.assetId));
+  if(!availableTargets.length)return null;
+  const controller=createAssemblyRemoteAccess({assembly,commandId,source,targets:availableTargets,can:request=>{
+   const t=availableTargets.find(x=>x.assetId===request.assetId);
+   if(!t||actorId!==activeActor||!diagnostic.can(key,"access",request.assetId)||!remoteCan(request))return false;
+   if(request.type&&Array.isArray(t.allowedCommands)&&!t.allowedCommands.includes(request.type))return false;
+   if(request.action==="physical"&&t.allowPhysical===false||request.action==="restart"&&t.allowRestart===false||request.action==="userIntervention"&&t.allowUserIntervention===false)return false;
+   return true;
+  }});
+  diagnosticAccess={key,session,controller,actorId:activeActor};
+  return controller;
+ }
+ async function openTicketDiagnostic(ticketId){
+  if(!diagnostic.list({ticketId}).length)return false;
+  diagnosticNavigation={ticketId};
+  if(!await view.select("Diagnostic")){diagnosticNavigation=null;return false;}
+  return true;
+ }
+ function mountDiagnosticPage({root}){
+  const navigation=diagnosticNavigation;diagnosticNavigation=null;
+  const ticketId=navigation?.ticketId??null,choices=diagnostic.list({ticketId});
+  const header=element("div"),surface=element("div"),notice=element("p");
+  notice.setAttribute("role","status");header.className="parc-toolbar";
+  if(ticketId!==null)header.append(button("Retour au ticket",async()=>{
+   ticketNavigation={initialTicketId:ticketId};
+   if(!await view.select("Tickets"))ticketNavigation=null;
+  }));
+  root.append(header,surface,notice);let handle,disposed=false;
+  function show(key){
+   if(disposed)return;handle?.destroy();handle=null;notice.textContent="";
+   try{
+    if(!diagnostic.can(key))throw Error("Diagnostic non autorisé.");
+    const session=diagnostic.open(key),descriptor=diagnostic.describe(key)??{};
+    diagnosticKey=key;
+    let controller=null;
+    try{controller=controllerFor(key,session,descriptor);}
+    catch(e){disposeDiagnosticAccess();notice.textContent=e.message;}
+    if(descriptor.access&&!controller&&diagnostic.can(key,"access"))notice.textContent=notice.textContent||"Équipement distant indisponible.";
+    const targets=descriptor.technicalTargets??[];
+    handle=mountDiagnosticWorkspace({root:surface,session,controller,commandId,applicationsFor,getContext:bank.context,
+     manualAuthorization:descriptor.access?.manualAuthorization??[],queryControls:descriptor.queryControls??[],
+     canObserve:id=>diagnostic.can(key,"observation",id),
+     onError:e=>{notice.textContent=e.message??String(e);},
+     mountTechnical:targets.length?args=>mountDiagnosticTechnical({...args,assembly,targets,commandId,getContext:bank.context,applicationsFor,identityFor,detailFor:id=>parc.detail(id),mountIdentityLogin,
+      can:(id,command)=>{
+       const t=targets.find(x=>x.assetId===id);
+       return !!t&&diagnostic.can(key,"access",id)&&canOperate(actorId)&&(!command||permits(command.type,command.targetId)&&(!Array.isArray(t.allowedCommands)||t.allowedCommands.includes(command.type)));
+      },onError:e=>{notice.textContent=e.message??String(e);}}):null,
+     mountLocalTechnical:({root,assembly:scoped,assetId})=>{
+      const t=descriptor.access?.targets.find(x=>x.assetId===assetId);
+      if(!t||t.allowPhysical===false||!remoteCan({action:"physical",assetId}))return null;
+      const details=element("details"),panel=element("div");details.append(element("summary","Câblage"),panel);root.append(details);
+      let cabling;details.ontoggle=()=>{if(details.open&&!cabling)cabling=mountAssemblyCabling({root:panel,assembly:scoped,commandId,canInfrastructure:()=>false});};
+      return {destroy(){cabling?.destroy();details.remove();}};
+     }
+    });
+    breadcrumb({section:"Assistance",page:"Diagnostic",asset:ticketId!==null?"Ticket "+ticketId:key.label});
+   }catch(e){notice.textContent=e.message;surface.replaceChildren();}
+  }
+  if(!choices.length){surface.append(element("p","Aucun diagnostic prévu dans ce contexte."));}
+  else if(choices.length===1)show(choices[0]);
+  else{
+   const chooser=element("select");chooser.setAttribute("aria-label","Choisir un diagnostic");
+   chooser.add(new Option("Choisir un diagnostic",""));choices.forEach((k,i)=>chooser.add(new Option(k.label,String(i))));
+   chooser.onchange=()=>{if(chooser.value!=="")show(choices[Number(chooser.value)]);};header.append(chooser);
+  }
+  return {destroy(){disposed=true;handle?.destroy();diagnosticKey=null;root.replaceChildren();}};
+ }
  const views = {
+  "Diagnostic":mountDiagnosticPage,
   "Techniciens":({root})=>mountD3Technicians(root,{core:tickets,
    onAssigned:async id=>{ticketNavigation={initialAssigneeId:id};if(!await view.select("Tickets"))ticketNavigation=null;},
    onCurrent:async id=>{ticketNavigation={initialTicketId:id};if(!await view.select("Tickets"))ticketNavigation=null;}
@@ -223,6 +312,7 @@ async function start(mode,raw,stillAllowed=()=>true){
    const navigation=ticketNavigation??{};ticketNavigation=null;
    return mountD3(root,{core:tickets,adapters,...d3,...navigation,getContext:bank.context,mountEditor:mountC2Editor,
     canAct:(action,payload)=>permits("d3."+action,payload),
+    canOpenDiagnostic:id=>diagnostic.list({ticketId:id}).length>0,onOpenDiagnostic:openTicketDiagnostic,
     onNavigate:name=>breadcrumb({section:"Assistance",page:"Tickets",asset:name})});
   },
   "Utilisateurs":({root})=>{
@@ -307,15 +397,24 @@ async function start(mode,raw,stillAllowed=()=>true){
   }));
   role.value=actorId;
  }
+ function refreshDiagnosticContext(){
+  diagnostic.refreshContext();
+  if(diagnosticAccess&&(diagnosticAccess.actorId!==actorId||!diagnostic.can(diagnosticAccess.key,"access")))disposeDiagnosticAccess();
+  if(diagnosticKey&&!diagnostic.can(diagnosticKey)){
+   const id=diagnosticKey.ticketId;
+   queueMicrotask(()=>{if(diagnosticKey&&!diagnostic.can(diagnosticKey)){ticketNavigation=id==null?null:{initialTicketId:id};view?.select(id==null?"Parc":"Tickets");}});
+  }
+ }
  const unsubscribeActor=tickets.subscribe(()=>{
   if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){windows.clear();actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
-  refreshActor();
+  refreshDiagnosticContext();refreshActor();
  });
+ const unsubscribeDiagnosticRestore=assembly.subscribe(e=>{if(e.type==="convergence.restore")disposeDiagnosticAccess();});
  function mount(initial="Parc") {
   view?.destroy();
   refreshActor();
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().identity?["Accès aux équipements"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
+   root,parc,views,initial,available,onNavigate:breadcrumb,extraAssistance:diagnostic.list().length?["Diagnostic"]:[],extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().identity?["Accès aux équipements"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
@@ -366,19 +465,20 @@ async function start(mode,raw,stillAllowed=()=>true){
   });
  }
  // Construire la première vue avant de retirer le parc courant.
- if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();return;}
- try{mount();}catch(error){windows.destroy();unsubscribeActor();active?.refreshActor();throw error;}
+ if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();diagnostic.destroy();return;}
+ try{mount();}catch(error){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();diagnostic.destroy();active?.refreshActor();throw error;}
  active?.destroy();
  previousRoot.replaceWith(root);
- active={refreshActor,destroy(){windows.destroy();unsubscribeActor();view?.destroy();}};
+ active={refreshActor,destroy(){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();view?.destroy();disposeDiagnosticAccess();diagnostic.destroy();}};
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
  role.onchange=async()=>{
   const next=role.value;
   if(!actorIds(tickets).includes(next)||!tickets.getActor(next)?.active){role.value=actorId;return;}
-  const initial=root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
+  const initial=diagnosticKey?.ticketId!=null?"Tickets":root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
   if (!await view.select(initial)) {role.value=actorId;return;}
-  if(actorId!==next)windows.clear();
+  if(actorId!==next){windows.clear();disposeDiagnosticAccess();}
   actorId=next;
+  refreshDiagnosticContext();
   mount(available(initial)?initial:"Parc");
  };
  get("startup-status").hidden=true;
