@@ -17,10 +17,12 @@ on:
         description: Chemin du banc candidat compatible import BK (sans paramètre)
         required: true
         type: string
+        default: recette-convergence-generale-v27/
       product_path:
         description: Entrée autonome du produit candidat (répertoire ou fichier HTML)
         required: true
         type: string
+        default: index.html
       approved:
         description: Commit figé et autorisation explicite du coordinateur
         required: true
@@ -360,8 +362,41 @@ jobs:
           path: ${{ runner.temp }}/bk-ui
           if-no-files-found: warn
 
+  conformite:
+    name: Conformité V28 / C01-C03 et V01-V05
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Préparer les témoins indépendants
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = "${{ inputs.candidate_sha }}"
+          test ! -e candidate/tests/conformite-v28-independent.test.mjs
+          cp suite/tests/conformite-v28-independent.test.mjs candidate/tests/
+          node --check candidate/tests/conformite-v28-independent.test.mjs
+      - name: C01 C02 C03 et V04, tests du candidat
+        working-directory: candidate
+        run: node --test tests/profiles-v28.test.mjs tests/hosted-v28.test.mjs
+      - name: V01 V02 V03 V05, témoins supplémentaires
+        if: always()
+        working-directory: candidate
+        run: node --test tests/conformite-v28-independent.test.mjs
+
   product-entry:
-    name: Entrée autonome sans parc pédagogique par défaut
+    name: Produit autonome / V06 / import JSON direct
     needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -379,29 +414,76 @@ jobs:
           python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/product-http.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/ > /dev/null && exit 0; sleep 1; done
           exit 1
-      - name: Exporter depuis l'entrée réelle sans réinitialiser
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49158569006
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: R2-10-BurgerKing
+          path: ${{ runner.temp }}/bk-accepted
+      - name: Vérifier les sauvegardes sources
+        run: |
+          cd "$RUNNER_TEMP/bk-accepted"
+          printf '%s\n' '10951942bf3d322829232dc99be893f76ad4e678c53bf881be2c1d2266b27a77  R2-10-BurgerKing-Avant.json' 'f705d481096fce61f2576818ae2844e37121550e289aaf1d1ebeca01edfb007b  R2-10-BurgerKing-Apres.json' | sha256sum --check
+      - name: Export vide, import direct des deux parcs et deux cycles de sauvegarde
         env:
           PRODUCT_PATH: ${{ inputs.product_path }}
         run: |
           node --input-type=module <<'JS'
           import assert from "node:assert/strict";
           import {readFile} from "node:fs/promises";
+          import {join} from "node:path";
           import {chromium} from "playwright";
           const browser=await chromium.launch();
+          const sourceDir=join(process.env.RUNNER_TEMP,"bk-accepted");
+          const reg=s=>(s.assembly??s).modules.registry;
+          const assets=s=>reg(s).assets.map(a=>[a.id,a.name]).sort((a,b)=>a[0].localeCompare(b[0]));
           try {
             for (const colorScheme of ["light","dark"]) for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
               const page=await browser.newPage({colorScheme,viewport,acceptDownloads:true});
               const errors=[];
               page.on("pageerror",e=>errors.push(e.message));
-              assert.equal((await page.goto("http://127.0.0.1:3000/"+process.env.PRODUCT_PATH)).status(),200);
-              const link=page.getByRole("link",{name:"Ouvrir R2D3 autonome",exact:true});
-              if (await link.count()===1) await link.click();
-              await page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Sauvegardes",exact:true}).click();
-              const download=page.waitForEvent("download");
-              await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();
-              const state=JSON.parse(await readFile(await (await download).path(),"utf8"));
-              assert.equal(state.format,"r2d3-functional-state");
-              assert.deepEqual(state.assembly.modules.registry.assets,[],"Le produit charge des matériels par défaut");
+              const base="http://127.0.0.1:3000/"+process.env.PRODUCT_PATH;
+              const nav=()=>page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Sauvegardes",exact:true}).click();
+              const save=async()=>{
+                await nav();
+                const download=page.waitForEvent("download");
+                await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();
+                return JSON.parse(await readFile(await (await download).path(),"utf8"));
+              };
+              const restore=async(name,buffer,expectedName)=>{
+                await nav();
+                await page.locator('input[type="file"]').setInputFiles({name,mimeType:"application/json",buffer});
+                const dialog=page.getByRole("dialog");
+                await dialog.getByRole("button",{name:"Restaurer",exact:true}).click();
+                await dialog.waitFor({state:"detached"});
+                await page.getByRole("link",{name:expectedName,exact:true}).waitFor();
+              };
+              for(const suffix of ["","?parc=burger-king"]){
+                assert.equal((await page.goto(base+suffix)).status(),200);
+                const state=await save();
+                assert.equal(state.format,"r2d3-functional-state");
+                assert.deepEqual(reg(state).assets,[],"Matériels préchargés");
+                assert.deepEqual(state.users.users,[],"Utilisateurs préchargés");
+                assert.deepEqual(state.users.services,[],"Services Users préchargés");
+                assert.deepEqual(state.d3.tickets,[],"Tickets préchargés");
+                assert.equal(await page.getByRole("button",{name:"Parc Burger King",exact:true}).count(),0);
+                assert.equal(await page.getByRole("button",{name:"Parc de référence",exact:true}).count(),0);
+              }
+              for(const [which,count,mode] of [["Avant",19,"router"],["Apres",24,"bridge"]]){
+                const name="R2-10-BurgerKing-"+which+".json";
+                const bytes=await readFile(join(sourceDir,name));
+                const reference=JSON.parse(bytes);
+                await restore(name,bytes,"BK-PC-Dirigeant");
+                const actual=await save();
+                assert.equal(reg(actual).assets.length,count);
+                assert.deepEqual(assets(actual),assets(reference),"Identités et noms importés");
+                const boxes=reg(actual).assets.filter(a=>a.boxConfig);
+                assert.equal(boxes.length,3);
+                for(const box of boxes)assert.equal(box.boxConfig.mode,reg(reference).assets.find(a=>a.id===box.id).boxConfig.mode);
+                await restore("cycle-v28.json",Buffer.from(JSON.stringify(actual)),"BK-PC-Dirigeant");
+                assert.deepEqual(await save(),actual,"Réexport après cycle V28");
+                console.log("PASS import produit",which,colorScheme,viewport.width);
+              }
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Débordement global");
               assert.deepEqual(errors,[]);
               await page.close();
