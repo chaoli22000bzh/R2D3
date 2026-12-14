@@ -107,7 +107,7 @@ export class UI{
   const f=d.locator('form[data-print-form="submit"]').filter({visible:true});
   await setFields(f,{document:doc,pages:1,printMode:"mono"});await button(f,"Envoyer au port 9100").click();
   const row=d.locator("tr").filter({hasText:doc});
-  if(!success){const feedback=d.locator('.r2-print-feedback[data-ok="false"]:visible');await visibleOne(feedback,"Refus natif de l’impression sans VPN");assert.match(await feedback.innerText(),/\S/,"Motif de refus absent");assert.equal(await row.count(),0,"Impression interdite acceptée");await this.close(d);return;}
+  if(!success){const feedback=d.locator('.r2-print-feedback[data-ok="false"]:visible');await visibleOne(feedback,"Refus natif de l’impression sans VPN");assert.match(await feedback.innerText(),/inaccessible|échoue|non confirmée|impossible|non joignable|non atteignable|route|trajet|réseau|IPv4|VPN|communication|destination/i,"Motif réseau du refus attendu");assert.equal(await row.count(),0,"Impression interdite acceptée");await this.close(d);return;}
   await d.locator('.r2-print-feedback[data-ok="true"]:visible').waitFor();await row.waitFor();for(let i=0;i<2;i++)await button(d,"Traiter l’étape suivante").click();
   assert.match(await row.innerText(),/Imprimé/i);await this.close(d);
  }
