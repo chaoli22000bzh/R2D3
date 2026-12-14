@@ -1,7 +1,7 @@
 /* Administration des services autonomes : formulaires d'adaptation des
  * commandes natives. Les consoles routeur et switch L3 restent historiques. */
 import {confirmC2} from "./c2-modal-v1.js";
-export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId}){
+export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId,role=null}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const field=(title,value,type="text")=>{const label=el("label",title+" "),n=el("input");n.type=type;n.value=value??"";label.append(n);return {label,n};};
  const button=(title,fn)=>{const n=el("button",title);n.type="button";n.onclick=fn;return n;};
@@ -11,7 +11,7 @@ export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId
  const tokens=s=>s.split(/[,;\s]+/).filter(Boolean);
  function render(){
   const a=asset();body.replaceChildren();if(!a)return;
-  if(a.dhcpServerConfig&&!a.routerConfig&&!a.routingConfig){
+  if((!role||role==="dhcp")&&a.dhcpServerConfig&&!a.routerConfig&&!a.routingConfig){
    const config=a.dhcpServerConfig;body.append(el("h3","Serveur DHCP"),button(config.enabled?"Arrêter":"Démarrer",()=>act("network.dhcp.configure",{...config,enabled:!config.enabled})));
    function editor(pool){
     const row=el("div");row.className="park-fields";
@@ -30,7 +30,7 @@ export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId
    }
    for(const pool of config.pools)editor(pool);editor(null);
   }
-  if(a.dnsServerConfig){
+  if((!role||role==="dns")&&a.dnsServerConfig){
    const config=a.dnsServerConfig;body.append(el("h3","Serveur DNS"),button(config.enabled?"Arrêter":"Démarrer",()=>act("network.dns.configure",{...config,enabled:!config.enabled})));
    for(const [zi,zone] of config.zones.entries()){
     const section=el("section");section.className="parc-block";section.append(el("h4",zone.domain));

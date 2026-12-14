@@ -262,12 +262,8 @@ async function start(mode="reference",raw){
    administration:{
     available:({asset:a})=>!!(scenario.storage&&permits("services.configure",a.id)&&a.values?.type_ordinateur==="Serveur"||a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera||a.dnsServerConfig||a.dhcpServerConfig),
     mount:({root,id,detail})=>{
-     if(scenario.storage&&permits("services.configure",id)&&detail.asset.values?.type_ordinateur==="Serveur"){
-      const serviceRoot=element("div"),nativeRoot=element("div");root.append(nativeRoot,serviceRoot);
-      const native=detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig?mountAssemblyStandaloneServices({...options(nativeRoot),assetId:id}):null;
-      const services=mountApplicationServiceAdmin({...options(serviceRoot),bank,assetId:id,canConfigure:()=>permits("services.configure",id)});
-      return {destroy(){native?.destroy();services.destroy();root.replaceChildren();}};
-     }
+     if(scenario.storage&&permits("services.configure",id)&&(detail.asset.values?.type_ordinateur==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(detail.profile?.name)))
+      return mountApplicationServiceAdmin({...options(root),bank,assetId:id,canConfigure:()=>permits("services.configure",id)});
      if(detail.asset.netCamera)return mountAssemblyNetCam({...options(root),assetId:id});
      if(!detail.asset.routerConfig&&!detail.asset.vlanConfig&&(detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig))return mountAssemblyStandaloneServices({...options(root),assetId:id});
      const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;

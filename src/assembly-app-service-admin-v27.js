@@ -3,10 +3,31 @@
  * Les opérations sont exécutées par l'hôte fonctionnel, jamais par un moteur local.
  */
 import {confirmC2} from "./c2-modal-v1.js";
-export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConfigure}){
+import {mountAssemblyStandaloneServices} from "./assembly-standalone-services-ui-v1.js";
+// La présence des rôles est projetée depuis les configurations natives, sans état parallèle.
+export function serverRoles({assembly,bank,assetId}){
+ const a=assembly.query({type:"asset.get",targetId:assetId}).asset;
+ if(!a)return [];
+ const defs=bank.serviceDefinitions(),identity=defs.identity?.machines?.find(m=>m.assetId===assetId&&m.kind==="server");
+ const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
+ const network=assembly.query({type:"network.snapshot"}).state?.objectsById??{};
+ const interfaces=assembly.query({type:"network.projection"}).mapping.filter(m=>m.assetId===assetId);
+ const configured=service=>interfaces.some(m=>Object.hasOwn(network[m.objectId]?.config?.applicationServices??{},service));
+ return [
+  {id:"dhcp",title:"Serveur DHCP",installed:!!a.dhcpServerConfig,installable:false},
+  {id:"dns",title:"Serveur DNS",installed:!!a.dnsServerConfig,installable:false},
+  {id:"http",title:"Serveur HTTP",installed:configured("http"),installable:true},
+  {id:"identity",title:"Identity Access",installed:!!identity,installable:true},
+  {id:"ad-ds",title:"Services de domaine AD DS",installed:!!domain?.controllerAssetIds?.includes(assetId)||configured("ad-ds"),installable:!!identity},
+  {id:"smb",title:"Service de fichiers SMB",installed:configured("smb"),installable:!!identity},
+  {id:"mail",title:"Serveur de messagerie",installed:!!defs.mail?.servers?.some(s=>s.assetId===assetId),installable:true},
+  {id:"cloud",title:"Service Cloud (HTTPS)",installed:!!defs.cloud?.services?.some(s=>s.assetId===assetId),installable:true}
+ ];
+}
+export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConfigure,commandId}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const container=el("div"),notice=el("p");container.className="app-service-admin";notice.setAttribute("role","status");root.replaceChildren(container,notice);
- let disposed=false,pending=false,activeDomain="",selectedCloudAccount="";
+ let disposed=false,pending=false,activeDomain="",selectedCloudAccount="",activeRole=null,nativeHandle=null;
  const field=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
  const input=(value="",type="text")=>{const n=el("input");n.value=value;n.type=type;n.required=true;n.autocomplete="off";return n;};
  const select=(pairs,value)=>{const n=el("select");n.required=true;for(const [v,t] of pairs)n.add(new Option(t,v));if(pairs.some(([v])=>v===value))n.value=value;return n;};
@@ -41,25 +62,59 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   row.append(el("strong",label),el("span",state),button("Démarrer",()=>execute({...operation,service,enabled:true},port.value)),button("Arrêter",()=>execute({...operation,service,enabled:false},port.value)));section.append(row);
  }
  function render(){
-  if(disposed)return;container.replaceChildren();
+  if(disposed)return;nativeHandle?.destroy();nativeHandle=null;container.replaceChildren();
   if(!canConfigure()){container.append(el("p","Configuration réservée à l’administrateur."));return;}
   const defs=bank.serviceDefinitions(),identity=defs.identity?.machines.find(m=>m.assetId===assetId),mail=defs.mail?.servers.find(s=>s.assetId===assetId),cloud=defs.cloud?.services.find(s=>s.assetId===assetId);
+  const roles=serverRoles({assembly,bank,assetId});
+  for(const installed of [true,false]){
+   const list=section(installed?"Rôles installés":"Rôles disponibles"),entries=roles.filter(r=>r.installed===installed);
+   if(!entries.length)list.append(el("p","Aucun rôle."));
+   for(const role of entries){
+    const row=el("div");row.className="park-fields";row.dataset.serverRole=role.id;row.dataset.installed=String(installed);
+    const open=button((installed?"Administrer ":"Installer ")+role.title,()=>{activeRole=role.id;render();});
+    open.disabled=!installed&&!role.installable;open.setAttribute("aria-expanded",String(activeRole===role.id));
+    row.append(el("strong",role.title),open);
+    if(open.disabled)row.append(el("small",["dns","dhcp"].includes(role.id)?"Installation sur serveur générique non raccordée au registre natif.":"Raccorder Identity Access au préalable."));
+    list.append(row);
+   }
+  }
+  const role=roles.find(r=>r.id===activeRole);
+  if(!role||!role.installed&&!role.installable)return;
+  container.append(button("Fermer le rôle",()=>{activeRole=null;render();}));
+  if(["dns","dhcp"].includes(role.id)){
+   const nativeRoot=el("div");container.append(nativeRoot);
+   nativeHandle=mountAssemblyStandaloneServices({root:nativeRoot,assembly,assetId,commandId,role:role.id});return;
+  }
+  if(role.id==="http"){
   const httpSection=section("Serveur HTTP"),httpPort=portChoice(null,httpSection),httpStatus=el("div");
   httpSection.append(el("p","Le serveur doit être en service et disposer d’une adresse IPv4."),httpStatus);
-  const refreshHttp=()=>{httpStatus.replaceChildren();statusButton(httpStatus,httpPort,"http","HTTP",{type:"http.service.set"});};
-  httpPort.onchange=refreshHttp;refreshHttp();
-  const identitySection=section("Identity Access et SMB"),identityPort=portChoice(identity,identitySection);
-  if(!identity){const login=input("Administrateur");actionForm(identitySection,[field("Administrateur local",login)],"Raccorder Identity Access",()=>execute({type:"identity.machine.add",login:login.value},identityPort.value));}
-  else{
-   identitySection.append(el("p","Serveur raccordé à Identity Access."));
+  const refreshHttp=()=>{httpStatus.replaceChildren();if(role.installed)statusButton(httpStatus,httpPort,"http","HTTP",{type:"http.service.set"});else httpStatus.append(button("Installer le service HTTP",()=>execute({type:"http.service.set",enabled:true},httpPort.value)));};
+  httpPort.onchange=refreshHttp;refreshHttp();return;
+  }
+  if(role.id==="identity"){
+   const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
+   if(!identity){const login=input("Administrateur");actionForm(identitySection,[field("Administrateur local",login)],"Raccorder Identity Access",()=>execute({type:"identity.machine.add",login:login.value},identityPort.value));}
+   else identitySection.append(el("p","Serveur raccordé à Identity Access. Ouvrir la session Windows du serveur pour administrer ses comptes et ressources."));
+   return;
+  }
+  if(role.id==="ad-ds"){
+   const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
    const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
+   if(role.installed){identitySection.append(el("p","Contrôleur de domaine installé. Administration des identités depuis la session Windows autorisée."));return;}
    if(!domain){
     identitySection.append(el("p","Le contrôleur de domaine doit être en service et disposer d’une adresse IPv4."));
     const shortName=input(),dnsName=input(),login=input("admin");
     actionForm(identitySection,[field("Nom court",shortName),field("Nom DNS",dnsName),field("Administrateur du domaine",login)],"Créer le domaine",()=>execute({type:"identity.domain.create",shortName:shortName.value,dnsName:dnsName.value,login:login.value},identityPort.value));
    }else if(!domain.controllerAssetIds?.includes(assetId))identitySection.append(button("Ajouter comme contrôleur de domaine",()=>execute({type:"identity.domain.controller.add"},identityPort.value)));
-   identitySection.append(button("Activer SMB",()=>execute({type:"identity.smb.enable"},identityPort.value)));
+   return;
   }
+  if(role.id==="smb"){
+   const smbSection=section(role.title),port=portChoice(identity,smbSection);
+   if(role.installed)smbSection.append(el("p","Service de fichiers installé. Les partages et les autorisations sont administrés depuis Identity Access."));
+   else smbSection.append(button("Activer SMB",()=>execute({type:"identity.smb.enable"},port.value)));
+   return;
+  }
+  if(role.id==="mail"){
   const mailSection=section("Serveur de messagerie"),mailPort=portChoice(mail,mailSection),domainInput=input();
   if(!defs.identity)mailSection.append(el("p","Les postes devront être raccordés à Identity Access pour ouvrir Outlook."));
   actionForm(mailSection,[field("Nom de domaine",domainInput)],"Ajouter le domaine",()=>{activeDomain=domainInput.value.trim().toLowerCase();execute({type:"mail.domain.add",domain:activeDomain},mailPort.value);});
@@ -79,6 +134,9 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
    mailSection.append(table(["Boîtes créées","Accès entrant"],overview.accounts.map(a=>[a.email,a.type.toUpperCase()])));
    for(const service of ["smtp","imap","pop3",...(overview.accounts.some(a=>a.type==="m365")?["m365"]:[])])statusButton(mailSection,mailPort,service,service.toUpperCase(),{type:"mail.service.set"});
   }
+  return;
+  }
+  if(role.id==="cloud"){
   const cloudSection=section("Service Cloud"),cloudPort=portChoice(cloud,cloudSection),url=input(cloud?.service.url??"","url"),login=input(),secret=input("","password"),path=input("/Numerisations");
   url.readOnly=!!cloud;
   actionForm(cloudSection,[field("URL HTTPS",url),field("Identifiant",login),field("Mot de passe fictif",secret),field("Dossier",path)],"Créer le compte",()=>{execute({type:"cloud.account.add",url:url.value,login:login.value,password:secret.value,path:path.value},cloudPort.value);secret.value="";});
@@ -92,7 +150,8 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
     cloudSection.append(button("Activer le compte",()=>execute({type:"cloud.account.setEnabled",accountId:account.value,enabled:true},cloudPort.value)),button("Désactiver le compte",()=>execute({type:"cloud.account.setEnabled",accountId:account.value,enabled:false},cloudPort.value)));
    }
   }
+  }
  }
  const unsub=assembly.subscribe(e=>{if(e.type==="convergence.restore"||e.targetId===assetId)render();});render();
- return {destroy(){disposed=true;unsub();root.replaceChildren();}};
+ return {destroy(){disposed=true;nativeHandle?.destroy();unsub();root.replaceChildren();}};
 }
