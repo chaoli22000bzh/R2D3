@@ -1,0 +1,3 @@
+# Recettes historiques V1.0.3
+
+Source : chaoli22000bzh/diagcore @ 4ab5315eb7594ecfc21063a62e9683dd63ecb5a4, recette-conversationnelle-v26/v1.0.3/. Les assertions de tests.js et des tests historiques intégrés à tests-legacy.html sont inchangées. Seuls chemins des scripts/CSS et de l'iframe TeamViewer adaptés à la distribution locale unique. Le modèle session.js est strictement une fixture historique de test, jamais importé en production. Le fichier TeamViewer native a le même blob que le banc (4911d4a49b4d12175d2272e4d02acad8ab1ac8cf). Les tests originaux de ChatCore dans son dépôt sont inchangés et restent à relancer séparément, notamment leur laboratoire PDF isolé. Aucun résultat de recette V29 revendiqué.
