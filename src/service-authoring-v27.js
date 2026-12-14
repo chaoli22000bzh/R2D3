@@ -113,10 +113,13 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
    break;
   }
   case "http.service.set":{
-   required(server,"Choisir un serveur HTTP.");
+   // Identifiant d'opération historique conservé pour les anciens appelants.
+   const service=operation.service===undefined?"http":operation.service;
+   required(server,"Choisir un serveur Web.");
+   required(["http","https"].includes(service),"Protocole Web invalide.");
    required(typeof operation.enabled==="boolean","État de service invalide.");
    requireAddress(endpoint);
-   (operation.enabled?activate:deactivate).push("http");break;
+   (operation.enabled?activate:deactivate).push(service);break;
   }
   case "identity.smb.enable":{
    required(server&&next.identity?.machines.some(m=>m.assetId===assetId&&m.kind==="server"&&m.portId===portId),"Serveur Identity requis.");

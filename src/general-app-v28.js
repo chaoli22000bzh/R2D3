@@ -70,11 +70,12 @@ function genericContext(d3,getTickets){
   administratorId,
   actorIds:tickets=>[administratorId,...tickets.listTechnicians().map(a=>a.id)],
   // C04 : mêmes droits techniques pour les techniciens actifs N1 et N2.
-  // Users, préparation des services et sauvegardes restent à l'administration.
+  // C04-S : l'administration des services fait partie des interventions techniques.
+  // Users, sauvegardes et accès AGDLP conservent leurs contrôles propres.
   canOperate,
   can:(action,target,context)=>context.actorId===administratorId||
    (canOperate(context.actorId)&&!action.startsWith("users.")&&!action.startsWith("save.")&&
-    action!=="services.configure"&&action!=="identity.agdlp"),
+    action!=="identity.agdlp"),
   d3:{...d3,systemActors:[{id:administratorId,label:"Administration"}]}
  };
 }

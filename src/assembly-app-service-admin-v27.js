@@ -20,7 +20,7 @@ export function serverRoles({assembly,bank,assetId}){
  return [
   {id:"dhcp",title:"Serveur DHCP",installed:!!a.dhcpServerConfig,installable:eligible},
   {id:"dns",title:"Serveur DNS",installed:!!a.dnsServerConfig,installable:eligible},
-  {id:"http",title:"Serveur HTTP",installed:configured("http"),installable:true},
+  {id:"http",title:"Serveur Web",installed:configured("http")||configured("https"),installable:true},
   {id:"identity",title:"Identity Access",installed:!!identity,installable:true},
   {id:"ad-ds",title:"Services de domaine AD DS",installed:!!domain?.controllerAssetIds?.includes(assetId)||configured("ad-ds"),installable:!!identity},
   {id:"smb",title:"Service de fichiers SMB",installed:configured("smb"),installable:!!identity},
@@ -31,7 +31,7 @@ export function serverRoles({assembly,bank,assetId}){
 export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConfigure,commandId}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const container=el("div"),notice=el("p");container.className="app-service-admin";notice.setAttribute("role","status");root.replaceChildren(container,notice);
- let disposed=false,pending=false,activeDomain="",selectedCloudAccount="",activeRole=null,nativeHandle=null;
+ let disposed=false,pending=false,activeDomain="",selectedCloudAccount="",activeWebPort="",activeRole=null,nativeHandle=null;
  const field=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
  const input=(value="",type="text")=>{const n=el("input");n.value=value;n.type=type;n.required=true;n.autocomplete="off";return n;};
  const select=(pairs,value)=>{const n=el("select");n.required=true;for(const [v,t] of pairs)n.add(new Option(t,v));if(pairs.some(([v])=>v===value))n.value=value;return n;};
@@ -125,10 +125,26 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
    nativeHandle=mountAssemblyStandaloneServices({root:nativeRoot,assembly,assetId,commandId,role:role.id});return;
   }
   if(role.id==="http"){
-  const httpSection=section("Serveur HTTP"),httpPort=portChoice(null,httpSection),httpStatus=el("div");
-  httpSection.append(el("p","Le serveur doit être en service et disposer d’une adresse IPv4."),httpStatus);
-  const refreshHttp=()=>{httpStatus.replaceChildren();if(role.installed)statusButton(httpStatus,httpPort,"http","HTTP",{type:"http.service.set"});else httpStatus.append(button("Installer le service HTTP",()=>execute({type:"http.service.set",enabled:true},httpPort.value)));};
-  httpPort.onchange=refreshHttp;refreshHttp();return;
+   const webSection=section("Serveur Web"),webPort=portChoice(null,webSection),webStatus=el("div");
+   if([...webPort.options].some(o=>o.value===activeWebPort)&&activeWebPort)webPort.value=activeWebPort;
+   webSection.append(el("p","Le serveur doit être en service et disposer d’une adresse IPv4."),webStatus);
+   const refreshWeb=()=>{
+    activeWebPort=webPort.value;webStatus.replaceChildren();
+    if(!webPort.value){webStatus.append(el("p","Choisir une interface réseau."));return;}
+    const endpoint=assembly.query({type:"network.projection"}).mapping.find(m=>m.assetId===assetId&&m.portId===webPort.value);
+    const configured=assembly.query({type:"network.snapshot"}).state?.objectsById?.[endpoint?.objectId]?.config?.applicationServices??{};
+    for(const service of ["http","https"]){
+     const label=service.toUpperCase();
+     if(Object.hasOwn(configured,service))statusButton(webStatus,webPort,service,label,{type:"http.service.set"});
+     else{
+      const row=el("div");row.className="park-fields";
+      row.append(el("strong",label),el("span","Non configuré"),button("Installer le service "+label,()=>execute({type:"http.service.set",service,enabled:true},webPort.value)));
+      webStatus.append(row);
+     }
+    }
+    if(cloud?.portId===webPort.value)webStatus.append(el("p","Le service Cloud utilise également HTTPS sur cette interface."));
+   };
+   webPort.onchange=refreshWeb;refreshWeb();return;
   }
   if(role.id==="identity"){
    const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
