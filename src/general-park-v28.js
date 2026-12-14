@@ -13,7 +13,7 @@ export const resolveSmbCredential=({login,password,account})=>{
  return null;
 };
 
-export function preparePark({mode,raw,identityModule},reference){
+export function preparePark({mode,raw,identityModule,storageV29=false},reference){
  const saved=raw?.format==="r2d3-functional-state"?raw.assembly:raw;
  if(mode==="import"&&saved?.format!=="r2d3-assembly-state")throw Error("Format de sauvegarde inconnu.");
  const id=saved?.scenarioId;
@@ -24,11 +24,12 @@ export function preparePark({mode,raw,identityModule},reference){
   scenario=emptyGeneralScenario();
  }else if(["v27-network-library","tp-r2-10-burger-king"].includes(id)){
   scenario={...emptyGeneralScenario(),scenarioId:id};
-  if(saved.modules?.storage){const spaces=saved.modules.storage.spaces;scenario.storage=Array.isArray(spaces)&&spaces.length===1&&spaces[0].id==="usb-bk"?bkStorage:{spaces:[]};}
+  if(saved.modules?.storage){const spaces=saved.modules.storage.spaces;scenario.storage=Array.isArray(spaces)&&(spaces.length===1&&spaces[0].id==="usb-bk"||storageV29&&Object.hasOwn(saved.modules.storage,"usbReserveId")&&spaces.some(s=>s.id==="usb-bk"))?bkStorage:{spaces:[]};}
   else delete scenario.storage;
  }else throw Error("Scénario inconnu : "+(id??mode));
  if(raw?.format==="r2d3-functional-state"&&raw.version===2){scenario=withServiceDefinitions(scenario,raw.serviceDefinitions);scenario.registry=structuredClone(saved.modules.registry);}
- const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential});
+ if(storageV29&&!scenario.storage)scenario={...scenario,storage:{spaces:[]}};
+ const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential,storageV29});
  if(!saved)initialize?.(native);
  return {scenario,native,initialAssembly:native.exportState(),sessions};
 }
@@ -39,7 +40,11 @@ export function exportAutonomousPark(bank,scenario){
  const state=bank.exportState();
  const {format,schemaVersion,scenarioId,scenarioVersion,storage,internetServices,diagnosticDefinitions}=scenario;
  const definition={format,schemaVersion,scenarioId,scenarioVersion};
- if(storage)definition.storage=structuredClone(storage);
+ const currentStorage=state.assembly.modules.storage;
+ // La définition exportée est une projection d'identités ; fichiers et montages
+ // appartiennent exclusivement à modules.storage. Le scénario initial reste intact.
+ if(currentStorage?.usbReserveId)definition.storage={spaces:currentStorage.spaces.map(({id,name,type})=>({id,name,type,files:[]}))};
+ else if(storage)definition.storage=structuredClone(storage);
  if(internetServices!==undefined)definition.internetServices=structuredClone(internetServices);
  if(diagnosticDefinitions!==undefined)definition.diagnosticDefinitions=normalizeDiagnosticDefinitions(diagnosticDefinitions);
  return {...state,autonomous:{version:1,definition}};
@@ -55,6 +60,12 @@ export function autonomousDefinition(raw){
   if(!functional||raw.version!==2||!raw.users||!raw.d3||raw.autonomous?.version!==1||!def||
      Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices","diagnosticDefinitions"].includes(k))||
      !!def.storage!==!!saved.modules.storage)throw Error("Définition de parc autonome incompatible.");
+  if(saved.modules.storage?.usbReserveId){
+   const current=saved.modules.storage.spaces,declared=def.storage?.spaces;
+   if(!Array.isArray(current)||!Array.isArray(declared)||current.length!==declared.length||
+      declared.some(s=>!s||!Array.isArray(s.files)||s.files.length!==0||!current.some(c=>c.id===s.id&&c.name===s.name&&c.type===s.type))||
+      new Set(declared.map(s=>s.id)).size!==declared.length||def.storage.mounts!==undefined)throw Error("Définition USB V29 incohérente.");
+  }
   return {...def,...(Object.hasOwn(def,"diagnosticDefinitions")?{diagnosticDefinitions:normalizeDiagnosticDefinitions(def.diagnosticDefinitions)}:{}),registry:saved.modules.registry};
  }
  // Anciens fichiers sans définition. Les services applicatifs nécessitent

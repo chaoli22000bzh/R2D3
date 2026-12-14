@@ -29,6 +29,8 @@ import {createAssemblySmb,validateSmbPaths} from "./assembly-smb-v1.js";
 import {createAssemblyCloud} from "./assembly-cloud-v1.js";
 import {createScanServiceV1} from "./scan-service-v1.js";
 import {createStorageCore} from "./storage-core-v1.js";
+import {ensureUsbReserve,renewUsbReserveAfterMount} from "./storage-usb-reserve-v29.js";
+import {queryStorageV29,prepareStorageCommandV29} from "./storage-assembly-adapter-v29.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
@@ -46,7 +48,7 @@ const id=v=>typeof v==="string"&&v.trim()===v&&v.length>0;
 const rev=v=>Number.isSafeInteger(v)&&v>=0;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 // A3.2 : les volumes locaux restent dans le registre, les supports dans StorageCore.
-function storageFor(reg,definition,saved){
+function storageFor(reg,definition,saved,storageV29=false){
  const config=definition.storage;
  if(!obj(config)||!Array.isArray(config.spaces)||config.spaces.some(s=>s?.type!=="usb")||
     (config.mounts!==undefined&&!Array.isArray(config.mounts)))throw Error("Scénario USB invalide");
@@ -55,17 +57,26 @@ function storageFor(reg,definition,saved){
   return ["Ordinateur","Photocopieur multifonction laser couleur"].includes(name)&&
    !!a.ports.find(p=>p.id===portId&&p.type==="usb-a"&&!p.connectedCableIds?.length);
  };
- const native=createStorageCore({spaces:config.spaces,mounts:config.mounts??[],saved,checkPort});
- const state=native.exportState();
+ let native=createStorageCore({spaces:config.spaces,mounts:config.mounts??[],saved,checkPort});
+ let state=native.exportState();
  const inventory=spaces=>spaces.map(({id,name,type})=>({id,name,type})).sort((a,b)=>a.id.localeCompare(b.id));
- if(JSON.stringify(inventory(state.spaces))!==JSON.stringify(inventory(config.spaces)))throw Error("Inventaire USB incohérent");
- if(state.mounts.some(m=>!checkPort(m.assetId,m.portId)||!/^([D-Z]):$/.test(m.letter)))throw Error("Montage USB incohérent");
+ const initial=inventory(config.spaces),actual=inventory(state.spaces);
+ const modern=storageV29&&own(state,"usbReserveId");
+ if(modern){
+  if(initial.some(s=>!actual.some(a=>a.id===s.id&&a.name===s.name&&a.type===s.type))||
+     actual.some(a=>a.type!=="usb"||!initial.some(s=>s.id===a.id)&&(!/^usb-v29-[1-9]\d*$/.test(a.id)||a.name!=="Clé USB "+a.id.slice(8))))throw Error("Inventaire USB incohérent");
+ }else if(JSON.stringify(actual)!==JSON.stringify(initial))throw Error("Inventaire USB incohérent");
+ if(storageV29){
+  state=ensureUsbReserve(state);
+  native=createStorageCore({saved:state,checkPort});
+ }
+ if(state.mounts.some(m=>!checkPort(m.assetId,m.portId)||!/^([D-Z]):$/.test(m.letter)||storageV29&&reg.listVolumeReaders(m.assetId).some(r=>r.letter+":"===m.letter)))throw Error("Montage USB incohérent");
  return createVolumeExplorerStorage({registry:reg,usbStorage:native});
 }
 const scanIds=reg=>reg.listAssets().filter(a=>nativeProfileName(reg.getProfile(a.profileId))==="Photocopieur multifonction laser couleur").map(a=>a.id);
-function scanStateFor(reg,definition,storageState,previous={}){
+function scanStateFor(reg,definition,storageState,previous={},storageV29=false){
  if(!own(definition,"storage"))return {};
- const sharedStorage=storageFor(reg,definition,storageState);
+ const sharedStorage=storageFor(reg,definition,storageState,storageV29);
  return Object.fromEntries(scanIds(reg).map(id=>[id,createScanServiceV1({registry:reg,mfcAssetId:id,sharedStorage,saved:previous[id]}).exportState()]));
 }
 function validateRegistry(raw){
@@ -116,11 +127,12 @@ function restoreAssemblyNetwork(projection,saved,registry,validate,newInternetOb
  validate(registry,{...projection,scenario:previous,mapping:mapping.map(m=>preWan.has(m.objectId)?{...m,configurationDeferred:true}:m)},old);
  return reconcileAssemblyNetwork({previousScenario:previous,previousState:old,nextScenario:next});
 }
-export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential}={}){
+export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential,storageV29=false}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
     !id(scenario.scenarioId)||!id(scenario.scenarioVersion)||!obj(scenario.registry))
   throw Error("Scénario assemblé invalide");
  const definition=copy(scenario);
+ if(storageV29&&!own(definition,"storage"))definition.storage={spaces:[]};
  let registry=validateRegistry(definition.registry),revision=0;
  const applied=new Set(),listeners=new Set();
  const newInternetObjects=new Set();
@@ -309,8 +321,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(Object.keys(state.runtime).some(k=>!state.objectsById[k]))fail();
  }
  if(restoredNetwork!==undefined||migratedLegacy)validateDirectState(registry,projection,network);
- let storageState=storageEnabled?storageFor(registry,definition,restoredStorage).exportState():undefined;
- let scanState=scanStateFor(registry,definition,storageState,restoredScan);
+ let storageState=storageEnabled?storageFor(registry,definition,restoredStorage,storageV29).exportState():undefined;
+ let scanState=scanStateFor(registry,definition,storageState,restoredScan,storageV29);
  const smb=identityEnabled?createAssemblySmb({assembly:{query},definition:definition.identity,identityModule,resolveSmbCredential,savedIdentity:restoredIdentity,savedConfig:restoredSmb}):null;
  if(smb&&definition.identity.machines.some(m=>m.kind==="mfc"&&!own(scanState,m.assetId)))throw Error("Multifonction Identity incohérent");
  const mail=mailEnabled?createAssemblyMail({assembly:{query},definition:definition.mail,savedMail:restoredMail,savedSmtp:restoredSmtp}):null;
@@ -423,6 +435,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  }
  function query(q){
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
+  if(storageV29){const storageResult=queryStorageV29(registry,q);if(storageResult)return storageResult;}
   switch(q.type){
    case "cloud.status":return cloud?.has(q.targetId)?{status:"ok",identity:cloud.identity(q.targetId)}:{status:"unavailable",code:"not_configured"};
    case "cloud.folders":return cloud?.has(q.targetId)?cloud.folders(q.targetId):{success:false,code:"not_configured"};
@@ -495,18 +508,18 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "scan.usb":{
     if(!own(scanState,q.targetId))return {status:"unavailable",code:"not_found"};
     if(q.type==="scan.usb"&&!storageState.spaces.some(s=>s.id===q.spaceId))return {status:"unavailable",code:"not_found"};
-    const scan=createScanServiceV1({registry,mfcAssetId:q.targetId,saved:scanState[q.targetId],sharedStorage:storageFor(registry,definition,storageState),spaceId:q.spaceId});
+    const scan=createScanServiceV1({registry,mfcAssetId:q.targetId,saved:scanState[q.targetId],sharedStorage:storageFor(registry,definition,storageState,storageV29),spaceId:q.spaceId});
     return q.type==="scan.attempts"?{status:"ok",attempts:scan.getAttempts()}:{status:"ok",usb:scan.getUsbKey()};
    }
    case "storage.layout":
     return registry.inspectStorageLayout(q.targetId);
    case "storage.usb.list":
     if(!storageEnabled)return {status:"unavailable",code:"not_configured"};
-    return {status:"ok",spaces:storageState.spaces.map(({id,name,type})=>({id,name,type,mount:copy(storageState.mounts.find(m=>m.spaceId===id)??null)}))};
+    return {status:"ok",spaces:storageState.spaces.map(({id,name,type})=>({id,name,type,mount:copy(storageState.mounts.find(m=>m.spaceId===id)??null),...(storageV29&&id===storageState.usbReserveId?{reserve:true}:{})}))};
    case "storage.readers":
    case "storage.files":{
     if(!storageEnabled||!registry.getAsset(q.targetId))return {status:"unavailable",code:"not_found"};
-    const storage=storageFor(registry,definition,storageState);
+    const storage=storageFor(registry,definition,storageState,storageV29);
     const hideLetter=nativeProfileName(registry.getProfile(registry.getAsset(q.targetId).profileId))==="Photocopieur multifonction laser couleur";
     if(q.type==="storage.readers")return {status:"ok",readers:storage.listReaders(q.targetId).map(r=>hideLetter?{...r,displayLetter:false}:r)};
     return storage.listFiles({assetId:q.targetId,letter:q.letter});
@@ -679,7 +692,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    default:return {status:"unavailable",code:"unsupported_query"};
   }
  }
- function dispatch(c){
+ function dispatch(c,internalStorageTick=false){
   if(busy)return reject("command_busy","Une commande est déjà en cours.");
   if(!obj(c)||c.commandVersion!==1||!id(c.id)||!id(c.type)||!id(c.targetId)||!obj(c.params)||
     (c.expectedRevision!==undefined&&!rev(c.expectedRevision)))
@@ -689,6 +702,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
+  if((c.type==="storage.raid.rebuild.tick"||c.id.startsWith("raid-tick/"))&&!internalStorageTick)return reject("forbidden","Progression RAID réservée à l’ordonnanceur.");
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
   let outlookCandidate;
   switch(c.type){
@@ -740,7 +754,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(!own(scanState,target)||!cloud?.has(target)||!id(p.folderId)||Object.keys(p).some(k=>!["destination","folderId","document"].includes(k)))break;
      run=()=>{
       cloud.begin();cloudTransaction=true;
-      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),cloudClient:cloud.scanClient(target)});
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState,storageV29),cloudClient:cloud.scanClient(target)});
       const result=scan.submit({destination:"cloud",document:p.document,config:{folderId:p.folderId}});
       if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
       return result;
@@ -750,7 +764,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(!own(scanState,target)||!mail?.has(target)||typeof p.to!=="string"||Object.keys(p).some(k=>!["destination","to","document"].includes(k)))break;
      run=()=>{
       mail.begin();mailTransaction=true;
-      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),smtpClient:mail.scanClient(target)});
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState,storageV29),smtpClient:mail.scanClient(target)});
       const result=scan.submit({destination:"smtp",document:p.document,to:p.to,config:mail.config(target)});
       if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
       return result;
@@ -760,7 +774,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(!own(scanState,target)||!smb?.has(target)||!id(p.path)||Object.keys(p).some(k=>!["destination","path","document"].includes(k)))break;
      run=()=>{
       smb.begin();identityTransaction=true;
-      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState),smbClient:smb.scanClient(target)});
+      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage:storageFor(registry,definition,storageState,storageV29),smbClient:smb.scanClient(target)});
       const result=scan.submit({destination:"smb",document:p.document,config:{path:p.path}});
       if(result.attempt)scanCandidate={...scanState,[target]:scan.exportState()};
       return result;
@@ -768,19 +782,26 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     }
     if(!own(scanState,target)||p.destination!=="usb_key"||!storageState.spaces.some(s=>s.id===p.spaceId)||Object.keys(p).some(k=>!["destination","spaceId","document"].includes(k)))break;
     run=()=>{
-     const sharedStorage=storageFor(registry,definition,storageState);
+     const sharedStorage=storageFor(registry,definition,storageState,storageV29);
      const scan=createScanServiceV1({registry,mfcAssetId:target,saved:scanState[target],sharedStorage,spaceId:p.spaceId});
      const result=scan.submit({destination:p.destination,document:p.document});
      if(result.attempt){scanCandidate={...scanState,[target]:scan.exportState()};storageCandidate=sharedStorage.exportState();}
      return result;
     };break;
    }
+   case "storage.disk.attach":
+   case "storage.raid.create":
+   case "storage.raid.remove":
+   case "storage.raid.spare.add":
+   case "storage.raid.rebuild.tick":
+    if(!storageV29)return reject("unsupported_command","Commande non prise en charge.");
+    run=prepareStorageCommandV29(registry,c.type,target,p);break;
    case "storage.volume.layout":
     if(!storageEnabled||!["create","modify","remove"].includes(p.action)||!obj(p.info))break;
     run=()=>registry.applyStorageLayout(target,p.action,p.info);break;
    case "storage.file.write":{
     if(!storageEnabled||!registry.getAsset(target)||typeof p.letter!=="string"||!/^[A-Z]:$/.test(p.letter)||typeof p.file!=="string")break;
-    run=()=>{const storage=storageFor(registry,definition,storageState),result=storage.writeFile({assetId:target,letter:p.letter,file:p.file});if(result.success)storageCandidate=storage.exportState();return result;};break;
+    run=()=>{const storage=storageFor(registry,definition,storageState,storageV29),result=storage.writeFile({assetId:target,letter:p.letter,file:p.file});if(result.success)storageCandidate=storage.exportState();return result;};break;
    }
    case "storage.usb.mount":
    case "storage.usb.remove":
@@ -790,10 +811,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(c.type==="storage.usb.remove"&&!id(p.spaceId))break;
     if(c.type==="storage.volume.setReader"&&(!id(p.volumeId)||!(p.letter===null||typeof p.letter==="string"&&/^[A-Z]$/.test(p.letter))))break;
     run=()=>{
-     const storage=storageFor(registry,definition,storageState);
+     const storage=storageFor(registry,definition,storageState,storageV29);
      const result=c.type==="storage.usb.mount"?storage.mountFirstAvailableUsb({spaceId:p.spaceId,assetId:target,portId:p.portId}):
       c.type==="storage.usb.remove"?storage.removeUsb({spaceId:p.spaceId,assetId:target}):storage.setVolumeReader(target,p.volumeId,p.letter);
-     if(result.success)storageCandidate=storage.exportState();
+     if(result.success){storageCandidate=storage.exportState();if(storageV29&&c.type==="storage.usb.mount")storageCandidate=renewUsbReserveAfterMount(storageCandidate,p.spaceId);}
      return result;
     };break;
    }
@@ -1135,8 +1156,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     }
     const registryChanged=registry.exportState().revision!==before.revision;
     if(storageEnabled&&(registryChanged||storageCandidate!==undefined))
-     storageCandidate=storageFor(registry,definition,storageCandidate??storageState).exportState();
-    if(registryChanged&&storageEnabled)scanCandidate=scanStateFor(registry,definition,storageCandidate??storageState,scanCandidate??scanState);
+     storageCandidate=storageFor(registry,definition,storageCandidate??storageState,storageV29).exportState();
+    if(registryChanged&&storageEnabled)scanCandidate=scanStateFor(registry,definition,storageCandidate??storageState,scanCandidate??scanState,storageV29);
     if(registryChanged){
      const next=printStateFor(registry,printCandidate??printState);
      for(const a of before.assets){
@@ -1247,5 +1268,5 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   timer.unref?.();
  }
  for(const asset of registry.listAssets())for(const service of ["dns","dhcp"])schedule(asset,service);
- return {dispatch,query,subscribe,getSnapshot,exportState};
+ return {dispatch:c=>dispatch(c),query,subscribe,getSnapshot,exportState,...(storageV29?{dispatchStorageTick:c=>c?.type==="storage.raid.rebuild.tick"?dispatch(c,true):reject("forbidden","Commande interne invalide.")}:{})};
 }
