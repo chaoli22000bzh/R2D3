@@ -72,7 +72,16 @@ export class UI{
   const app=matches.length===1?desktop.locator('.c2win-icons [data-app="'+matches[0][1]+'"]').filter({visible:true}):button(desktop.locator(".c2win-icons"),label);
   await visibleOne(app,"Application Windows "+label);
   const task=matches.length===1?button(desktop.locator(".c2win-taskbar"),"Afficher "+matches[0][0]):null;
-  if(task&&await task.count())await task.click();else await app.click();
+  if(task&&await task.count()){await task.click();return;}
+  if(await desktop.locator(".c2win-window:visible").count()){
+   // Le bureau peut être couvert par une fenêtre : le menu Démarrer est
+   // natif et reste accessible. Ne pas fermer la première application.
+   const menu=desktop.locator(".c2win-start");
+   if(!await menu.isVisible())await button(desktop.locator(".c2win-taskbar"),"Démarrer").click();
+   await menu.waitFor();
+   const entry=matches.length===1?menu.locator('[data-app="'+matches[0][1]+'"]:visible'):button(menu,label);
+   await visibleOne(entry,"Application dans le menu Démarrer : "+label);await entry.click();
+  }else await app.click();
  }
  async terminal(desktop){
   await this.app(desktop,"Invite de commandes");
@@ -119,24 +128,55 @@ export class UI{
   const f=settings.locator("#ou-account");await setFields(f,{type:"imap",email,incomingHost:"imap.bk.test",incomingSecurity:"ssl",incomingPort:"993",incomingUsername:email,incomingPassword:"BK-mail-2026",outgoingHost:"smtp.bk.test",outgoingSecurity:"starttls",outgoingPort:"587",smtpAuthMode:"same"});
   await button(f,"Ajouter le compte").click();await settings.waitFor({state:"hidden"});await matching.waitFor({state:"attached"});assert.equal(await matching.count(),1);
  }
- async sendMail(o,to,subject){
+ async mailFolder(o,email,folder){
+  assert.ok(email&&["inbox","sent"].includes(folder),"Compte et dossier explicites");
+  const account=o.locator(".ou-mail-account").filter({has:this.page.locator('.ou-mail-account-name[title='+JSON.stringify(email)+']')});
+  const target=account.locator('[data-target-folder="'+folder+'"]');
+  const back=o.locator('[data-action="mobile-back"]:visible');if(await back.count())await back.click();
+  if(!await target.isVisible()){
+   const toggle=o.locator('[data-action="mobile-folders"]:visible');await visibleOne(toggle,"Menu Dossiers Outlook");await toggle.click();
+  }
+  await visibleOne(target,"Dossier "+email+" / "+folder);await target.click();
+  assert.ok((await target.getAttribute("class")).split(/\s+/).includes("selected"),"Dossier réellement sélectionné");
+  await o.locator(".ou-list-heading b").filter({hasText:folder==="inbox"?/^Boîte de réception$/:/^Éléments envoyés$/}).waitFor();
+ }
+ async sendMail(o,to,subject,from){
+  await this.mailFolder(o,from,"inbox");
   const compose=o.locator('[data-action="compose"]');
   if(!await compose.isVisible()){
-   const back=o.locator('[data-action="mobile-back"]:visible');if(await back.count())await back.click();
    const folders=o.locator('[data-action="mobile-folders"]:visible');await visibleOne(folders,"Menu Dossiers Outlook mobile");await folders.click();
   }
   await visibleOne(compose.filter({visible:true}),"Nouveau courrier");await compose.click();
-  const f=o.locator("#ou-compose-form");await f.waitFor();assert.ok(await select(f,"fromAccountId").inputValue(),"Compte expéditeur absent");
+  const f=o.locator("#ou-compose-form");await f.waitFor();const accountId=await o.locator(".ou-mail-account").filter({has:this.page.locator('.ou-mail-account-name[title='+JSON.stringify(from)+']')}).locator('[data-target-folder="inbox"]').getAttribute("data-account-folder");
+  assert.ok(accountId);assert.equal(await select(f,"fromAccountId").inputValue(),accountId,"Expéditeur attendu");
   await setFields(f,{to,subject,body:"Contrôle de non-régression Burger King : "+subject});await button(f,/Envoyer/).click();await f.waitFor({state:"hidden"});
-  // Réafficher la liste des messages après l'envoi en mode mobile.
-  if(await o.evaluate(e=>e.classList.contains("ou-mobile-folders-open"))){
-   const inbox=o.locator('.ou-folders:visible [data-target-folder="inbox"].selected');await visibleOne(inbox,"Boîte de réception du compte actif");await inbox.click();
-  }
+  await this.mailFolder(o,from,"sent");
+  const sent=o.locator(".ou-message").filter({has:this.page.getByText(subject,{exact:true})});await visibleOne(sent,"Courriel effectivement envoyé : "+subject);
+  await this.mailFolder(o,from,"inbox");
  }
- async receive(o,subject){
-  const back=o.locator('[data-action="mobile-back"]:visible');if(await back.count())await back.click();
-  if(await o.evaluate(e=>e.classList.contains("ou-mobile-folders-open"))){const inbox=o.locator('.ou-folders:visible [data-target-folder="inbox"].selected');await visibleOne(inbox,"Boîte de réception active");await inbox.click();}
-  const m=o.locator(".ou-message").filter({hasText:subject});await visibleOne(m,"Message reçu "+subject);await m.click();return m;
+ async receive(o,subject,email,{id=null,attachment=null}={}){
+  await this.mailFolder(o,email,"inbox");
+  const rows=o.locator(".ou-message");
+  const m=id?rows.and(o.locator('[data-message='+JSON.stringify(id)+']')):rows.filter({has:this.page.getByText(subject,{exact:true})});
+  await visibleOne(m,"Message reçu "+subject+" pour "+email);await m.click();
+  const reading=o.locator(".ou-reading");await reading.getByRole("heading",{name:subject,exact:true}).waitFor();
+  await reading.getByText("À : "+email,{exact:true}).waitFor();
+  if(attachment){const part=reading.locator('[data-action="preview-attachment"]').filter({hasText:attachment});await visibleOne(part,"Pièce jointe reçue");assert.equal((await part.innerText()).replace(/^📎\s*/,"").trim(),attachment);}
+  return m;
+ }
+ async receiveScan(computer,mfcName,email,document){
+  // Observation du serveur et du journal MFC depuis l'export utilisateur,
+  // puis lecture du même message dans Outlook. L'objet est historique ;
+  // le nom du PDF est dans attachments, pas dans le sujet.
+  const raw=await this.snapshot("scan-"+document.replace(/\.pdf$/i,""));
+  const modules=raw.assembly.modules,device=asset(raw,mfcName);
+  const attempts=modules.scan[device.id].attempts.filter(x=>x.document===document&&x.destination==="smtp");
+  assert.equal(attempts.length,1,"Une tentative de scan SMTP");assert.equal(attempts[0].status,"termine","Scan SMTP terminé");
+  const messages=Object.entries(modules.mail).flatMap(([server,state])=>state.messages.filter(m=>m.folder==="inbox"&&m.accountEmail.toLowerCase()===email.toLowerCase()&&m.subject==="Document numérisé"&&m.attachments?.some(a=>a.name===document&&a.type==="application/pdf")).map(m=>({server,m})));
+  assert.equal(messages.length,1,"Courriel scan SMTP réellement déposé dans la boîte du destinataire");
+  const {server,m}=messages[0];assert.equal(m.from,"scan@bk.test");assert.equal(m.to,email);
+  const o=await this.outlook(computer);await this.receive(o,m.subject,email,{id:server+":"+m.id,attachment:document});
+  return o;
  }
  async serviceOperation(type,material,fields={}){
   await this.nav("Configuration des services");const f=this.page.locator('form').filter({has:select(this.page,"type")}).filter({visible:true});
