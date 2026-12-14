@@ -135,6 +135,30 @@ async function restrictions(u,t,n){
  await unique(button(nav,"Configuration des services"),"Administration technique autorisée");
 }
 async function openTicket(u,title){await u.nav("Tickets");await button(u.page,title).click();}
+async function assignment(u,owner,target,action){
+ const page=u.page,heading=page.locator(".d3-ticket-heading");
+ await heading.getByText("En cours",{exact:true}).waitFor();
+ const panel=page.locator(".d3-side-panel").filter({has:page.getByRole("heading",{name:"Acteurs",exact:true})});
+ await unique(panel,"Acteurs du ticket actif");
+ await panel.getByText("Titulaire : "+owner.firstName+" "+owner.lastName,{exact:true}).waitFor();
+ // Le libellé est un span inclus dans label, suivi du select et de ses
+ // options : le getByLabel exact ne résout pas ce champ. La capture de
+ // la troisième campagne montre pourtant le formulaire et le bon état.
+ const form=panel.locator("form.d3-inline-form");await unique(form,"Formulaire natif d’affectation");
+ await form.locator("label > span").filter({hasText:/^Technicien attribué$/}).waitFor();
+ const route=form.locator("select");await unique(route,"Sélecteur natif d’affectation");
+ const option=route.locator("option").filter({hasText:target.firstName+" "+target.lastName});
+ await option.waitFor({state:"attached"});
+ const entry=route.locator("option[value="+JSON.stringify(target.id)+"]");assert.equal(await entry.count(),1,"Destination autorisée présente");
+ const suffix={Escalader:"Escalade N2",Transmettre:"Transmission N2",Restituer:"Restitution"}[action];
+ assert.ok((await entry.innerText()).includes(suffix),"Route proposée : "+action);
+ await route.selectOption(target.id);assert.equal(await route.inputValue(),target.id);
+ await button(form,action).click();
+ const expected=action==="Restituer"?0:1,intervenant=panel.getByText(/^Intervenant N2 : /);
+ if(expected)await panel.getByText("Intervenant N2 : "+target.firstName+" "+target.lastName,{exact:true}).waitFor();
+ else await intervenant.waitFor({state:"detached"});
+ await heading.getByText("En cours",{exact:true}).waitFor();
+}
 async function busyGuard(u,title){
  const back=button(u.page,"Retour aux tickets");if(await back.count())await back.click();
  await u.ticket(title,false);await button(u.page,/M’attribuer le ticket/).click();
@@ -163,11 +187,11 @@ export async function c04s(u){
  }
  // Les règles d'affectation restent indépendantes du droit de gérer les services.
  await u.actor(n1.id);await u.ticket("Escalade technique");
- const route=field(u.page,"Technicien attribué");await route.selectOption(n2.id);await button(u.page,"Escalader").click();
+ await assignment(u,n1,n2,"Escalader");
  await u.actor(n2.id);await openTicket(u,"Escalade technique");
  assert.equal(await button(u.page,/Clôturer/).count(),0);assert.equal(await button(u.page,/Le problème est réglé/).count(),0);
- await field(u.page,"Technicien attribué").selectOption(n2b.id);await button(u.page,"Transmettre").click();
- await u.actor(n2b.id);await openTicket(u,"Escalade technique");await field(u.page,"Technicien attribué").selectOption(n1.id);await button(u.page,"Restituer").click();
+ await assignment(u,n1,n2b,"Transmettre");
+ await u.actor(n2b.id);await openTicket(u,"Escalade technique");await assignment(u,n1,n1,"Restituer");
  await u.actor(n1.id);await openTicket(u,"Escalade technique");await button(u.page,/Le problème est réglé/).click();await button(u.page,/Clôturer/).click();
  await u.actor(admin);const saved=await u.save();assert.deepEqual(saved.users,expectedUsers,"Aucune mutation Users pendant les interventions");
  for(const t of [n1,n2]){
@@ -175,7 +199,7 @@ export async function c04s(u){
   assert.equal(main.assignee,t.id);assert.equal(main.status,"Clôturé");assert.ok(main.notes.some(n=>JSON.stringify(n.text).includes("Service rétabli")));
   assert.equal(second.status,"Nouveau");
  }
- const escalation=saved.d3.tickets.find(x=>x.title==="Escalade technique");assert.equal(escalation.assignee,n1.id);assert.equal(escalation.status,"Clôturé");assert.equal(escalation.escalation,null);assert.ok(escalation.escalations.length>=1);
+ const escalation=saved.d3.tickets.find(x=>x.title==="Escalade technique");assert.equal(escalation.assignee,n1.id);assert.equal(escalation.status,"Clôturé");assert.equal(escalation.escalation,null);assert.ok(escalation.escalations.length>=2);assert.ok(escalation.escalations.some(x=>x.n2===n2.id&&x.transferredTo===n2b.id));assert.ok(escalation.escalations.some(x=>x.n2===n2b.id&&x.returnedAt));
  // Administrateur : les mêmes opérations restent possibles.
  for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
  await webRole(u,server,"http",false);await web(u,"http://"+ip,false);await webRole(u,server,"http",true);await web(u,"http://"+ip,true);
@@ -251,7 +275,7 @@ export async function techAdmin(u){
  await u.start();await u.newUser("Camille","TechnicienRecette",1);
  const first=await u.save(),person=first.users.users.find(x=>x.lastName==="TechnicienRecette");assert.ok(person);
  const admin=await u.page.locator("#demo-role").inputValue(),option=u.page.locator('#demo-role option[value='+JSON.stringify(person.id)+']');
- const edit=async()=>{await u.nav("Utilisateurs");await button(u.page,"TechnicienRecette Camille").click();assert.equal(await button(u.page,/^Supprimer(?: l’utilisateur| la fiche)?$/i).count(),0,"Pas de suppression physique de personne");return u.page.locator(".users-form");};
+ const edit=async()=>{await u.nav("Utilisateurs");const filter=u.page.locator(".users-toolbar select");await unique(filter,"Filtre Statut Users");await filter.selectOption("all");assert.equal(await filter.inputValue(),"all");await button(u.page,"TechnicienRecette Camille").click();assert.equal(await button(u.page,/^Supprimer(?: l’utilisateur| la fiche)?$/i).count(),0,"Pas de suppression physique de personne");return u.page.locator(".users-form");};
  const level=async(value)=>{
   const f=await edit();await field(f,"Technicien support").selectOption(String(value));await button(f,"Enregistrer").click();
   await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();if(value===0)await option.waitFor({state:"detached"});else await option.waitFor({state:"attached"});
@@ -259,7 +283,7 @@ export async function techAdmin(u){
  };
  await edit();await button(u.page,"Désactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();await option.waitFor({state:"detached"});
  let saved=await u.save();assert.equal(saved.users.users[0].active,false);assert.equal(saved.users.users[0].supportLevel,1);
- await edit();await button(u.page,"Réactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();await option.waitFor({state:"attached"});
+ await edit();await button(u.page,"Réactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();await option.waitFor({state:"attached"});saved=await u.save();assert.equal(saved.users.users[0].id,person.id);assert.equal(saved.users.users[0].active,true);assert.equal(saved.users.users[0].supportLevel,1);
  await level(2);await level(1);await level(0);await level(1);
  await u.actor(person.id);await u.ticket("Responsabilité ouverte");
  await u.actor(admin);
