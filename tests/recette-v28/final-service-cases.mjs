@@ -154,9 +154,10 @@ export async function c04s(u){
   await u.ticket("Service N"+t.supportLevel);await busyGuard(u,"Second N"+t.supportLevel);
   // Même intervention pour les deux niveaux, sans habilitation individuelle.
   for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
-  await webRole(u,server,"http",true);await web(u,"http://"+ip,true);
-  await webRole(u,server,"http",false);await web(u,"http://"+ip,false);
-  await service(u,server,"http.service.set",{service:"http",enabled:true});await web(u,"http://"+ip,true);
+  await webRole(u,server,"http",true);await webRole(u,server,"https",true);await pair(u,true,true);
+  await webRole(u,server,"http",false);await pair(u,false,true);
+  await service(u,server,"http.service.set",{service:"http",enabled:true});await pair(u,true,true);
+  await webRole(u,server,"https",false);await pair(u,true,false);
   await u.follow("Service N"+t.supportLevel,"Service rétabli par N"+t.supportLevel);
   await button(u.page,/Le problème est réglé/).click();await button(u.page,/Clôturer/).click();
  }
@@ -178,7 +179,7 @@ export async function c04s(u){
  // Administrateur : les mêmes opérations restent possibles.
  for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
  await webRole(u,server,"http",false);await web(u,"http://"+ip,false);await webRole(u,server,"http",true);await web(u,"http://"+ip,true);
- return "N1/N2/admin : DHCP/DNS, HTTP, restrictions Users/sauvegardes, désactivation, occupation, escalade/transmission/restitution";
+ return "N1/N2/admin : DHCP/DNS, HTTP/HTTPS, restrictions Users/sauvegardes, désactivation, occupation, escalade/transmission/restitution";
 }
 export async function acl(u){
  await topology(u);await u.newUser("Nora","ControleN1",1);await u.newUser("Noé","ControleN2",2);
@@ -244,4 +245,32 @@ export async function cloud(u){
  const final=await u.save();assert.deepEqual(final.assembly.modules.cloud[asset(final,server).id].accounts,before.accounts);
  await u.openFile(final,client);assert.deepEqual(await u.save(),final);await cloudLogin(u,true);
  return "Cloud historique, transport partagé HTTPS, arrêt/reprise, HTTP indépendant, comptes/dossiers et restauration";
+}
+
+export async function techAdmin(u){
+ await u.start();await u.newUser("Camille","TechnicienRecette",1);
+ const first=await u.save(),person=first.users.users.find(x=>x.lastName==="TechnicienRecette");assert.ok(person);
+ const admin=await u.page.locator("#demo-role").inputValue(),option=u.page.locator('#demo-role option[value='+JSON.stringify(person.id)+']');
+ const edit=async()=>{await u.nav("Utilisateurs");await button(u.page,"TechnicienRecette Camille").click();assert.equal(await button(u.page,/^Supprimer(?: l’utilisateur| la fiche)?$/i).count(),0,"Pas de suppression physique de personne");return u.page.locator(".users-form");};
+ const level=async(value)=>{
+  const f=await edit();await field(f,"Technicien support").selectOption(String(value));await button(f,"Enregistrer").click();
+  await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();if(value===0)await option.waitFor({state:"detached"});else await option.waitFor({state:"attached"});
+  const saved=await u.save(),p=saved.users.users.find(x=>x.id===person.id);assert.ok(p);assert.equal(p.supportLevel,value);assert.equal(p.firstName,person.firstName);assert.equal(p.lastName,person.lastName);assert.equal(p.active,true);assert.equal(saved.users.users.length,1);return saved;
+ };
+ await edit();await button(u.page,"Désactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();await option.waitFor({state:"detached"});
+ let saved=await u.save();assert.equal(saved.users.users[0].active,false);assert.equal(saved.users.users[0].supportLevel,1);
+ await edit();await button(u.page,"Réactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();await option.waitFor({state:"attached"});
+ await level(2);await level(1);await level(0);await level(1);
+ await u.actor(person.id);await u.ticket("Responsabilité ouverte");
+ await u.actor(admin);
+ for(const target of [2,0]){
+  const f=await edit();await field(f,"Technicien support").selectOption(String(target));await button(f,"Enregistrer").click();
+  await u.page.getByRole("alert").filter({hasText:/Modification du niveau impossible.*ticket non clôturé|escalade active/i}).waitFor();await button(f,"Annuler").click();
+  saved=await u.save();assert.equal(saved.users.users[0].supportLevel,1);
+ }
+ await edit();await button(u.page,"Désactiver").click();await u.page.getByRole("alert").filter({hasText:/Désactivation impossible.*ticket non clôturé|escalade active/i}).waitFor();
+ saved=await u.save();assert.equal(saved.users.users[0].active,true);assert.equal(saved.d3.tickets[0].assignee,person.id);assert.equal(saved.d3.tickets[0].status,"En cours");
+ await u.actor(person.id);await openTicket(u,"Responsabilité ouverte");await button(u.page,/Le problème est réglé/).click();await button(u.page,/Clôturer/).click();
+ await u.actor(admin);const closed=await u.save();saved=await level(0);assert.deepEqual(saved.d3,closed.d3,"Retrait de compétence sans altération de l'historique D3");
+ return "Administration : désactivation/réactivation, promotion/rétrogradation, retrait de compétence, gardes de responsabilité et conservation historique";
 }
