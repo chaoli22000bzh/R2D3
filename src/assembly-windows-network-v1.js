@@ -49,7 +49,11 @@ function ipconfig(assembly,asset,all){
  }
  return {success:true,output:lines.join("\n")};
 }
-export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,command}){
+export function executeWindowsNetworkCommand(options){
+ const {assembly,assetId,portId,command}=options,perform=()=>executeWindowsNetworkCommandNative(options);
+ return assembly.traceOperation?assembly.traceOperation({source:"windows.command",action:"windows.command",targetId:assetId,request:{command,portId}},perform):perform();
+}
+function executeWindowsNetworkCommandNative({assembly,assetId,portId,commandId,command}){
  const line=String(command??"").trim(),words=line.toLowerCase().split(/\s+/);
  const fail=message=>({success:false,output:message});
  const applied=(type,params)=>assembly.dispatch({commandVersion:1,id:commandId(),type,targetId:assetId,params});

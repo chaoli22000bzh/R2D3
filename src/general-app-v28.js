@@ -171,7 +171,7 @@ async function start(mode,raw,stillAllowed=()=>true){
  try{
  if(raw?.format==="r2d3-functional-state")bank.restore(raw);
  // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
- for(const session of sessions){const r=bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});if(r.status!=="applied")throw Error(r.message??r.code);}
+ for(const session of sessions){const r=bank.assembly.traceOperation({source:"system",action:"network.vpn.reference.restore",provenance:"system",ticketId:null},()=>bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session}));if(r.status!=="applied")throw Error(r.message??r.code);}
  const {assembly,users,tickets,adapters,permits,radio,diagnostic} = bank;
  const exportPark=()=>demo?bank.exportState():exportAutonomousPark(bank,scenario);
  const initialPark=demo?null:exportPark();
