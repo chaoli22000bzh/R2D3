@@ -27,11 +27,17 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   const r=controller.connectTeamViewer(a,grant.partnerId,grant.password);show(r);
   if(r.status!=="ok"){clear();render(controller.observe());}
  }
+ // An iframe reloads when its root is adopted by another document.
+ let messageWindow=win;
  let activeGrant=null;
  function mountTeamViewer(){
   const next=el("iframe");frame=next;next.title="TeamViewer";next.className="remote-teamviewer-frame";next.referrerPolicy="same-origin";
   next.addEventListener("load",()=>{
    if(disposed||frame!==next)return;
+   observer?.disconnect();
+   messageWindow.removeEventListener("message",onMessage);
+   messageWindow=next.ownerDocument.defaultView;
+   messageWindow.addEventListener("message",onMessage);
    frameLoaded=true;frameGrant=null;updateTeamViewer();fit();
    try{const p=next.contentDocument?.querySelector(".preview");if(p&&win.ResizeObserver){observer=new win.ResizeObserver(fit);observer.observe(p);}}catch{}
   });
@@ -48,7 +54,9 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
   attempt=null;frameGrant=key;
   const r=last.authorized&&last.networkAvailable&&last.userSessionAvailable?controller.beginTeamViewer(assetId):null;
   if(r?.status==="ok"){activeGrant=r;attempt=r.attempt;}
-  frame.contentWindow.postMessage({type:"teamviewer:authorization",allowed:!!attempt,partnerId:attempt?r.partnerId:"",password:attempt?r.password:""},url.origin);
+  const data={type:"teamviewer:authorization",allowed:!!attempt,partnerId:attempt?r.partnerId:"",password:attempt?r.password:""};
+  if(messageWindow===win)frame.contentWindow.postMessage(data,url.origin);
+  else messageWindow.postToHostedFrame(frame,data,url.origin);
   if(last.authorized&&!last.userSessionAvailable)notice.textContent=messages.user_session_unavailable;
   else if(last.authorized&&!last.networkAvailable)notice.textContent=messages.network_unavailable;
   else if(r&&r.status!=="ok")show(r);else notice.textContent="";
@@ -97,7 +105,7 @@ export function mountAssemblyRemoteAccess({root,controller,assetId,commandId,app
    }else if(viewKey!=="idle"){clear();viewKey="idle";body.append(el("p","Choisir un mode d’intervention."));}
   }
  }
- win.addEventListener("message",onMessage);
+
  const unsub=controller.subscribe(render);
- return {destroy(){disposed=true;unsub();win.removeEventListener("message",onMessage);clear();root.replaceChildren();root.classList.remove("remote-access");}};
+ return {destroy(){disposed=true;unsub();messageWindow.removeEventListener("message",onMessage);clear();root.replaceChildren();root.classList.remove("remote-access");}};
 }

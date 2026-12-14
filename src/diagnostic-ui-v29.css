@@ -5,7 +5,7 @@
 .diagnostic-v29 .diagnostic-targets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .diagnostic-v29 .diagnostic-targets button[aria-pressed=true]{background:var(--ctp-accent,#1269af);color:var(--ctp-accent-text,#fff)}
 .diagnostic-v29 .diagnostic-target{display:none;min-width:0}
-.diagnostic-v29 .diagnostic-target.diagnostic-selected,.diagnostic-v29 .diagnostic-target.diagnostic-connected{display:block}
+.diagnostic-v29 .diagnostic-target.diagnostic-selected{display:block}
 .diagnostic-v29 .diagnostic-panels{display:grid;gap:8px;min-width:0}
 .diagnostic-v29 .diagnostic-deduction{margin-top:8px;padding:8px;border:1px solid var(--ctp-line,#cbd6e2);border-radius:8px;background:var(--ctp-panel,#fff)}
 .diagnostic-v29 .diagnostic-deduction h3{margin:0 0 6px;font-size:1rem}
@@ -17,3 +17,32 @@
 .diagnostic-v29 .diagnostic-technical-history section{padding:8px 0;border-top:1px solid var(--ctp-line);overflow-wrap:anywhere}
 .diagnostic-v29 .diagnostic-technical-history small{display:block;color:var(--ctp-muted)}
 .diagnostic-v29 .diagnostic-technical-history pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font:inherit}
+
+.floating-host .floating-tray{position:fixed;inset:auto 18px 18px auto;z-index:101;box-shadow:0 4px 18px #0003}
+.floating-host .r2-admin-titlebar button{font-size:.9rem}
+body.floating-popup{margin:0;padding:0 12px 12px;display:block;overflow:auto;background:var(--parc-surface-alt);color:var(--parc-text)}
+.floating-bar{display:flex;align-items:center;gap:8px;padding:8px 0}
+.floating-bar strong{flex:1}
+.diagnostic-v29 .diagnostic-technical{background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:12px;padding:10px;overflow-wrap:anywhere}
+.diagnostic-v29 .diagnostic-targets:empty,.diagnostic-v29 [role=status]:empty{display:none}
+.diagnostic-v29 .diagnostic-targets button[aria-pressed=true]{background:#1269af;color:white}
+.diagnostic-v29 .diagnostic-deduction{background:var(--parc-surface-alt);border-color:var(--parc-line)}
+.diagnostic-v29 .diagnostic-deduction h3{display:inline-block;margin-right:12px}
+.diagnostic-v29 .diagnostic-deduction h3+p{display:inline;font-size:.92em}
+.diagnostic-v29 .diagnostic-deduction h3+p::after{content:"";display:block}
+.diagnostic-v29 .diagnostic-deduction p[role=status]{margin:6px 0;white-space:pre-line}
+.diagnostic-v29 .diagnostic-technical-history summary{cursor:pointer;font-weight:600}
+.diagnostic-v29 .diagnostic-technical-history pre{font:14px/1.45 monospace}
+.diagnostic-v29 .diagnostic-target{overflow:auto}
+@media(min-width:851px){
+ .diagnostic-v29 .diagnostic-conversation{position:sticky;top:8px}
+ .diagnostic-v29 .chatcore .cc-history{height:clamp(210px,42vh,520px)}
+ .diagnostic-v29 .chatcore .cc-choices{max-height:24vh;overflow:auto}
+}
+.floating-popup .diagnostic-targets,.floating-host .diagnostic-targets{position:sticky;top:0;z-index:5;padding:4px;background:var(--parc-surface)}
+.floating-host .diagnostic-conversation .cc-history{height:clamp(180px,36vh,440px)}
+.floating-host .r2-admin-content{container-type:inline-size}
+@container(max-width:740px){
+ .floating-host .diagnostic-v29 .diagnostic-workspace{grid-template-columns:minmax(0,1fr)}
+ .floating-host .diagnostic-conversation{position:static}
+}

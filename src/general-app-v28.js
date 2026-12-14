@@ -290,13 +290,19 @@ async function start(mode,raw,stillAllowed=()=>true){
   diagnosticAccess={key,session,controller,actorId:activeActor};
   return controller;
  }
- let floating;
+ let floating,accessAtOpen,floatingTicket;
+ function accessSignature(key,descriptor){
+  const ids=[...(descriptor.access?.targets??[]),...(descriptor.technicalTargets??[])].map(t=>t.assetId);
+  return JSON.stringify([actorId,tickets.getActor(actorId)?.supportLevel,canOperate(actorId),
+   diagnostic.can(key,"access"),ids.map(id=>[id,diagnostic.can(key,"access",id),diagnostic.can(key,"observation",id)])]);
+ }
  async function openTicketDiagnostic(ticketId){
   if(!diagnostic.list({ticketId}).length)return false;
-  if(floating&&diagnosticKey?.ticketId===ticketId){floating.focus();return true;}
+  if(floating&&floatingTicket===ticketId){floating.focus();return true;}
   floating?.destroy();
+  floatingTicket=ticketId;
   floating=floatingView("Diagnostic",root=>mountDiagnosticPage({root,ticketId}),()=>{
-   floating=null;
+   floating=null;floatingTicket=null;accessAtOpen=null;
    disposeDiagnosticAccess();
   });
   return true;
@@ -306,6 +312,17 @@ async function start(mode,raw,stillAllowed=()=>true){
   const choices=diagnostic.list({ticketId});
   const header=element("div"),surface=element("div"),notice=element("p");
   notice.setAttribute("role","status");header.className="parc-toolbar";
+  if(ticketId!==null){
+   const ticket=tickets.observe().tickets.find(t=>t.id===ticketId);
+   header.append(element("strong",ticket?"#"+ticket.number+" · "+ticket.title:ticketId),
+    button("Retour au ticket",async()=>{
+     floating?.destroy();
+     if(!document.querySelector(".d3-ticket-heading h2")?.textContent.startsWith("#"+ticket?.number+" ")){
+      ticketNavigation={initialTicketId:ticketId};
+      if(!await view.select("Tickets"))ticketNavigation=null;
+     }
+    }));
+  }
   root.append(header,surface,notice);let handle,disposed=false;
   function show(key){
    if(disposed)return;handle?.destroy();handle=null;notice.textContent="";
@@ -313,6 +330,7 @@ async function start(mode,raw,stillAllowed=()=>true){
     if(!diagnostic.can(key))throw Error("Diagnostic non autorisé.");
     const session=diagnostic.open(key),descriptor=diagnostic.describe(key)??{};
     diagnosticKey=key;
+    if(ticketId!==null)accessAtOpen=accessSignature(key,descriptor);
     let controller=null;
     try{controller=controllerFor(key,session,descriptor);}
     catch(e){disposeDiagnosticAccess();notice.textContent=e.message;}
@@ -445,19 +463,24 @@ async function start(mode,raw,stillAllowed=()=>true){
  }
  function refreshDiagnosticContext(){
   diagnostic.refreshContext();
+  if(floating&&(!diagnostic.list({ticketId:floatingTicket}).length||diagnosticKey&&(!diagnostic.can(diagnosticKey)||
+     accessAtOpen!==accessSignature(diagnosticKey,diagnostic.describe(diagnosticKey)??{})))){
+   floating.destroy();
+   return;
+  }
   if(diagnosticAccess&&(diagnosticAccess.actorId!==actorId||!diagnostic.can(diagnosticAccess.key,"access")))disposeDiagnosticAccess();
   if(diagnosticKey&&!diagnostic.can(diagnosticKey)){
-   if(floating){floating.destroy();return;}
    const id=diagnosticKey.ticketId;
    queueMicrotask(()=>{if(diagnosticKey&&!diagnostic.can(diagnosticKey)){ticketNavigation=id==null?null:{initialTicketId:id};view?.select(id==null?"Parc":"Tickets");}});
   }
  }
  const unsubscribeActor=tickets.subscribe(()=>{
-  if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){windows.clear();actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
+  if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){floating?.destroy();disposeDiagnosticAccess();windows.clear();actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
   refreshDiagnosticContext();refreshActor();
  });
  const unsubscribeDiagnosticRestore=assembly.subscribe(e=>{
   if(e.type==="convergence.restore"){floating?.destroy();disposeDiagnosticAccess();}
+  if(e.type==="asset.remove"&&floating)floating.destroy();
   if(["asset.create","asset.library.create","asset.remove"].includes(e.type))refreshActor();
  });
  function mount(initial="Parc") {

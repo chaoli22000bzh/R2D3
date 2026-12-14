@@ -35,12 +35,25 @@ try{
    }
    await drag(".r2-admin-titlebar",-40,"x");
    await drag(".r2-admin-resize",-60,"width");
-   const popup=page.waitForEvent("popup");
+   await btn(frame,"Maximiser").click();
+   await btn(frame,"Restaurer la taille").click();
+   await btn(frame,"Réduire").click();
+   await btn(page,"Restaurer Diagnostic").click();
+   await page.evaluate(()=>{const open=window.open;window.open=()=>{window.open=open;return null;};});
    await btn(frame,"Détacher").click();
+   const blocked=btn(frame,"Fenêtre bloquée · Réessayer");
+   await blocked.waitFor();
+   const popup=page.waitForEvent("popup");
+   await blocked.click();
    const child=await popup;
    child.setDefaultTimeout(3000);
    child.on("pageerror",e=>errors.push(e.message));
+   await btn(child,"Rattacher").waitFor();
    assert.equal(await child.evaluate(()=>document.documentElement.dataset.ctpTheme),colorScheme==="dark"?"dark":"pure");
+   const other=colorScheme==="dark"?"pure":"dark";
+   await page.locator("#demo-theme").selectOption(other);
+   await child.waitForFunction(t=>document.documentElement.dataset.ctpTheme===t,other);
+   await page.locator("#demo-theme").selectOption("auto");
    const windowId=async p=>(await (await p.context().newCDPSession(p)).send("Browser.getWindowForTarget")).windowId;
    assert.notEqual(await windowId(page),await windowId(child));
    assert.equal(await page.locator(".diagnostic-target").count(),0);
@@ -58,6 +71,15 @@ try{
    await child.getByText("Intervention / vérification",{exact:true}).waitFor();
    await child.getByRole("button",{name:"Le réseau fonctionne-t-il ?",exact:true}).click();
    await child.getByText("Je ne peux pas le confirmer.",{exact:true}).waitFor();
+   await btn(child,"SRV-FICHIERS").click();
+   assert.equal(await child.locator(".diagnostic-target:visible").count(),1);
+   await btn(pc,"Bureau à distance").click();
+   await pc.locator('[name="rds-account"]').selectOption({label:"Domaine : technicien"});
+   await pc.locator('[name="rds-password"]').fill("1");
+   await btn(pc,"Connexion").click();
+   await btn(pc,"Déconnecter").waitFor();
+   await btn(child,"PC01").click();
+   await btn(pc,"Déconnecter").waitFor();
    await btn(child,"Rattacher").click();
    await frame.getByText("Je ne peux pas le confirmer.",{exact:true}).waitFor();
    await btn(frame,"Fermer Diagnostic").click();
@@ -89,7 +111,35 @@ try{
    const after=restored.diagnostic.sessions.find(s=>s.ticketId==="T1");
    for(const k of ["observations","turns","decisions","chat"])assert.deepEqual(after[k],diag[k]);
    assert.deepEqual(restored.d3.tickets[0].notes,saved.d3.tickets[0].notes);
-   assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log("OK prototype Diagnostic",colorScheme,viewport.width);
+   await page.locator("#demo-role").selectOption("user-1");
+   await openTicket();
+   const spawn=async()=>{
+    const event=page.waitForEvent("popup");
+    await btn(frame,"Détacher").click();
+    const w=await event;
+    w.setDefaultTimeout(5000);
+    w.on("pageerror",e=>errors.push(e.message));
+    return w;
+   };
+   const tv=await spawn();
+   await btn(tv,"Puis-je prendre la main ?").click();
+   await tv.getByText(/Oui. Identifiant/).waitFor();
+   await btn(tv,"TeamViewer").click();
+   const form=tv.frameLocator('iframe[title="TeamViewer"]');
+   await form.locator("#partner").fill("847216390");
+   await form.locator(".connect").click();
+   await form.locator("#remote-pass").fill("683512");
+   await form.locator("#remote-confirm").click();
+   await btn(tv,"Déconnecter").waitFor();
+   await tv.close();
+   await btn(frame,"Déconnecter").waitFor();
+   const active=await spawn();
+   await btn(active,"Déconnecter").waitFor();
+   const closing=active.waitForEvent("close",{timeout:5000});
+   await page.locator("#demo-role").selectOption("system-admin");
+   await closing;
+   assert.equal(await page.locator(".floating-host").count(),0);
+   assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log("OK fenêtres Diagnostic",colorScheme,viewport.width);
   }finally{await page.close();}
  }
 }finally{await browser.close();}

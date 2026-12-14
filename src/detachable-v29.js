@@ -1,58 +1,119 @@
 import {mountAdminWindow} from "./r2-admin-window-v1.js";
 
-// One live subtree. The popup never boots the application.
-export function floatingView(title,mount,onClose){
- const shell=document.createElement("div");
- shell.className="parc-ui";
+function action(label,run){
+ const button=document.createElement("button");
+ button.type="button";
+ button.textContent=label;
+ button.onclick=run;
+ return button;
+}
+
+// The opener owns the view. Moving its root never mounts a second application.
+export function floatingView(title,mount,onClose=()=>{}){
+ const shell=document.createElement("div"),root=document.createElement("div");
+ shell.className="parc-ui floating-host";
+ const opener=document.activeElement;
+ const tray=action("Restaurer "+title,focus);
+ tray.hidden=true;
+ tray.className="floating-tray";
+ shell.append(tray);
  document.body.append(shell);
- const frame=mountAdminWindow({root:shell,title,onClose:destroy});
- const bar=shell.querySelector(".r2-admin-titlebar");
- bar.lastChild.setAttribute("aria-label","Fermer "+title);
- const root=document.createElement("div");
- const detach=document.createElement("button");
- detach.textContent="Détacher";
- bar.firstChild.after(detach);
+ const minimize=action("Réduire",()=>{
+  frame.hide();
+  tray.hidden=false;
+  tray.focus();
+ });
+ const detach=action("Détacher",openPopup);
+ const frame=mountAdminWindow({root:shell,title,opener,onClose:destroy,
+  closeLabel:"Fermer "+title,actions:[minimize,detach]});
  frame.content.append(root);
- frame.show();
- const view=mount(root);
- let popup,closed=false;
- function attach(){
+ let popup=null,closed=false,view,timer;
+ const observer=new MutationObserver(syncTheme);
+ function syncTheme(){
+  if(!popup||popup.closed)return;
+  const theme=document.documentElement.getAttribute("data-ctp-theme");
+  const html=popup.document.documentElement;
+  if(theme===null)html.removeAttribute("data-ctp-theme");
+  else html.setAttribute("data-ctp-theme",theme);
+ }
+ function focus(){
+  if(closed)return;
+  if(popup&&!popup.closed){popup.focus();return;}
+  if(popup)attach();
+  tray.hidden=true;
+  frame.show();
+ }
+ function attach(closePopup=true){
   if(!popup)return;
   const old=popup;
   popup=null;
-  frame.content.append(root);
-  frame.show();
-  if(!old.closed)old.close();
+  observer.disconnect();
+  clearInterval(timer);
+  if(root.parentNode!==frame.content)frame.content.append(root);
+  tray.hidden=true;
+  minimize.disabled=detach.disabled=false;
+  if(!closed)frame.show();
+  if(closePopup&&!old.closed)old.close();
  }
- detach.onclick=()=>{
-  popup=window.open("","_blank","popup,width=1080,height=800");
-  if(!popup){detach.textContent="Fenêtre bloquée · Réessayer";return;}
-  const doc=popup.document;
-  doc.title=title;
-  for(const el of document.querySelectorAll('link[rel=stylesheet],style')){
-   const copy=el.cloneNode(true);
-   if(el.href)copy.href=el.href;
-   doc.head.append(copy);
-  }
-  for(const attr of document.documentElement.attributes)doc.documentElement.setAttribute(attr.name,attr.value);
-  doc.body.className=document.body.className+" parc-ui";
-  const back=doc.createElement("button");
-  back.textContent="Rattacher";
-  back.onclick=attach;
-  doc.body.append(back,root);
-  frame.hide();
-  popup.addEventListener("pagehide",attach,{once:true});
- };
+ function blocked(){
+  attach();
+  detach.textContent="Fenêtre bloquée · Réessayer";
+  detach.focus();
+ }
+ function openPopup(){
+  if(closed||popup)return;
+  // A real same-origin URL supplies the referrer required by embedded tools.
+  const url=new URL("./floating-view.html",import.meta.url);
+  try{
+   popup=window.open(url.href,"_blank","popup,width=1200,height=820");
+   if(!popup||popup.closed)return blocked();
+   minimize.disabled=detach.disabled=true;
+   const child=popup,deadline=Date.now()+10000;
+   timer=setInterval(()=>{
+    if(child!==popup)return;
+    try{
+     if(child.closed||Date.now()>deadline)return blocked();
+     const doc=child.document;
+     if(doc.URL!==url.href||!doc.body?.hasAttribute("data-floating-view"))return;
+     clearInterval(timer);
+     present(child,doc);
+    }catch{blocked();}
+   },50);
+  }catch{blocked();}
+ }
+ function present(child,doc){
+   doc.body.replaceChildren();
+   doc.title=title;
+   doc.documentElement.lang=document.documentElement.lang;
+   for(const el of document.querySelectorAll('link[rel=stylesheet],style')){
+    const copy=el.cloneNode(true);
+    if(el.href)copy.href=el.href;
+    doc.head.append(copy);
+   }
+   syncTheme();
+   observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-ctp-theme"]});
+   doc.body.className="parc-ui floating-popup";
+   const bar=doc.createElement("div"),heading=doc.createElement("strong");
+   heading.textContent=title;
+   bar.className="floating-bar";
+   bar.append(heading,action("Rattacher",()=>attach()),action("Fermer "+title,destroy));
+   doc.body.append(bar,root);
+   detach.textContent="Détacher";
+   frame.hide();
+   // An OS close may bypass pagehide. A stale child must never reclaim a later view.
+   child.addEventListener("pagehide",()=>{if(child===popup)attach(false);},{once:true});
+   timer=setInterval(()=>{if(child.closed&&child===popup)attach(false);},300);
+ }
  function destroy(){
   if(closed)return;
   closed=true;
   window.removeEventListener("pagehide",destroy);
   attach();
-  view.destroy();
-  frame.destroy();
-  shell.remove();
-  onClose();
+  try{view?.destroy();}
+  finally{frame.destroy();shell.remove();opener?.focus();onClose();}
  }
+ try{frame.show();view=mount(root);}
+ catch(error){destroy();throw error;}
  window.addEventListener("pagehide",destroy);
- return {destroy,focus(){if(popup)popup.focus();else frame.show();}};
+ return {destroy,focus};
 }

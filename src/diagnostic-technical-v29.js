@@ -34,18 +34,14 @@ export function localDiagnosticFacade({assembly,session,assetId,getContext,can,o
  }});
  return diagnosticAssembly({assembly:scoped,session,assetId,getContext,onError});
 }
-export function mountDiagnosticTechnical({root,assembly,session,targets,commandId,can,getContext,applicationsFor,identityFor,detailFor,mountIdentityLogin,mountControls,onError=()=>{}}){
- const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- if(!targets?.length)return {destroy(){}};
- const tabs=el("div"),surface=el("div");tabs.className="diagnostic-targets";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Autres équipements");root.replaceChildren(tabs,surface);
- let handle,selected,disposed=false;
- function select(target){
-  if(disposed)return;handle?.destroy?.();handle=null;surface.replaceChildren();selected=target.assetId;
-  for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.dataset.assetId===selected));
+export function mountDiagnosticTechnical({registerTarget,assembly,session,targets,commandId,can,getContext,applicationsFor,identityFor,detailFor,mountIdentityLogin,mountControls,onError=()=>{}}){
+ function mount(target,surface){
+  const selected=target.assetId;
+  let handle;
   const asset=assembly.query({type:"asset.get",targetId:selected}).asset;
   if(!asset||!can(selected)){surface.textContent="Équipement indisponible.";return;}
   const guarded=localDiagnosticFacade({assembly,session,assetId:selected,getContext,can,onError});
-  const content=el("div");surface.append(content);const common={root:content,assembly:guarded,commandId,assetId:selected};
+  const content=surface.ownerDocument.createElement("div");surface.append(content);const common={root:content,assembly:guarded,commandId,assetId:selected};
   try{
    if(target.view==="network")handle=mountAssemblyNetwork({...common,fixedAssetId:selected});
    else if(target.view==="admin")handle=mountAssemblyAdmin({...common,fixedAssetId:selected,mountIdentityLogin});
@@ -59,9 +55,11 @@ export function mountDiagnosticTechnical({root,assembly,session,targets,commandI
      mountRoles:asset.dnsServerConfig||asset.dhcpServerConfig?targetRoot=>mountAssemblyStandaloneServices({...common,root:targetRoot}):null});
    }
    mountControls?.(surface,selected,guarded);
-  }catch(e){handle?.destroy?.();surface.textContent=e.message;onError(e);}
+  }catch(e){handle?.destroy?.();handle=null;surface.textContent=e.message;onError(e);}
+  return handle;
  }
- for(const target of targets){const asset=assembly.query({type:"asset.get",targetId:target.assetId}).asset,b=el("button",asset?.name??target.assetId);b.type="button";b.dataset.assetId=target.assetId;b.onclick=()=>select(target);tabs.append(b);}
- select(targets[0]);
- return {destroy(){disposed=true;handle?.destroy?.();root.replaceChildren();}};
+ for(const target of targets){
+  const name=assembly.query({type:"asset.get",targetId:target.assetId}).asset?.name??target.assetId;
+  registerTarget(target.assetId,name,surface=>mount(target,surface));
+ }
 }
