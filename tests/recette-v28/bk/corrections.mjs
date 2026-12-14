@@ -155,10 +155,10 @@ const cases=[
  }],
  ["BK-R08-HTTPS",async u=>{
   await u.start();const a=await u.admin("SRV-WEB-PUBLIC");await u.roleOpen(a,roles.web);
-  const row=a.locator("tr,div").filter({has:a.getByText("HTTPS",{exact:true})}).filter({has:button(a,"Démarrer")}).filter({visible:true});
-  // Exiger le contrôle HTTPS distinct ; aucun succès à partir d'un ping.
-  const scoped=row.filter({hasNot:a.locator("tr,div").filter({has:a.getByText("HTTPS",{exact:true})}).filter({has:button(a,"Démarrer")})});
-  await visibleOne(scoped,"Contrôle HTTPS du rôle Web");await button(scoped,"Démarrer").click();await u.confirm("Appliquer");await u.close(a);
+  // Le contrôle HTTPS doit être distinct : si le rôle ne l'expose pas,
+  // le cas reste rouge. Ne pas substituer une activation HTTP ni un ping.
+  const row=a.locator(".park-fields,tr").filter({has:u.page.getByText("HTTPS",{exact:true})}).filter({has:u.page.getByRole("button",{name:"Démarrer",exact:true})}).filter({visible:true});
+  await visibleOne(row,"Contrôle HTTPS du rôle Web");await button(row,"Démarrer").click();await u.confirm("Appliquer");await u.close(a);
   const w=await u.browser(await u.desktop("BK-PC-Cesson"));await u.browse(w,"https://www.bk.test");await w.getByText(/HTTPS.*(?:200|accessible|succès)|(?:200|accessible|succès).*HTTPS/i).filter({visible:true}).waitFor();
   return "HTTPS activé seulement dans une copie, validation applicative";
  }],
