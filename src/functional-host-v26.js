@@ -107,7 +107,17 @@ export function createFunctionalHost({
   getSnapshot: () => current.native.getSnapshot(),
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   dispatch(command) {
-   if (!command || command.type==="storage.raid.rebuild.tick" || !permits(command.type==="network.hosted"?"services.configure":command.type, command.targetId)) return forbidden();
+   if(!command||command.type==="storage.raid.rebuild.tick")return forbidden();
+   const allowed=permits(command.type==="network.hosted"?"services.configure":command.type,command.targetId);
+   // Une autorisation USB ne donne aucun droit sur les volumes locaux,
+   // les autres destinations du scanner, ni sur les services.
+   const usbScoped=storageV29&&!allowed&&["storage.file.write","scan.submit"].includes(command.type)&&
+    permits("storage.usb.mount",command.targetId)&&(
+     command.type==="storage.file.write"
+      ? current.native.query({type:"storage.readers",targetId:command.targetId}).readers?.some(r=>r.type==="usb"&&r.available&&r.letter===command.params?.letter)
+      : command.params?.destination==="usb_key"&&current.native.query({type:"storage.usb.list"}).spaces?.some(s=>s.id===command.params.spaceId&&s.mount?.assetId===command.targetId)
+    );
+   if(!allowed&&!usbScoped)return forbidden();
    if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
    let event;
    const unsubscribe = current.native.subscribe(value => { event = value; });
