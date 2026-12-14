@@ -237,3 +237,8 @@ html[data-ctp-theme="dark"] .identity-login{--il-bg:#203041;--il-fg:#e9f1f9;--il
 /* Outlook conserve la palette claire voulue par la recette historique. */
 html[data-ctp-theme] .c2win .ou-app{color-scheme:light}
 html[data-ctp-theme="dark"] .c2win .ou-app :is(input,textarea,select){background:#fff;color:#21364b;border-color:#c5d0dc}
+
+/* Client VPN historique : pictogramme local, sans ressource externe. */
+.c2win .c2ico.vpn{border-radius:8px;background:#d97706;color:white;position:relative;font:700 10px Arial}
+.c2win .c2ico.vpn::before{content:"VPN";border:1.5px solid white;border-radius:4px;padding:4px 2px}
+.c2win .r2d3-vpn-client input{box-sizing:border-box;min-width:0}
