@@ -122,7 +122,7 @@ export function executeWindowsNetworkCommand({assembly,assetId,portId,commandId,
  }
  return fail("'"+line+"' n’est pas reconnu en tant que commande interne ou externe, un programme exécutable ou un fichier de commandes.");
 }
-export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId}){
+export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId,onResult}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const form=el("form"),iface=el("select"),input=el("input"),output=el("pre"),consoleRoot=el("div");
  const label=el("label","Interface source ");label.append(iface);
@@ -146,7 +146,7 @@ export function mountAssemblyWindowsNetwork({root,assembly,assetId,commandId}){
   event.preventDefault();const command=input.value.trim();if(!command)return;
   history.push(command);cursor=history.length;
   if(command.toLowerCase()==="cls")output.textContent="";
-  else{const r=executeWindowsNetworkCommand({assembly,assetId,portId:iface.value,commandId,command});output.textContent+=prompt+command+"\n"+(r.output?r.output+"\n":"")+"\n";}
+  else{const portId=iface.value,r=executeWindowsNetworkCommand({assembly,assetId,portId,commandId,command});output.textContent+=prompt+command+"\n"+(r.output?r.output+"\n":"")+"\n";try{onResult?.({command,portId,result:r});}catch{/* Un observateur ne modifie pas le résultat natif. */}}
   input.value="";input.focus();consoleRoot.scrollTop=consoleRoot.scrollHeight;
  };
  refresh();const unsubscribe=assembly.subscribe(refresh);
