@@ -66,6 +66,17 @@ export function verifyMigration(raw,before){
    assert.equal(cableBetween(raw,asset(raw,a),p,asset(raw,t),q).id,x.id);
   }
   assert.equal(cfg.siteVpns.length,2);
+  const nets=x=>[lan(x,0)+"/24",...(x.n===30?["192.168.50.0/24"]:[])].sort();
+  const cidrs=x=>x.map(n=>n.network+"/"+n.prefix).sort();
+  for(const t of sites.filter(x=>x!==s)){
+   const v=cfg.siteVpns.find(x=>x.peerAddress===wan(t));assert.ok(v,"Pair absent : "+s.suffix+" / "+t.suffix);
+   assert.equal(v.enabled,true);assert.equal(v.wanPortId,port(rt,"GE01"));assert.deepEqual(v.lanPortIds,[port(rt,"GE02")]);assert.deepEqual(cidrs(v.localNetworks),nets(s));assert.deepEqual(cidrs(v.remoteNetworks),nets(t));assert.equal(v.metric,1);
+   const i=sites.indexOf(s),j=sites.indexOf(t);assert.equal(v.sharedKey,"BK-recette-"+Math.min(i,j)+Math.max(i,j));
+  }
+  assert.equal(sw.managementConfig.address,lan(s,2));assert.deepEqual(sw.managementConfig.dns,[dns]);
+  for(const [a,h,p] of [[asset(raw,name("SRV",s)),10,"LAN1"],[asset(raw,printer(s)),20,"LAN01"]]){
+   const ip=a.interfaceIpv4[port(a,p)];assert.equal(ip.address,lan(s,h));assert.equal(ip.gateway,lan(s,1));assert.deepEqual(ip.dns,[dns]);
+  }
   assert.equal(rt.dhcpServerConfig.enabled,s.n===30);
   const pc=asset(raw,name("PC",s)),ip=pc.interfaceIpv4[port(pc,"LAN1")];
   assert.match(ip.address,new RegExp("^192\\.168\\."+s.n+"\\.(1\\d\\d)$"));
@@ -87,9 +98,19 @@ export function verifyMigration(raw,before){
  for(const [n,ip] of [["SRV-WEB-PUBLIC","94.81.24.5"],["SRV-MESSAGERIE-PUBLIC","94.81.25.5"]]){
   const a=asset(raw,n);assert.equal(a.values.type_ordinateur,"Serveur");assert.equal(a.manufacturer,"Dell");assert.equal(a.model,"PowerEdge R350");
   assert.equal(a.interfaceIpv4[port(a,"LAN1")].address,ip);
+  assert.equal(a.interfaceIpv4[port(a,"LAN1")].prefix,29);assert.equal(a.values.systeme_exploitation,"Windows Server");assert.equal(a.values.version_os,"2022");
+  assert.equal(a.ramModules.reduce((sum,m)=>sum+m.capaciteGo*m.quantite,0),32);assert.ok(a.disks.some(d=>d.capaciteGo===960));
   assert.equal(r.places.find(p=>p.id===a.placeId).name,"Internet - hors restaurants");
   assert.ok(r.cables.some(c=>c.ends.some(e=>e?.portId===port(a,"LAN1"))&&c.ends.some(e=>r.internet.ports.some(p=>p.id===e?.portId))));
  }
  for(const u of before.users.users){const v=raw.users.users.find(x=>x.id===u.id);assert.ok(v);assert.deepEqual([...v.assetIds].sort(),[...u.assetIds].sort(),"Affectations historiques : "+u.id);}
- return {assets:r.assets.length,bridges:3,siteVpnConfigurations:6,pools:3,dnsRecords:records.length};
+ const m=raw.assembly.modules,defs=raw.serviceDefinitions,web=asset(raw,"SRV-WEB-PUBLIC"),mail=asset(raw,"SRV-MESSAGERIE-PUBLIC");
+ const webService=m.network.objectsById[web.id+"/interface/"+port(web,"LAN1")].config.applicationServices;
+ assert.equal(webService.http,true,"Service HTTP réellement actif");
+ assert.deepEqual(m.mail[mail.id].mailboxes.map(x=>x.email).sort(),[...emailList].sort());
+ assert.ok(m.mail[mail.id].mailboxes.every(x=>x.type==="imap"));
+ const clientIds=[...sites.map(s=>asset(raw,name("PC",s)).id),asset(raw,"BK-PC-Dirigeant").id];
+ for(const id of clientIds){assert.ok(defs.identity.machines.some(x=>x.assetId===id&&x.kind==="computer"));assert.ok(defs.mail.outlookClients.some(x=>x.assetId===id));}
+ assert.ok(defs.mail.sources.some(x=>x.assetId===asset(raw,"BK-MFC-Republique").id));
+ return {assets:r.assets.length,bridges:3,siteVpnConfigurations:6,pools:3,dnsRecords:records.length,mailboxes:5,outlookClients:4};
 }
