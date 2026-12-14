@@ -44,7 +44,7 @@ export function createFunctionalHost({
  let current=null;
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
  const usbAction=action=>action==="storage.usb.mount"||action==="storage.usb.remove";
- const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
+ const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
 
  function build(saved, seed, candidateDefinition=definition) {
   const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});
