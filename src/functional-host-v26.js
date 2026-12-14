@@ -64,10 +64,13 @@ export function createFunctionalHost({
   const users = createUsers({adapters:sources, initialState:people});
   if (saved && Object.hasOwn(saved, "users")) users.restore(saved.users);
   const adapters = createFunctionalAdapters({assembly:native,users});
+  const diagnosticCatalog=createDiagnosticCatalog(candidateDefinition.diagnosticDefinitions);
+  let diagnostic;
   let initializing = seed;
   const tickets = createD3({
    ...d3, actorSource:createD3ActorSource(users,systemActors), clock, scope:instanceScope,
    initialTickets:seed ? initialTickets : [],
+   canClose:(ticket,ctx)=>(d3.canClose?.(ticket,ctx)??true)&&diagnosticCatalog.canCloseTicket(ticket.id,key=>diagnostic?.observe(key)??null),
    authorize:(action, payload, ctx) => initializing || permits("d3."+action, payload) &&
     (d3.authorize?.(action, payload, ctx) ?? true),
    guard:(action, payload, ctx, state) => {
@@ -93,7 +96,6 @@ export function createFunctionalHost({
   }
   // Le catalogue et les projections appartiennent au candidat, pas à l'ancien
   // parc. Les résolveurs de C2 sont injectés par le code hôte, jamais par le JSON.
-  const diagnosticCatalog=createDiagnosticCatalog(candidateDefinition.diagnosticDefinitions);
   const diagnosticAssembly=Object.freeze({query:native.query,getSnapshot:native.getSnapshot,subscribe:native.subscribe});
   const environment={assembly:diagnosticAssembly,tickets,users,scope:copy(instanceScope)};
   const keyOf=k=>JSON.stringify([k.scenarioId,k.scenarioVersion,k.ticketId??null]);
@@ -132,7 +134,7 @@ export function createFunctionalHost({
    return can(permission,{...k,...(assetId===undefined?{}:{assetId})},ctx)===true&&
     (diagnosticOptions.canInteract?.({...request,context:ctx},environment)??true)===true;
   }
-  const diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,
+  diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,
    resolveDefinition,canInteract:canDiagnostic,engines:diagnosticOptions.engines??globalThis,
    saved:saved&&Object.hasOwn(saved,"diagnostic")?saved.diagnostic:undefined,onError:diagnosticOptions.onError});
   const unDiagnostic=tickets.subscribe(()=>diagnostic.refreshContext());

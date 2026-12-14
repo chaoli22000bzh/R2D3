@@ -141,6 +141,12 @@ export function normalizeDiagnosticDefinitions(raw){
    assert(!own(d.closure,"facts")||obj(d.closure.facts)&&Object.entries(d.closure.facts).every(([k,v])=>factNames.has(k)&&scalar(v)),"fait de clôture inconnu.");
    assert((d.closure.requireVerifications??[]).length||Object.keys(d.closure.facts??{}).length,"clôture sans condition.");
   }
+  if(d.ticketClosure!==undefined){
+   const c=d.ticketClosure;
+   assert(obj(c)&&str(d.ticketId)&&(!own(c,"requireDiagnostic")||typeof c.requireDiagnostic==="boolean")&&(!c.requireDiagnostic||!!d.diagnostic),"condition D3 invalide.");
+   assert(!own(c,"confirmation")||obj(c.confirmation)&&messages.has(c.confirmation.messageId)&&typeof c.confirmation.reply==="string"&&(!own(c.confirmation,"fact")||factNames.has(c.confirmation.fact)&&scalar(c.confirmation.equals)),"confirmation D3 invalide.");
+   assert(c.requireDiagnostic===true||!!c.confirmation,"condition D3 vide.");
+  }
  }
  return clone(raw);
 }
@@ -184,5 +190,17 @@ function compile(d){
 export function createDiagnosticCatalog(raw){
  const definitions=normalizeDiagnosticDefinitions(raw),map=new Map(definitions.map(d=>[key(d),compile(d)]));
  const list=definitions.map(d=>({scenarioId:d.id,scenarioVersion:d.version,ticketId:d.ticketId??null,label:d.label??d.chat?.clientName??"Diagnostic"}));
- return Object.freeze({list:()=>clone(list),resolveDefinition:k=>map.get(key(k))??null,describe:k=>{const d=definitions.find(x=>key(x)===key(k));return d?clone({access:d.access??null,technicalTargets:d.technicalTargets??[],queryControls:(d.evidence??[]).filter(e=>e.source==="query").map(e=>({id:e.id,assetId:e.assetId,query:e.match,label:d.diagnostic?.groups.flatMap(g=>g.checks).find(c=>c.id===e.id)?.label??e.id}))}):null;}});
+ function canCloseTicket(ticketId,observe){
+  return definitions.filter(d=>d.ticketId===ticketId&&d.ticketClosure).every(d=>{
+   const state=observe({scenarioId:d.id,scenarioVersion:d.version,ticketId}),condition=d.ticketClosure;
+   if(!state||condition.requireDiagnostic&&state.diagnostic?.phase!=="finished")return false;
+   if(condition.confirmation){
+    const c=condition.confirmation,turn=state.turns.filter(t=>t.messageId===c.messageId).at(-1);
+    if(!turn||state.chat?.history[turn.historyIndex+1]?.role!=="client"||state.chat.history[turn.historyIndex+1].text!==c.reply)return false;
+    if(c.fact!==undefined&&state.chat.facts[c.fact]!==c.equals)return false;
+   }
+   return true;
+  });
+ }
+ return Object.freeze({list:()=>clone(list),resolveDefinition:k=>map.get(key(k))??null,canCloseTicket,describe:k=>{const d=definitions.find(x=>key(x)===key(k));return d?clone({access:d.access??null,technicalTargets:d.technicalTargets??[],queryControls:(d.evidence??[]).filter(e=>e.source==="query").map(e=>({id:e.id,assetId:e.assetId,query:e.match,label:d.diagnostic?.groups.flatMap(g=>g.checks).find(c=>c.id===e.id)?.label??e.id}))}):null;}});
 }

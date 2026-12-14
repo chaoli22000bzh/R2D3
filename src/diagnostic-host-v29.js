@@ -33,7 +33,7 @@ export function createDiagnosticHost({assembly,scope,resolveDefinition,getContex
   const normalized={scenarioId:key.scenarioId,scenarioVersion:key.scenarioVersion,ticketId:key.ticketId??null};
   const k=id(normalized);if(!sessions.has(k))sessions.set(k,build(normalized));const s=sessions.get(k);s.refreshActor();return s;
  }
- return Object.freeze({open,refreshContext(){for(const s of sessions.values())s.refreshActor();},
+ return Object.freeze({open,observe(key){return !disposed&&valid(key)?sessions.get(id(key))?.observe()??null:null;},refreshContext(){for(const s of sessions.values())s.refreshActor();},
   exportState(){if(disposed)throw Error("Hôte diagnostic détruit.");return {format:"r2d3-diagnostic-state",schemaVersion:1,scope:copy(fixedScope),sessions:[...sessions.values()].map(s=>s.exportState())};},
   destroy(){if(disposed)return;disposed=true;for(const s of sessions.values())s.destroy();sessions.clear();}
  });
