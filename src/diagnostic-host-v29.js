@@ -7,7 +7,7 @@ const str=v=>typeof v==="string"&&v.trim().length>0;
 const identity=v=>[v.scenarioId,v.scenarioVersion,v.ticketId??null];
 const id=v=>JSON.stringify(identity(v));
 const valid=v=>v&&str(v.scenarioId)&&str(v.scenarioVersion)&&(v.ticketId==null||str(v.ticketId));
-export function createDiagnosticHost({assembly,scope,resolveDefinition,getContext,canInteract,engines=globalThis,saved,onError}){
+export function createDiagnosticHost({assembly,scope,resolveDefinition,getContext,clock,canInteract,engines=globalThis,saved,onError}){
  if(!str(scope?.studentId)||!str(scope?.tpId)||typeof resolveDefinition!=="function")throw Error("Hôte diagnostic invalide.");
  const sessions=new Map(),fixedScope={studentId:scope.studentId,tpId:scope.tpId};
  let disposed=false;
@@ -19,7 +19,7 @@ export function createDiagnosticHost({assembly,scope,resolveDefinition,getContex
  };
  function build(key,state){
   const definition=definitionFor(key);
-  return createDiagnosticSession({assembly,scope:fixedScope,definition,getContext,canInteract,engines,saved:state,onError});
+  return createDiagnosticSession({assembly,scope:fixedScope,definition,getContext,clock,canInteract,engines,saved:state,onError});
  }
  if(saved!==undefined){
   if(!saved||saved.format!=="r2d3-diagnostic-state"||saved.schemaVersion!==1||saved.scope?.studentId!==fixedScope.studentId||saved.scope?.tpId!==fixedScope.tpId||!Array.isArray(saved.sessions))throw Error("Bloc diagnostic incompatible.");
