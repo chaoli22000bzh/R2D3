@@ -117,7 +117,7 @@ async function hostedCycle(u,n,id){
  const begin=Date.now();await button(row,"Redémarrer").click();await row.getByText("Redémarrage en cours (3 s)",{exact:true}).waitFor();
  await button(row,"Arrêter").waitFor();assert.ok(Date.now()-begin>=3000,"Délai réel de reprise");
  if(id==="dns")await p.getByRole("heading",{name:"support.test",exact:true}).waitFor();
- else assert.ok((await field(p,"Identifiant").all()).length>=2,"Plage conservée après redémarrage");
+ else {const keys=await field(p,"Identifiant").evaluateAll(es=>es.map(e=>e.value));assert.equal(keys.filter(x=>x==="recette").length,1,"Plage exacte conservée après redémarrage");}
  await button(row,"Arrêter").click();await button(row,"Démarrer").click();await button(row,"Arrêter").waitFor();
  await button(row,"Désinstaller").click();await u.confirm("Annuler");await button(row,"Arrêter").waitFor();
  await button(row,"Désinstaller").click();await u.confirm("Désinstaller");await button(row,"Installer "+title).waitFor();
@@ -127,7 +127,7 @@ async function restrictions(u,t,n){
  await u.userReadOnly(t.firstName,t.lastName);
  const f=u.page.locator(".users-form");for(const label of ["Associer un compte","Associer un équipement","Consulter AGDLP"])assert.equal(await button(f,new RegExp("^"+label)).count(),0,label);
  assert.equal(await button(u.page,/Consulter AGDLP/).count(),0);
- await u.open(n);assert.equal(await field(u.page,t.firstName+" "+t.lastName).count(),0,"Association Users depuis la fiche parc interdite");
+ await u.open(n);assert.equal(await u.page.getByRole("checkbox",{name:new RegExp(t.firstName+"|"+t.lastName)}).count(),0,"Association Users depuis la fiche parc interdite");
  const nav=u.page.getByRole("navigation",{name:"Navigation principale"});
  assert.equal(await button(nav,"Sauvegardes").count(),0,"Sauvegardes réservées à l'administration");
  await unique(button(nav,"Configuration des services"),"Administration technique autorisée");
@@ -136,7 +136,7 @@ async function openTicket(u,title){await u.nav("Tickets");await button(u.page,ti
 async function busyGuard(u,title){
  await u.ticket(title,false);await button(u.page,/M’attribuer le ticket/).click();
  const start=button(u.page,/Prendre en charge/);
- if(await start.count()&&await start.isEnabled()){await start.click();await u.page.getByRole("alert").filter({hasText:/occup|déjà|cours/i}).waitFor();}
+ if(await start.count()&&await start.isEnabled()){await start.click();await u.page.getByRole("alert").filter({hasText:/occup|déjà|cours|indisponible/i}).waitFor();}
  assert.equal(await u.page.locator(".d3-ticket-heading").getByText("En cours",{exact:true}).count(),0);
 }
 export async function c04s(u){
@@ -145,7 +145,16 @@ export async function c04s(u){
  assert.ok(n1&&n2&&n2b&&inactive);
  await u.nav("Utilisateurs");await button(u.page,"Inactif Inès").click();await button(u.page,"Désactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();
  assert.equal(await u.page.locator('#demo-role option[value='+JSON.stringify(inactive.id)+']').count(),0);
+ await u.connectIdentity(server,"adminrecette");
+ const identity=await u.save(),account=identity.assembly.modules.identity.accounts.find(a=>a.login==="adminrecette"&&a.ownerId===asset(identity,server).id);assert.ok(account);
+ // Rattachement de contrôle par l'administrateur avant les interventions.
+ for(const t of [n1,n2]){
+  await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();const form=u.page.locator(".users-form");
+  await button(form,"Associer un compte").click();await form.getByRole("searchbox",{name:"Rechercher un compte"}).fill("adminrecette");
+  await form.locator(".users-association-option").filter({hasText:"adminrecette"}).click();await button(form,"Enregistrer").click();await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();
+ }
  const expectedUsers=(await u.save()).users;
+ for(const t of [n1,n2])assert.deepEqual(expectedUsers.users.find(x=>x.id===t.id).accountRefs,[{engine:"identity-access",context:account.ownerId,id:account.id}]);
  for(const t of [n1,n2]){
   await u.actor(t.id);await restrictions(u,t,server);
   await u.ticket("Service N"+t.supportLevel);await busyGuard(u,"Second N"+t.supportLevel);
