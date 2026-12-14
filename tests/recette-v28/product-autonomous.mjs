@@ -16,12 +16,18 @@ const button=(root,name)=>root.getByRole("button",{name,exact:typeof name==="str
 const field=(root,name)=>root.getByLabel(name,{exact:typeof name==="string"}).filter({visible:true});
 const reg=s=>s.assembly.modules.registry;
 function state(raw){
- if(raw?.format==="r2d3-functional-state")return raw;
- // Compatibilité d'une enveloppe autonome contenant l'état natif existant.
- // Aucun choix arbitraire si plusieurs états fonctionnels sont présents.
- const matches=Object.values(raw??{}).filter(x=>x?.format==="r2d3-functional-state");
- assert.equal(matches.length,1,"Enveloppe autonome : état fonctionnel natif unique");
- return matches[0];
+ assert.equal(raw?.format,"r2d3-functional-state");
+ assert.equal(raw.version,2);
+ assert.equal(raw.autonomous?.version,1,"Extension autonome V09");
+ const def=raw.autonomous.definition;
+ assert.equal(def.format,"r2d3-assembly-scenario");
+ assert.equal(def.scenarioId,raw.assembly.scenarioId);
+ assert.equal(def.scenarioVersion,raw.assembly.scenarioVersion);
+ assert.equal(!!def.storage,!!raw.assembly.modules.storage);
+ assert.deepEqual(raw.scope,raw.d3.scope);
+ assert.ok(raw.users&&raw.d3&&Object.hasOwn(raw,"serviceDefinitions"));
+ assert.ok(!Object.hasOwn(raw.autonomous,"permissions")&&!Object.hasOwn(raw.autonomous,"policy"));
+ return raw;
 }
 function asset(raw,name){const a=reg(state(raw)).assets.find(a=>a.name===name);assert.ok(a,name);return a;}
 const json=(name,raw)=>({name,mimeType:"application/json",buffer:Buffer.from(JSON.stringify(raw))});
@@ -32,9 +38,10 @@ class Product{
  async closeAdmin(){const d=this.page.locator(".r2-admin-window:visible");if(await d.count()){await button(d,"Fermer l’administration").click();await d.waitFor({state:"detached"});}}
  async nav(name){await this.closeAdmin();await button(this.page.getByRole("navigation",{name:"Navigation principale"}),name).click();}
  async confirm(name){const d=this.page.locator(".c2-modal").getByRole("dialog");await button(d,name).click();await d.waitFor({state:"detached"});}
- async save(){await this.nav("Sauvegardes");const download=this.page.waitForEvent("download");await button(this.page,"Exporter la sauvegarde").click();return JSON.parse(await readFile(await(await download).path(),"utf8"));}
- async openFile(raw,expected,confirm="Restaurer"){await this.nav("Sauvegardes");await this.page.locator('input[type="file"]').setInputFiles(json("parc.json",raw));await this.confirm(confirm);if(expected)await this.page.getByRole("link",{name:expected,exact:true}).waitFor();else await this.nav("Parc");}
- async fresh(){await this.nav("Sauvegardes");await button(this.page,/^Nouveau parc(?: vide)?$/).click();await this.confirm("Charger");await this.nav("Parc");}
+ async save(){await this.nav("Sauvegardes");const download=this.page.waitForEvent("download");await button(this.page,"Exporter la sauvegarde").click();return state(JSON.parse(await readFile(await(await download).path(),"utf8")));}
+ async replacePark(action){const old=await this.page.locator("#parc").elementHandle();assert.ok(old);await action();await this.page.waitForFunction(node=>!node.isConnected,old);await old.dispose();await this.page.getByRole("navigation",{name:"Navigation principale"}).waitFor();}
+ async openFile(raw,expected,confirm="Restaurer"){await this.nav("Sauvegardes");await this.replacePark(async()=>{await this.page.locator('input[type="file"]').setInputFiles(json("parc.json",raw));await this.confirm(confirm);});if(expected)await this.page.getByRole("link",{name:expected,exact:true}).waitFor();else await this.nav("Parc");}
+ async fresh(){await this.nav("Sauvegardes");await this.replacePark(async()=>{await button(this.page,"Nouveau parc vide").click();await this.confirm("Charger");});await this.nav("Parc");}
  async make(name,type="PC fixe"){await this.nav("Parc");await button(this.page,/Nouvel équipement/).click();const group=this.page.getByRole("group",{name:"Choisir un profil"});const tile=group.locator("[data-profile-id]").filter({has:this.page.getByText("Ordinateur",{exact:true})});assert.equal(await tile.count(),1);await tile.click();const picker=this.page.locator(".r2-create-picker:visible");await field(picker,"Nom").fill(name);await field(picker,"Type d’ordinateur").selectOption({label:type});await button(picker,"Créer").click();await this.page.getByRole("heading",{name,exact:true}).waitFor();}
  async open(name){await this.nav("Parc");await this.page.getByRole("link",{name,exact:true}).click();}
  async admin(name,tab){await this.open(name);await button(this.page.locator(".r2-detail-header"),"Administration").click();const d=this.page.locator(".r2-admin-window:visible");await d.waitFor();await d.locator('[data-computer-admin="'+tab+'"]').click();const p=d.locator('[data-computer-admin-panel="'+tab+'"]:visible');await p.waitFor();return p;}
@@ -73,33 +80,49 @@ async function v08(u){
  await f.locator(".users-association-option").filter({hasText:login}).click();await button(f,"Enregistrer").click();await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();
  let saved=state(await u.save());const target=saved.assembly.modules.identity.accounts.find(a=>a.login===login);assert.ok(target);assert.equal(target.ownerId,asset(saved,name).id);assert.equal(saved.assembly.modules.identity.domain,null);
  const user=saved.users.users.find(x=>x.lastName==="AGDLP");assert.deepEqual(user.accountRefs,[{engine:"identity-access",context:target.ownerId,id:target.id}]);
+ async function denied(){
+  await u.nav("Utilisateurs");await button(u.page,"AGDLP Alex").click();
+  const shortcut=button(u.page,/Consulter AGDLP/);
+  if(await shortcut.count()){
+   const error=u.page.waitForEvent("pageerror",{timeout:3000}).then(e=>{assert.match(e.message,/session Windows|AGDLP/i);return "exception";});
+   await shortcut.click();
+   const notice=u.page.getByText(/session Windows.*(?:requise|nécessaire|invalide|fermée)|ouvrez-la depuis le bureau|choisissez une session/i).filter({visible:true}).first();
+   // An exception is evidence of refusal but remains a failed UI check via u.errors.
+   await Promise.race([notice.waitFor({timeout:3000}),error]);
+  }
+  assert.equal(await u.page.getByText("Groupes effectifs du compte associé",{exact:true}).count(),0,"Pas d'administration sans session habilitée");
+ }
+ await denied();
  const noSession=await u.admin(name,"desktop");
  assert.equal(await noSession.locator('[name="identity-session"]').inputValue(),"");
  await noSession.locator('[name="identity-account"]').selectOption(target.id);await noSession.locator('[name="credential-revision"]').fill("0");await button(noSession,"Ouvrir la session").click();await noSession.getByText(/^Profil : /).waitFor();
  const sid=await noSession.locator('[name="identity-session"]').inputValue();assert.ok(sid);
  await u.closeAdmin();await u.nav("Utilisateurs");await button(u.page,"AGDLP Alex").click();await button(u.page,/Consulter AGDLP/).click();
- // La livraison peut proposer le choix explicite de la session native.
- // Si elle le propose, l'adaptateur doit être recalé sur ce choix avant lancement.
  await u.page.getByText("Groupes effectifs du compte associé",{exact:true}).waitFor();
  const account=u.page.getByLabel("Compte",{exact:true}).filter({visible:true});assert.equal(await account.inputValue(),target.id);
  await u.nav("Parc");const desk=await u.admin(name,"desktop");await desk.locator('[name="identity-session"]').selectOption(sid);await button(desk,"Fermer la session").click();assert.equal(await desk.locator('[name="identity-session"]').inputValue(),"");await u.closeAdmin();
- await u.nav("Utilisateurs");await button(u.page,"AGDLP Alex").click();
- const shortcut=button(u.page,/Consulter AGDLP/);if(await shortcut.count()){await shortcut.click();await u.page.getByText(/session.*(?:requise|nécessaire|invalide|disponible)|ouvrir.*session|choisir.*session/i).filter({visible:true}).first().waitFor();}
- assert.equal(await u.page.getByText("Groupes effectifs du compte associé",{exact:true}).count(),0,"Pas d'administration avec une session fermée");
+ await denied();
+ // Une session native exportée n'autorise pas le raccourci après ouverture.
+ const desk2=await u.admin(name,"desktop");await desk2.locator('[name="identity-account"]').selectOption(target.id);await desk2.locator('[name="credential-revision"]').fill("0");await button(desk2,"Ouvrir la session").click();assert.ok(await desk2.locator('[name="identity-session"]').inputValue());
+ await u.closeAdmin();const withSession=await u.save();
+ await u.openFile(withSession,name);await denied();
  return {accountId:target.id,sessionId:sid};
 }
 async function v09(u){
- await u.start();await u.make("MEME-NOM");await u.newUser("Alice","ParcA",0);await u.ticket("Ticket A",false);const a=await u.save();
+ await u.start();const empty=await u.save();assert.deepEqual(reg(empty).assets,[]);assert.deepEqual(empty.autonomous.definition.storage.spaces,[]);assert.deepEqual(empty.users.users,[]);assert.deepEqual(empty.d3.tickets,[]);await u.make("MEME-NOM");await u.ip("MEME-NOM","192.168.11.21");await u.newUser("Alice","ParcA",0);await u.ticket("Ticket A",false);const a=await u.save();
  await u.fresh();assert.deepEqual(reg(state(await u.save())).assets,[]);
- await u.make("MEME-NOM");await u.make("EXCLUSIF-B");await u.newUser("Bob","ParcB",0);await u.ticket("Ticket B",false);const b=await u.save();
- const sa=state(a),sb=state(b);assert.notDeepEqual({scope:sa.scope,scenarioId:sa.assembly.scenarioId},{scope:sb.scope,scenarioId:sb.assembly.scenarioId},"Identités indépendantes des parcs");
+ await u.make("MEME-NOM");await u.ip("MEME-NOM","192.168.22.21");await u.make("EXCLUSIF-B");await u.newUser("Bob","ParcB",0);await u.ticket("Ticket B",false);const b=await u.save();
+ const sa=state(a),sb=state(b);assert.notEqual(sa.assembly.scenarioId,sb.assembly.scenarioId,"Identités indépendantes des parcs");assert.notEqual(sa.scope.tpId,sb.scope.tpId);
  assert.deepEqual(sa.users.users.map(x=>x.lastName),["ParcA"]);assert.deepEqual(sb.users.users.map(x=>x.lastName),["ParcB"]);
  assert.equal(sa.d3.tickets.length,1);assert.equal(sb.d3.tickets.length,1);
  for(const raw of [a,b,a]){await u.openFile(raw,"MEME-NOM");assert.deepEqual(await u.save(),raw,"Ouverture indépendante et réexport intégral");}
- await u.make("APRES-OUVERTURE");await u.nav("Sauvegardes");await button(u.page,"Réinitialiser").click();await u.confirm("Réinitialiser");assert.deepEqual(await u.save(),a,"Retour au dernier état ouvert, y compris Users et tickets");
+ await u.make("APRES-OUVERTURE");const mutated=await u.save();assert.notDeepEqual(mutated,a);await u.nav("Sauvegardes");await u.replacePark(async()=>{await button(u.page,"Réinitialiser").click();await u.confirm("Réinitialiser");});assert.deepEqual(await u.save(),a,"Retour au dernier état ouvert, y compris Users et tickets");
  // Erreurs de lecture, version et incohérences de portée. L'original reste intact.
  const invalid=[{name:"tronque.json",mimeType:"application/json",buffer:Buffer.from('{"format":')},json("inconnu.json",{format:"r2d3-inconnu",version:999})];
  const bad=structuredClone(a);state(bad).d3.scope={...state(bad).d3.scope,tpId:"autre-scope"};invalid.push(json("scope.json",bad));
+ const missing=structuredClone(a);delete missing.users;invalid.push(json("users-manquant.json",missing));
+ const version=structuredClone(a);version.autonomous.version=999;invalid.push(json("version-autonome.json",version));
+ const definition=structuredClone(a);delete definition.autonomous.definition.storage;invalid.push(json("definition-incomplete.json",definition));
  for(const file of invalid){await u.nav("Sauvegardes");await u.page.locator('input[type="file"]').setInputFiles(file);const confirm=u.page.locator(".c2-modal").getByRole("dialog");
   // Les erreurs syntaxiques sont signalées avant confirmation ; les erreurs
   // structurelles peuvent l'être après. Attendre l'un ou l'autre résultat.
