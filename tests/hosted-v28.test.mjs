@@ -46,7 +46,7 @@ test("Rôles sur serveur SMB, mail et Cloud : droits, indépendance et reprise",
   assert.equal(role(service,"uninstall").status,"rejected");
   assert.equal(bank.parc.field(srv.id,"type_ordinateur","PC fixe").status,"rejected");
  }
- assert.equal(role("dhcp","start").status,"rejected");
+ assert.equal(role("dhcp","start").status,"applied");
  assert.equal(role("dns","start").status,"applied");
  assert.equal(role("dhcp","uninstall",true).status,"applied");
  const state=bank.exportState();
@@ -177,4 +177,33 @@ test("Second contrôleur AD DS avec SMB, SMTP, IMAP, Cloud, DNS et DHCP sur le m
  const a=query("asset.get",srv).asset;
  assert.ok(a.dhcpServerConfig.enabled&&a.dnsServerConfig.enabled);
  assert.deepEqual(a.ports,before.assembly.modules.registry.assets.find(x=>x.id===srv.id).ports);
+});
+
+test("DHCP-02 : service actif sans étendue, conservation du bail et reprise après réimport",t=>{
+ t.mock.timers.enable({apis:["Date","setTimeout"],now:100000});
+ const {bank,context,pc,query,send,dispatch}=agency();
+ context.actorId="user-7";
+ const server=query("asset.list").assets.find(a=>a.dhcpServerConfig);
+ const config=server.dhcpServerConfig;
+ const read=()=>query("asset.get",server).asset.dhcpServerConfig;
+ const ipv4=()=>query("network.interfaces",pc).interfaces.find(p=>p.id===eth(pc)).ipv4;
+ const lease=ipv4();
+ const empty={...config,pools:[]};
+ send("network.dhcp.configure",server,{configuration:empty});
+ assert.deepEqual(read(),empty);
+ assert.deepEqual(ipv4(),lease);
+ send("network.hosted",server,{service:"dhcp",action:"restart"});
+ t.mock.timers.tick(1000);
+ bank.restore(bank.exportState());
+ t.mock.timers.tick(1999);
+ assert.equal(read().enabled,false);
+ t.mock.timers.tick(1);
+ assert.deepEqual(read(),empty);
+ assert.deepEqual(ipv4(),lease);
+ send("network.dhcp.release",pc,{portId:eth(pc)});
+ dispatch("network.dhcp.request",pc,{portId:eth(pc)});
+ assert.ok(!ipv4().address?.startsWith("192.168.10."));
+ send("network.dhcp.configure",server,{configuration:config});
+ send("network.dhcp.request",pc,{portId:eth(pc)});
+ assert.ok(ipv4().address.startsWith("192.168.10."));
 });

@@ -726,7 +726,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    for(const role of ["dhcp","dns"]){
     const stamp=a[role+"RestartAt"],cfg=a[role+"ServerConfig"];
     if(stamp!==undefined&&(!Number.isSafeInteger(stamp)||stamp<=0||!cfg||cfg.enabled||
-      !hostedServer(a,model)||(role==="dhcp"&&!cfg.pools?.length)))throw Error("Redémarrage invalide");
+      !hostedServer(a,model)))throw Error("Redémarrage invalide");
     if(a.networkCapabilities?.includes(role+"-server")&&!model?.networkCapabilities?.includes(role+"-server")&&
        (!hostedServer(a,model)||!cfg||!a.ports.some(isEthernetPort)))throw Error("Service hébergé incompatible");
    }
@@ -1851,7 +1851,6 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    a.networkCapabilities=a.networkCapabilities.filter(c=>c!==cap);
   }else if(action==="stop")config.enabled=false;
   else if(["start","restart","resume"].includes(action)){
-   if(service==="dhcp"&&!config.pools.length)return fail("Créer une plage avant de démarrer.");
    if(action==="restart"){
     if(!config.enabled)return fail("Démarrer le service avant de le redémarrer.");
     config.enabled=false;
@@ -1876,7 +1875,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
  function setAssetDhcpServerConfig(id,config){
   const a=getA(id);
   if(!a)return result(false,"not_found","Équipement introuvable.");
-  if(a.dhcpRestartAt||!validAssetDhcpServer(a,config)||(hostedServer(a,getP(a.profileId))&&config.enabled&&!config.pools.length))
+  if(a.dhcpRestartAt||!validAssetDhcpServer(a,config))
    return result(false,"invalid_dhcp_config","Configuration du serveur DHCP refusée.");
   a.dhcpServerConfig=clone(config);s.revision++;
   return result(true,"dhcp_config_updated","Configuration DHCP enregistrée.",{config:clone(config)});
