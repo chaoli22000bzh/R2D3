@@ -15,8 +15,9 @@ import {reconcileRadioState} from "./wifi-radio-state-v29.js";
 const fail=(code,message)=>({success:false,code,message});
 export function projectRadioAp(asset){
  if(!asset)return null;
- if(!asset.boxConfig)return asset;
- return {...asset,networkCapabilities:["wifi-ap"],wifiConfig:{assetId:asset.id,...asset.boxConfig.wifi,
+ const status=asset.poweredOn===false?"Hors service":asset.status;
+ if(!asset.boxConfig)return {...asset,status};
+ return {...asset,status,networkCapabilities:["wifi-ap"],wifiConfig:{assetId:asset.id,...asset.boxConfig.wifi,
   enabled:asset.boxConfig.mode==="router"&&asset.boxConfig.wifi.enabled}};
 }
 function radioContext(registry,state,buildingId){
@@ -53,7 +54,14 @@ export function observeRadioCoverage({registry,state,buildingId,floor=0,band="2.
 }
 // AUD-021 : sélection historique sur copie du registre, puis commande native.
 // Vérifier aussi l'identité du domaine L2 avant une bascule avec bail existant.
-export function planRadioRoaming({registry,state,assetId,portId,requested=false,lastSelection=null}){
+// Une preuve de domaine reste une observation du moteur Ethernet, jamais une
+// identité dérivée du seul numéro VLAN. Les ancres sont les VLAN locaux et LAN box.
+export function radioDomainAnchors(proof){
+ if(!proof?.success||proof.storm)return [];
+ return [...new Set([...(proof.sourceVlans??[]).map(v=>JSON.stringify(["vlan",v.assetId,v.vlanId])),
+  ...(proof.sourceBoxes??[]).map(id=>JSON.stringify(["box",id]))])].sort();
+}
+export function planRadioRoaming({registry,state,assetId,portId,requested=false,lastSelection=null,lastDomain=[]}){
  const position=state.positions.find(p=>p.assetId===assetId);
  if(!position)return fail("radio_position_missing","Client non positionné : parcours Wi-Fi V28 conservé.");
  const ctx=radioContext(registry,state,position.buildingId);
@@ -61,7 +69,7 @@ export function planRadioRoaming({registry,state,assetId,portId,requested=false,
  const real=createAssetRegistry(registry);
  const client=real.getAsset(assetId),port=real.listAssetNetworkInterfaces(assetId).find(p=>p.id===portId);
  const config=port?.clientWifi;
- if(!config?.ssid||client?.status!=="En service"||port.type!=="wifi"||client.wifiConfig||client.boxConfig)
+ if(!config?.ssid||client?.status!=="En service"||client.poweredOn===false||port.type!=="wifi"||client.wifiConfig||client.boxConfig)
   return fail("invalid_radio_client","Interface Wi-Fi cliente configurée requise.");
  // requested ne peut être activé que par une demande explicite de connexion.
  // lastSelection est le dernier point d'attache en cas de perte de couverture,
@@ -90,14 +98,14 @@ export function planRadioRoaming({registry,state,assetId,portId,requested=false,
   const a=old.success?observeWifiAttachment(before,assetId,portId):null;
   const b=observeWifiAttachment(preview,assetId,portId);
   if(a?.success&&b.success){
-   // Le graphe L2 nomme le domaine radio tagué par numéro de VLAN,
-   // et non par l'identifiant local du VLAN du switch montant.
-   const endpoint=path=>{
-    const ap=path.endpoint.asset,ssid=ap.wifiConfig?.ssids.find(s=>s.id===path.association.ssidId);
-    return !ap.boxConfig&&Number.isInteger(ssid?.vlanNumber)?{asset:ap,vlanId:"radio-"+ssid.vlanNumber}:path.endpoint;
-   };
-   const proof=observeAssemblyLayer2(preview,endpoint(a),endpoint(b));
+   const proof=observeAssemblyLayer2(preview,a.endpoint,b.endpoint);
    sameDomain=proof.success===true&&!proof.storm;
+  }else if(b.success&&lastDomain.length){
+   // La radio précédente peut avoir été désactivée. Le domaine déjà
+   // observé n'est conservé que si le nouvel attachement démontre
+   // encore une ancre L2 commune (pas simplement le même SSID/VLAN).
+   const anchors=radioDomainAnchors(observeAssemblyLayer2(preview,b.endpoint,b.endpoint));
+   sameDomain=anchors.some(anchor=>lastDomain.includes(anchor));
   }
   // Ne pas substituer un réseau distinct ou non prouvé à une connexion
   // existante sous couvert d'itinérance. La négociation radio reste observable.
