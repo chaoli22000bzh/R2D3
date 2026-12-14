@@ -1,3 +1,4 @@
+import {legacyServer} from "./asset-profiles.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
@@ -233,7 +234,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   if(mode==="warranties"){warrantyOpen=true;renderWarrantyTypes(r.warrantyTypes??[]);return;}
   const placeOptions=[["","Sans lieu"],...places.map(p=>[p.id,placePath(places,p.id)])];
   if(mode==="inventory"){
-   const name=input("new-name"),profile=select("new-profile",profiles.map(p=>[p.id,p.name]));
+   const name=input("new-name"),profile=select("new-profile",profiles.filter(p=>!legacyServer(p)).map(p=>[p.id,p.name]));
    const add=el("div");add.className="park-fields";add.append(label("Nom",name),label("Profil",profile),btn("Ajouter un équipement",()=>{const result=act("asset.create","registry",{profileId:profile.value,info:{name:name.value}});if(result.status==="applied"){selection=result.result.asset.id;render();}}));body.append(add);
   }else{
    const name=input("new-place"),parent=select("parent",[["","Aucun"],...places.map(p=>[p.id,placePath(places,p.id)])]);

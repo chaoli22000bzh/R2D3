@@ -2,6 +2,7 @@
  * C2-Lab mail-server (domaine actif, boîtes, paramètres) et CloudCore V1.
  * Les opérations sont exécutées par l'hôte fonctionnel, jamais par un moteur local.
  */
+import {hostedServer} from "./asset-profiles.js";
 import {confirmC2} from "./c2-modal-v1.js";
 import {mountAssemblyStandaloneServices} from "./assembly-standalone-services-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
@@ -11,13 +12,14 @@ export function serverRoles({assembly,bank,assetId}){
  const a=assembly.query({type:"asset.get",targetId:assetId}).asset;
  if(!a)return [];
  const defs=bank.serviceDefinitions(),identity=defs.identity?.machines?.find(m=>m.assetId===assetId&&m.kind==="server");
+ const eligible=hostedServer(a,assembly.query({type:"profile.list"}).profiles.find(p=>p.id===a.profileId));
  const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
  const network=assembly.query({type:"network.snapshot"}).state?.objectsById??{};
  const interfaces=assembly.query({type:"network.projection"}).mapping.filter(m=>m.assetId===assetId);
  const configured=service=>interfaces.some(m=>Object.hasOwn(network[m.objectId]?.config?.applicationServices??{},service));
  return [
-  {id:"dhcp",title:"Serveur DHCP",installed:!!a.dhcpServerConfig,installable:false},
-  {id:"dns",title:"Serveur DNS",installed:!!a.dnsServerConfig,installable:false},
+  {id:"dhcp",title:"Serveur DHCP",installed:!!a.dhcpServerConfig,installable:eligible},
+  {id:"dns",title:"Serveur DNS",installed:!!a.dnsServerConfig,installable:eligible},
   {id:"http",title:"Serveur HTTP",installed:configured("http"),installable:true},
   {id:"identity",title:"Identity Access",installed:!!identity,installable:true},
   {id:"ad-ds",title:"Services de domaine AD DS",installed:!!domain?.controllerAssetIds?.includes(assetId)||configured("ad-ds"),installable:!!identity},
@@ -70,6 +72,22 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   }});
   nativeHandle={destroy(){sessionHandle.destroy();handle?.destroy();}};
  }
+ async function lifecycle(service,action){
+  if(disposed||pending||!canConfigure())return;
+  pending=true;
+  const expectedRevision=assembly.getSnapshot().revision;
+  try{
+   if(action==="uninstall"&&!await confirmC2("Désinstaller "+service.toUpperCase()+" et supprimer sa configuration ?",doc,"Désinstaller"))return;
+   if(disposed||!canConfigure())return;
+   const response=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.hosted",targetId:assetId,
+    params:{service,action,confirmed:action==="uninstall"},expectedRevision});
+   if(response.status==="applied"&&response.result.success){
+    activeRole=action==="uninstall"?null:service;
+    notice.textContent="";
+    render();
+   }else notice.textContent=response.result?.message??response.message;
+  }finally{pending=false;}
+ }
  function render(){
   if(disposed)return;nativeHandle?.destroy();nativeHandle=null;container.replaceChildren();
   if(!canConfigure()){container.append(el("p","Configuration réservée à l’administrateur."));return;}
@@ -80,10 +98,22 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
    if(!entries.length)list.append(el("p","Aucun rôle."));
    for(const role of entries){
     const row=el("div");row.className="park-fields";row.dataset.serverRole=role.id;row.dataset.installed=String(installed);
-    const open=button((installed?"Administrer ":"Installer ")+role.title,()=>{activeRole=role.id;render();});
+    const hosted=["dhcp","dns"].includes(role.id);
+    const open=button((installed?"Administrer ":"Installer ")+role.title,()=>{if(hosted&&!installed)return lifecycle(role.id,"install");activeRole=role.id;render();});
     open.disabled=!installed&&!role.installable;open.setAttribute("aria-expanded",String(activeRole===role.id));
     row.append(el("strong",role.title),open);
-    if(open.disabled)row.append(el("small",["dns","dhcp"].includes(role.id)?"Installation sur serveur générique non raccordée au registre natif.":"Raccorder Identity Access au préalable."));
+    if(hosted&&installed){
+     const asset=assembly.query({type:"asset.get",targetId:assetId}).asset;
+     const running=asset[role.id+"ServerConfig"].enabled;
+     const waiting=!!asset[role.id+"RestartAt"];
+     row.append(el("span",waiting?"Redémarrage en cours (3 s)":running?"Démarré":"Arrêté"));
+     if(!waiting){
+      row.append(button(running?"Arrêter":"Démarrer",()=>lifecycle(role.id,running?"stop":"start")));
+      if(running)row.append(button("Redémarrer",()=>lifecycle(role.id,"restart")));
+      row.append(button("Désinstaller",()=>lifecycle(role.id,"uninstall")));
+     }
+    }
+    if(open.disabled)row.append(el("small",["dns","dhcp"].includes(role.id)?"Matériel de type Serveur requis.":"Raccorder Identity Access au préalable."));
     list.append(row);
    }
   }
@@ -108,7 +138,8 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   }
   if(role.id==="ad-ds"){
    const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
-   const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
+   const eligible=hostedServer(a,assembly.query({type:"profile.list"}).profiles.find(p=>p.id===a.profileId));
+ const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
    if(role.installed){identityConsole(identitySection,"ad-ds");return;}
    if(!domain){
     identitySection.append(el("p","Le contrôleur de domaine doit être en service et disposer d’une adresse IPv4."));

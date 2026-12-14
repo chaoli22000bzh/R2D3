@@ -238,6 +238,14 @@ function validIpHelperConfiguration(asset,config){
 
 // Serveur autonome : plages indépendantes du réseau de son interface locale.
 const standaloneDhcp=c=>!c.some(x=>["ethernet-switching","vlan","inter-vlan-routing","ipv4-router","wifi-ap","box-internet"].includes(x));
+export function legacyServer(profile){
+ return ["Serveur DHCP","Serveur DNS"].includes(profile?.name)&&
+  profile.networkCapabilities?.some(c=>["dhcp-server","dns-server"].includes(c));
+}
+export function hostedServer(asset,profile){
+ return !!asset&&standaloneDhcp(asset.networkCapabilities??[])&&
+  (asset.values?.type_ordinateur==="Serveur"||legacyServer(profile));
+}
 function validAssetDnsServer(asset,conf){
  return asset.networkCapabilities?.includes("dns-server")&&
   !!conf&&conf.assetId===asset.id&&typeof conf.enabled==="boolean"&&
@@ -714,6 +722,14 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
    if(a.interfaceIpv4!==undefined&&
       !ipv4InterfaceValid(a.interfaceIpv4,a.ports||[]))
     throw Error("Adressage IPv4 par interface invalide ou interdit pour ce profil");
+   const model=s.profiles.find(p=>p.id===a.profileId);
+   for(const role of ["dhcp","dns"]){
+    const stamp=a[role+"RestartAt"],cfg=a[role+"ServerConfig"];
+    if(stamp!==undefined&&(!Number.isSafeInteger(stamp)||stamp<=0||!cfg||cfg.enabled||
+      !hostedServer(a,model)||(role==="dhcp"&&!cfg.pools?.length)))throw Error("Redémarrage invalide");
+    if(a.networkCapabilities?.includes(role+"-server")&&!model?.networkCapabilities?.includes(role+"-server")&&
+       (!hostedServer(a,model)||!cfg||!a.ports.some(isEthernetPort)))throw Error("Service hébergé incompatible");
+   }
    if(a.networkCapabilities?.includes("dhcp-server")&&a.dhcpServerConfig===undefined)
     a.dhcpServerConfig={assetId:a.id,enabled:false,pools:[]};
    if(a.networkCapabilities?.includes("dhcp-server")&&!validAssetDhcpServer(a,a.dhcpServerConfig))
@@ -1348,6 +1364,8 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   if(a.boxConfig)return result(false,"composite_fixed","Ports matériels de la box figés.");
   const ports=a.ports.filter(p=>p.origin==="extension"&&p.groupId===extensionId);
   if(!ports.length)return result(false,"not_found","Extension introuvable.");
+  if((a.dhcpServerConfig||a.dnsServerConfig)&&!a.ports.some(p=>p.groupId!==extensionId&&isEthernetPort(p)))
+   return result(false,"service_installed","Conserver une interface Ethernet pour les services.");
   if(ports.some(p=>p.connectedCableIds?.length))return result(false,"extension_connected","Débrancher les câbles avant de retirer l’extension.");
   for(const p of ports)bumpVpnPort(assetId,p.id);
   a.ports=a.ports.filter(p=>p.groupId!==extensionId);
@@ -1813,10 +1831,44 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   }
   a.routerConfig=clone(config);s.revision++;return result(true,"router_updated","Interfaces enregistrées.",{config:clone(a.routerConfig)});
  }
+ function hostedService(id,{service,action,confirmed}){
+  const a=getA(id);
+  const fail=message=>result(false,"invalid_hosted_service",message);
+  if(!["dns","dhcp"].includes(service)||!hostedServer(a,getP(a?.profileId)))
+   return fail("Un matériel de type Serveur est requis.");
+  const key=service+"ServerConfig",cap=service+"-server",timer=service+"RestartAt";
+  const config=a[key];
+  if(a[timer]!==undefined&&action!=="resume")return fail("Redémarrage en cours.");
+  if(action==="install"){
+   if(config)return fail("Service déjà installé.");
+   if(!a.ports.some(isEthernetPort))return fail("Interface Ethernet requise.");
+   a.networkCapabilities.push(cap);
+   a[key]={assetId:id,enabled:false,...(service==="dns"?{zones:[]}:{pools:[]})};
+  }else if(!config)return fail("Service absent.");
+  else if(action==="uninstall"){
+   if(confirmed!==true)return fail("Confirmer la désinstallation.");
+   delete a[key];
+   a.networkCapabilities=a.networkCapabilities.filter(c=>c!==cap);
+  }else if(action==="stop")config.enabled=false;
+  else if(["start","restart","resume"].includes(action)){
+   if(service==="dhcp"&&!config.pools.length)return fail("Créer une plage avant de démarrer.");
+   if(action==="restart"){
+    if(!config.enabled)return fail("Démarrer le service avant de le redémarrer.");
+    config.enabled=false;
+    a[timer]=Date.now()+3000;
+   }else{
+    if(action==="resume"&&!(a[timer]<=Date.now()))return fail("Échéance invalide.");
+    delete a[timer];
+    config.enabled=true;
+   }
+  }else return fail("Action inconnue.");
+  s.revision++;
+  return result(true,"hosted_service_updated","Service mis à jour.");
+ }
  function setAssetDnsServerConfig(id,config){
   const a=getA(id);
   if(!a)return result(false,"not_found","Équipement introuvable.");
-  if(!validAssetDnsServer(a,config))
+  if(a.dnsRestartAt||!validAssetDnsServer(a,config))
    return result(false,"invalid_dns_config","Configuration du serveur DNS refusée.");
   a.dnsServerConfig=clone(config);s.revision++;
   return result(true,"dns_config_updated","Configuration DNS enregistrée.",{config:clone(config)});
@@ -1824,7 +1876,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
  function setAssetDhcpServerConfig(id,config){
   const a=getA(id);
   if(!a)return result(false,"not_found","Équipement introuvable.");
-  if(!validAssetDhcpServer(a,config))
+  if(a.dhcpRestartAt||!validAssetDhcpServer(a,config)||(hostedServer(a,getP(a.profileId))&&config.enabled&&!config.pools.length))
    return result(false,"invalid_dhcp_config","Configuration du serveur DHCP refusée.");
   a.dhcpServerConfig=clone(config);s.revision++;
   return result(true,"dhcp_config_updated","Configuration DHCP enregistrée.",{config:clone(config)});
@@ -2138,6 +2190,8 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
  function setAssetField(id,key,value){
   const a=getA(id),f=a&&getP(a.profileId)?.fields.find(f=>f.key===key);
   if(!f)return result(false,"not_found","Matériel ou champ introuvable.");
+  if(key==="type_ordinateur"&&value!=="Serveur"&&(a.dhcpServerConfig||a.dnsServerConfig)&&standaloneDhcp(a.networkCapabilities))
+   return result(false,"service_installed","Désinstaller DHCP et DNS avant de changer de type.");
   if(!valueValid(f,value))return result(false,"invalid_value","Type de valeur incorrect.");
   if(getP(a.profileId)?.name==="Scanner"&&key==="scanner_adf_capacite"&&!empty(value)&&(!Number.isInteger(value)||value<0))
    return result(false,"invalid_value","ADF : capacité entière positive ou zéro attendue.");
@@ -2176,7 +2230,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   s.revision++;return result(true,"asset_updated","Matériel modifié.");
  }
  replenishInternet(Object.keys(internetPlug));
- return {listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnPortEpoch:(id,port)=>vpnPortEpochs.get(portEpochKey(id,port))??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,replaceProfilePortGroups,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,checkpointAssetRemoval,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,setAssetPower,
+ return {hostedService,listWarrantyTypes:()=>clone(s.warrantyTypes),createWarrantyType:name=>changeWarrantyType(null,name,"create"),renameWarrantyType:(id,name)=>changeWarrantyType(id,name,"rename"),removeWarrantyType:id=>changeWarrantyType(id,null,"remove"),setAssetWarranty,getVpnEpoch:id=>vpnEpochs.get(id)??0,getVpnPortEpoch:(id,port)=>vpnPortEpochs.get(portEpochKey(id,port))??0,getVpnAccountEpoch:(id,user)=>vpnAccountEpochs.get(accountKey(id,user))??0,createPlace,moveAssetToPlace,listPlaces:()=>clone(s.places),getPlace:id=>clone(s.places.find(p=>p.id===id)||null),createProfile,duplicateProfile,renameProfile,setProfileProcessorInventory,setProfileNetCam,inspectStorageLayout,applyStorageLayout,createAssetRaid,listAssetRaids,listVolumeReaders,setVolumeReader,listVolumeFiles,writeVolumeFile,removeAssetRaid,advanceRaidRebuild,addRaidSpare,detachPhysicalDisk,attachPhysicalDisk,listDetachedDisks:()=>clone(s.detachedDisks),addAssetComponent,updateAssetComponent,removeAssetComponent,addAssetProcessor,updateAssetProcessor,removeAssetProcessor,setProfileNetworkCapability,setProfilePoe,addField,editField,removeField,moveField,addPortGroup,removePortGroup,replaceProfilePortGroups,addExtension,removeExtension,createWallOutlet,createPanel,movePanelToPlace,removePanel,createCable,connectNewCable,connectCableEnd,disconnectCableEnd,updateCableConnectors,deleteCable,listCablePoints,explorePhysicalPath,createAsset,createBoxComposite,setBoxMode,setBoxLanConfig,setBoxDhcpState,setBoxWanConfig,setBoxPatRules,getBoxWanEffective:id=>{const a=getA(id);return a?.boxConfig?effectiveBoxWan(a.boxConfig):null;},getBoxWanRuntime:id=>{const a=getA(id);if(!a?.boxConfig)return null;const config=effectiveBoxWan(a.boxConfig);return {mode:a.boxConfig.mode,owner:a.boxConfig.mode==="bridge"?"lan1-client":"box",boxOwnsAddress:a.boxConfig.mode!=="bridge",config};},setBoxWifiConfig,setAssetWifiConfig,setAssetRouterConfig,setAssetDhcpServerConfig,setAssetDnsServerConfig,setAssetManagementConfig,setAssetVlanConfig,updateAssetVlanDefinition,removeAssetVlanDefinition,setAssetRoutingConfig,setAssetIpHelperConfig,checkpointAssetRemoval,removeAsset,setAssetField,getAssetInterfaceMac,listAssetNetworkInterfaces,setAssetClientWifi,setAssetInterfaceIpv4,setAssetPrinterConsumables,updateAsset,setAssetPower,
  usesExplicitInternet:()=>s.explicitInternet===true,getInternet,addInternetPort,removeInternetPort,internetReservedAddresses,setAssetCellular,syncBoxWanLease,listWallOutlets:()=>clone(s.wallOutlets),listPanels:()=>clone(s.panels),getPanel:id=>clone(s.panels.find(p=>p.id===id)||null),listCables:()=>clone(s.cables.filter(c=>!c.internalBoxId)),getCable:id=>clone(s.cables.find(x=>x.id===id&&!x.internalBoxId)||null),cableConnectors:()=>[...cableConnectors],listProfiles:()=>clone(s.profiles),listAssets:()=>clone(s.assets),getProfile:id=>clone(getP(id)||null),getAsset:id=>clone(getA(id)||null),exportState:()=>clone(s)};
 }
 

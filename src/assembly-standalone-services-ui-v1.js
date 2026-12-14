@@ -1,5 +1,6 @@
 /* Administration des services autonomes : formulaires d'adaptation des
  * commandes natives. Les consoles routeur et switch L3 restent historiques. */
+import {normalizeDhcpExclusions} from "./switch-dhcp-service-v1.js";
 import {confirmC2} from "./c2-modal-v1.js";
 export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId,role=null}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -12,17 +13,21 @@ export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId
  function render(){
   const a=asset();body.replaceChildren();if(!a)return;
   if((!role||role==="dhcp")&&a.dhcpServerConfig&&!a.routerConfig&&!a.routingConfig){
-   const config=a.dhcpServerConfig;body.append(el("h3","Serveur DHCP"),button(config.enabled?"Arrêter":"Démarrer",()=>act("network.dhcp.configure",{...config,enabled:!config.enabled})));
+   const config=a.dhcpServerConfig;body.append(el("h3","Serveur DHCP"));
+   if(!role)body.append(button(config.enabled?"Arrêter":"Démarrer",()=>act("network.dhcp.configure",{...config,enabled:!config.enabled})));
    function editor(pool){
     const row=el("div");row.className="park-fields";
-    const key=field("Identifiant",pool?.id??""),start=field("Début",pool?.start),end=field("Fin",pool?.end),prefix=field("Préfixe",pool?.prefix??24,"number"),gateway=field("Passerelle",pool?.gateway),dns=field("DNS",pool?.dns?.join(", ")),duration=field("Bail (s)",pool?.leaseSeconds??3600,"number");
+    const key=field("Identifiant",pool?.id??""),start=field("Début",pool?.start),end=field("Fin",pool?.end),prefix=field("Préfixe",pool?.prefix??24,"number"),gateway=field("Passerelle",pool?.gateway),dns=field("DNS 1",pool?.dns?.[0]),secondary=field("DNS 2",pool?.dns?.[1]),duration=field("Bail (h)",(pool?.leaseSeconds??86400)/3600,"number");
     if(pool)key.n.readOnly=true;
     const exclusion=el("textarea"),reservation=el("textarea"),extra=el("details"),summary=el("summary","Exclusions et réservations"),exLabel=el("label","Exclusions : une IPv4 ou plage par ligne"),resLabel=el("label","Réservations : MAC;IPv4 par ligne");
     exclusion.rows=3;exclusion.value=(pool?.exclusions??[]).join("\n");reservation.rows=3;reservation.value=(pool?.reservations??[]).map(r=>r.mac+";"+r.address).join("\n");exLabel.append(exclusion);resLabel.append(reservation);extra.append(summary,exLabel,resLabel);
-    row.append(key.label,start.label,end.label,prefix.label,gateway.label,dns.label,duration.label,extra,button(pool?"Enregistrer":"Ajouter la plage",()=>{
+    row.append(key.label,start.label,end.label,prefix.label,gateway.label,dns.label,secondary.label,duration.label,extra,button(pool?"Enregistrer":"Ajouter la plage",()=>{
      const rows=reservation.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(x=>x.split(";").map(v=>v.trim()));
      if(rows.some(r=>r.length!==2||r.some(v=>!v))){status.textContent="Réservation invalide : MAC;IPv4 attendu.";return;}
-     const p={...pool,exclusions:exclusion.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),reservations:rows.map(([mac,address])=>({mac,address})),id:key.n.value.trim(),start:start.n.value.trim(),end:end.n.value.trim(),prefix:Number(prefix.n.value),gateway:gateway.n.value.trim()||null,dns:tokens(dns.n.value),leaseSeconds:Number(duration.n.value)};
+     const p={...pool,exclusions:exclusion.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),reservations:rows.map(([mac,address])=>({mac,address})),id:key.n.value.trim(),start:start.n.value.trim(),end:end.n.value.trim(),prefix:Number(prefix.n.value),gateway:gateway.n.value.trim()||null,dns:[dns.n.value.trim(),secondary.n.value.trim()].filter(Boolean),leaseSeconds:Math.round(Number(duration.n.value)*3600)};
+     const normalized=normalizeDhcpExclusions([p]);
+     if(!normalized.success){status.textContent=normalized.message;return;}
+     p.exclusions=normalized.pools[0].exclusions;
      act("network.dhcp.configure",{...config,pools:pool?config.pools.map(x=>x.id===pool.id?p:x):[...config.pools,p]});
     }));
     if(pool)row.append(button("Supprimer",async()=>{if(await confirmC2("Supprimer cette plage ?",doc,"Supprimer"))act("network.dhcp.configure",{...config,pools:config.pools.filter(x=>x.id!==pool.id)});}));
@@ -31,7 +36,8 @@ export function mountAssemblyStandaloneServices({root,assembly,assetId,commandId
    for(const pool of config.pools)editor(pool);editor(null);
   }
   if((!role||role==="dns")&&a.dnsServerConfig){
-   const config=a.dnsServerConfig;body.append(el("h3","Serveur DNS"),button(config.enabled?"Arrêter":"Démarrer",()=>act("network.dns.configure",{...config,enabled:!config.enabled})));
+   const config=a.dnsServerConfig;body.append(el("h3","Serveur DNS"));
+   if(!role)body.append(button(config.enabled?"Arrêter":"Démarrer",()=>act("network.dns.configure",{...config,enabled:!config.enabled})));
    for(const [zi,zone] of config.zones.entries()){
     const section=el("section");section.className="parc-block";section.append(el("h4",zone.domain));
     const setRecords=records=>act("network.dns.configure",{...config,zones:config.zones.map((z,i)=>i===zi?{...z,records}:z)});

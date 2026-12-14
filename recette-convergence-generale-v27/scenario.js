@@ -103,7 +103,7 @@ if(globalMode){
  cloud={services:[{assetId:target.id,portId:port(target),service:{url:"https://stockage.cloud.test",enabled:true},accounts:["julie","pierre"].map(login=>({id:login,login:login+"@cloud.test",password:"demo-"+login,label:login==="julie"?"Julie":"Pierre",enabled:true,folders:[{id:"scan-"+login,path:"/Numerisations",files:[]}]}))}],sources:registry.listAssets().filter(a=>["PC01","PC02","MFC01","MFC02"].includes(a.name)).map(a=>({assetId:a.id,portId:port(a)}))};
 }
 
-const profiles=installHistoricalProfiles(registry);
+const profiles=installHistoricalProfiles(registry,true);
 for(const [type,prefix] of [["hdmi","HDMI"],["displayport","DP"],["vga","VGA"],["dvi","DVI"],["usb-c","USBC"]]){
  if(!registry.getProfile(profiles.screen.id).portGroups.some(g=>g.type===type))must(registry.addPortGroup(profiles.screen.id,{type,prefix,start:1,count:1,digits:1}));
 }

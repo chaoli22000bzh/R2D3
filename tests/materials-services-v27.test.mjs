@@ -130,7 +130,9 @@ for (const destination of ["smtp", "cloud", "smb"])
       mfc = make("MFC", "Photocopieur multifonction laser couleur");
     assert.equal(bank.parc.field(srv.id, "type_ordinateur", "Serveur").status, "applied");
     const port = (x) => x.ports.find((p) => p.type === "ethernet-rj45").id;
-    const dns = make("DNS", "Serveur DNS");
+    const dns = make("DNS", "Ordinateur");
+    assert.equal(bank.parc.field(dns.id,"type_ordinateur","Serveur").status,"applied");
+    send(a,"network.hosted",dns.id,{service:"dns",action:"install"});
     const parc = createLibraryParc({
       parc: bank.parc,
       assembly: a,

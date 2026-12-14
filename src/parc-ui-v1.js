@@ -1,3 +1,4 @@
+import {legacyServer} from "./asset-profiles.js";
 import {mountAdminWindow} from "./r2-admin-window-v1.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* R2 V1: composants indépendants, aucune donnée métier locale. */
@@ -65,7 +66,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const table=el("table");table.className="parc-inventory-table";wrap.append(table);
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
  const profiles=()=>{
-  const items=(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
+  const items=(parc.creationProfiles?.()??parc.profiles()).filter(p=>!legacyServer(p)&&compatible(p,category));
   if(!parc.unifiedPrinterChoice||!items.some(isHistoricalPrinterProfile))return items;
   return [...items.filter(p=>!isHistoricalPrinterProfile(p)),{id:printerFamilyId,name:"Imprimante",fields:[],networkCapabilities:[]}];
  };

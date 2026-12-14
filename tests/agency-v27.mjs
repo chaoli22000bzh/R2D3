@@ -86,8 +86,13 @@ export function agency() {
   const pc = make("PC-ACCUEIL"),
     srv = make("SRV-AGENCE"),
     mfc = make("MFC-ACCUEIL", "Photocopieur multifonction laser couleur");
-  const dns = make("DNS", "Serveur DNS"),
-    dhcp = make("DHCP", "Serveur DHCP");
+  const dns = make("DNS"), dhcp = make("DHCP");
+  context.actorId="user-7";
+  for(const [asset,service] of [[dns,"dns"],[dhcp,"dhcp"]]){
+    assert.equal(bank.parc.field(asset.id,"type_ordinateur","Serveur").status,"applied");
+    send("network.hosted",asset,{service,action:"install"});
+  }
+  context.actorId="user-4";
   assert.equal(bank.parc.field(srv.id, "type_ordinateur", "Serveur").status, "applied");
   assert.equal(bank.parc.field(pc.id, "type_ordinateur", "PC fixe").status, "applied");
   const profile = defaultNetworkProfiles().find((p) => networkFamily(p) === "switch-l2");

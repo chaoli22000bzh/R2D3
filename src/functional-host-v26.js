@@ -89,6 +89,9 @@ export function createFunctionalHost({
    }
    tickets.restore({...saved.d3,scope:instanceScope});
   }
+  native.subscribe(e=>{
+   if(current?.native===native&&e.type==="network.hosted"&&e.commandId.startsWith("resume-"))emit(e);
+  });
   return {native, users, tickets, adapters};
  }
 
@@ -101,7 +104,7 @@ export function createFunctionalHost({
   getSnapshot: () => current.native.getSnapshot(),
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   dispatch(command) {
-   if (!command || !permits(command.type, command.targetId)) return forbidden();
+   if (!command || !permits(command.type==="network.hosted"?"services.configure":command.type, command.targetId)) return forbidden();
    if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
    let event;
    const unsubscribe = current.native.subscribe(value => { event = value; });

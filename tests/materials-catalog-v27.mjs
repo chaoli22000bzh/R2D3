@@ -17,6 +17,6 @@ export const catalog = [
   ["M15", "Imprimante laser monochrome", null, null, /Consommables/i],
   ["M16", "Imprimante laser couleur", null, null, /Consommables/i],
   ["M17", "Photocopieur multifonction laser couleur", null, null, /Consommables/i],
-  ["M21", "Serveur DHCP", null, null, /DHCP/],
-  ["M22", "Serveur DNS", null, null, /DNS/],
+  ["M21", "Ordinateur", "Serveur", null, /DHCP/],
+  ["M22", "Ordinateur", "Serveur", null, /DNS/],
 ];

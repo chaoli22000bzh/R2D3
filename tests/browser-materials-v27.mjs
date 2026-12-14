@@ -24,7 +24,7 @@ try {
       .getByRole("button", { name, exact: true })
       .click();
   const confirm = async (name) => {
-    const dialog = page.getByRole("dialog");
+    const dialog = page.locator(".c2-modal").getByRole("dialog");
     await dialog.getByRole("button", { name, exact: true }).click();
     await dialog.waitFor({ state: "detached" });
   };
@@ -66,16 +66,42 @@ try {
         await control.click();
         const frame = page.locator(".r2-admin-window:visible");
         if (id === "M06") await frame.locator('[data-tab="networks"]').click();
-        if(["M21","M22"].includes(id))await frame.getByRole("button",{name:id==="M21"?"Administrer Serveur DHCP":"Administrer Serveur DNS",exact:true}).click();
+        if(["M21","M22"].includes(id)){
+          const title=id==="M21"?"Serveur DHCP":"Serveur DNS";
+          await frame.getByRole("button",{name:"Installer "+title,exact:true}).click();
+          await frame.getByRole("button",{name:"Administrer "+title,exact:true}).waitFor();
+          if(id==="M21"){
+            for(const [key,value] of [["Identifiant","lan"],["Début","192.168.1.10"],["Fin","192.168.1.20"]])
+              await frame.getByLabel(key,{exact:true}).fill(value);
+            await frame.getByRole("button",{name:"Ajouter la plage"}).click();
+          }
+        }
         const text = await frame.innerText();
         if (!admin.test(text)) failures.push([id, text.slice(0, 320)]);
         if (["M21", "M22"].includes(id)) {
           const toggle = frame.getByRole("button", { name: /^(Démarrer|Arrêter)$/ });
           const old = await toggle.innerText();
+          assert.equal(old,"Démarrer");
           await toggle.click();
           await frame
             .getByRole("button", { name: old === "Démarrer" ? "Arrêter" : "Démarrer", exact: true })
             .waitFor();
+        }
+        if (["M21","M22"].includes(id)){
+          const action=name=>frame.getByRole("button",{name,exact:true});
+          const start=Date.now();
+          await action("Redémarrer").click();
+          await frame.getByText("Redémarrage en cours (3 s)",{exact:true}).waitFor();
+          await action("Arrêter").waitFor();
+          assert.ok(Date.now()-start>=3000);
+          await action("Arrêter").click();
+          await action("Démarrer").click();
+          await action("Désinstaller").click();
+          await confirm("Annuler");
+          await action("Arrêter").waitFor();
+          await action("Désinstaller").click();
+          await confirm("Désinstaller");
+          await action("Installer Serveur "+(id==="M21"?"DHCP":"DNS")).waitFor();
         }
         if (id === "M14") {
           assert.deepEqual(await frame.locator("[data-nc-tab]").allTextContents(), [
@@ -136,7 +162,7 @@ try {
         assert.equal(await computerDialog.locator(".c2win-desktop").count(),0);
       }else{
         await computerDialog.locator(".c2win-desktop").waitFor();
-        assert.ok((await computerDialog.innerText()).includes(id==="M09"?"Windows Server":"Windows 11"),id);
+        assert.ok((await computerDialog.innerText()).includes(type==="Serveur"?"Windows Server":"Windows 11"),id);
       }
       await computerDialog.locator('[data-computer-admin="network"]').click();
       await computerDialog.locator('[data-computer-admin-panel="network"]:visible').waitFor();

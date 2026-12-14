@@ -45,6 +45,7 @@ for (const [name, profile, type, family] of catalog)
     }
     const { id } = add(profile, name);
     if (type) applied(parc.field(id, "type_ordinateur", type));
+    if(["M21","M22"].includes(name))send("network.hosted",id,{action:"install",service:name==="M21"?"dhcp":"dns"});
     applied(parc.update(id, { name, manufacturer: "Atelier", model: "Essai", serialNumber: "SN-" + name }));
     const asset = () => parc.detail(id).asset;
     assert.equal(asset().serialNumber, "SN-" + name);

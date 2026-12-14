@@ -1,3 +1,4 @@
+import {legacyServer} from "./asset-profiles.js";
 import {projectActivePark} from "./archir-core-v1.js";
 import {observeArchirIpv4} from "./archir-ipv4-v1.js";
 import {observeArchirEthernet} from "./archir-ethernet-v1.js";
@@ -880,6 +881,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     }
     break;
    }
+   case "network.hosted":
+    run=()=>registry.hostedService(target,p);break;
    case "network.dns.configure":
     if(!obj(p.configuration)||p.configuration.assetId!==target)break;
     run=()=>registry.setAssetDnsServerConfig(target,p.configuration);break;
@@ -989,6 +992,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     };break;
    case "profile.capability":
     if(!id(p.capability)||typeof p.enabled!=="boolean")break;
+    if(p.enabled&&(p.capability==="dns-server"||p.capability==="dhcp-server"&&
+       !registry.getProfile(target)?.networkCapabilities.some(c=>["ipv4-router","inter-vlan-routing"].includes(c))))
+     return reject("hosted_only","Installer le rôle sur le serveur.");
     run=()=>registry.setProfileNetworkCapability(target,p.capability,p.enabled);break;
    case "profile.poe":
     if(typeof p.enabled!=="boolean")break;
@@ -1007,6 +1013,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>registry.createPlace(p);break;
    case "asset.create":
     if(target!=="registry"||!id(p.profileId)||!obj(p.info)||typeof p.info.name!=="string")break;
+    if(legacyServer(registry.getProfile(p.profileId)))return reject("legacy_profile","Créer un ordinateur de type Serveur.");
     run=()=>registry.createAsset(p.profileId,p.info);break;
    case "asset.power.set":
     if(typeof p.poweredOn!=="boolean"||Object.keys(p).length!==1)break;
@@ -1205,6 +1212,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    if(c.type==="asset.remove"&&vpnRegistry===registry)vpn.invalidateRemoval(target,result.wifiDisconnected);
    applied.add(c.id);
    if(changed){
+    if(c.type==="network.hosted"&&p.action==="restart")schedule(registry.getAsset(target),p.service);
     revision++;
     const event={revision,type:c.type,targetId:target,commandId:c.id};
     for(const listener of [...listeners])try{listener(copy(event));}catch{/* Un abonné ne compromet pas la mutation. */}
@@ -1217,5 +1225,19 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   listeners.add(listener);
   return ()=>listeners.delete(listener);
  }
+ // Échéance persistée par rôle. Une restauration reprend le délai restant.
+ function schedule(asset,service){
+  const at=asset?.[service+"RestartAt"];
+  if(!at)return;
+  const timer=setTimeout(()=>{
+   const current=registry.getAsset(asset.id);
+   if(current?.[service+"RestartAt"]!==at)return;
+   if(Date.now()<at)return schedule(current,service);
+   dispatch({commandVersion:1,id:"resume-"+asset.id+"-"+service+"-"+at+"-"+revision,
+    type:"network.hosted",targetId:asset.id,params:{service,action:"resume"}});
+  },Math.min(3000,Math.max(0,at-Date.now())));
+  timer.unref?.();
+ }
+ for(const asset of registry.listAssets())for(const service of ["dns","dhcp"])schedule(asset,service);
  return {dispatch,query,subscribe,getSnapshot,exportState};
 }

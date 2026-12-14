@@ -5,7 +5,7 @@
 import {createAssetRegistry,installDesktopProfile,installScreenProfile,installNetCamProfile,installMonochromePrinterProfile,installColorPrinterProfile,installColorMfcProfile} from "./asset-profiles.js";
 const must=r=>{if(!r?.success)throw Error(r?.message??"Opération refusée.");return r;};
 const group=(type,prefix,count=1)=>({type,prefix,start:1,count,digits:1});
-export function installHistoricalProfiles(registry){
+export function installHistoricalProfiles(registry,legacy=false){
  const ensure=(name,install,groups=[])=>{
   const existing=registry.listProfiles().find(p=>p.name===name);
   if(existing)return existing;
@@ -19,6 +19,7 @@ export function installHistoricalProfiles(registry){
  const mono=ensure("Imprimante laser monochrome",installMonochromePrinterProfile);
  const color=ensure("Imprimante laser couleur",installColorPrinterProfile);
  const mfc=ensure("Photocopieur multifonction laser couleur",installColorMfcProfile,[group("usb-a","USB")]);
+ if(!legacy)return {computer,screen,camera,mono,color,mfc};
  const service=(name,capability)=>ensure(name,r=>{
   const p=must(r.createProfile(name)).profile;
   must(r.addPortGroup(p.id,group("ethernet-rj45","LAN")));

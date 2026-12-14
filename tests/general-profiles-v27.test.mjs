@@ -12,7 +12,8 @@ test("C02 profils historiques locaux disponibles sans créer d'actif",()=>{
  installHistoricalProfiles(r);
  assert.deepEqual(r.exportState(),before);
  const names=r.listProfiles().map(p=>p.name);
- for(const name of ["Ordinateur","Écran","NetCam","Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur","Serveur DHCP","Serveur DNS"])assert.ok(names.includes(name),name);
+ for(const name of ["Ordinateur","Écran","NetCam","Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"])assert.ok(names.includes(name),name);
+ for(const name of ["Serveur DHCP","Serveur DNS"])assert.ok(!names.includes(name));
 });
 test("C02 création, classement, composants et restauration natives",()=>{
  const scenario=emptyGeneralScenario(),a=createAssembly({scenario});
@@ -20,7 +21,11 @@ test("C02 création, classement, composants et restauration natives",()=>{
  const make=name=>{const r=p.create(p.profiles().find(p=>p.name===name).id,name+"-test");assert.equal(r.status,"applied",r.message);return r.result.asset;};
  const screen=make("Écran"),pc=make("Ordinateur"),camera=make("NetCam");
  const mono=make("Imprimante laser monochrome"),color=make("Imprimante laser couleur"),mfc=make("Photocopieur multifonction laser couleur");
- const dhcp=make("Serveur DHCP"),dns=make("Serveur DNS");
+ const dhcp=make("Ordinateur"),dns=make("Ordinateur");
+ for(const [x,service] of [[dhcp,"dhcp"],[dns,"dns"]]){
+  assert.equal(p.field(x.id,"type_ordinateur","Serveur").status,"applied");
+  assert.equal(a.dispatch({commandVersion:1,id:commandId(),type:"network.hosted",targetId:x.id,params:{service,action:"install"}}).status,"applied");
+ }
  assert.ok(p.rows("Écrans").some(x=>x.id===screen.id));
  assert.ok(p.rows("Caméras IP").some(x=>x.id===camera.id));
  assert.ok(p.rows("Ordinateurs").some(x=>x.id===dhcp.id));

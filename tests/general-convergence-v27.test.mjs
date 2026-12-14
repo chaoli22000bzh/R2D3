@@ -46,7 +46,9 @@ test("Parc vide : création, disque et volume, services et restauration commune"
  assert.equal(assets(a).length,0);
  const profile=name=>a.query({type:"profile.list"}).profiles.find(p=>p.name===name).id;
  const make=name=>{const r=bank.parc.create(profile(name),name+"-recette");assert.equal(r.status,"applied",JSON.stringify(r));return r.result.asset;};
- const pc=make("Ordinateur"),dhcp=make("Serveur DHCP"),dns=make("Serveur DNS");
+ const pc=make("Ordinateur"),dhcp=make("Ordinateur"),dns=dhcp;
+ assert.equal(bank.parc.field(dhcp.id,"type_ordinateur","Serveur").status,"applied");
+ for(const service of ["dns","dhcp"])send(a,"network.hosted",dhcp.id,{service,action:"install"});
  const disk=send(a,"component.add",pc.id,{kind:"disk",info:{type:"SSD NVMe",capaciteGo:100}}).component;
  const v=send(a,"storage.volume.layout",pc.id,{action:"create",info:{supportId:disk.id,startMB:0,name:"Données",capacity:20,unit:"Go"}}).volume;
  send(a,"storage.volume.setReader",pc.id,{volumeId:v.id,letter:"D"});

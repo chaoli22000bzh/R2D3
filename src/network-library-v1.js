@@ -1,3 +1,4 @@
+import {legacyServer} from "./asset-profiles.js";
 /* V27: portable hardware definitions. No network state, MACs, cables or asset IDs. */
 import {createAssetRegistry} from "./asset-profiles.js?v=1.3.0";
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -328,7 +329,7 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
  const availableProfiles=()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?choices():[])];
  const sameIdentity=(a,b)=>networkFamily(a)&&networkFamily(a)===networkFamily(b)&&profileDisplayName(a)===profileDisplayName(b);
  const visibleProfiles=()=>{
-  const all=availableProfiles();if(!singleLibrary)return all;
+  const all=availableProfiles().filter(p=>!legacyServer(p.entry?.profile??p));if(!singleLibrary)return all;
   const local=all.filter(p=>!p.entry);
   const candidates=all.filter(p=>!p.entry||!local.some(q=>sameIdentity(q,p.entry.profile)));
   const box=candidates.find(p=>networkFamily(p.entry?.profile??p)==="box");

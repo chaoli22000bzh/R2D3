@@ -76,7 +76,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
     '<span class="mini-socket box-wan-virtual"><span></span></span>'+
     '<small>Internet</small></div>')+
    c.ports.lanPortIds.map((p,i)=>portButton(a,p,"LAN "+(i+1),bridge&&i!==0)).join("")+
-   '</div><p class="box-note">'+(bridge?'Bridge : LAN 1 et WAN actifs, LAN 2 à 4 inactifs. Les câbles restent branchés.':'Mode routeur : LAN 1 à 4 et Wi-Fi appartiennent au même réseau.')+'</p></section>'+ 
+   '</div><p class="box-note">'+(bridge?'Bridge : LAN 1 et WAN actifs, LAN 2 à 4 inactifs. Les câbles restent branchés. Sur le switch interne, LAN 2 à 5 inactifs (LAN 5 dessert le point d’accès).':'Mode routeur : LAN 1 à 4 et Wi-Fi appartiennent au même réseau. Sur le switch interne, LAN 1 à 6 appartiennent au même réseau. LAN 5 et 6 relient le point d’accès et le routeur.')+'</p></section>'+
    '<section class="admin-panel"><h3>Connexion Internet</h3>'+
    '<p class="box-note">'+(bridge?'Mode bridge : aucune traduction NAT/PAT, aucun routage ni service DHCP/Wi-Fi de la box. Le WAN reste logiquement destiné au seul LAN 1 ; la communication directe avec un pare-feu externe fera l’objet d’une recette propre.':(registry.usesExplicitInternet?.()?'Raccordez le port WAN en RJ45 au point Internet dans Câblage. ':'Le WAN est relié directement à Internet simulé. ')+'Routage et PAT sortant disponibles pour les services déclarés ; une connexion doit être prouvée par un test.')+'</p></section>';
  }
