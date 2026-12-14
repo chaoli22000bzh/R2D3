@@ -26,7 +26,8 @@ function validPlan(p,registry){
  return exact(p,["buildingId","planId","floors"])&&!!template&&
   (registry.places??[]).some(x=>x.id===p.buildingId)&&Array.isArray(p.floors)&&
   p.floors.length===template.levels&&new Set(p.floors).size===p.floors.length&&
-  p.floors.every(id=>placeWithin(registry,id,p.buildingId));
+  p.floors.every(id=>placeWithin(registry,id,p.buildingId))&&
+  p.floors.every((id,i)=>p.floors.every((other,j)=>i===j||!placeWithin(registry,id,other)));
 }
 function validPosition(p,plans,registry){
  if(!exact(p,["assetId","buildingId","x","y","z"]))return false;
@@ -65,6 +66,8 @@ export function setRadioPlan(state,registry,plan){
  // Pas de transposition silencieuse de positions vers une géométrie différente.
  const old=state.plans.find(p=>p.buildingId===plan.buildingId);
  const changed=old&&(old.planId!==plan.planId||old.floors.some((id,i)=>id!==plan.floors[i]));
+ if(changed&&state.positions.some(p=>p.buildingId===plan.buildingId&&hasExternalRadioCable(registry,registry.assets.find(a=>a.id===p.assetId))))
+  return fail("asset_connected","Débrancher les équipements raccordés avant de changer leur implantation.");
  const positions=state.positions.filter(p=>!changed||p.buildingId!==plan.buildingId);
  return ok(reconcileRadioState({version:1,plans,positions},registry));
 }
@@ -77,6 +80,8 @@ export function setRadioPosition(state,registry,position){
  return ok({version:1,plans:structuredClone(state.plans),positions:[...state.positions.filter(p=>p.assetId!==position.assetId),structuredClone(position)]});
 }
 // Désimplantation graphique uniquement. Aucun retrait d'actif ni de câble.
-export function removeRadioPosition(state,assetId){
+export function removeRadioPosition(state,assetId,registry){
+ if(state.positions.some(p=>p.assetId===assetId)&&hasExternalRadioCable(registry,registry.assets.find(a=>a.id===assetId)))
+  return fail("asset_connected","Débrancher tous les câbles externes de l'équipement avant de le déplacer.");
  return ok({...structuredClone(state),positions:state.positions.filter(p=>p.assetId!==assetId).map(p=>({...p}))});
 }
