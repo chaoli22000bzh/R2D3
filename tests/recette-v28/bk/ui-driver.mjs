@@ -156,9 +156,9 @@ export class UI{
  async roleOpen(dialog,pattern){const {installed}=await this.roleLists(dialog);const b=button(installed,pattern);await visibleOne(b,"Ouvrir le rôle "+pattern);await b.click();}
  async roleInstall(dialog,pattern){
   const {available}=await this.roleLists(dialog);
-  const roles=[["dhcp","Serveur DHCP"],["dns","Serveur DNS"],["http","Serveur HTTP"],["identity","Identity Access"],["ad-ds","Services de domaine AD DS"],["smb","Service de fichiers SMB"],["mail","Serveur de messagerie"],["cloud","Service Cloud (HTTPS)"]];
-  const candidates=roles.filter(([,title])=>typeof pattern==="string"?title===pattern:pattern.test(title));assert.equal(candidates.length,1,"Rôle demandé ambigu : "+pattern);
-  const role=available.locator('[data-server-role="'+candidates[0][0]+'"]:visible');
+  const roles=[["dhcp","Serveur DHCP"],["dns","Serveur DNS"],["http","Serveur HTTP"],["http","Serveur Web"],["identity","Identity Access"],["ad-ds","Services de domaine AD DS"],["smb","Service de fichiers SMB"],["mail","Serveur de messagerie"],["cloud","Service Cloud (HTTPS)"]];
+  const candidates=[...new Set(roles.filter(([,title])=>typeof pattern==="string"?title===pattern:pattern.test(title)).map(([id])=>id))];assert.equal(candidates.length,1,"Rôle demandé ambigu : "+pattern);
+  const role=available.locator('[data-server-role="'+candidates[0]+'"]:visible');
   await visibleOne(role,"Rôle disponible "+pattern);const id=await role.getAttribute("data-server-role");await button(role,/^Installer /i).click();
   // DHCP et DNS s'installent directement. Les autres rôles ouvrent leur formulaire natif.
   if(id==="http"){await button(dialog,"Installer le service HTTP").click();await this.confirm("Appliquer");}
