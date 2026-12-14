@@ -98,8 +98,13 @@ async function httpCheck(u,n,url){
  await u.browse(w,url);await w.getByText(/HTTP.*(?:200|accessible|succès)|(?:200|accessible|succès).*HTTP/i).filter({visible:true}).waitFor();
 }
 async function createRouter(u,s){
- await u.nav("Bibliothèque de profils");await button(u.page.locator('[data-profile-id="builtin:router"]'),"Créer un actif").click();
- const f=u.page.locator("form.netlib-editor");
+ // REC-22 : le profil local remplace le générique de même famille/nom.
+ await u.nav("Bibliothèque de profils");
+ const row=u.page.locator(".netlib-list-row").filter({has:u.page.locator(".netlib-list-name > strong").filter({hasText:/^Routeur$/})});
+ await visibleOne(row,"Entrée Routeur unique dans la bibliothèque");
+ const create=button(row,"Créer un actif");await visibleOne(create,"Création depuis le profil Routeur visible");assert.equal(await create.isEnabled(),true);
+ await create.click();
+ const f=u.page.locator("form.netlib-editor:visible");await visibleOne(f,"Formulaire de création du routeur");
  await field(f,"Nom").fill(name("RTR",s));await field(f,"Fabricant").fill("Teltonika");await field(f,"Modèle").fill("RUTX08");await field(f,"N° de série").fill("BK-FICT-RTR-"+s.n);
  await field(f,"Lieu").selectOption({label:s.label});await field(f,"Ports RJ45").fill("4");await button(f,"Créer").click();
  await u.page.getByRole("heading",{name:name("RTR",s),exact:true}).waitFor();
@@ -131,6 +136,10 @@ async function migrateSite(u,s){
  cableBetween(check,newbox,"LAN1",r,"GE01");
  assert.equal(r.routerConfig.interfaces[port(r,"GE01")].address,wan(s));
  assert.equal(r.routerConfig.interfaces[port(r,"GE02")].address,lan(s,1));
+ const created=sites.slice(0,sites.indexOf(s)+1).map(t=>asset(check,name("RTR",t)));
+ assert.equal(new Set(created.map(a=>a.id)).size,created.length,"Identités de routeurs distinctes");
+ assert.equal(new Set(created.map(a=>a.profileId)).size,1,"Profil Routeur unique réutilisé");
+ assert.equal(r.manufacturer,"Teltonika");assert.equal(r.model,"RUTX08");assert.equal(r.serialNumber,"BK-FICT-RTR-"+s.n);
 }
 function networkList(s){return [lan(s,0)+"/24",...(s.n===30?["192.168.50.0/24"]:[])].join("\n");}
 async function mesh(u){
@@ -141,7 +150,14 @@ async function mesh(u){
    await chooseLabel(f,"wanPortId","GE01");
    await field(f,"GE02").check();
    await setFields(f,{peerAddress:wan(t),localNetworks:networkList(s),remoteNetworks:networkList(t),sharedKey:"BK-recette-"+Math.min(i,j)+Math.max(i,j),metric:1,enabled:true});
-   await button(f,"Enregistrer").click();await f.waitFor({state:"hidden"});
+   await button(f,"Enregistrer").click();
+   // Le moteur conserve l'éditeur après sauvegarde. Fermer par Annuler
+   // seulement après preuve du succès et présence du tunnel.
+   await d.getByRole("status").filter({hasText:/^VPN site à site enregistré$/}).waitFor();
+   const peer=d.locator(".router-admin .admin-panel strong").filter({hasText:new RegExp(" · "+wan(t).replaceAll(".","\\.")+"$")});
+   await visibleOne(peer,"Tunnel enregistré vers "+wan(t));
+   const cancel=button(f,"Annuler");if(await cancel.isVisible())await cancel.click();
+   await f.waitFor({state:"hidden"});await visibleOne(peer,"Tunnel conservé après fermeture de l’éditeur");
   }
   await u.close(d);
  }
@@ -153,7 +169,9 @@ async function centralDhcp(u){
   await button(d,"+ Nouvelle plage").click();const f=d.locator('[data-form="router-dhcp-pool"]');
   await chooseMatching(select(f,"portId"),s.n===30?/^GE02 \(LAN\)$/:/^Distante \(relais\)$/);
   await setFields(f,{poolId:"bk-"+s.n,start:lan(s,100),end:lan(s,199),prefix:24,gateway:lan(s,1),dns1:dns,dns2:"",leaseHours:24});await button(f,"Enregistrer la plage").click();
-  await d.locator("tr").filter({hasText:lan(s,100)}).waitFor();
+  const pool=d.locator("tr").filter({has:d.page().locator('[data-router-dhcp-edit='+JSON.stringify("bk-"+s.n)+']')});
+  await visibleOne(pool,"Plage DHCP enregistrée "+s.suffix);
+  await pool.getByText(lan(s,100),{exact:true}).waitFor();await pool.getByText(lan(s,199),{exact:true}).waitFor();
  }
  const f=d.locator('[data-form="router-dhcp-state"]');await input(f,"enabled").check();await button(f,"Appliquer").click();await u.close(d);
  for(const s of sites.filter(s=>s.n!==30)){
@@ -170,17 +188,22 @@ async function centralDhcp(u){
 async function dnsSetup(u){
  await configureRole(u,"BK-SRV-Republique",dnsRole,async d=>{
   // Dans l'import Avant, le DNS historique existe mais est arrêté.
-  await button(d,"Démarrer").click();await field(d,"Nouvelle zone").fill("bk.test");await button(d,"Ajouter la zone").click();
+  const role=d.locator('[data-server-role="dns"]:visible');await visibleOne(role,"Rôle DNS du serveur");
+  await button(role,"Démarrer").click();await role.getByText("Démarré",{exact:true}).waitFor();
+  await field(d,"Nouvelle zone").fill("bk.test");await button(d,"Ajouter la zone").click();
   for(const [host,value] of records){
-   const zone=d.locator("section").filter({has:d.getByRole("heading",{name:"bk.test",exact:true})});
-   const row=zone.locator(".park-fields").filter({has:button(zone,"Ajouter")});
+   const zone=d.locator("section.parc-block").filter({has:d.page().getByRole("heading",{name:"bk.test",exact:true,level:4})});await visibleOne(zone,"Zone DNS bk.test");
+   const row=zone.locator(".park-fields").filter({has:d.page().getByRole("button",{name:"Ajouter",exact:true})});
    await visibleOne(row,"Éditeur du nouvel enregistrement DNS");
-   await field(row,"Nom").fill(host);await field(row,"Type").selectOption("A");await field(row,"Valeur").fill(value);await button(row,"Ajouter").click();
+   await field(row,"Nom").fill(host);const type=row.locator("select:visible");await visibleOne(type,"Type DNS");await type.selectOption("A");await field(row,"Valeur").fill(value);await button(row,"Ajouter").click();
+   const persisted=zone.locator(".park-fields").filter({has:d.page().getByRole("button",{name:"Enregistrer",exact:true})});
+   const savedRecords=await persisted.evaluateAll(es=>es.map(e=>{const [n,v]=e.querySelectorAll("input");return {name:n?.value,value:v?.value,type:e.querySelector("select")?.value};}));
+   assert.equal(savedRecords.filter(x=>x.name===host&&x.value===value&&x.type==="A").length,1,"Enregistrement DNS réellement ajouté : "+host);
   }
  });
  for(const s of sites){
   for(const [n,h] of [[name("SRV",s),10],[printer(s),20]])await ipv4(u,n,staticIp(lan(s,h),24,lan(s,1),[dns]));
-  const d=await u.admin(name("SW",s));await button(d,"IPv4 de gestion").click();const f=d.locator("form").filter({has:field(d,/DNS 1/i)});
+  const d=await u.admin(name("SW",s));await button(d,"IPv4 de gestion").click();const f=d.locator('form[data-form="management"]:visible');await visibleOne(f,"Configuration IPv4 du switch");
   await field(f,/DNS 1/i).fill(dns);await field(f,/DNS 2/i).fill("");await button(f,/Appliquer|Enregistrer/i).click();await u.close(d);
   const t=await u.terminal(await u.desktop(name("PC",s)));for(const [host,ip] of records)await u.nslookup(t,host,ip);
   await httpCheck(u,name("PC",s),"http://www.bk.test");
@@ -188,8 +211,23 @@ async function dnsSetup(u){
 }
 async function mailSetup(u){
  await configureRole(u,"SRV-MESSAGERIE-PUBLIC",mailRole,async d=>{
-  await field(d,"Nom de domaine").fill("bk.test");await button(d,"Ajouter le domaine").click();await u.confirm("Appliquer");
-  for(const email of emailList){await field(d,"Adresse de la nouvelle boîte").fill(email);await field(d,"Mot de passe fictif").fill("BK-mail-2026");await field(d,"Accès au courrier entrant").selectOption("imap");await button(d,"Créer la boîte").click();await u.confirm("Appliquer");await d.getByText(email,{exact:true}).filter({visible:true}).first().waitFor();}
+  // Même sélection d'interface que REC-21, pour le serveur de messagerie.
+  const section=d.locator("section.parc-block").filter({has:d.page().getByRole("heading",{name:"Serveur de messagerie",exact:true})});await visibleOne(section,"Console de messagerie");
+  const iface=section.locator("label").filter({hasText:/^Interface réseau/}).locator("select:visible");
+  await visibleOne(iface,"Interface réseau de messagerie");
+  const expected="LAN1 · 94.81.25.5";const opts=await iface.locator("option").evaluateAll(es=>es.map(e=>({label:e.textContent,value:e.value})));
+  const lan=opts.filter(x=>x.label===expected&&x.value);assert.equal(lan.length,1,"LAN1 de messagerie à l’IPv4 attendue");
+  if(await iface.isEnabled())await iface.selectOption(lan[0].value);
+  assert.equal(await iface.inputValue(),lan[0].value);assert.equal(await iface.locator("option:checked").innerText(),expected);
+  const domain=section.locator("form").filter({has:d.page().getByRole("button",{name:"Ajouter le domaine",exact:true})});await visibleOne(domain,"Création du domaine");
+  await field(domain,"Nom de domaine").fill("bk.test");await button(domain,"Ajouter le domaine").click();await u.confirm("Appliquer");
+  const active=section.locator("label").filter({hasText:/^Domaine actif/}).locator("select:visible");await visibleOne(active,"Domaine créé");assert.equal(await active.inputValue(),"bk.test");
+  assert.equal(await iface.inputValue(),lan[0].value);
+  for(const email of emailList){
+   const f=section.locator("form").filter({has:d.page().getByRole("button",{name:"Créer la boîte",exact:true})});await visibleOne(f,"Formulaire de boîte");
+   await field(f,"Adresse de la nouvelle boîte").fill(email);await field(f,"Mot de passe fictif").fill("BK-mail-2026");await f.locator("select:visible").selectOption("imap");await button(f,"Créer la boîte").click();await u.confirm("Appliquer");
+   const row=section.locator("tr").filter({has:d.page().getByText(email,{exact:true})});await visibleOne(row,"Boîte créée "+email);await row.getByText("IMAP",{exact:true}).waitFor();
+  }
  });
  for(const n of [...sites.map(s=>name("PC",s)),nomad]){
   await u.serviceOperation("identity.machine.add",n,{login:"Administrateur"});
