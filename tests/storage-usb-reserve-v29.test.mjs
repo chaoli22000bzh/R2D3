@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createStorageCore} from "../src/storage-core-v1.js";
+import {ensureUsbReserve,renewUsbReserveAfterMount} from "../src/storage-usb-reserve-v29.js";
+const empty=()=>({version:1,spaces:[],mounts:[]});
+const core=saved=>createStorageCore({saved,checkPort:()=>true});
+test("réserve ST-A01 : parc vide et import ancien sans écraser un support",()=>{
+ const legacy={...empty(),spaces:[{id:"usb-v29-1",name:"Historique",type:"usb",files:["rapport.pdf"]}]};
+ const before=structuredClone(legacy),s=ensureUsbReserve(legacy);
+ assert.deepEqual(legacy,before);
+ assert.equal(s.usbReserveId,"usb-v29-2");
+ assert.deepEqual(s.spaces[0],legacy.spaces[0]);
+ assert.deepEqual(s.spaces[1].files,[]);
+ assert.deepEqual(ensureUsbReserve(s),s);
+ assert.equal(ensureUsbReserve(empty()).spaces.length,1);
+});
+test("réserve consommée seulement après montage réussi, conservation et restauration",()=>{
+ const s=ensureUsbReserve(empty()),first=s.usbReserveId,storage=core(s);
+ assert.equal(storage.mountUsb({spaceId:first,assetId:"pc",portId:"usb",letter:"D:"}).success,true);
+ const next=renewUsbReserveAfterMount(storage.exportState(),first);
+ assert.notEqual(next.usbReserveId,first);
+ assert.equal(next.spaces.length,2);
+ const used=core(next);
+ assert.equal(used.writeFile({assetId:"pc",letter:"D:",file:"scan.pdf"}).success,true);
+ assert.equal(used.removeUsb({spaceId:first,assetId:"pc"}).success,true);
+ const detached=ensureUsbReserve(used.exportState());
+ assert.equal(detached.usbReserveId,next.usbReserveId);
+ assert.equal(core(detached).mountUsb({spaceId:first,assetId:"mfc",portId:"usb",letter:"E:"}).success,true);
+ const transferred=core(detached);
+ assert.equal(transferred.mountUsb({spaceId:first,assetId:"mfc",portId:"usb",letter:"E:"}).success,true);
+ assert.deepEqual(transferred.listFiles({assetId:"mfc",letter:"E:"}).files,["scan.pdf"]);
+ assert.deepEqual(renewUsbReserveAfterMount(transferred.exportState(),first).spaces,detached.spaces);
+ assert.deepEqual(ensureUsbReserve(JSON.parse(JSON.stringify(detached))),detached);
+});
+test("refus de montage : pas de renouvellement ; état moderne incohérent refusé",()=>{
+ const s=ensureUsbReserve(empty()),storage=createStorageCore({saved:s,checkPort:()=>false});
+ assert.equal(storage.mountUsb({spaceId:s.usbReserveId,assetId:"pc",portId:"usb",letter:"D:"}).success,false);
+ assert.deepEqual(storage.exportState(),s);
+ assert.throws(()=>renewUsbReserveAfterMount(storage.exportState(),s.usbReserveId));
+ assert.throws(()=>ensureUsbReserve({...s,usbReserveId:"absent"}));
+ assert.throws(()=>ensureUsbReserve({...s,spaces:s.spaces.map(x=>({...x,files:["f.txt"]}))}));
+});
