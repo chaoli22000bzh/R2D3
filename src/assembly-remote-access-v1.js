@@ -180,7 +180,8 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
    },
    getSnapshot:()=>assembly.getSnapshot(),
    subscribe:fn=>assembly.subscribe(event=>{if(active())fn(event);}),
-   dispatch:c=>guardedDispatch(t,a,c)
+   ...(assembly.traceOperation?{traceOperation:assembly.traceOperation,beginTrace:assembly.beginTrace}:{}),
+   dispatch:c=>assembly.traceOperation?assembly.traceOperation({source:"assembly",action:c?.type??"assembly.invalid",targetId:id,operationId:c?.id,request:c},()=>guardedDispatch(t,a,c)):guardedDispatch(t,a,c)
   });
  }
  // Le redémarrage logiciel est une action unique de l'hôte composée de deux
@@ -207,6 +208,20 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   const denied=softwarePermission(t,s,c);if(denied)return denied;
   return issue(type,targetId,params);
  }
- return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,setTeamViewerAuthorization,beginTeamViewer,connectTeamViewer,cancelTeamViewer,openLocal,openRds,rdsAccounts,close,scopedAssembly,restart,setLocalPower,userIntervention,
+ // Les appels de présentation ne sont pas un journal ; seules les opérations
+ // significatives du contrôleur sont enregistrées, sans les codes saisis.
+ const traced=(action,id,fn,{provenance,request,status}={})=>assembly.traceOperation?
+  assembly.traceOperation({source:"remote",action,targetId:id,request,...(provenance?{provenance}:{})},fn,{status}):fn();
+ return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,
+  setTeamViewerAuthorization:(id,value,meta)=>traced("remote.teamviewer.authorization",id,()=>setTeamViewerAuthorization(id,value),{provenance:meta?.provenance??"simulated",request:{allowed:value}}),
+  beginTeamViewer:id=>traced("remote.teamviewer.prepare",id,()=>beginTeamViewer(id),{provenance:"system"}),
+  connectTeamViewer:(attempt,partnerId,password)=>traced("remote.teamviewer.connect",attempt?.assetId,()=>connectTeamViewer(attempt,partnerId,password)),
+  cancelTeamViewer:attempt=>attempt&&attempts.get(attempt.assetId)===attempt?traced("remote.teamviewer.cancel",attempt.assetId,()=>cancelTeamViewer(attempt),{provenance:"system",status:"annulee"}):cancelTeamViewer(attempt),
+  openLocal:id=>traced("remote.local.open",id,()=>openLocal(id)),
+  openRds:(id,accountId,credentialRevision)=>traced("remote.rds.connect",id,()=>openRds(id,accountId,credentialRevision),{request:{accountId}}),
+  rdsAccounts,close:(id,meta)=>traced("remote.close",id,()=>close(id),{provenance:meta?.provenance}),scopedAssembly,
+  restart:id=>traced("remote.restart",id,()=>restart(id)),
+  setLocalPower:(id,poweredOn)=>traced("remote.local.power",id,()=>setLocalPower(id,poweredOn),{request:{poweredOn}}),
+  userIntervention:(id,type,targetId,params)=>traced("remote.user.intervention",id,()=>userIntervention(id,type,targetId,params),{provenance:"simulated",request:{type,targetId}}),
   destroy(){if(disposed)return;disposed=true;unsub();attempts.clear();accesses.clear();grants.clear();listeners.clear();}});
 }

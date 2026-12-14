@@ -8,7 +8,7 @@ const actorOf=c=>({actorId:c?.actorId,provenance:c?.provenance});
 const validActor=a=>str(a.actorId)&&str(a.provenance);
 const revisionOk=v=>Number.isSafeInteger(v)&&v>=0||str(v);
 const resultOk=r=>r&&typeof r.executed==="boolean"&&typeof r.changed==="boolean"&&(!r.changed||r.executed)&&revisionOk(r.revision);
-export function createDiagnosticSession({assembly,scope,definition,getContext,clock=()=>new Date().toISOString(),canInteract=()=>false,engines=globalThis,saved,onError=()=>{}}){
+export function createDiagnosticSession({assembly,scope,definition,getContext,clock=()=>new Date().toISOString(),canInteract=()=>false,engines=globalThis,saved,onError=()=>{},trace}){
  if(!assembly?.query||!assembly?.getSnapshot||!assembly?.subscribe||!str(scope?.studentId)||!str(scope?.tpId)||!str(definition?.id)||!str(definition?.version)||typeof getContext!=="function"||(!definition.chat&&!definition.diagnostic))throw Error("Contexte diagnostic invalide.");
  const key={scope:scopeOf(scope),scenarioId:definition.id,scenarioVersion:definition.version,ticketId:definition.ticketId??null};
  if(key.ticketId!==null&&!str(key.ticketId))throw Error("Ticket invalide.");
@@ -19,6 +19,9 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  const metadata=()=>({at:String(clock()),step:getContext()?.step??null});
  const authorized=(action,extra={})=>!disposed&&validActor(readActor())&&canInteract({action,...key,context:readActor(),...extra})===true;
  const currentRevision=()=>definition.getRevision?definition.getRevision(assembly):assembly.getSnapshot().revision;
+ const specFor=spec=>({...spec,ticketId:key.ticketId,diagnostic:key,guardActor:true});
+ const traceOperation=(spec,fn,options)=>trace?trace.run(specFor(spec),fn,options):fn();
+ const beginTrace=spec=>trace?.begin(specFor(spec));
  if(!revisionOk(currentRevision()))throw Error("Révision technique invalide.");
  const chat=definition.chat?engines.ChatCore.create(definition.chat):null;
  const rules=definition.diagnostic;
@@ -48,7 +51,7 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  function unbindRemote(controller=remote){
   if(!remote||remote!==controller)return;
   const old=remote;unRemote();remote=null;remoteActor=null;
-  for(const row of old.observe()){old.close(row.assetId);if(row.kind==="computer")old.setTeamViewerAuthorization(row.assetId,false);}
+  for(const row of old.observe()){old.close(row.assetId,{provenance:"system"});if(row.kind==="computer")old.setTeamViewerAuthorization(row.assetId,false,{provenance:"system"});}
  }
  function refreshActor(){
   if(remote&&(!same(readActor(),remoteActor)||!authorized("access")))unbindRemote();
@@ -63,6 +66,12 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
   return controller;
  }
  function send(id){
+  if(!trace||disposed)return sendCore(id);
+  const before=chat?.getState().history.length??0;
+  return traceOperation({source:"chat",action:"chat.send",request:{id}},()=>sendCore(id),
+   {ref:()=>turns.at(-1)?.historyIndex===before?{source:"chat",scenarioId:key.scenarioId,scenarioVersion:key.scenarioVersion,ticketId:key.ticketId,historyIndex:before}:undefined});
+ }
+ function sendCore(id){
   refreshActor();
   if(!chat||sending||!authorized("chat.send"))return false;
   const actor=readActor();refreshFacts();
@@ -78,12 +87,19 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
   // Une restauration ou un remontage de vue n'active jamais un accès.
   if(remote&&definition.chatAuthorization&&same(actor,readActor())){
    const grant=definition.chatAuthorization({messageId:id,reply:added.at(-1),facts:chat.getState().facts,context:actor});
-   if(grant&&str(grant.assetId)&&typeof grant.allowed==="boolean"&&authorized("access",{assetId:grant.assetId}))remote.setTeamViewerAuthorization(grant.assetId,grant.allowed);
+   if(grant&&str(grant.assetId)&&typeof grant.allowed==="boolean"&&authorized("access",{assetId:grant.assetId}))remote.setTeamViewerAuthorization(grant.assetId,grant.allowed,{provenance:"simulated"});
   }
   for(const fn of [...turnListeners])try{fn(copy(turns.at(-1)));}catch(e){onError(e);}
   publish();return true;
  }
  function choice(id){
+  if(!trace||disposed)return choiceCore(id);
+  const before=decisions.length;
+  return traceOperation({source:"diagcore",action:"diagcore.choose",request:{id}},()=>choiceCore(id),
+   {status:result=>decisions.length>before?"reussie":result===false?"refusee":"reussie",
+    ref:()=>decisions.length>before?{source:"diagcore",scenarioId:key.scenarioId,scenarioVersion:key.scenarioVersion,ticketId:key.ticketId,historyIndex:decisions.at(-1).historyIndex}:undefined});
+ }
+ function choiceCore(id){
   if(!diag||!authorized("diagnostic.choose")||pending||diag.getState().pending)return false;
   const c=diag.getState().choices.find(x=>x.id===id&&!x.disabled);
   if(!c||!["hypotheses","hypothesis","close","navigation"].includes(c.kind)||c.kind==="navigation"&&id!=="back-checks")return false;
@@ -101,8 +117,15 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  // Le projecteur du scénario réduit la donnée aux preuves utiles, sans secrets.
  function recordNative({operationId,assetId,kind,request,result,actor=readActor(),revision=currentRevision()}){
   refreshActor();
-  if(!str(operationId)||!str(assetId)||!str(kind)||!validActor(actor)||!same(actor,readActor())||!authorized("observation",{assetId})||!revisionOk(revision)||seen.has(operationId)||!definition.projectEvidence)return Promise.resolve(false);
-  const projected=definition.projectEvidence({assembly,assetId,kind,request,result,revision});
+  if(!str(operationId)||!str(assetId)||!str(kind)||!validActor(actor)||!same(actor,readActor())||!authorized("observation",{assetId})||!revisionOk(revision)||seen.has(operationId))return Promise.resolve(false);
+  // Une opération significative peut ne pas être un contrôle déclaré.
+  // Les façades tracent avant l'exécution ; le chemin de consultation
+  // explicite ou un appel hôte direct peut encore fournir un résultat ici.
+  if(trace&&!trace.has(operationId)){
+   const source=kind==="query"?"diagnostic.query":kind==="windows.command"?"windows.command":"assembly";
+   traceOperation({source,action:kind==="windows.command"?"windows.command":request?.type??kind,targetId:assetId,operationId,request},()=>result);
+  }
+  const projected=definition.projectEvidence?.({assembly,assetId,kind,request,result,revision});
   if(!projected)return Promise.resolve(false);
   if(!str(projected.id)||!["verification","intervention"].includes(projected.kind)||!resultOk(projected.result)||projected.result.revision!==revision||projected.kind==="verification"&&!checks.has(projected.id)&&diag||projected.kind==="intervention"&&!interventions.has(projected.id)&&diag)throw Error("Preuve native incompatible avec le scénario.");
   // Les projecteurs peuvent restituer une observation textuelle/structurée,
@@ -169,6 +192,7 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
   return copy({format:"r2d3-diagnostic-session",schemaVersion:1,...key,chat:chat?.exportState()??null,diagnostic:diag?.exportState()??null,observations,turns,decisions});
  }
  return Object.freeze({key:copy(key),chatScenario:definition.chat??null,source,observe:snapshot,choose:choice,recordNative,bindRemote,unbindRemote,refreshActor,getRevision:currentRevision,
+  ...(trace?{traceOperation,beginTrace}:{}),
   nextOperationId:()=>{let id;do{id=definition.id+":observation:"+(++serial);}while(seen.has(id));return id;},
   whenIdle:()=>queue,exportState,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},subscribeTurn(fn){turnListeners.add(fn);return()=>turnListeners.delete(fn);},
   destroy(){if(disposed)return;disposed=true;unNative();unChat();unDiag();unbindRemote();diag?.destroy();listeners.clear();turnListeners.clear();remote=null;}
