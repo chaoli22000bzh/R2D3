@@ -29,8 +29,9 @@ export function createDiagnosticHost({assembly,scope,resolveDefinition,getContex
   }}catch(e){for(const s of sessions.values())s.destroy();throw e;}
  }
  function open(key){
-  if(disposed||!valid(key)||canInteract?.({action:"diagnostic.open",scope:copy(fixedScope),...key,context:getContext()})!==true)throw Error("Ouverture du diagnostic non autorisée.");
-  const k=id(key);if(!sessions.has(k))sessions.set(k,build(key));const s=sessions.get(k);s.refreshActor();return s;
+  if(disposed||!valid(key)||canInteract?.({action:"diagnostic.open",scope:copy(fixedScope),scenarioId:key.scenarioId,scenarioVersion:key.scenarioVersion,ticketId:key.ticketId??null,context:getContext()})!==true)throw Error("Ouverture du diagnostic non autorisée.");
+  const normalized={scenarioId:key.scenarioId,scenarioVersion:key.scenarioVersion,ticketId:key.ticketId??null};
+  const k=id(normalized);if(!sessions.has(k))sessions.set(k,build(normalized));const s=sessions.get(k);s.refreshActor();return s;
  }
  return Object.freeze({open,refreshContext(){for(const s of sessions.values())s.refreshActor();},
   exportState(){if(disposed)throw Error("Hôte diagnostic détruit.");return {format:"r2d3-diagnostic-state",schemaVersion:1,scope:copy(fixedScope),sessions:[...sessions.values()].map(s=>s.exportState())};},

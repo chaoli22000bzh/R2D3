@@ -96,7 +96,8 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,ca
   if(!str(projected.id)||!["verification","intervention"].includes(projected.kind)||!resultOk(projected.result)||projected.result.revision!==revision||projected.kind==="verification"&&!checks.has(projected.id)&&diag||projected.kind==="intervention"&&!interventions.has(projected.id)&&diag)throw Error("Preuve native incompatible avec le scénario.");
   // Les projecteurs peuvent restituer une observation textuelle/structurée,
   // mais pas les paramètres natifs ni un mot de passe saisi.
-  const evidence=copy({operationId,assetId,...actor,id:projected.id,kind:projected.kind,result:projected.result});
+  const {executed,changed,passed,observation}=projected.result;
+  const evidence=copy({operationId,assetId,...actor,id:projected.id,kind:projected.kind,result:{executed,changed,revision,...(typeof passed==="boolean"?{passed}:{}),...(observation!==undefined?{observation}:{})}});
   seen.add(operationId);observations.push(evidence);pending++;
   queue=queue.then(async()=>{
    if(disposed)return false;
@@ -145,7 +146,7 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,ca
  }
  return Object.freeze({key:copy(key),chatScenario:definition.chat??null,source,observe:snapshot,choose:choice,recordNative,bindRemote,unbindRemote,refreshActor,getRevision:currentRevision,
   nextOperationId:()=>{let id;do{id=definition.id+":observation:"+(++serial);}while(seen.has(id));return id;},
-  exportState,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},subscribeTurn(fn){turnListeners.add(fn);return()=>turnListeners.delete(fn);},
+  whenIdle:()=>queue,exportState,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},subscribeTurn(fn){turnListeners.add(fn);return()=>turnListeners.delete(fn);},
   destroy(){if(disposed)return;disposed=true;unNative();unChat();unDiag();unbindRemote();diag?.destroy();listeners.clear();turnListeners.clear();remote=null;}
  });
 }

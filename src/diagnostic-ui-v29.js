@@ -3,15 +3,19 @@ import {mountAssemblyRemoteAccess} from "./assembly-remote-access-ui-v1.js";
 import {mountAssemblyDesktop} from "./assembly-desktop-ui-v1.js";
 import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js";
 import {diagnosticAssembly,recordWindowsResult} from "./diagnostic-adapter-v29.js";
-export function mountDiagnosticWorkspace({root,session,controller,commandId,applicationsFor=()=>[],getContext,onError=()=>{},engines=globalThis}){
+export function mountDiagnosticWorkspace({root,session,controller=null,mountTechnical=null,commandId,applicationsFor=()=>[],getContext,onError=()=>{},engines=globalThis}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  root.classList.add("diagnostic-v29");const layout=el("div"),left=el("section"),right=el("aside"),tabs=el("div"),panels=el("div"),diag=el("section"),chat=el("div"),notice=el("p");
  layout.className="diagnostic-workspace";left.className="diagnostic-technical";right.className="diagnostic-conversation";tabs.className="diagnostic-targets";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Équipements");panels.className="diagnostic-panels";diag.className="diagnostic-deduction";notice.setAttribute("role","status");
- left.append(tabs,panels,diag,notice);layout.append(left);if(session.source){layout.append(right);right.append(chat);}else layout.classList.add("diagnostic-no-chat");
+ const technical=el("div");left.append(tabs,panels,technical,diag,notice);
+ if(controller||mountTechnical||session.observe().diagnostic)layout.append(left);
+ else layout.classList.add("diagnostic-no-chat");
+ if(session.source){layout.append(right);right.append(chat);}else layout.classList.add("diagnostic-no-chat");
  root.replaceChildren(layout);
  let selected=null,disposed=false;const views=new Map();
  function report(e){notice.textContent=e?.message??String(e);onError(e);}
- session.bindRemote(controller);
+ if(controller)session.bindRemote(controller);
+ const nativeTechnical=mountTechnical?.({root:technical,session});
  function select(id){selected=id;for(const [key,p] of views){p.button.setAttribute("aria-pressed",String(key===selected));p.panel.classList.toggle("diagnostic-selected",key===selected);}}
  function renderRemote(rows){
   if(disposed)return;
@@ -33,7 +37,7 @@ export function mountDiagnosticWorkspace({root,session,controller,commandId,appl
   }
   if(!selected&&rows.length)selected=rows[0].assetId;select(selected);
  }
- const unRemote=controller.subscribe(renderRemote);
+ const unRemote=controller?.subscribe(renderRemote)??(()=>{});
  const chatUI=session.source?engines.ChatCoreUI.mount(chat,session.chatScenario,{source:session.source}):null;
  const unSession=session.subscribe(s=>{
   diag.replaceChildren();if(!s.diagnostic){diag.hidden=true;return;}diag.hidden=false;
@@ -45,5 +49,5 @@ export function mountDiagnosticWorkspace({root,session,controller,commandId,appl
   const msg=d.phase==="finished"?d.title:last?(typeof last.observation==="string"?last.observation:""):d.hint||"Effectue les contrôles depuis les équipements.";
   const feedback=el("p",msg);feedback.setAttribute("role","status");diag.append(feedback);
  });
- return {destroy(){if(disposed)return;disposed=true;unSession();unRemote();chatUI?.destroy();for(const p of views.values())p.handle?.destroy();root.replaceChildren();root.classList.remove("diagnostic-v29");}};
+ return {destroy(){if(disposed)return;disposed=true;unSession();unRemote();chatUI?.destroy();nativeTechnical?.destroy?.();for(const p of views.values())p.handle?.destroy();root.replaceChildren();root.classList.remove("diagnostic-v29");}};
 }
