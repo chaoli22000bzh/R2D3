@@ -43,7 +43,7 @@ class Product{
  async newUser(first,last,level){await this.nav("Utilisateurs");await button(this.page,"Ajouter un utilisateur").click();const f=this.page.locator(".users-form");await field(f,"Nom").fill(last);await field(f,"Prénom").fill(first);await field(f,"Technicien support").selectOption(String(level));await button(f,"Enregistrer").click();await this.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();}
  async actor(id){await this.closeAdmin();await this.page.locator("#demo-role").selectOption(id);}
  async userReadOnly(first,last){await this.nav("Utilisateurs");assert.equal(await button(this.page,"Ajouter un utilisateur").count(),0);assert.equal(await button(this.page,"Gérer les services").count(),0);await button(this.page,last+" "+first).click();const f=this.page.locator(".users-form");assert.equal(await field(f,"Nom").isDisabled(),true);assert.equal(await field(f,"Technicien support").isDisabled(),true);assert.equal(await button(f,"Enregistrer").count(),0);assert.equal(await button(this.page,"Désactiver").count(),0);}
- async ticket(title){await this.nav("Tickets");await button(this.page,/Nouveau ticket/).click();await field(this.page,"Titre").fill(title);await button(this.page,"Créer").click();await button(this.page,/M’attribuer le ticket/).click();await button(this.page,/Prendre en charge/).click();}
+ async ticket(title,take=true){await this.nav("Tickets");await button(this.page,/Nouveau ticket/).click();await field(this.page,"Titre").fill(title);await button(this.page,"Créer").click();if(take){await button(this.page,/M’attribuer le ticket/).click();await button(this.page,/Prendre en charge/).click();}}
  async follow(title,txt){await this.nav("Tickets");await button(this.page,title).click();await this.page.locator(".d3-note-add").getByRole("textbox",{name:"Suivi",exact:true}).fill(txt);await button(this.page,"Ajouter un suivi").click();await this.page.locator(".c2-editor-readonly .ql-editor").filter({hasText:txt}).waitFor();}
  async connectIdentity(name,login){await this.nav("Configuration des services");const form=this.page.locator("form").filter({has:this.page.locator('select[name="type"]')});await form.locator('[name="service-scope"]').selectOption("server");await form.locator('[name="type"]').selectOption("identity.machine.add");await form.locator('[name="assetId"]').selectOption({label:name});const port=form.locator('[name="portId"]');const options=await port.locator("option").evaluateAll(es=>es.map(e=>({label:e.textContent,value:e.value})));const lan=options.filter(e=>/^LAN0?1 · /.test(e.label));assert.equal(lan.length,1);await port.selectOption(lan[0].value);await form.locator('[name="login"]').fill(login);await button(form,"Appliquer le raccordement").click();await this.confirm("Appliquer");await this.page.getByText("Identity Access · "+name+" · server",{exact:true}).waitFor();}
 }
@@ -89,9 +89,9 @@ async function v08(u){
  return {accountId:target.id,sessionId:sid};
 }
 async function v09(u){
- await u.start();await u.make("MEME-NOM");await u.newUser("Alice","ParcA",0);await u.ticket("Ticket A");const a=await u.save();
+ await u.start();await u.make("MEME-NOM");await u.newUser("Alice","ParcA",0);await u.ticket("Ticket A",false);const a=await u.save();
  await u.fresh();assert.deepEqual(reg(state(await u.save())).assets,[]);
- await u.make("MEME-NOM");await u.make("EXCLUSIF-B");await u.newUser("Bob","ParcB",0);await u.ticket("Ticket B");const b=await u.save();
+ await u.make("MEME-NOM");await u.make("EXCLUSIF-B");await u.newUser("Bob","ParcB",0);await u.ticket("Ticket B",false);const b=await u.save();
  const sa=state(a),sb=state(b);assert.notDeepEqual({scope:sa.scope,scenarioId:sa.assembly.scenarioId},{scope:sb.scope,scenarioId:sb.assembly.scenarioId},"Identités indépendantes des parcs");
  assert.deepEqual(sa.users.users.map(x=>x.lastName),["ParcA"]);assert.deepEqual(sb.users.users.map(x=>x.lastName),["ParcB"]);
  assert.equal(sa.d3.tickets.length,1);assert.equal(sb.d3.tickets.length,1);
