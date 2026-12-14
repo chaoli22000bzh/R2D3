@@ -3,14 +3,14 @@
  * Toute phase en erreur bloque les suivantes : pas de faux succès. */
 import assert from "node:assert/strict";
 import {asset,port,cableBetween,registry,verifyMigration,sites,name,lan,wan,dns,records,emailList,printer} from "./reference.mjs";
-import {runSuite,button,field,input,select,chooseMatching,chooseLabel,visibleOne,setFields} from "./ui-driver.mjs";
+import {runSuite,button,field,input,select,chooseMatching,chooseLabel,chooseNetworkPort,visibleOne,setFields} from "./ui-driver.mjs";
 const nomad="BK-PC-Dirigeant",mfc="BK-MFC-Republique",central="BK-RTR-Republique";
 const re=s=>new RegExp("^"+s.replace(/[.*+?^$()|[\]\\]/g,"\\$&")+"$");
 const dnsRole=/\bDNS\b/i,webRole=/Serveur HTTP/i,mailRole=/Messagerie/i;
 const gateway=s=>"94.81."+s.wan+".1";
 const dnsOrange=["80.10.246.2","80.10.246.129"];
 async function ipv4(u,n,params){
- await u.open(n);const d=await u.expand("Interfaces réseau");await chooseMatching(select(d,"network-port"),/^LAN0?1 \(/);
+ await u.open(n);const d=await u.expand("Interfaces réseau");await chooseNetworkPort(d,/^LAN0?1 \(/);
  await setFields(d,{"network-mode":params.mode});
  if(params.mode==="static")await setFields(d,{"network-address":params.address,"network-prefix":params.prefix,"network-gateway":params.gateway,"network-dns1":params.dns[0]??"","network-dns2":params.dns[1]??""});
  await button(d,"Enregistrer IPv4").click();
@@ -128,7 +128,7 @@ async function centralDhcp(u){
   await chooseMatching(select(f,"portId"),/^GE02 \(LAN\)$/);await setFields(f,{serverAddress:"192.168.30.1",enabled:true});await button(f,"Enregistrer").click();await u.close(d);
  }
  for(const s of sites){
-  await u.open(name("PC",s));const d=await u.expand("Interfaces réseau");await chooseMatching(select(d,"network-port"),/^LAN1 \(/);
+  await u.open(name("PC",s));const d=await u.expand("Interfaces réseau");await chooseNetworkPort(d,/^LAN1 \(/);
   await button(d,"Demander / renouveler le bail").click();
   const t=await u.terminal(await u.desktop(name("PC",s)));const config=await u.command(t,"ipconfig /all");assert.match(config,new RegExp("192\\.168\\."+s.n+"\\.1\\d\\d"));assert.ok(config.includes(dns));assert.ok(config.includes(lan(s,1)));
   for(const p of sites)await u.ping(t,lan(p,10));
