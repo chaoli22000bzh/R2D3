@@ -702,7 +702,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    return reject("revision_conflict","Révision obsolète.");
   const p=copy(c.params),target=c.targetId;
   let run;
-  if(c.type==="storage.raid.rebuild.tick"&&!internalStorageTick)return reject("forbidden","Progression RAID réservée à l’ordonnanceur.");
+  if((c.type==="storage.raid.rebuild.tick"||c.id.startsWith("raid-tick/"))&&!internalStorageTick)return reject("forbidden","Progression RAID réservée à l’ordonnanceur.");
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
   let outlookCandidate;
   switch(c.type){
@@ -789,6 +789,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      return result;
     };break;
    }
+   case "storage.disk.attach":
+   case "storage.raid.create":
+   case "storage.raid.remove":
+   case "storage.raid.spare.add":
+   case "storage.raid.rebuild.tick":
+    if(!storageV29)return reject("unsupported_command","Commande non prise en charge.");
+    run=prepareStorageCommandV29(registry,c.type,target,p);break;
    case "storage.volume.layout":
     if(!storageEnabled||!["create","modify","remove"].includes(p.action)||!obj(p.info))break;
     run=()=>registry.applyStorageLayout(target,p.action,p.info);break;
@@ -1130,7 +1137,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(Object.keys(p).length)break;
     if(storageState?.mounts.some(m=>m.assetId===target))return reject("usb_mounted","Retirer la clé USB avant de supprimer l'équipement.");
     run=()=>registry.removeAsset(target);break;
-   default:{if(!storageV29)return reject("unsupported_command","Commande non prise en charge.");run=prepareStorageCommandV29(registry,c.type,target,p);break;}
+   default:return reject("unsupported_command","Commande non prise en charge.");
   }
   if(!run)return reject("invalid_command","Paramètres ou cible invalides.");
   busy=true;
