@@ -46,9 +46,11 @@ body.floating-popup{margin:0;padding:0 12px 12px;display:block;overflow:auto;bac
  .floating-host .diagnostic-v29 .diagnostic-workspace{grid-template-columns:minmax(0,1fr)}
  .floating-host .diagnostic-conversation{position:static}
 }
-.diagnostic-v29 .remote-rds-window select[size]{height:auto;max-height:none;padding:0;appearance:auto;background:var(--ctp-panel);color:var(--ctp-text)}
-.diagnostic-v29 .remote-rds-window option{padding:.35rem .6rem;cursor:pointer}
-.diagnostic-v29 .remote-rds-window option:checked{background:#1269af;color:white}
 .diagnostic-v29 .diagnostic-target label.diagnostic-consent{display:flex;flex-direction:row;align-items:center;width:fit-content;gap:.5rem;margin:.35rem 0;cursor:pointer}
 .diagnostic-v29 .diagnostic-consent input[type=checkbox]{flex:none;width:16px;height:16px;min-width:0;min-height:0;margin:0;padding:0;cursor:pointer}
 .diagnostic-v29 .diagnostic-target:not(:has(iframe.remote-teamviewer-frame)) .diagnostic-consent:not(:has(:checked)){display:none}
+.diagnostic-v29 .rds-picker input{padding-right:2em;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:5px 5px;background-position:calc(100% - 15px) center,calc(100% - 10px) center;background-repeat:no-repeat}
+.diagnostic-v29 .rds-picker [role=listbox]{max-height:10rem;overflow:auto;background:var(--ctp-panel,Canvas);color:var(--ctp-text,CanvasText);border:1px solid var(--ctp-line,#8492a1);border-radius:.35rem}
+.diagnostic-v29 .rds-picker [role=option]{padding:.45rem .6rem;cursor:pointer;overflow-wrap:anywhere}
+.diagnostic-v29 .rds-picker [role=option]:is(:hover,.rds-active){background:#1269af;color:white}
+.diagnostic-v29 .rds-picker [aria-selected=true]{font-weight:bold}

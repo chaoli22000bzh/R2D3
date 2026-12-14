@@ -74,11 +74,12 @@ try{
    await btn(child,"SRV-FICHIERS").click();
    assert.equal(await child.locator(".diagnostic-target:visible").count(),1);
    await btn(pc,"Bureau à distance").click();
+   await pc.getByRole("combobox",{name:"Nom d’utilisateur"}).click();
    const option=pc.getByRole("option",{name:"Domaine : technicien",exact:true});
    const box=await option.boundingBox();
    assert.ok(box);
    await child.mouse.click(box.x+10,box.y+box.height/2);
-   assert.equal(await pc.locator('[name="rds-account"] option:checked').innerText(),"Domaine : technicien");
+   assert.equal(await pc.locator('[name="rds-account"]').inputValue(),"Domaine : technicien");
    await pc.locator('[name="rds-password"]').fill("1");
    await btn(pc,"Connexion").click();
    await btn(pc,"Déconnecter").waitFor();

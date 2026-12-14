@@ -37,7 +37,7 @@ try{
    await page.waitForFunction(()=>window.diagnosticRecette.observe().diagnostic.completed.includes("ip"));
    const result=await state();assert.equal(result.chat.history.length,before);assert.ok(result.observations.find(o=>o.id==="ip").result.observation.text.includes("PC01"));
    await page.getByRole("button",{name:"SRV-FICHIERS",exact:true}).click();const srv=page.locator(".diagnostic-target.diagnostic-selected");
-   await srv.getByRole("button",{name:"Bureau à distance",exact:true}).click();await srv.locator('select[name="rds-account"]').selectOption({label:"Domaine : technicien"});
+   await srv.getByRole("button",{name:"Bureau à distance",exact:true}).click();await srv.getByRole("combobox",{name:"Nom d’utilisateur"}).click();await srv.getByRole("option",{name:"Domaine : technicien",exact:true}).click();
    await srv.locator('input[name="rds-password"]').fill("0");await srv.getByRole("button",{name:"Connexion",exact:true}).click();assert.equal((await remote("SRV-FICHIERS")).state,"closed");
    await srv.locator('input[name="rds-password"]').fill("1");await srv.getByRole("button",{name:"Connexion",exact:true}).click();
    await page.waitForFunction(()=>window.diagnosticRecette.remote().find(x=>x.name==="SRV-FICHIERS").state==="connected");

@@ -88,7 +88,7 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
      check.onchange=()=>{const result=controller.setTeamViewerAuthorization(row.assetId,check.checked);if(result.status!=="ok"){check.checked=false;notice.textContent=result.message??result.code;}};
      label.prepend(check);panel.prepend(label);p.manual=check;
     }
-    p.handle=mountAssemblyRemoteAccess({root:host,listAccounts:true,controller,assetId:row.assetId,commandId,applications:applicationsFor(row.assetId),
+    p.handle=mountAssemblyRemoteAccess({root:host,searchAccounts:true,controller,assetId:row.assetId,commandId,applications:applicationsFor(row.assetId),
      mountDesktop:args=>{
       const guarded=diagnosticAssembly({assembly:args.assembly,session,assetId:args.assetId,getContext,onError:report});
       const apps=args.applications.filter(a=>a.id!=="network-command");
