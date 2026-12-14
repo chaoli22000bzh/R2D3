@@ -1,0 +1,82 @@
+{
+  "repo": "chaoli22000bzh/R2D3",
+  "candidate": "24af5c60d567f90353fe75b4aa597178990fa10f",
+  "recipe": "e2eae8936270a91505c03eba0f02c2d512f0d73b",
+  "docs_C2": "f21138116056e0e8f831a4be9b857377b612b8f8",
+  "campaigns": {
+    "49158569006": {
+      "artifacts": [
+        {
+          "id": 16694608700,
+          "name": "R2-10-BurgerKing",
+          "digest": "sha256:2edf6515f9dce40d73c5e58a1612d89b7c34886036899eb7f13bdd4363270ef9",
+          "expires_at": "2027-03-13T20:17:05Z",
+          "size_in_bytes": 38025
+        }
+      ]
+    },
+    "49291334280": {
+      "artifacts": [
+        {
+          "id": 16752792332,
+          "name": "recette-native-BK",
+          "digest": "sha256:dc9e3337a34308c7ef7243fd4637c29be4878ccb987bb15ca74842e03d03aef5",
+          "expires_at": "2027-03-14T12:56:44Z",
+          "size_in_bytes": 25535
+        },
+        {
+          "id": 16752023863,
+          "name": "recette-produit-C04-V08-V09",
+          "digest": "sha256:1f526a891e50030eb479fedadba33874dc376c0304adffdfb95d1847712a5184",
+          "expires_at": "2027-03-14T12:56:44Z",
+          "size_in_bytes": 3272432
+        },
+        {
+          "id": 16751918711,
+          "name": "recette-chromium-BK",
+          "digest": "sha256:4336bd2967af771ab81cdb74fb870d13850b328942cda6a10b415a2882934323",
+          "expires_at": "2027-03-14T12:56:44Z",
+          "size_in_bytes": 12619338
+        }
+      ],
+      "logs_sha256": "dcd937392c49fc9a7e929ee895d4174910620849d8a42477012b9682405b342a",
+      "conclusion": "failure",
+      "workflow_sha": "2c7335c351a1af403a4cc34a7653bbfc1c6443d5"
+    },
+    "49297112195": {
+      "artifacts": [
+        {
+          "id": 16756357867,
+          "name": "recette-chromium-BK",
+          "digest": "sha256:bd175b199902e31ddfa34e6bbe3b8fec812f28a44f14f1e4da7919b0151232de",
+          "expires_at": "2027-03-14T13:27:24Z",
+          "size_in_bytes": 11847629
+        },
+        {
+          "id": 16755719931,
+          "name": "recette-produit-C04-V08-V09",
+          "digest": "sha256:45e77457897f77851fa7e118e089ee9b44c0e96bbaac6cad464981f9138228b6",
+          "expires_at": "2027-03-14T13:27:24Z",
+          "size_in_bytes": 3344143
+        }
+      ],
+      "logs_sha256": "f0a51f6c54edc734d80ebac5a00841122c66de26514843dba65c94bc60472109",
+      "conclusion": "failure",
+      "workflow_sha": "2f79f898f5d11e8bdd9f12583133d2d49902d22d"
+    },
+    "49312045622": {
+      "artifacts": [
+        {
+          "id": 16764097715,
+          "name": "recette-chromium-BK",
+          "digest": "sha256:b95cc1d08fbfd4053980f9e74af725967595863de75d68feac144e94950f5e63",
+          "expires_at": "2027-03-14T14:41:47Z",
+          "size_in_bytes": 5268191
+        }
+      ],
+      "logs_sha256": "6723a5375b274c76b8b30fc3f8a8db97cbe71eead0cbf71bd5786f9b365c4fc9",
+      "conclusion": "success",
+      "workflow_sha": "e2eae8936270a91505c03eba0f02c2d512f0d73b"
+    }
+  }
+}

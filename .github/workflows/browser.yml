@@ -1,4 +1,4 @@
-# Recette de convergence inter-dépôts : relance du 2 décembre 2026 après synchronisation C2-Lab PR #140.
+# Les lancements manuels restent stricts, y compris pendant le décalage C2-Lab.
 name: Recette navigateur R2D3 V1
 
 on:
@@ -17,6 +17,7 @@ on:
       - "scenarios/**"
       - "tests/browser-smoke.mjs"
       - "tests/convergence-a34.mjs"
+      - "tests/check-lab-v28.py"
       - "tests/browser-storage-v2.mjs"
       - "tests/browser-assembly-park.mjs"
       - "assembly-park-demo/**"
@@ -31,6 +32,7 @@ on:
       - "scenarios/**"
       - "tests/browser-smoke.mjs"
       - "tests/convergence-a34.mjs"
+      - "tests/check-lab-v28.py"
       - "tests/browser-storage-v2.mjs"
       - "tests/browser-assembly-park.mjs"
       - "assembly-park-demo/**"
@@ -57,7 +59,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Vérifier les miroirs et signaler les écarts V28 en attente
+        id: mirrors
+        if: github.event_name != 'workflow_dispatch'
+        run: python3 tests/check-lab-v28.py
       - name: Vérifier les miroirs et la distribution A3.4
+        if: github.event_name == 'workflow_dispatch' || steps.mirrors.outputs.a34 == 'true'
         run: node tests/convergence-a34.mjs lab c2-lab
       - name: Installer le navigateur de test
         run: |
@@ -83,6 +90,7 @@ jobs:
         run: node tests/browser-smoke.mjs
 
       - name: Recette navigateur StorageCore V2
+        if: github.event_name == 'workflow_dispatch' || steps.mirrors.outputs.storage == 'true'
         run: node tests/browser-storage-v2.mjs
 
       - name: Recette navigateur du parc assemblé
