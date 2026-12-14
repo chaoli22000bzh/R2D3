@@ -144,14 +144,25 @@ const cases=[
   return "Entrée unique, trois compositions distinctes ; mono+scanner refusé sans mutation";
  }],
  ["BK-R08-HTTP",async u=>{
+  const refuse=async(w)=>{
+   await w.getByRole("heading",{name:"Ce site est inaccessible",exact:true}).waitFor();
+   const status=w.locator('[role="status"][data-success="false"]:visible');
+   await visibleOne(status);assert.match(await status.innerText(),/indisponible|arrêté|refus|inaccessible|échec/i);
+  };
+  const reachable=async(w)=>{
+   await w.getByRole("heading",{name:"Service HTTP accessible",exact:true}).waitFor();
+   await w.locator('[role="status"][data-success="true"]:visible').waitFor();
+  };
   await u.start();let d=await u.desktop("BK-PC-Saint-Gregoire"),w=await u.browser(d);
-  await u.browse(w,"http://www.bk.test");await w.getByText(/HTTP.*(?:200|accessible|succès)|(?:200|accessible|succès).*HTTP/i).filter({visible:true}).waitFor();
-  await u.browse(w,"https://www.bk.test");await w.getByText(/indisponible|arrêté|refus|inaccessible|échec/i).filter({visible:true}).waitFor();
+  await u.browse(w,"http://www.bk.test");await reachable(w);
+  await u.browse(w,"https://www.bk.test");await refuse(w);
   const server=await u.admin("SRV-WEB-PUBLIC");await u.roleOpen(server,roles.web);
   // Modifier uniquement la copie de recette : un service arrêté doit réellement échouer.
   await button(server,"Arrêter").click();await u.confirm("Appliquer");await u.close(server);
-  d=await u.desktop("BK-PC-Saint-Gregoire");w=await u.browser(d);await u.browse(w,"http://www.bk.test");await w.getByText(/indisponible|arrêté|refus|inaccessible|échec/i).filter({visible:true}).waitFor();
-  return "Navigateur Windows : HTTP réel puis refus HTTPS/HTTP arrêté";
+  d=await u.desktop("BK-PC-Saint-Gregoire");w=await u.browser(d);await u.browse(w,"http://www.bk.test");await refuse(w);
+  const restart=await u.admin("SRV-WEB-PUBLIC");await u.roleOpen(restart,roles.web);await button(restart,"Démarrer").click();await u.confirm("Appliquer");await u.close(restart);
+  w=await u.browser(await u.desktop("BK-PC-Saint-Gregoire"));await u.browse(w,"http://www.bk.test");await reachable(w);
+  return "Navigateur Windows : HTTP réel, refus HTTPS et HTTP arrêté, reprise HTTP";
  }],
  ["BK-R08-HTTPS",async u=>{
   await u.start();const a=await u.admin("SRV-WEB-PUBLIC");await u.roleOpen(a,roles.web);
