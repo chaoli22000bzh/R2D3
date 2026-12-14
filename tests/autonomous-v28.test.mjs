@@ -65,6 +65,15 @@ test("V09 : fichier autoportant, supports USB, identité du TP et isolation de l
  const before=other.exportState();
  assert.throws(()=>other.restore(raw),/incompatible/);
  assert.deepEqual(other.exportState(),before);
+ const {autonomous,users,d3,serviceDefinitions,...legacy}=raw;
+ assert.throws(()=>autonomousDefinition({...legacy,autonomous,serviceDefinitions}),/incompatible/);
+ legacy.version=1;
+ const historical=autonomousDefinition(legacy);
+ const reader=host(historical,legacy.scope);
+ reader.restore(legacy);
+ assert.deepEqual(reader.exportState().assembly,legacy.assembly);
+ assert.deepEqual(reader.users.listUsers(),[]);
+ assert.deepEqual(reader.tickets.list(),[]);
  const invalid=structuredClone(raw);
  invalid.d3.scope.tpId="Autre TP";
  assert.throws(()=>b.restore(invalid),/incompatible/);

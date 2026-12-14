@@ -47,10 +47,10 @@ export function autonomousDefinition(raw){
  const functional=raw?.format==="r2d3-functional-state";
  const saved=functional?raw.assembly:raw;
  if(saved?.format!=="r2d3-assembly-state"||!saved.modules?.registry)throw Error("Fichier de parc R2D3 invalide.");
- if(functional&&(![1,2].includes(raw.version)||!raw.users||!raw.d3||!raw.scope))throw Error("Sauvegarde fonctionnelle incomplète.");
+ if(functional&&(![1,2].includes(raw.version)||!raw.scope))throw Error("Sauvegarde fonctionnelle incomplète.");
  if(Object.hasOwn(raw,"autonomous")){
   const def=raw.autonomous?.definition;
-  if(!functional||raw.version!==2||raw.autonomous?.version!==1||!def||
+  if(!functional||raw.version!==2||!raw.users||!raw.d3||raw.autonomous?.version!==1||!def||
      Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices"].includes(k))||
      !!def.storage!==!!saved.modules.storage)throw Error("Définition de parc autonome incompatible.");
   return {...def,registry:saved.modules.registry};
