@@ -4,6 +4,14 @@ name: R2D3 V28 - recette globale indépendante
 on:
   workflow_dispatch:
     inputs:
+      campaign_scope:
+        description: Périmètre de recette (ciblée = les deux lots rouges du 49282173361)
+        required: true
+        type: choice
+        options:
+          - ciblee
+          - globale
+        default: ciblee
       candidate_sha:
         description: SHA complet et figé de feat/v28-convergence-generale
         required: true
@@ -46,6 +54,7 @@ jobs:
       - name: Autorisation et entrées
         env:
           APPROVED: ${{ inputs.approved }}
+          CAMPAIGN_SCOPE: ${{ inputs.campaign_scope }}
           CANDIDATE_SHA: ${{ inputs.candidate_sha }}
           GENERAL_BANK: ${{ inputs.general_bank_path }}
           BK_BANK: ${{ inputs.bank_path }}
@@ -55,6 +64,13 @@ jobs:
           test "$GITHUB_REF" = refs/heads/recette/v28-globale
           test "$APPROVED" = true
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CAMPAIGN_SCOPE" == ciblee || "$CAMPAIGN_SCOPE" == globale ]]
+          if [[ "$CAMPAIGN_SCOPE" == ciblee ]]; then
+            test "$CANDIDATE_SHA" = 88923125b4cd63a8d5de81393fef8fedacc940ce
+            test "$GENERAL_BANK" = recette-convergence-generale-v27/
+            test "$BK_BANK" = recette-convergence-generale-v27/
+            test "$PRODUCT_PATH" = index.html
+          fi
           for path in "$GENERAL_BANK" "$BK_BANK" "$PRODUCT_PATH"; do
             [[ "$path" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*(/index\.html|/|\.html)?$ ]]
           done
@@ -79,6 +95,7 @@ jobs:
   node:
     name: Node complet
     needs: gate
+    if: inputs.campaign_scope == 'globale'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -97,6 +114,7 @@ jobs:
   identity:
     name: Identity canonique et intégration
     needs: gate
+    if: inputs.campaign_scope == 'globale'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -134,6 +152,7 @@ jobs:
   chromium:
     name: Chromium / ${{ matrix.suite }}
     needs: gate
+    if: inputs.campaign_scope == 'globale'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -205,6 +224,7 @@ jobs:
 
   bk-native:
     needs: gate
+    if: inputs.campaign_scope == 'globale'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -356,6 +376,7 @@ jobs:
   conformite:
     name: Conformité V28 / C01-C03 et V01-V05
     needs: gate
+    if: inputs.campaign_scope == 'globale'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -389,6 +410,7 @@ jobs:
   product-entry:
     name: Produit autonome / V06 V09 / imports historiques
     needs: gate
+    if: inputs.campaign_scope == 'globale'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
