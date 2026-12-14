@@ -6,8 +6,9 @@ import {projectGeography,renderGeography} from "./archir-geography-v1.js";
 import {projectVlans} from "./archir-ethernet-v1.js";
 import {renderVlans} from "./archir-vlan-view-v1.js";
 import {projectIpv4,projectVpn,renderIpv4} from "./archir-ipv4-v1.js?v=1.0.15";
+import {mountWifiCoverage} from "./wifi-radio-ui-v29.js";
 export const ARCHIR_UI_VERSION="1.0.15";
-export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
+export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable,radio=null}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const svg=(tag,attrs={})=>{const n=d.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
  const interactive=n=>["asset","group","internet"].includes(n.kind);
@@ -60,8 +61,10 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
   .archir-vpn-details details div { margin:.4rem 0; }
   .archir-vpn-geography{margin-top:12px}.archir-vpn-relation{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,1fr) minmax(0,1fr);align-items:center;gap:.45rem;margin:.75rem 0}.archir-vpn-relation>div{min-width:0}.archir-vpn-relation small{display:block;color:CanvasText;opacity:.8}.archir-vpn-relation>div:last-child{text-align:right}.archir-vpn-line{display:block;border-top:3px dashed #9560d2;padding-top:.25rem;font-size:.8rem;text-align:center;overflow-wrap:anywhere}.archir-vpn-relation[data-vpn-state=inactive] .archir-vpn-line{border-top-style:dotted}.archir-vpn-relation button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
  `);
- root.replaceChildren(css,heading,navigation,controls,summary,canvas,detail,physicalTools);
- const titles={physical:"Physique",geography:"Géographique",vlan:"VLAN",ipv4:"IPv4",vpn:"VPN"};
+ const radioSurface=el("section");radioSurface.hidden=true;
+ root.replaceChildren(css,heading,navigation,controls,summary,canvas,detail,physicalTools,radioSurface);
+ const titles={physical:"Physique",geography:"Géographique",vlan:"VLAN",ipv4:"IPv4",vpn:"VPN",...(radio?{wifi:"Couverture Wi-Fi"}:{})};
+ let radioView=null;
  let active="physical",alternateModel,assetCatalog=new Map();
  const buttons=new Map();
  for(const [key,title] of Object.entries(titles)){
@@ -228,6 +231,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  function draw(){
   compactGroups.replaceChildren();compactGroups.hidden=true;canvas.hidden=false;
+  if(active==="wifi"){canvas.hidden=true;return;}
   if(active!=="physical"){drawAlternate();return;}
   const level=zoomLevel();
   zoomLabel.textContent=zoom.value+" % · "+({detail:"Détail",intermediate:"Groupes",overview:"Vue globale"}[level]);
@@ -345,6 +349,17 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  function refresh(){
   const physical=active==="physical";
+  const wifi=active==="wifi";
+  controls.hidden=wifi;radioSurface.hidden=!wifi;
+  if(!wifi&&radioView){radioView.destroy();radioView=null;}
+  if(wifi){
+   heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Couverture Wi-Fi";
+   for(const [key,button] of buttons)button.setAttribute("aria-pressed",String(key===active));
+   canvas.hidden=summary.hidden=detail.hidden=physicalTools.hidden=compactGroups.hidden=true;
+   if(!radioView)radioView=mountWifiCoverage({root:radioSurface,assembly,radio});
+   return;
+  }
+  canvas.hidden=false;
   heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active].toLocaleLowerCase("fr");
   if(active==="ipv4"||active==="vlan"||active==="vpn")heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Vue "+titles[active];
   for(const [key,button] of buttons)button.setAttribute("aria-pressed",String(key===active));
@@ -457,6 +472,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  const window=root.ownerDocument.defaultView;
  let observedWidth=canvas.offsetWidth,observedHeight=window?.innerHeight;
  function resize(){
+  if(active==="wifi")return;
   const width=canvas.offsetWidth,height=window?.innerHeight;
   if(!width||(width===observedWidth&&height===observedHeight))return;
   observedWidth=width;observedHeight=height;
@@ -464,5 +480,5 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable}){
  }
  const observer=typeof ResizeObserver==="function"?new ResizeObserver(resize):null;
  observer?.observe(canvas);window?.addEventListener("resize",resize);
- return {destroy(){observer?.disconnect();window?.removeEventListener("resize",resize);unsub();root.replaceChildren();}};
+ return {destroy(){radioView?.destroy();observer?.disconnect();window?.removeEventListener("resize",resize);unsub();root.replaceChildren();}};
 }
