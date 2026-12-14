@@ -130,12 +130,20 @@ async function start(mode,raw,stillAllowed=()=>true){
     :"convergence-generale-v27"},
   clock:()=>new Date().toISOString(),
   getContext:()=>({actorId,provenance:"student",identitySessionId:windows?.id??null}),
-  ...hostOptions
+  ...hostOptions,
+  can:(action,target,ctx)=>{
+   // Le plan relève de la préparation du parc. Les autres actions
+   // héritent des permissions existantes, sans ouvrir de nouveau rôle.
+   if(action==="radio.plan.set")return ctx.actorId===administratorId&&hostOptions.can("place.create","registry",ctx);
+   if(action==="radio.position.set"||action==="radio.position.remove")return hostOptions.can("asset.move",target,ctx);
+   if(action==="radio.client.connect")return hostOptions.can("network.wifi.connect",target,ctx);
+   return hostOptions.can(action,target,ctx);
+  }
  });
  if(raw?.format==="r2d3-functional-state")bank.restore(raw);
  // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
  for(const session of sessions){const r=bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});if(r.status!=="applied")throw Error(r.message??r.code);}
- const {assembly,users,tickets,adapters,permits} = bank;
+ const {assembly,users,tickets,adapters,permits,radio} = bank;
  const exportPark=()=>demo?bank.exportState():exportAutonomousPark(bank,scenario);
  const initialPark=demo?null:exportPark();
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
@@ -292,7 +300,7 @@ async function start(mode,raw,stillAllowed=()=>true){
    if(pendingCable){cabling.selectCable(pendingCable);pendingCable=null;}
    return cabling;
   },
-  "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,onOpenAsset:onOpen,onOpenCable:async id=>{
+  "Architecture":({root,onOpen})=>mountArchirCore({root,assembly,radio,onOpenAsset:onOpen,onOpenCable:async id=>{
    pendingCable=id;
    if(!await view.select("Câblage"))pendingCable=null;
   }})
