@@ -76,6 +76,10 @@ try{
   view=await archir();
   await view.locator("[data-equipment]").selectOption(f.pc.id);
   const panel=view.locator("#plan");await panel.locator("canvas").waitFor();
+  const channels=await view.locator("[data-diagnostic]").innerText();
+  assert.ok(channels.includes("AP-A : Automatique (1)"));
+  assert.ok(channels.includes("AP-B : Automatique (6)"));
+  assert.ok(channels.includes("AP-A / AP-B : Les canaux sont différents"));
   await button(view,"Déplacer l’équipement").click();
   const rect=await panel.boundingBox();assert.ok(rect?.width&&rect.height);
   await panel.click({position:{x:rect.width*95/120,y:rect.height*35/65}});
