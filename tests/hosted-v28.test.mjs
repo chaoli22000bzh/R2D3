@@ -93,3 +93,55 @@ test("Redémarrages simultanés : vrais clients, délai de trois secondes, repri
  send("network.hosted",dhcp,{service:"dhcp",action:"uninstall",confirmed:true});
  assert.deepEqual(current(),lease);
 });
+
+test("Serveur NAS sur fibre : dernier port protégé, box exclue, réinstallation vierge",async()=>{
+ const {createAssetRegistry,installDesktopProfile}=await import("../src/asset-profiles.js");
+ const r=createAssetRegistry();
+ const model=installDesktopProfile(r).profile;
+ const a=r.createAsset(model.id,{name:"NAS-01"}).asset;
+ const box=r.createBoxComposite("BOX").asset;
+ assert.ok(r.setAssetField(a.id,"type_ordinateur","Serveur").success);
+ const {extensionId}=r.addExtension(a.id,{type:"ethernet-fibre",prefix:"LC",start:1,count:1});
+ const change=(service,action)=>r.hostedService(a.id,{service,action,confirmed:true});
+ for(const service of ["dns","dhcp"]){
+  const before=r.exportState();
+  assert.equal(r.hostedService(box.id,{service,action:"install"}).success,false);
+  assert.deepEqual(r.exportState(),before);
+  assert.ok(change(service,"install").success);
+ }
+ assert.equal(r.removeExtension(a.id,extensionId).success,false);
+ assert.ok(change("dns","start").success);
+ assert.ok(change("dns","uninstall").success);
+ assert.equal(r.removeExtension(a.id,extensionId).success,false);
+ assert.ok(change("dns","install").success);
+ assert.deepEqual(r.getAsset(a.id).dnsServerConfig,{assetId:a.id,enabled:false,zones:[]});
+ for(const service of ["dns","dhcp"])assert.ok(change(service,"uninstall").success);
+ assert.ok(r.removeExtension(a.id,extensionId).success);
+ assert.ok(r.setAssetField(a.id,"type_ordinateur","PC fixe").success);
+});
+
+test("Second contrôleur AD DS avec SMB, SMTP, IMAP, Cloud, DNS et DHCP sur le même actif",()=>{
+ const {bank,context,srv,send,query}=agency();
+ context.actorId="user-7";
+ bank.configureServices({type:"identity.domain.controller.add",assetId:srv.id,portId:eth(srv)});
+ const before=bank.exportState();
+ for(const service of ["dhcp","dns"])send("network.hosted",srv,{service,action:"install"});
+ send("network.dhcp.configure",srv,{configuration:{assetId:srv.id,enabled:false,pools:[
+  {id:"local",start:"192.168.10.180",end:"192.168.10.190",prefix:24,gateway:null,dns:[],leaseSeconds:86400}
+ ]}});
+ for(const service of ["dns","dhcp"])send("network.hosted",srv,{service,action:"start"});
+ const after=bank.exportState();
+ assert.deepEqual(after.serviceDefinitions,before.serviceDefinitions);
+ for(const key of ["identity","mail","cloud"]){
+  assert.ok(after.assembly.modules[key]);
+  assert.deepEqual(after.assembly.modules[key],before.assembly.modules[key]);
+ }
+ const controllers=after.assembly.modules.identity.domain.controllerAssetIds;
+ assert.ok(controllers.includes(srv.id));
+ assert.equal(controllers.length,2);
+ bank.restore(after);
+ assert.deepEqual(bank.exportState(),after);
+ const a=query("asset.get",srv).asset;
+ assert.ok(a.dhcpServerConfig.enabled&&a.dnsServerConfig.enabled);
+ assert.deepEqual(a.ports,before.assembly.modules.registry.assets.find(x=>x.id===srv.id).ports);
+});
