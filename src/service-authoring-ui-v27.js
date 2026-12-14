@@ -9,8 +9,10 @@ export function mountServiceAuthoring({root,assembly,bank,canConfigure,onConfigu
  const summary=el("section"),form=el("form");form.className="parc-block";
  const select=(name,choices)=>{const n=el("select");n.name=name;n.required=true;for(const [v,t] of choices)n.add(new Option(t,v));return n;};
  const label=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
- const action=select("type",ops),asset=select("assetId",[]),port=select("portId",[]),fields=el("div"),submit=el("button","Appliquer le raccordement");submit.type="submit";fields.className="park-fields";
- form.append(label("Opération",action),label("Matériel",asset),label("Interface réseau",port),fields,submit);
+ const scope=select("service-scope",[["server","Serveurs"],["computer","Postes clients"],["mfc","Périphériques multifonctions"]]);
+ const operationScopes={server:ops.map(([id])=>id).filter(id=>!["mail.outlook.add","mail.client.add","cloud.client.add"].includes(id)),computer:["identity.machine.add","identity.domain.join","mail.outlook.add","mail.client.add","cloud.client.add"],mfc:["identity.machine.add","mail.client.add","cloud.client.add"]};
+ const action=select("type",ops.filter(([id])=>operationScopes.server.includes(id))),asset=select("assetId",[]),port=select("portId",[]),fields=el("div"),submit=el("button","Appliquer le raccordement");submit.type="submit";fields.className="park-fields";
+ form.append(label("Nature du matériel",scope),label("Opération",action),label("Matériel",asset),label("Interface réseau",port),fields,submit);
  root.replaceChildren(heading,summary,form,notice);
  function textField(name,title,value="",secret=false){
   const n=el("input");n.name=name;n.value=value;n.required=true;n.type=secret?"password":"text";n.autocomplete="off";fields.append(label(title,n));return n;
@@ -72,15 +74,20 @@ export function mountServiceAuthoring({root,assembly,bank,canConfigure,onConfigu
  }
  function refreshAssets(){
   const old=asset.value,assets=assembly.query({type:"asset.list"}).assets,profiles=assembly.query({type:"profile.list"}).profiles;
-  const rows=assets.filter(a=>profiles.some(p=>p.id===a.profileId&&["Ordinateur","Serveur DHCP","Serveur DNS","Photocopieur multifonction laser couleur"].includes(p.name)));
+  const rows=assets.filter(a=>{
+   const p=profiles.find(p=>p.id===a.profileId),server=a.values?.type_ordinateur==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(p?.name);
+   const computer=p?.name==="Ordinateur"&&!["Serveur","Smartphone","Tablette"].includes(a.values?.type_ordinateur);
+   return scope.value==="server"?server:scope.value==="computer"?computer:p?.name==="Photocopieur multifonction laser couleur";
+  });
   asset.replaceChildren(new Option("Choisir un matériel",""),...rows.map(a=>new Option(a.name,a.id)));
   if(rows.some(a=>a.id===old))asset.value=old;
   refreshPorts();refreshFields();redrawSummary();
  }
- action.onchange=refreshFields;asset.onchange=()=>{refreshPorts();refreshFields();};
+ scope.onchange=()=>{action.replaceChildren(...ops.filter(([id])=>operationScopes[scope.value].includes(id)).map(([id,title])=>new Option(title,id)));refreshAssets();};
+ action.onchange=refreshFields;asset.onchange= ()=>{refreshPorts();refreshFields();};
  form.onsubmit=async e=>{
   e.preventDefault();if(!canConfigure())return;
-  const data=Object.fromEntries(new FormData(form));
+  const data=Object.fromEntries(new FormData(form));delete data["service-scope"];
   if(Object.hasOwn(data,"enabled"))data.enabled=data.enabled==="true";
   if(data.type==="mail.mailbox.create"&&data.email.split("@")[1]?.toLowerCase()!==data.domain){notice.textContent="L’adresse doit correspondre au domaine actif.";return;}
   if(!await confirmC2("Appliquer cette configuration ? Les connexions applicatives volatiles seront refermées, les données enregistrées conservées.",doc,"Appliquer"))return;

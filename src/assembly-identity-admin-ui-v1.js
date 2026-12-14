@@ -1,7 +1,7 @@
 import {confirmC2} from "./c2-modal-v1.js";
 import {byAssetName} from "./asset-name-order.js";
 /* Administration pédagogique : les autorisations sont évaluées par Identity Access. */
-export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId,accountId}){
+export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,assetId,accountId,role=null}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const q=request=>assembly.query({type:"identity.query",request}),items=type=>q({type}).data?.items??[];
  const notice=el("p");notice.setAttribute("role","status");
@@ -26,7 +26,9 @@ export function mountAssemblyIdentityAdmin({root,assembly,session,commandId,asse
   const accountOptions=accounts.map(a=>[a.id,labelOwner(a.ownerId)+" / "+a.login]);
   const groupOptions=groups.map(g=>[g.id,labelOwner(g.ownerId)+" / "+g.name]);
   const principals=[...accountOptions,...groupOptions];
-  function section(title){const d=el("section");d.append(el("h4",title));body.append(d);return d;}
+  function section(title){const d=el("section");d.append(el("h4",title));
+   const visible=!role||role==="smb"&&["Dossiers locaux et permissions NTFS","Partages SMB"].includes(title)||["identity","ad-ds"].includes(role)&&(["Comptes","Groupes","Rôles administratifs"].includes(title)||role==="ad-ds"&&(title==="Unités d'organisation"||title.startsWith("Domaine ")));
+   if(visible)body.append(d);return d;}
   const ac=section("Comptes"),a=select(accountOptions),login=input(),scope=select([["local","Local"],...(domain?[["domain","Domaine"]]:[])]);
   if(accountId&&accounts.some(account=>account.id===accountId)){
    a.value=accountId;

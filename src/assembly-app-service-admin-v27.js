@@ -4,6 +4,8 @@
  */
 import {confirmC2} from "./c2-modal-v1.js";
 import {mountAssemblyStandaloneServices} from "./assembly-standalone-services-ui-v1.js";
+import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
+import {mountAssemblyIdentityAdmin} from "./assembly-identity-admin-ui-v1.js";
 // La présence des rôles est projetée depuis les configurations natives, sans état parallèle.
 export function serverRoles({assembly,bank,assetId}){
  const a=assembly.query({type:"asset.get",targetId:assetId}).asset;
@@ -61,6 +63,13 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   const row=el("div");row.className="park-fields";
   row.append(el("strong",label),el("span",state),button("Démarrer",()=>execute({...operation,service,enabled:true},port.value)),button("Arrêter",()=>execute({...operation,service,enabled:false},port.value)));section.append(row);
  }
+ function identityConsole(section,role){
+  const login=el("div"),admin=el("div");section.append(login,admin);let handle=null;
+  const sessionHandle=mountAssemblyIdentitySession({root:login,assembly,assetId,commandId,onSession:session=>{
+   handle?.destroy();handle=mountAssemblyIdentityAdmin({root:admin,assembly,assetId,commandId,session,role});
+  }});
+  nativeHandle={destroy(){sessionHandle.destroy();handle?.destroy();}};
+ }
  function render(){
   if(disposed)return;nativeHandle?.destroy();nativeHandle=null;container.replaceChildren();
   if(!canConfigure()){container.append(el("p","Configuration réservée à l’administrateur."));return;}
@@ -94,13 +103,13 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   if(role.id==="identity"){
    const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
    if(!identity){const login=input("Administrateur");actionForm(identitySection,[field("Administrateur local",login)],"Raccorder Identity Access",()=>execute({type:"identity.machine.add",login:login.value},identityPort.value));}
-   else identitySection.append(el("p","Serveur raccordé à Identity Access. Ouvrir la session Windows du serveur pour administrer ses comptes et ressources."));
+   else identityConsole(identitySection,"identity");
    return;
   }
   if(role.id==="ad-ds"){
    const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
    const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
-   if(role.installed){identitySection.append(el("p","Contrôleur de domaine installé. Administration des identités depuis la session Windows autorisée."));return;}
+   if(role.installed){identityConsole(identitySection,"ad-ds");return;}
    if(!domain){
     identitySection.append(el("p","Le contrôleur de domaine doit être en service et disposer d’une adresse IPv4."));
     const shortName=input(),dnsName=input(),login=input("admin");
@@ -110,7 +119,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   }
   if(role.id==="smb"){
    const smbSection=section(role.title),port=portChoice(identity,smbSection);
-   if(role.installed)smbSection.append(el("p","Service de fichiers installé. Les partages et les autorisations sont administrés depuis Identity Access."));
+   if(role.installed)identityConsole(smbSection,"smb");
    else smbSection.append(button("Activer SMB",()=>execute({type:"identity.smb.enable"},port.value)));
    return;
   }
