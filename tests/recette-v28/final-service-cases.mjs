@@ -1,0 +1,206 @@
+/* Compléments indépendants REC-10 et C04-S. Produit index.html uniquement.
+ * Pas de mutation par API interne, pas de fixture modifiée, pas de faux accès.
+ * Les identifiants de rôle/champs anticipés sont à confronter à la livraison
+ * Conformite avant lancement ; l'absence d'une commande reste un échec.
+ */
+import assert from "node:assert/strict";
+const button=(root,name)=>root.getByRole("button",{name,exact:typeof name==="string"}).filter({visible:true});
+const field=(root,name)=>root.getByLabel(name,{exact:true}).filter({visible:true});
+const reg=raw=>raw.assembly.modules.registry;
+const asset=(raw,name)=>{const a=reg(raw).assets.find(a=>a.name===name);assert.ok(a,name);return a;};
+const server="SRV-RECETTE",client="PC-RECETTE",ip="192.168.53.10",cip="192.168.53.20";
+async function unique(locator,why){await locator.waitFor({state:"visible"});assert.equal(await locator.count(),1,why);return locator;}
+async function cable(u,a,b){
+ await u.nav("Câblage");
+ const details=u.page.locator("details").filter({has:u.page.getByText("Gestion des cordons et raccordements détaillés",{exact:true})});
+ await unique(details,"Panneau câblage");if(!await details.evaluate(e=>e.open))await details.locator("summary").click();
+ await field(u.page,"Affichage du câblage").selectOption("all");
+ const visual=u.page.locator("#cabling-visual");
+ for(const n of [a,b]){const device=visual.locator(".cv-device").filter({has:u.page.getByText(n,{exact:true})});await unique(device,n);await button(device,"LAN1").click();}
+ await details.locator('[role="status"][data-success="true"]').waitFor();
+}
+async function topology(u){
+ await u.start();await u.make(server,"Serveur");await u.make(client);await cable(u,server,client);
+ await u.ip(server,ip);await u.ip(client,cip);
+ const raw=await u.save(),ports=[server,client].map(n=>asset(raw,n).ports.find(p=>p.name==="LAN1").id);
+ assert.ok(reg(raw).cables.some(c=>ports.every(p=>c.ends.some(e=>e?.portId===p))),"Câble réel entre serveur et client");
+ await u.open(client);const p=await u.admin(client,"network"),sel=p.locator('select[name="network-port"]:visible');
+ if(await sel.count())await sel.selectOption({label:"LAN1 (Ethernet)"});
+ await p.locator('[name="network-dns1"]').fill(ip);await button(p,"Enregistrer IPv4").click();await u.closeAdmin();
+}
+async function role(u,n,id){
+ const p=await u.admin(n,"roles"),row=p.locator('[data-server-role="'+id+'"]:visible');await unique(row,"Rôle "+id);
+ return {p,row};
+}
+async function openRole(u,n,id){
+ const {p,row}=await role(u,n,id);
+ await button(row,/^(Installer|Administrer) /).click();
+ return p;
+}
+async function service(u,n,type,values={},scope="server"){
+ await u.nav("Configuration des services");
+ const f=u.page.locator("form").filter({has:u.page.locator('select[name="type"]')});await unique(f,"Console des services");
+ await f.locator('[name="service-scope"]').selectOption(scope);await f.locator('[name="type"]').selectOption(type);
+ await f.locator('[name="assetId"]').selectOption({label:n});
+ const port=f.locator('[name="portId"]'),opts=await port.locator("option").evaluateAll(es=>es.map(e=>({label:e.textContent,value:e.value})));
+ const lan=opts.filter(e=>/^LAN0?1 · /.test(e.label));assert.equal(lan.length,1);await port.selectOption(lan[0].value);
+ for(const [key,value] of Object.entries(values)){
+  const c=f.locator('[name="'+key+'"]:visible');await unique(c,key);const tag=await c.evaluate(e=>e.tagName);
+  if(tag==="SELECT")await c.selectOption(String(value));else await c.fill(String(value));
+ }
+ await button(f,"Appliquer le raccordement").click();await u.confirm("Appliquer");
+ // Le rechargement du formulaire ne constitue pas une preuve de réussite :
+ // chaque appel est suivi d'une observation client et/ou d'un export.
+}
+async function webRole(u,n,protocol,on){
+ const p=await openRole(u,n,"http"),label=protocol.toUpperCase();
+ const section=p.locator("section").filter({has:u.page.getByRole("heading",{name:/^Serveur (?:Web|HTTP(?:\/HTTPS)?|HTTPS)$/i})}).filter({visible:true});
+ await unique(section,"Administration Web");
+ const rows=section.locator(".park-fields").filter({has:u.page.getByText(label,{exact:true})}).filter({has:u.page.getByRole("button",{name:on?"Démarrer":"Arrêter",exact:true})});
+ if(on&&!await rows.count()){
+  // Installation explicite du protocole absent, jamais celle de l'autre.
+  await button(section,"Installer le service "+label).click();
+ }else{await unique(rows,"Commande "+label);await button(rows,on?"Démarrer":"Arrêter").click();}
+ await u.confirm("Appliquer");await u.closeAdmin();
+}
+async function web(u,url,ok){
+ const p=await u.admin(client,"desktop"),icon=p.locator('.c2win-icons [data-app="web-browser"]:visible');await unique(icon,"Navigateur Web");await icon.click();
+ const win=p.locator('[data-hosted-window="web-browser"]:visible');await unique(win);
+ await win.locator('[name="web-interface"]').selectOption({label:"LAN1 · "+cip});
+ const addr=win.locator('[name="web-address"]');await addr.fill(url);await addr.press("Enter");
+ const proto=new URL(url).protocol.slice(0,-1).toUpperCase();
+ await win.getByRole("heading",{name:ok?"Service "+proto+" accessible":"Ce site est inaccessible",exact:true}).waitFor();
+ const status=win.locator('[role="status"][data-success="'+ok+'"]:visible');await unique(status,"Résultat applicatif "+url);assert.match(await status.innerText(),/\S/);
+ await win.locator(".c2win-browserhome").getByText(new URL(url).href,{exact:true}).waitFor();
+ await u.closeAdmin();
+}
+async function command(u,line,expected){
+ const p=await u.admin(client,"desktop");await p.locator('.c2win-icons [data-app="network-command"]:visible').click();
+ const win=p.locator('[data-hosted-window="network-command"]:visible'),select=win.locator('[name="windows-network-interface"]:visible');
+ if(await select.count())await select.selectOption({label:"LAN1 · "+cip});
+ const i=win.locator('[name="windows-network-command"]');await i.fill(line);await i.press("Enter");
+ const log=win.getByRole("log");await log.filter({hasText:expected}).waitFor();assert.ok((await log.innerText()).includes(line));await u.closeAdmin();
+}
+async function pair(u,http,https,host=ip){await web(u,"http://"+host,http);await web(u,"https://"+host,https);}
+async function dns(u){
+ let {row}=await role(u,server,"dns");await button(row,"Installer Serveur DNS").click();
+ ({row}=await role(u,server,"dns"));await button(row,"Administrer Serveur DNS").click();
+ let p=u.page.locator('[data-computer-admin-panel="roles"]:visible');await field(p,"Nouvelle zone").fill("recette.test");await button(p,"Ajouter la zone").click();
+ const zone=p.locator("section").filter({has:u.page.getByRole("heading",{name:"recette.test",exact:true})});await unique(zone,"Zone DNS");
+ await field(zone,"Nom").fill("www.recette.test");await field(zone,"Valeur").fill(ip);await button(zone,"Ajouter").click();
+ await button(row,"Démarrer").click();await u.closeAdmin();
+}
+export async function rec10(u){
+ await topology(u);await dns(u);await pair(u,false,false);
+ // HTTPS seul, y compris réouverture et reconnaissance du rôle Web.
+ await webRole(u,server,"https",true);await pair(u,false,true);await pair(u,false,true,"www.recette.test");
+ const only=await u.save();await u.openFile(only,server);assert.deepEqual(await u.save(),only);await pair(u,false,true);
+ // Deux consoles, même état natif. HTTP ne doit pas démarrer HTTPS.
+ await service(u,server,"http.service.set",{service:"http",enabled:true});await pair(u,true,true);
+ await webRole(u,server,"https",false);await pair(u,true,false);await command(u,"ping "+ip,"Réponse de "+ip+".");
+ await service(u,server,"http.service.set",{service:"https",enabled:true});await webRole(u,server,"http",false);await pair(u,false,true);
+ await service(u,server,"http.service.set",{service:"http",enabled:true});await pair(u,true,true);
+ const both=await u.save();await u.openFile(both,server);assert.deepEqual(await u.save(),both);await pair(u,true,true,"www.recette.test");
+ return "HTTPS seul et HTTP seul, deux consoles, deux états, arrêt/reprise, ping distinct, IPv4/DNS, persistance";
+}
+async function hostedCycle(u,n,id){
+ const title=id==="dhcp"?"Serveur DHCP":"Serveur DNS";
+ let {p,row}=await role(u,n,id);await button(row,"Installer "+title).click();
+ await button(row,"Démarrer").waitFor();await button(row,"Administrer "+title).click();
+ if(id==="dhcp"){
+  // C01 : démarrage sans pool, arrêt puis configuration.
+  await button(row,"Démarrer").click();await button(row,"Arrêter").waitFor();await button(row,"Arrêter").click();
+  for(const [key,value] of [["Identifiant","recette"],["Début","192.168.53.100"],["Fin","192.168.53.110"]])await field(p,key).fill(value);
+  await button(p,"Ajouter la plage").click();await field(p,"Identifiant").filter({visible:true}).first().waitFor();
+ }else{await field(p,"Nouvelle zone").fill("support.test");await button(p,"Ajouter la zone").click();await p.getByRole("heading",{name:"support.test",exact:true}).waitFor();}
+ await button(row,"Démarrer").click();await button(row,"Arrêter").waitFor();
+ const begin=Date.now();await button(row,"Redémarrer").click();await row.getByText("Redémarrage en cours (3 s)",{exact:true}).waitFor();
+ await button(row,"Arrêter").waitFor();assert.ok(Date.now()-begin>=3000,"Délai réel de reprise");
+ if(id==="dns")await p.getByRole("heading",{name:"support.test",exact:true}).waitFor();
+ else assert.ok((await field(p,"Identifiant").all()).length>=2,"Plage conservée après redémarrage");
+ await button(row,"Arrêter").click();await button(row,"Démarrer").click();await button(row,"Arrêter").waitFor();
+ await button(row,"Désinstaller").click();await u.confirm("Annuler");await button(row,"Arrêter").waitFor();
+ await button(row,"Désinstaller").click();await u.confirm("Désinstaller");await button(row,"Installer "+title).waitFor();
+ await u.closeAdmin();
+}
+async function restrictions(u,t,n){
+ await u.userReadOnly(t.firstName,t.lastName);
+ const f=u.page.locator(".users-form");for(const label of ["Associer un compte","Associer un équipement","Consulter AGDLP"])assert.equal(await button(f,new RegExp("^"+label)).count(),0,label);
+ assert.equal(await button(u.page,/Consulter AGDLP/).count(),0);
+ await u.open(n);assert.equal(await field(u.page,t.firstName+" "+t.lastName).count(),0,"Association Users depuis la fiche parc interdite");
+ const nav=u.page.getByRole("navigation",{name:"Navigation principale"});
+ assert.equal(await button(nav,"Sauvegardes").count(),0,"Sauvegardes réservées à l'administration");
+ await unique(button(nav,"Configuration des services"),"Administration technique autorisée");
+}
+async function openTicket(u,title){await u.nav("Tickets");await button(u.page,title).click();}
+async function busyGuard(u,title){
+ await u.ticket(title,false);await button(u.page,/M’attribuer le ticket/).click();
+ const start=button(u.page,/Prendre en charge/);
+ if(await start.count()&&await start.isEnabled()){await start.click();await u.page.getByRole("alert").filter({hasText:/occup|déjà|cours/i}).waitFor();}
+ assert.equal(await u.page.locator(".d3-ticket-heading").getByText("En cours",{exact:true}).count(),0);
+}
+export async function c04s(u){
+ await topology(u);await u.newUser("Nora","SupportN1",1);await u.newUser("Noé","SupportN2",2);await u.newUser("Nina","SupportN2Bis",2);await u.newUser("Inès","Inactif",1);
+ const initial=await u.save(),people=initial.users.users,admin=await u.page.locator("#demo-role").inputValue(),get=n=>people.find(x=>x.lastName===n),n1=get("SupportN1"),n2=get("SupportN2"),n2b=get("SupportN2Bis"),inactive=get("Inactif");
+ assert.ok(n1&&n2&&n2b&&inactive);
+ await u.nav("Utilisateurs");await button(u.page,"Inactif Inès").click();await button(u.page,"Désactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();
+ assert.equal(await u.page.locator('#demo-role option[value='+JSON.stringify(inactive.id)+']').count(),0);
+ const expectedUsers=(await u.save()).users;
+ for(const t of [n1,n2]){
+  await u.actor(t.id);await restrictions(u,t,server);
+  await u.ticket("Service N"+t.supportLevel);await busyGuard(u,"Second N"+t.supportLevel);
+  // Même intervention pour les deux niveaux, sans habilitation individuelle.
+  for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
+  await webRole(u,server,"http",true);await web(u,"http://"+ip,true);
+  await webRole(u,server,"http",false);await web(u,"http://"+ip,false);
+  await service(u,server,"http.service.set",{service:"http",enabled:true});await web(u,"http://"+ip,true);
+  await u.follow("Service N"+t.supportLevel,"Service rétabli par N"+t.supportLevel);
+  await button(u.page,/Le problème est réglé/).click();await button(u.page,/Clôturer/).click();
+ }
+ // Les règles d'affectation restent indépendantes du droit de gérer les services.
+ await u.actor(n1.id);await u.ticket("Escalade technique");
+ const route=field(u.page,"Technicien attribué");await route.selectOption(n2.id);await button(u.page,"Escalader").click();
+ await u.actor(n2.id);await openTicket(u,"Escalade technique");
+ assert.equal(await button(u.page,/Clôturer/).count(),0);assert.equal(await button(u.page,/Le problème est réglé/).count(),0);
+ await field(u.page,"Technicien attribué").selectOption(n2b.id);await button(u.page,"Transmettre").click();
+ await u.actor(n2b.id);await openTicket(u,"Escalade technique");await field(u.page,"Technicien attribué").selectOption(n1.id);await button(u.page,"Restituer").click();
+ await u.actor(n1.id);await openTicket(u,"Escalade technique");await button(u.page,/Le problème est réglé/).click();await button(u.page,/Clôturer/).click();
+ await u.actor(admin);const saved=await u.save();assert.deepEqual(saved.users,expectedUsers,"Aucune mutation Users pendant les interventions");
+ for(const t of [n1,n2]){
+  const main=saved.d3.tickets.find(x=>x.title==="Service N"+t.supportLevel),second=saved.d3.tickets.find(x=>x.title==="Second N"+t.supportLevel);
+  assert.equal(main.assignee,t.id);assert.equal(main.status,"Clôturé");assert.ok(main.notes.some(n=>JSON.stringify(n.text).includes("Service rétabli")));
+  assert.equal(second.status,"Nouveau");
+ }
+ const escalation=saved.d3.tickets.find(x=>x.title==="Escalade technique");assert.equal(escalation.assignee,n1.id);assert.equal(escalation.status,"Clôturé");assert.equal(escalation.escalation,null);assert.ok(escalation.escalations.length>=1);
+ // Administrateur : les mêmes opérations restent possibles.
+ for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
+ await webRole(u,server,"http",false);await web(u,"http://"+ip,false);await webRole(u,server,"http",true);await web(u,"http://"+ip,true);
+ return "N1/N2/admin : DHCP/DNS, HTTP, restrictions Users/sauvegardes/AGDLP, désactivation, occupation, escalade/transmission/restitution";
+}
+async function cloudLogin(u,ok){
+ await u.nav("Cloud");
+ await u.page.locator('[name="cloud-pc"]').selectOption({label:client});
+ await u.page.locator('[name="cloud-url"]').fill("https://"+ip);
+ await u.page.locator('[name="login"]').fill("recette");await u.page.locator('[name="password"]').fill("code-fictif-2026");
+ await button(u.page,"Se connecter").click();const folders=u.page.locator('[name="cloud-folder"]');
+ if(ok){await folders.locator('option').filter({hasText:"/Dossier-recette"}).waitFor({state:"attached"});assert.equal(await folders.isEnabled(),true);await folders.selectOption({label:"/Dossier-recette"});}
+ else{await u.page.getByRole("status").filter({hasText:/inaccessible|indisponible|arrêté|refus|connexion.*requise/i}).first().waitFor();assert.equal(await folders.isDisabled(),true);assert.equal(await folders.locator("option").count(),0);}
+}
+export async function cloud(u){
+ await topology(u);
+ await service(u,server,"cloud.account.add",{url:"https://"+ip,login:"recette",password:"code-fictif-2026",path:"/Dossier-recette"});
+ await service(u,client,"cloud.client.add",{},"computer");
+ await cloudLogin(u,true);await pair(u,false,true);
+ await service(u,server,"http.service.set",{service:"http",enabled:true});await cloudLogin(u,true);await pair(u,true,true);
+ const initial=await u.save(),before=initial.assembly.modules.cloud[asset(initial,server).id];assert.ok(before.accounts.some(a=>a.login==="recette"&&a.folders.some(f=>f.path==="/Dossier-recette")));
+ // Le transport HTTPS est partagé par interface : son arrêt bloque le Cloud,
+ // sans supprimer comptes/dossiers ni éteindre HTTP.
+ await webRole(u,server,"https",false);await pair(u,true,false);await cloudLogin(u,false);
+ const stopped=await u.save();assert.deepEqual(stopped.assembly.modules.cloud[asset(stopped,server).id].accounts,before.accounts);
+ await webRole(u,server,"https",true);await cloudLogin(u,true);
+ await service(u,server,"cloud.service.set",{enabled:false});await cloudLogin(u,false);await pair(u,true,false);
+ await service(u,server,"cloud.service.set",{enabled:true});await cloudLogin(u,true);await pair(u,true,true);
+ const final=await u.save();assert.deepEqual(final.assembly.modules.cloud[asset(final,server).id].accounts,before.accounts);
+ await u.openFile(final,client);assert.deepEqual(await u.save(),final);await cloudLogin(u,true);
+ return "Cloud historique, transport partagé HTTPS, arrêt/reprise, HTTP indépendant, comptes/dossiers et restauration";
+}
