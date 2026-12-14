@@ -251,17 +251,29 @@ const cases=[
   await u.start();const d=await u.desktop("BK-PC-Cesson");const t=await u.terminal(d);
   await u.app(d,"Advanced IP Scanner");const windows=d.locator(".c2win-window").filter({visible:true});assert.equal(await windows.count(),2);
   assert.equal(await t.getByRole("textbox",{name:"Commande Windows"}).count(),1);
-  // Activer les fenêtres via la barre des tâches avant chaque manipulation.
-  await u.app(d,"Invite de commandes");
-  await button(d.locator('[data-hosted-window="network-command"]'),"Ancrer à gauche").click();
-  await u.app(d,"Advanced IP Scanner");await button(d.locator('[data-hosted-window="ip-scanner"]'),"Ancrer à droite").click();
-  const left=await d.locator('[data-hosted-window="network-command"]').boundingBox(),right=await d.locator('[data-hosted-window="ip-scanner"]').boundingBox();
-  assert.ok(left&&right&&left.width>0&&right.width>0&&left.x+left.width<=right.x+1,"Ancrage réel côte à côte");
+  // Bureau PC : ancrage natif des deux fenêtres, sans clic forcé.
+  // Le CSS historique masque explicitement l'ancrage en dessous de 601px :
+  // sur smartphone, contrôler les deux fenêtres et la bascule par la barre des tâches.
+  const terminal=d.locator('[data-hosted-window="network-command"]'),scanner=d.locator('[data-hosted-window="ip-scanner"]');
+  const terminalTask=button(d.locator(".c2win-taskbar"),"Afficher Invite de commandes"),scannerTask=button(d.locator(".c2win-taskbar"),"Afficher Advanced IP Scanner");
+  await visibleOne(terminalTask);await visibleOne(scannerTask);
+  await u.app(d,"Invite de commandes");assert.equal(await terminalTask.getAttribute("aria-pressed"),"true");
+  if(u.page.viewportSize().width>600){
+   await button(terminal,"Ancrer à gauche").click();
+   await u.app(d,"Advanced IP Scanner");await button(scanner,"Ancrer à droite").click();
+   const left=await terminal.boundingBox(),right=await scanner.boundingBox();
+   assert.ok(left&&right&&left.width>0&&right.width>0&&left.x+left.width<=right.x+1,"Ancrage réel côte à côte");
+  }else{
+   assert.equal(await button(terminal,"Ancrer à gauche").count(),0,"Ancrage non proposé sur smartphone");
+   await u.app(d,"Advanced IP Scanner");assert.equal(await button(scanner,"Ancrer à droite").count(),0);
+   assert.equal(await scannerTask.getAttribute("aria-pressed"),"true");assert.equal(await terminalTask.getAttribute("aria-pressed"),"false");
+   const left=await terminal.boundingBox(),right=await scanner.boundingBox();assert.ok(left&&right&&left.width>0&&right.width>0);
+  }
   assert.equal(await windows.count(),2);
   await u.ping(t,"192.168.20.10");await u.app(d,"Advanced IP Scanner");
   await button(d.locator('[data-hosted-window="ip-scanner"]'),"Fermer").click();assert.equal(await windows.count(),1);
   assert.equal(await u.page.locator("html").getAttribute("data-ctp-theme"),u.theme==="dark"?"dark":"pure");
-  return "Fenêtres natives simultanées, ancrage et invite fonctionnelle";
+  return "Fenêtres natives simultanées, ancrage PC / bascule mobile et invite fonctionnelle";
  }],
  ["BK-IMPRESSION-DISTANTE",async u=>{
   await u.start();await u.printFromAdmin(mfc,nomad,"interdit-sans-vpn.pdf",false);
