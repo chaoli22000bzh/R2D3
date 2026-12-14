@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {asset,port,registry,sites,name,lan,dns,printer} from "./reference.mjs";
 import {runSuite,button,field,input,select,chooseMatching,visibleOne,setFields} from "./ui-driver.mjs";
 const roles={
- dns:/\bDNS\b/i,dhcp:/\bDHCP\b/i,web:/Serveur HTTP/i,mail:/Messagerie/i,
+ dns:/\bDNS\b/i,dhcp:/\bDHCP\b/i,web:/Serveur (?:Web|HTTP)$/i,mail:/Messagerie/i,
  identity:/Identity Access/i,smb:/SMB|Fichiers/i
 };
 const mfc="BK-MFC-Republique",nomad="BK-PC-Dirigeant",rp="BK-RTR-Republique";
@@ -166,12 +166,14 @@ const cases=[
  }],
  ["BK-R08-HTTPS",async u=>{
   await u.start();const a=await u.admin("SRV-WEB-PUBLIC");await u.roleOpen(a,roles.web);
-  // Le contrôle HTTPS doit être distinct : si le rôle ne l'expose pas,
-  // le cas reste rouge. Ne pas substituer une activation HTTP ni un ping.
-  const row=a.locator(".park-fields,tr").filter({has:u.page.getByText("HTTPS",{exact:true})}).filter({has:u.page.getByRole("button",{name:"Démarrer",exact:true})}).filter({visible:true});
-  await visibleOne(row,"Contrôle HTTPS du rôle Web");await button(row,"Démarrer").click();await u.confirm("Appliquer");await u.close(a);
-  const w=await u.browser(await u.desktop("BK-PC-Cesson"));await u.browse(w,"https://www.bk.test");await w.getByText(/HTTPS.*(?:200|accessible|succès)|(?:200|accessible|succès).*HTTPS/i).filter({visible:true}).waitFor();
-  return "HTTPS activé seulement dans une copie, validation applicative";
+  // REC-10 : même rôle Web, état natif de chaque protocole.
+  const row=a.locator(".park-fields").filter({has:u.page.getByText("HTTPS",{exact:true})}).filter({visible:true});
+  await visibleOne(row,"Contrôle HTTPS du rôle Web");
+  const activate=button(row,/^(Installer le service HTTPS|Démarrer)$/);await visibleOne(activate);await activate.click();await u.confirm("Appliquer");await u.close(a);
+  const w=await u.browser(await u.desktop("BK-PC-Cesson"));await u.browse(w,"https://www.bk.test");
+  await w.getByRole("heading",{name:"Service HTTPS accessible",exact:true}).waitFor();await w.locator('[role="status"][data-success="true"]:visible').waitFor();
+  await u.browse(w,"http://www.bk.test");await w.getByRole("heading",{name:"Service HTTP accessible",exact:true}).waitFor();await w.locator('[role="status"][data-success="true"]:visible').waitFor();
+  return "Activation HTTPS dans une copie, validation des deux protocoles indépendants";
  }],
  ["BK-R09-BRIDGE",async u=>{
   await u.start("Avant");const d=await u.admin("BK-LIVEBOX-Saint-Gregoire");await u.boxMode(d,"bridge");await u.boxMode(d,"router");
