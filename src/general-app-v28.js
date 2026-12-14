@@ -1,6 +1,8 @@
+import {createAgdlpSessions} from "./agdlp-session-v28.js?v=28.2";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
-import {preparePark,resolveSmbCredential} from "./general-park-v28.js";
+import {preparePark,resolveSmbCredential,autonomousDefinition,exportAutonomousPark} from "./general-park-v28.js?v=28.2";
+import {emptyGeneralScenario} from "./general-profiles-v27.js";
 import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "./network-library-v1.js";
 import {mountNetworkLibrary} from "./network-library-ui-v1.js";
 import {mountAssemblyNetCam} from "./assembly-netcam-ui-v1.js";
@@ -80,11 +82,13 @@ function genericContext(d3,getTickets){
 let active, identityTemplate;
 const commandId=()=>crypto.randomUUID();
 const library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});
-async function start(mode,raw){
+async function start(mode,raw,stillAllowed=()=>true){
+ const previousRoot=get("parc");
  const saved=raw?.format==="r2d3-functional-state"?raw.assembly:raw;
- const reference=saved?.scenarioId==="v27-convergence-generale-reference";
- const convergence=saved?.scenarioId==="convergence-fonctionnelle-v26";
- const remote=saved?.scenarioId==="acces-distant-v27";
+ const standalone=!demo&&mode==="import"?autonomousDefinition(raw):null;
+ const reference=!standalone&&saved?.scenarioId==="v27-convergence-generale-reference";
+ const convergence=!standalone&&saved?.scenarioId==="convergence-fonctionnelle-v26";
+ const remote=!standalone&&saved?.scenarioId==="acces-distant-v27";
  const fixtures=demo||reference?await import("../recette-convergence-generale-v27/scenario.js"):null;
  if((reference||mode==="reference"||remote||convergence)&&!identityTemplate){
   const response=await fetch(new URL("../vendor/identity-access-v1/cybernet.json",import.meta.url));
@@ -93,7 +97,14 @@ async function start(mode,raw){
  }
  const prepare=fixtures?.prepareGeneralPark??preparePark;
  let legacy;
- if(convergence){
+ if(!demo&&mode==="empty"){
+  const scenario=emptyGeneralScenario();
+  scenario.scenarioId="parc-"+commandId();
+  scenario.storage.spaces=[];
+  legacy={scenario};
+ }else if(standalone){
+  legacy={scenario:standalone};
+ }else if(convergence){
   const {makeConvergenceScenario,makeParcScenario}=await import("../recette-convergence-fonctionnelle-v26/scenario.js");
   legacy={scenario:saved.modules?.identity?makeConvergenceScenario(identityTemplate):makeParcScenario()};
  }else if(remote){
@@ -103,24 +114,29 @@ async function start(mode,raw){
  const optionsPark={mode,raw,identityTemplate,identityModule,commandId};
  const {scenario,native,initialAssembly,sessions}=legacy?preparePark(optionsPark,legacy):prepare(optionsPark);
  const d3={prioritySort:true,allowImpossible:true};
- let bank;
+ let bank,windows;
  const {administratorId,actorIds,canOperate,...hostOptions}=demo
   ?fixtures.demoContext({native,initialAssembly,raw,d3})
   :genericContext(d3,()=>bank?.tickets);
  let actorId=administratorId;
  bank = createConvergence({
   scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,
-  scope:{studentId:"eleve-recette",tpId:convergence
-   ?(raw?.scope?.tpId==="convergence-fonctionnelle-v26"?"convergence-fonctionnelle-v26":"techniciens-v27-1.0.2")
-   :"convergence-generale-v27"},
+  // L'ouverture autonome crée une instance distincte. La restauration interne
+  // conserve les contrôles de portée du moteur et de D3.
+  scope:!demo?(raw?.format==="r2d3-functional-state"?raw.scope:{studentId:"autonome",tpId:scenario.scenarioId})
+   :{studentId:"eleve-recette",tpId:convergence
+    ?(raw?.scope?.tpId==="convergence-fonctionnelle-v26"?"convergence-fonctionnelle-v26":"techniciens-v27-1.0.2")
+    :"convergence-generale-v27"},
   clock:()=>new Date().toISOString(),
-  getContext:()=>({actorId,provenance:"student",identitySessionId:(scenario.scenarioId==="v27-convergence-generale-reference"||convergence)&&(demo?canOperate(actorId):actorId===administratorId)&&initialAssembly.modules.identity?.sessions.some(s=>s.id==="session-1"&&s.accountId==="account-1")?"session-1":null}),
+  getContext:()=>({actorId,provenance:"student",identitySessionId:windows?.id??null}),
   ...hostOptions
  });
  if(raw?.format==="r2d3-functional-state")bank.restore(raw);
  // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
  for(const session of sessions){const r=bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});if(r.status!=="applied")throw Error(r.message??r.code);}
  const {assembly,users,tickets,adapters,permits} = bank;
+ const exportPark=()=>demo?bank.exportState():exportAutonomousPark(bank,scenario);
+ const initialPark=demo?null:exportPark();
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
  const options=root=>({root,assembly,commandId});
  const canLibrary=()=>permits("asset.library.create","registry");
@@ -131,7 +147,8 @@ async function start(mode,raw){
  ];};
  const remoteCan=({action,assetId,type,command})=>canOperate(actorId)&&permits("remote."+action,assetId)&&(!type||permits(type,command?.targetId??assetId));
  let view, userToOpen, activeUser, ticketNavigation;
- const root = get("parc");
+ windows=createAgdlpSessions(assembly,permits);
+ const root=previousRoot.cloneNode(false);
  const userCrumb = name => breadcrumb({section:"Administration",page:"Utilisateurs",asset:name});
  let pendingCable = null;
  const available = name => {
@@ -153,7 +170,7 @@ async function start(mode,raw){
    catch (error) { notice.textContent=error.message; }
   }
   if (permits("save.export",null)) actions.append(button("Exporter la sauvegarde",()=>report(()=>{
-   const blob = new Blob([JSON.stringify(bank.exportState(),null,2)],{type:"application/json"});
+   const blob = new Blob([JSON.stringify(exportPark(),null,2)],{type:"application/json"});
    const url = URL.createObjectURL(blob), download = element("a");
    download.href=url;
    download.download="r2d3-convergence-generale.json";
@@ -168,16 +185,23 @@ async function start(mode,raw){
     const selected = file.files[0];
     file.value="";
     if (!selected) return;
+    notice.textContent="";
     try {
      const raw = JSON.parse(await selected.text());
-     if(await confirmC2("Remplacer le parc actuel et ses données fonctionnelles ?",root.ownerDocument,"Restaurer")&&permits("save.restore",null))await start("import",raw);
-    } catch (error) { notice.textContent=error.message; }
+     const allowed=()=>section.isConnected&&permits("save.restore",null);
+     if(allowed()&&await confirmC2("Remplacer le parc actuel et ses données fonctionnelles ?",root.ownerDocument,"Restaurer")&&allowed())
+      await start("import",raw,allowed);
+    } catch (error) { notice.textContent="Import JSON impossible. "+error.message; }
    };
    label.append(file);
    actions.append(label);
   }
   if (permits("save.reset",null)) actions.append(button("Réinitialiser",async()=>{
-   if (await confirmC2("Réinitialiser les trois modules ?",root.ownerDocument,"Réinitialiser")) {report(bank.reset,"Parc réinitialisé.");queueMicrotask(()=>mount("Parc"));}
+   if(!await confirmC2("Revenir à l’état initial du parc ?",root.ownerDocument,"Réinitialiser")||!permits("save.reset",null))return;
+   try{
+    if(demo){bank.reset();mount("Parc");}
+    else await start("import",initialPark);
+   }catch(error){notice.textContent=error.message;}
   }));
   if(permits("save.restore",null))for(const [mode,label] of demo?[["empty","Nouveau parc vide"],["reference","Parc de référence"],["burger-king","Parc Burger King"]]:[["empty","Nouveau parc vide"]]){
    actions.append(button(label,async()=>{
@@ -203,12 +227,24 @@ async function start(mode,raw){
   "Utilisateurs":({root})=>{
    const userId=userToOpen;
    userToOpen=null;
-   let identityView, userView;
+   let identityView,userView,unwatch;
+   const chooser=element("select"),sessions=windows.choices();
+   if(sessions.length>1&&permits("identity.agdlp",null)){
+    chooser.setAttribute("aria-label","Session Windows pour AGDLP");
+    chooser.add(new Option("Choisir une session Windows pour AGDLP",""));
+    for(const s of sessions)chooser.add(new Option(s.label,s.id));
+    root.append(chooser);
+   }
+   const usersView={...users,openAgdlp(reference){
+    if(!permits("identity.agdlp",reference))throw Error("Accès AGDLP non autorisé.");
+    windows.select(reference,chooser.value);
+    return users.openAgdlp(reference);
+   }};
    const content=element("section");
    root.append(content);
    function mountUser(id) {
     userView=mountUsers({
-     root:content,engine:users,can:permits,initialUserId:id,openAsset:id=>view.open(id),
+     root:content,engine:usersView,can:permits,initialUserId:id,openAsset:id=>view.open(id),
      onNavigate:name=>{activeUser=name;userCrumb(name);},
      openAgdlp:({session,reference})=>{
       const previous=activeUser;
@@ -216,14 +252,24 @@ async function start(mode,raw){
       userView.destroy();
       root.prepend(back);
       userCrumb(previous+" · AGDLP");
-      identityView=mountAssemblyIdentityAdmin({...options(content),session,assetId:session.machineId,accountId:reference.id});
+      chooser.remove();
+      const valid=()=>windows.valid(reference,session.id);
+      const guarded={...assembly,dispatch:command=>valid()?assembly.dispatch(command):
+       {status:"rejected",code:"forbidden",message:"Session Windows non autorisée."}};
+      identityView=mountAssemblyIdentityAdmin({...options(content),assembly:guarded,session,assetId:session.machineId,accountId:reference.id});
+      unwatch=assembly.subscribe(()=>{
+       if(valid())return;
+       unwatch();
+       identityView.destroy();
+       content.textContent="Session Windows fermée ou droits insuffisants.";
+      });
      }
     });
    }
    mountUser(userId);
    return {
     canLeave:()=>identityView||userView.canLeave(),
-    destroy(){identityView?.destroy();userView.destroy();root.replaceChildren();}
+    destroy(){unwatch?.();identityView?.destroy();userView.destroy();root.replaceChildren();}
    };
   },
   "Lieux":({root})=>mountParkView({...options(root),mode:"places"}),
@@ -261,7 +307,7 @@ async function start(mode,raw){
   role.value=actorId;
  }
  const unsubscribeActor=tickets.subscribe(()=>{
-  if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
+  if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){windows.clear();actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
   refreshActor();
  });
  function mount(initial="Parc") {
@@ -282,9 +328,9 @@ async function start(mode,raw){
      if(environment&&(canDesktop||environment==="windows-server"&&scenario.storage&&permits("services.configure",id))){
       const identityEnabled=!!bank.serviceDefinitions().identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
       const mountRoles=environment!=="windows-server"?null:scenario.storage&&permits("services.configure",id)?
-       surface=>mountApplicationServiceAdmin({...options(surface),bank,assetId:id,canConfigure:()=>permits("services.configure",id)}):
+       surface=>mountApplicationServiceAdmin({...options(surface),assembly:windows.local,bank,assetId:id,canConfigure:()=>permits("services.configure",id)}):
        detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig?surface=>mountAssemblyStandaloneServices({...options(surface),assetId:id}):null;
-      return mountComputerAdmin({...options(root),assetId:id,detail,canDesktop,identityEnabled,applications:applicationsFor(id),mountRoles});
+      return mountComputerAdmin({...options(root),assembly:windows.local,assetId:id,detail,canDesktop,identityEnabled,applications:applicationsFor(id),mountRoles});
      }
      if(detail.asset.netCamera)return mountAssemblyNetCam({...options(root),assetId:id});
      if(!detail.asset.routerConfig&&!detail.asset.vlanConfig&&(detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig))return mountAssemblyStandaloneServices({...options(root),assetId:id});
@@ -318,18 +364,22 @@ async function start(mode,raw){
    }}
   });
  }
+ // Construire la première vue avant de retirer le parc courant.
+ if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();return;}
+ try{mount();}catch(error){windows.destroy();unsubscribeActor();active?.refreshActor();throw error;}
  active?.destroy();
- active={destroy(){unsubscribeActor();view?.destroy();}};
+ previousRoot.replaceWith(root);
+ active={refreshActor,destroy(){windows.destroy();unsubscribeActor();view?.destroy();}};
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
  role.onchange=async()=>{
   const next=role.value;
   if(!actorIds(tickets).includes(next)||!tickets.getActor(next)?.active){role.value=actorId;return;}
   const initial=root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
   if (!await view.select(initial)) {role.value=actorId;return;}
+  if(actorId!==next)windows.clear();
   actorId=next;
   mount(available(initial)?initial:"Parc");
  };
- mount();
  get("startup-status").hidden=true;
 }
 

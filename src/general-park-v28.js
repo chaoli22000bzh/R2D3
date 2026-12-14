@@ -31,3 +31,35 @@ export function preparePark({mode,raw,identityModule},reference){
  if(!saved)initialize?.(native);
  return {scenario,native,initialAssembly:native.exportState(),sessions};
 }
+
+// Extension de l'enveloppe v2, réservée à l'ouverture d'un fichier autonome.
+// Le registre et les services restent dans leurs emplacements natifs.
+export function exportAutonomousPark(bank,scenario){
+ const state=bank.exportState();
+ const {format,schemaVersion,scenarioId,scenarioVersion,storage,internetServices}=scenario;
+ const definition={format,schemaVersion,scenarioId,scenarioVersion};
+ if(storage)definition.storage=structuredClone(storage);
+ if(internetServices!==undefined)definition.internetServices=structuredClone(internetServices);
+ return {...state,autonomous:{version:1,definition}};
+}
+
+export function autonomousDefinition(raw){
+ const functional=raw?.format==="r2d3-functional-state";
+ const saved=functional?raw.assembly:raw;
+ if(saved?.format!=="r2d3-assembly-state"||!saved.modules?.registry)throw Error("Fichier de parc R2D3 invalide.");
+ if(functional&&(![1,2].includes(raw.version)||!raw.users||!raw.d3||!raw.scope))throw Error("Sauvegarde fonctionnelle incomplète.");
+ if(Object.hasOwn(raw,"autonomous")){
+  const def=raw.autonomous?.definition;
+  if(!functional||raw.version!==2||raw.autonomous?.version!==1||!def||
+     Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices"].includes(k))||
+     !!def.storage!==!!saved.modules.storage)throw Error("Définition de parc autonome incompatible.");
+  return {...def,registry:saved.modules.registry};
+ }
+ // Anciens fichiers sans définition. Les services applicatifs nécessitent
+ // leurs définitions v2 ou la fabrique historique du scénario.
+ if(raw.version!==2&&["identity","mail","cloud"].some(k=>saved.modules[k]))return null;
+ const {scenarioId,scenarioVersion,modules}=saved;
+ const definition={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId,scenarioVersion,registry:modules.registry};
+ if(modules.storage)definition.storage={spaces:modules.storage.spaces.map(({id,name,type})=>({id,name,type,files:[]}))};
+ return definition;
+}

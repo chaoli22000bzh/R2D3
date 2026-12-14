@@ -471,6 +471,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      const principals=new Set([accountId,...groups.data.groupIds]);
      const domainAdmin=account.kind==="domain"&&state.machineMemberships.some(m=>m.machineId===machineId&&m.joined)&&state.administratorAssignments.some(a=>a.scope==="domain"&&principals.has(a.principalId));
      const machineAdmin=state.administratorAssignments.some(a=>a.scope==="machine"&&a.machineId===machineId&&principals.has(a.principalId));
+     if(q.request.reference!==undefined){
+      const ref=q.request.reference;
+      const target=ref?.engine==="identity-access"&&state.accounts.find(a=>a.id===ref.id&&a.ownerId===ref.context);
+      const allowed=target?.kind==="domain"?domainAdmin:
+       target?.kind==="local"&&target.ownerId===machineId&&(domainAdmin||machineAdmin);
+      return {success:true,data:{allowed:!!allowed}};
+     }
      return {success:true,data:{allowed:domainAdmin||machineAdmin}};
     }
     if(!smb||!obj(q.request)||!["file.read","access.evaluateLocal","access.evaluateSmb","domain.status","state.summary","account.list","group.list","group.members","ou.list","folder.list","file.list","share.list","session.list","session.profile","session.mappedDrives","driveRule.list","identity.groups","ntfs.effectivePermission","smb.folderBrowse","smb.fileRead"].includes(q.request.type))return {status:"unavailable",code:"unsupported_query"};
