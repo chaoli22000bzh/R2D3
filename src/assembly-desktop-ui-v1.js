@@ -2,6 +2,7 @@
 import "./windows-c2.js";
 import {mountAssemblyIpScanner} from "./assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyVpnClient} from "./router-vpn-client-ui-v1.js";
+import {mountAssemblyWebBrowser} from "./assembly-web-browser-v27.js";
 import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.4.14";
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
@@ -13,7 +14,8 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  const scannerApp={id:"ip-scanner",label:"Advanced IP Scanner",icon:"ip-scanner",mount:mountAssemblyIpScanner};
  const apps=[...applications];
  const vpnApp={id:"vpn-client",label:"Client VPN",icon:"vpn",mount:mountAssemblyVpnClient};
- for(const app of [networkApp,scannerApp,vpnApp])if(!apps.some(a=>a.id===app.id))apps.push(app);
+ const webApp={id:"web-browser",label:"Navigateur Web",icon:"chrome",mount:mountAssemblyWebBrowser};
+ for(const app of [networkApp,scannerApp,vpnApp,webApp])if(!apps.some(a=>a.id===app.id))apps.push(app);
  const appMap=new Map(apps.map(a=>[a.id,a]));
  const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
  let desktop=null,signature=null,session=null,sessionView=null;

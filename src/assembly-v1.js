@@ -554,6 +554,26 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const a=registry.getAdministrativeAsset(q.targetId);
     return a?{status:"ok",poweredOn:a.poweredOn!==false,available:a.poweredOn!==false&&a.status==="En service"}:{status:"unavailable",code:"not_found"};
    }
+   case "network.applicationReachabilityAddress":{
+    // Résolution de destination existante, puis contrôle du service natif.
+    // Ne jamais prendre une réponse ICMP pour une réponse HTTP(S).
+    const {service,address}=q,port=q.port??(service==="https"?443:80);
+    if(!["http","https"].includes(service)||ipv4ToInt(address)===null||!Number.isInteger(port)||port<1||port>65535)
+     return {status:"unavailable",success:false,reason:"Destination ou service Web invalide"};
+    const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
+    if(!source||source.configurationDeferred||source.administrativeStatus!=="En service")return {status:"unavailable",success:false,reason:"Interface cliente indisponible"};
+    const virtual=virtualEndpoint(source,address);
+    const resolved=virtual?{target:virtual.target}:resolveAddressTarget(source,address);
+    const target=resolved.target;
+    if(target&&port===(service==="https"?443:80)){
+     const direct=query({type:"network.applicationReachability",sourceId:source.assetId,sourcePortId:source.portId,
+      targetId:target.assetId,targetPortId:target.portId,targetAddress:address,service});
+     if(direct.status==="reachable")return {status:"ok",success:true,service,targetAddress:address,targetId:target.assetId};
+    }
+    // Une destination publique peut être publiée en PAT ou déclarée au catalogue Internet.
+    if(!virtual&&publicIpv4(address))return query({type:"network.internet",sourceId:source.assetId,sourcePortId:source.portId,targetAddress:address,service,port,protocol:"tcp"});
+    return {status:"ok",success:false,reason:virtual&&!target?virtual.result?.reason??"Session VPN indisponible":target?"Service Web absent, arrêté, port incorrect ou inaccessible":resolved.failure?.reason??"Destination introuvable"};
+   }
    case "network.applicationReachability":{
     const source=projection.mapping.find(m=>m.assetId===q.sourceId&&m.portId===q.sourcePortId);
     const target=projection.mapping.find(m=>m.assetId===q.targetId&&m.portId===q.targetPortId);
