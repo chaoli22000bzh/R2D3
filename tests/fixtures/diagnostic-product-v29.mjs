@@ -44,7 +44,7 @@ export function createProductFixture(options={}){
  ]};
  native.destroy();
  const context={actorId:"system-admin",provenance:"student",step:"diagnostic"};
- const config={scenario,initialAssembly,scope,authoring:true,identityModule,resolveSmbCredential:()=>null,
+ const config={scenario:options.scenarioTransform?options.scenarioTransform(scenario):scenario,initialAssembly,scope,authoring:true,identityModule,resolveSmbCredential:()=>null,
   getContext:()=>({...context}),clock:()=>"2026-12-14T18:00:00Z",can:()=>true,initialUsers,
   d3:{systemActors:[{id:"system-admin",label:"Administration"}]},diagnosticOptions:{engines:engines()},...options};
  const bank=createFunctionalHost(config);

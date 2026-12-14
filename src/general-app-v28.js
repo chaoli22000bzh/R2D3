@@ -30,6 +30,7 @@ import {mountGeneralRemoteAccess} from "./general-remote-access-ui-v27.js";
 import {createAssemblyRemoteAccess} from "./assembly-remote-access-v1.js";
 import {mountDiagnosticWorkspace} from "./diagnostic-ui-v29.js";
 import {mountDiagnosticTechnical} from "./diagnostic-technical-v29.js";
+import {diagnosticAssembly} from "./diagnostic-adapter-v29.js";
 import {mountAssemblyOutlook} from "./assembly-outlook-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "./assembly-identity-admin-ui-v1.js";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
@@ -241,7 +242,12 @@ async function start(mode,raw,stillAllowed=()=>true){
   // sans fabriquer de cible ni faire échouer le reste du dialogue.
   const availableTargets=targets.filter(t=>assembly.query({type:"asset.get",targetId:t.assetId}).asset&&identityFor(t.assetId)&&diagnostic.can(key,"access",t.assetId));
   if(!availableTargets.length)return null;
-  const controller=createAssemblyRemoteAccess({assembly,commandId,source,targets:availableTargets,can:request=>{
+  // Les commandes d'alimentation/redémarrage sont émises par le contrôleur
+  // lui-même, hors du bureau. Observer cette frontière native également.
+  // Les commandes des applications restent observées dans leur bureau.
+  const accessAssembly=diagnosticAssembly({assembly,session,getContext:bank.context,assetId:command=>
+   command?.type==="asset.power.set"&&availableTargets.some(t=>t.assetId===command.targetId)?command.targetId:null});
+  const controller=createAssemblyRemoteAccess({assembly:accessAssembly,commandId,source,targets:availableTargets,can:request=>{
    const t=availableTargets.find(x=>x.assetId===request.assetId);
    if(!t||actorId!==activeActor||!diagnostic.can(key,"access",request.assetId)||!remoteCan(request))return false;
    if(request.type&&Array.isArray(t.allowedCommands)&&!t.allowedCommands.includes(request.type))return false;

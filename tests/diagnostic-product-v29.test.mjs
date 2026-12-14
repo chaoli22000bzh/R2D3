@@ -90,3 +90,24 @@ test("Hôte C2 non authoring : résolveur de confiance et composition indépenda
   diagnosticOptions:{engines:engines(),listDefinitions:()=>[independent],resolveDefinition:k=>({id:k.scenarioId,version:k.scenarioVersion,ticketId:k.ticketId,chat:{clientName:"Client",messages:[{id:"question",text:"Bonjour ?",answer:"Bonjour."}]}})}});
  try{assert.equal(bank.diagnostic.open(independent).source.send("question"),true);const raw=json(bank.exportState());assert.equal(raw.version,1);assert.equal(raw.diagnostic.sessions.length,1);bank.restore(raw);assert.equal(bank.diagnostic.open(independent).source.getState().history.length,2);assert.deepEqual(bank.exportState(),raw);}finally{bank.diagnostic.destroy();}
 });
+
+test("D3 : confirmation et validation DiagCore uniquement sur prescription explicite du TP",async()=>{
+ const x=createProductFixture({scenarioTransform:scenario=>({...scenario,diagnosticDefinitions:scenario.diagnosticDefinitions.map(d=>d.ticketId===key.ticketId?{...d,ticketClosure:{requireDiagnostic:true,confirmation:{messageId:"check",reply:"Oui, il fonctionne à nouveau.",fact:"confirmed",equals:true}}}:d)})});let controller;
+ try{
+  x.start();const {bank}=x,s=bank.diagnostic.open(key);
+  bank.tickets.command("resolve",{ticketId:key.ticketId});assert.throws(()=>bank.tickets.command("close",{ticketId:key.ticketId}),/Clôture non autorisée/);
+  assert.equal(bank.tickets.observe().tickets[0].status,"Résolu");
+  bank.tickets.command("reject",{ticketId:key.ticketId});assert.equal(bank.tickets.observe().tickets[0].status,"En cours");
+  controller=openController(x,s);ok(controller.openLocal(x.pc.assetId));
+  const command=value=>executeDiagnosticWindowsCommand({assembly:controller.scopedAssembly(x.pc.assetId),assetId:x.pc.assetId,portId:x.pc.portId,commandId:()=>crypto.randomUUID(),command:value,session:s,getContext:bank.context});
+  assert.equal(await command("ipconfig /all").recorded,true);
+  await s.choose("hypotheses");await s.choose("hypothesis:0");
+  assert.equal(await command("ping 192.168.10.22").recorded,true);
+  await s.choose("close");assert.equal(s.observe().diagnostic.phase,"finished");
+  assert.equal(bank.tickets.observe().tickets[0].status,"En cours","DiagCore ne résout pas D3 automatiquement.");
+  bank.tickets.command("resolve",{ticketId:key.ticketId});assert.throws(()=>bank.tickets.command("close",{ticketId:key.ticketId}),/Clôture non autorisée/);
+  assert.equal(s.source.send("check"),true);assert.match(s.source.getState().history.at(-1).text,/à nouveau/);
+  bank.tickets.command("close",{ticketId:key.ticketId});assert.equal(bank.tickets.observe().tickets[0].status,"Clôturé");
+  assert.equal(bank.diagnostic.list({ticketId:key.ticketId}).length,0);
+ }finally{controller?.destroy();x.destroy();}
+});

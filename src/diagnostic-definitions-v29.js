@@ -169,7 +169,7 @@ function compile(d){
   const rules=(d.evidence??[]).filter(e=>e.assetId===assetId&&e.source===kind&&(kind==="windows.command"?normalize(request.command)===normalize(e.match.command)&&(!e.match.portId||e.match.portId===request.portId):subset(request,e.match)));
   if(!rules.length)return null;
   if(rules.length!==1)throw Error("Observation correspondant à plusieurs preuves.");
-  const e=rules[0],executed=kind==="dispatch"?result?.status==="applied":kind==="query"?result?.status!=="unavailable"&&result?.status!=="rejected":typeof result?.success==="boolean";
+  const e=rules[0],executed=kind==="dispatch"?result?.status==="applied":kind==="query"?!!result&&result.status!=="unavailable"&&result.status!=="rejected":typeof result?.success==="boolean";
   const changed=kind==="dispatch"&&executed&&result.changed===true;
   const passed=executed&&(e.pass?passes(result,e.pass):kind==="dispatch"?result.result?.success!==false:result.success===true||result.status==="ok");
   const observation=kind==="windows.command"?{type:"command",text:String(result.output??"")}:e.observationPath?safeObservation(pick(result,e.observationPath)):{type:"text",text:String(result?.message??result?.code??result?.status??(passed?"Contrôle effectué.":"Contrôle non confirmé."))};

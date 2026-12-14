@@ -2,8 +2,8 @@
 import {executeWindowsNetworkCommand} from "./assembly-windows-network-v1.js";
 export function diagnosticAssembly({assembly,session,assetId,getContext,onError=()=>{}}){
  return Object.freeze({...assembly,dispatch(command){
-  const actor=getContext(),result=assembly.dispatch(command);
-  try{session.recordNative({operationId:command.id,assetId,kind:"dispatch",request:command,result,actor:{actorId:actor.actorId,provenance:actor.provenance}}).catch(onError);}catch(e){onError(e);}
+  const actor=getContext(),target=typeof assetId==="function"?assetId(command,assembly):assetId,result=assembly.dispatch(command);
+  if(target)try{session.recordNative({operationId:command.id,assetId:target,kind:"dispatch",request:command,result,actor:{actorId:actor.actorId,provenance:actor.provenance}}).catch(onError);}catch(e){onError(e);}
   return result;
  }});
 }
