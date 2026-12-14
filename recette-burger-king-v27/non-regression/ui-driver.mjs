@@ -44,9 +44,9 @@ export class UI{
   }
   await d.locator(".c2win-desktop").waitFor();return d;
  }
- async app(desktop,label){const app=button(desktop.locator(".c2win-desktop"),label);await visibleOne(app,"Application Windows "+label);await app.click();}
+ async app(desktop,label){const app=button(desktop.locator(".c2win-icons"),label);await visibleOne(app,"Application Windows "+label);await app.click();}
  async terminal(desktop){await this.app(desktop,"Invite de commandes");return desktop.locator(".c2win-terminal").filter({visible:true});}
- async command(term,line){const i=term.getByRole("textbox",{name:"Commande Windows"});await i.fill("cls");await i.press("Enter");await i.fill(line);await i.press("Enter");const output=term.getByRole("log");await output.getByText(line,{exact:false}).waitFor().catch(async()=>{assert.match(await output.innerText(),new RegExp(line.replace(/[.*+?^$()|[\]\\]/g,"\\$&")));});const t=await output.innerText();assert.ok(t.includes(line));return t.slice(t.indexOf(line)+line.length).trim();}
+ async command(term,line){const i=term.getByRole("textbox",{name:"Commande Windows"});await i.fill("cls");await i.press("Enter");await i.fill(line);await i.press("Enter");const output=term.getByRole("log");const t=await output.innerText();assert.ok(t.includes(line));return t.slice(t.indexOf(line)+line.length).trim();}
  async ping(term,ip,ok=true){const t=await this.command(term,"ping "+ip);if(ok)assert.match(t,new RegExp("Réponse de "+ip.replaceAll(".","\\.")));else assert.doesNotMatch(t,/Réponse de /);return t;}
  async nslookup(term,host,ip){const t=await this.command(term,"nslookup "+host);assert.ok(t.includes(ip),t);return t;}
  async arch(){await this.nav("Architecture");await button(this.page.getByRole("navigation",{name:"Vues ArchirCore"}),"VPN").click();return this.page.getByRole("group",{name:"Cartographie VPN du parc"});}
