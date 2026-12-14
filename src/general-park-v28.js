@@ -23,7 +23,7 @@ export function preparePark({mode,raw,identityModule,storageV29=false},reference
   scenario=emptyGeneralScenario();
  }else if(["v27-network-library","tp-r2-10-burger-king"].includes(id)){
   scenario={...emptyGeneralScenario(),scenarioId:id};
-  if(saved.modules?.storage){const spaces=saved.modules.storage.spaces;scenario.storage=Array.isArray(spaces)&&spaces.length===1&&spaces[0].id==="usb-bk"?bkStorage:{spaces:[]};}
+  if(saved.modules?.storage){const spaces=saved.modules.storage.spaces;scenario.storage=Array.isArray(spaces)&&(spaces.length===1&&spaces[0].id==="usb-bk"||storageV29&&Object.hasOwn(saved.modules.storage,"usbReserveId")&&spaces.some(s=>s.id==="usb-bk"))?bkStorage:{spaces:[]};}
   else delete scenario.storage;
  }else throw Error("Scénario inconnu : "+(id??mode));
  if(raw?.format==="r2d3-functional-state"&&raw.version===2){scenario=withServiceDefinitions(scenario,raw.serviceDefinitions);scenario.registry=structuredClone(saved.modules.registry);}
