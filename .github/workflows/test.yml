@@ -5,14 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       campaign_scope:
-        description: Périmètre (ciblee = deux rouges sur ancien SHA ; finale = corrections REC-10 et C04-S ; globale = tous les lots)
+        description: Périmètre (ciblee = deux rouges de la troisième campagne sur 24af5c60 ; finale = non-régression élargie ; globale = tous les lots)
         required: true
         type: choice
         options:
           - ciblee
           - finale
           - globale
-        default: finale
+        default: ciblee
       candidate_sha:
         description: SHA complet et figé de feat/v28-convergence-generale
         required: true
@@ -73,7 +73,7 @@ jobs:
             test "$PRODUCT_PATH" = index.html
           fi
           if [[ "$CAMPAIGN_SCOPE" == ciblee ]]; then
-            test "$CANDIDATE_SHA" = 88923125b4cd63a8d5de81393fef8fedacc940ce
+            test "$CANDIDATE_SHA" = 24af5c60d567f90353fe75b4aa597178990fa10f
             test "$GENERAL_BANK" = recette-convergence-generale-v27/
             test "$BK_BANK" = recette-convergence-generale-v27/
             test "$PRODUCT_PATH" = index.html
@@ -601,7 +601,7 @@ jobs:
         env:
           PRODUCT_URL: http://127.0.0.1:3000/${{ inputs.product_path }}
           PRODUCT_EVIDENCE: ${{ runner.temp }}/product-v28
-          PRODUCT_FINAL_SERVICES: ${{ inputs.campaign_scope != 'ciblee' && '1' || '0' }}
+          PRODUCT_FINAL_SERVICES: '1'
         run: node tests/recette-v28-product-independent.mjs
       - uses: actions/upload-artifact@v4
         if: always()
