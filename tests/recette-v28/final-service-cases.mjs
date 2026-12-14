@@ -56,7 +56,7 @@ async function webRole(u,n,protocol,on){
  const p=await openRole(u,n,"http"),label=protocol.toUpperCase();
  const section=p.locator("section").filter({has:u.page.getByRole("heading",{name:/^Serveur (?:Web|HTTP(?:\/HTTPS)?|HTTPS)$/i})}).filter({visible:true});
  await unique(section,"Administration Web");
- const iface=section.locator("select").filter({has:u.page.getByRole("option",{name:"LAN1 · "+ip,exact:true})});
+ const iface=section.locator("select").filter({has:u.page.locator("option").filter({hasText:"LAN1 · "+ip})});
  // Le choix de l'interface doit correspondre au port réellement câblé.
  await unique(iface,"Interface Web LAN1");if(await iface.isEnabled())await iface.selectOption({label:"LAN1 · "+ip});else assert.equal(await iface.locator("option:checked").innerText(),"LAN1 · "+ip);
  const rows=section.locator(".park-fields").filter({has:u.page.getByText(label,{exact:true})}).filter({has:u.page.getByRole("button",{name:on?"Démarrer":"Arrêter",exact:true})});
@@ -136,6 +136,7 @@ async function restrictions(u,t,n){
 }
 async function openTicket(u,title){await u.nav("Tickets");await button(u.page,title).click();}
 async function busyGuard(u,title){
+ const back=button(u.page,"Retour aux tickets");if(await back.count())await back.click();
  await u.ticket(title,false);await button(u.page,/M’attribuer le ticket/).click();
  const start=button(u.page,/Prendre en charge/);
  if(await start.count()&&await start.isEnabled()){await start.click();await u.page.getByRole("alert").filter({hasText:/occup|déjà|cours|indisponible/i}).waitFor();}
@@ -146,7 +147,7 @@ export async function c04s(u){
  const initial=await u.save(),people=initial.users.users,admin=await u.page.locator("#demo-role").inputValue(),get=n=>people.find(x=>x.lastName===n),n1=get("SupportN1"),n2=get("SupportN2"),n2b=get("SupportN2Bis"),inactive=get("Inactif");
  assert.ok(n1&&n2&&n2b&&inactive);
  await u.nav("Utilisateurs");await button(u.page,"Inactif Inès").click();await button(u.page,"Désactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();
- assert.equal(await u.page.locator('#demo-role option[value='+JSON.stringify(inactive.id)+']').count(),0);
+ await u.page.locator('#demo-role option[value='+JSON.stringify(inactive.id)+']').waitFor({state:"detached"});
  const expectedUsers=(await u.save()).users;
  for(const t of [n1,n2]){
   await u.actor(t.id);await restrictions(u,t,server);
@@ -223,7 +224,7 @@ async function cloudLogin(u,ok){
  await u.page.locator('[name="login"]').fill("recette");await u.page.locator('[name="password"]').fill("code-fictif-2026");
  await button(u.page,"Se connecter").click();const folders=u.page.locator('[name="cloud-folder"]');
  if(ok){await folders.locator('option').filter({hasText:"/Dossier-recette"}).waitFor({state:"attached"});assert.equal(await folders.isEnabled(),true);await folders.selectOption({label:"/Dossier-recette"});}
- else{await u.page.locator('[data-login-status][data-success="false"]').getByText("Connexion refusée.",{exact:true}).waitFor();assert.equal(await folders.isDisabled(),true);assert.equal(await folders.locator("option").count(),0);}
+ else{await u.page.locator('[data-login-status][data-success="false"]').filter({hasText:/^Connexion refusée\.$/}).waitFor();assert.equal(await folders.isDisabled(),true);assert.equal(await folders.locator("option").count(),0);}
 }
 export async function cloud(u){
  await topology(u);await dns(u);
