@@ -11,7 +11,7 @@ export function mountDiagnosticWorkspace({root,session,controller,commandId,appl
  root.replaceChildren(layout);
  let selected=null,disposed=false;const views=new Map();
  function report(e){notice.textContent=e?.message??String(e);onError(e);}
- const release=session.bindRemote(controller);
+ session.bindRemote(controller);
  function select(id){selected=id;for(const [key,p] of views){p.button.setAttribute("aria-pressed",String(key===selected));p.panel.classList.toggle("diagnostic-selected",key===selected);}}
  function renderRemote(rows){
   if(disposed)return;
@@ -25,7 +25,7 @@ export function mountDiagnosticWorkspace({root,session,controller,commandId,appl
       const apps=args.applications.filter(a=>a.id!=="network-command");
       // Le point onResult sera raccordé dans le montage Windows natif
       // après réservation du fichier commun auprès du coordinateur.
-      apps.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:app=>mountAssemblyWindowsNetwork({...app,onResult:event=>recordWindowsResult({session,assetId:args.assetId,...event,context:getContext(),onError:report})})});
+      apps.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:app=>mountAssemblyWindowsNetwork({...app,onResult:event=>recordWindowsResult({session,assetId:args.assetId,...event,context:getContext(),revision:session.getRevision(),onError:report})})});
       return mountAssemblyDesktop({...args,assembly:guarded,applications:apps});
      }});
    }
@@ -45,5 +45,5 @@ export function mountDiagnosticWorkspace({root,session,controller,commandId,appl
   const msg=d.phase==="finished"?d.title:last?(typeof last.observation==="string"?last.observation:""):d.hint||"Effectue les contrôles depuis les équipements.";
   const feedback=el("p",msg);feedback.setAttribute("role","status");diag.append(feedback);
  });
- return {destroy(){if(disposed)return;disposed=true;unSession();unRemote();chatUI?.destroy();for(const p of views.values())p.handle?.destroy();release();root.replaceChildren();root.classList.remove("diagnostic-v29");}};
+ return {destroy(){if(disposed)return;disposed=true;unSession();unRemote();chatUI?.destroy();for(const p of views.values())p.handle?.destroy();root.replaceChildren();root.classList.remove("diagnostic-v29");}};
 }
