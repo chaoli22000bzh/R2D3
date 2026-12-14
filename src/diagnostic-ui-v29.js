@@ -3,11 +3,13 @@ import {mountAssemblyRemoteAccess} from "./assembly-remote-access-ui-v1.js";
 import {mountAssemblyDesktop} from "./assembly-desktop-ui-v1.js";
 import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js";
 import {diagnosticAssembly,recordWindowsResult} from "./diagnostic-adapter-v29.js";
-export function mountDiagnosticWorkspace({root,session,controller=null,mountTechnical=null,commandId,applicationsFor=()=>[],getContext,onError=()=>{},engines=globalThis,manualAuthorization=[],queryControls=[],canObserve=()=>false,mountLocalTechnical=null}){
+export function mountDiagnosticWorkspace({root,session,controller=null,mountTechnical=null,commandId,applicationsFor=()=>[],getContext,onError=()=>{},engines=globalThis,manualAuthorization=[],queryControls=[],canObserve=()=>false,mountLocalTechnical=null,labelForAsset=id=>id,labelForActor=id=>id}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  root.classList.add("diagnostic-v29");const layout=el("div"),left=el("section"),right=el("aside"),tabs=el("div"),panels=el("div"),diag=el("section"),chat=el("div"),notice=el("p");
  layout.className="diagnostic-workspace";left.className="diagnostic-technical";right.className="diagnostic-conversation";tabs.className="diagnostic-targets";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Équipements");panels.className="diagnostic-panels";diag.className="diagnostic-deduction";notice.setAttribute("role","status");
- const technical=el("div");left.append(tabs,panels,technical,diag,notice);
+ const technical=el("div"),history=el("details"),historyBody=el("div");history.className="diagnostic-technical-history";
+ history.append(el("summary","Historique technique"),historyBody);history.hidden=true;
+ left.append(tabs,panels,technical,diag,history,notice);
  if(controller||mountTechnical||session.observe().diagnostic)layout.append(left);
  else layout.classList.add("diagnostic-no-chat");
  if(session.source){layout.append(right);right.append(chat);}else layout.classList.add("diagnostic-no-chat");
@@ -67,7 +69,19 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
  }
  const unRemote=controller?.subscribe(renderRemote)??(()=>{});
  const chatUI=session.source?engines.ChatCoreUI.mount(chat,session.chatScenario,{source:session.source}):null;
+ let historyKey="";
  const unSession=session.subscribe(s=>{
+  const historyVersion=JSON.stringify(s.observations);
+  if(historyVersion!==historyKey){
+   historyKey=historyVersion;history.hidden=s.observations.length===0;historyBody.replaceChildren();
+   for(const entry of s.observations){
+    const row=el("section"),title=el("strong",labelForAsset(entry.assetId)+" · "+(entry.kind==="verification"?"Contrôle":"Intervention")),author=el("small",labelForActor(entry.actorId)+(entry.provenance==="simulated"?" (simulé)":""));
+    row.append(title,author);
+    const value=entry.result.observation,output=typeof value==="string"?value:value?.text??(value===undefined?"":typeof value==="boolean"?(value?"Oui":"Non"):JSON.stringify(value));
+    if(output)row.append(el("pre",output));
+    historyBody.append(row);
+   }
+  }
   diag.replaceChildren();if(!s.diagnostic){diag.hidden=true;return;}diag.hidden=false;
   const d=s.diagnostic,title=el("h3","Démarche de diagnostic"),phase=el("p",d.phase==="finished"?"Terminé":d.phase==="work"?"Intervention / vérification":d.phase==="hypotheses"?"Hypothèse":"Contrôles");diag.append(title,phase);
   for(const item of d.choices.filter(x=>["hypotheses","hypothesis","close"].includes(x.kind)||x.id==="back-checks")){

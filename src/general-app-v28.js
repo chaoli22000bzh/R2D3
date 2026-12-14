@@ -286,6 +286,7 @@ async function start(mode,raw,stillAllowed=()=>true){
     const targets=descriptor.technicalTargets??[];
     handle=mountDiagnosticWorkspace({root:surface,session,controller,commandId,applicationsFor:diagnosticApplicationsFor,getContext:bank.context,
      manualAuthorization:descriptor.access?.manualAuthorization??[],queryControls:descriptor.queryControls??[],
+     labelForAsset:id=>assembly.query({type:"asset.get",targetId:id}).asset?.name??id,labelForActor:id=>tickets.getActor(id)?.label??id,
      canObserve:id=>diagnostic.can(key,"observation",id),
      onError:e=>{notice.textContent=e.message??String(e);},
      mountTechnical:targets.length?args=>mountDiagnosticTechnical({...args,assembly,targets,commandId,getContext:bank.context,applicationsFor:diagnosticApplicationsFor,identityFor,detailFor:id=>parc.detail(id),mountIdentityLogin,

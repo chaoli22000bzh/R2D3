@@ -43,11 +43,11 @@ function subset(actual,expected){
 }
 // Ces consultations ne modifient pas le parc, ne retournent pas de secret et
 // ne sont pas considérées comme des contrôles faits par l'élève.
-const queries=new Set(["asset.power","network.interfaces","network.transportReachability","network.applicationService","network.applicationReachability","network.pingAddress","network.ping","network.wifi.association","network.dns.resolve","print.status","print.jobs","storage.layout","storage.readers","scan.attempts"]);
+const queries=new Set(["asset.power","network.interfaces","network.transportReachability","network.applicationService","network.applicationReachability","network.pingAddress","network.ping","network.wifi.association","network.dns.resolve","network.applicationReachabilityAddress","network.vpn.remote.status","network.cellular.status","network.arpTable","print.status","print.jobs","print.journal","storage.layout","storage.readers","storage.files","scan.attempts","cloud.status","cloud.folders","cloud.files","outlook.profile","outlook.messages","mail.inbox"]);
 function validateQuery(q){
  assert(obj(q)&&queries.has(q.type),"consultation native non autorisée.");
  for(const k of Object.keys(q))assert(safeKey(k)&&scalar(q[k]),"paramètre de consultation invalide.");
- for(const k of ["targetId","sourceId","sourcePortId","targetPortId","portId"])if(own(q,k))assert(str(q[k]),"référence native invalide.");
+ for(const k of ["targetId","sourceId","sourcePortId","targetPortId","portId","clientId"])if(own(q,k))assert(str(q[k]),"référence native invalide.");
 }
 function validateChat(chat){
  assert(obj(chat)&&Array.isArray(chat.messages)&&chat.messages.length>0,"dialogue invalide.");
@@ -124,7 +124,7 @@ export function normalizeDiagnosticDefinitions(raw){
    if(d.diagnostic)assert(e.kind==="verification"?checks.has(e.id):actions.has(e.id),"preuve sans contrôle ou intervention.");
    if(e.source==="windows.command")assert(str(e.match.command)&&e.kind==="verification","commande de contrôle invalide.");
    if(e.source==="dispatch")assert(str(e.match.type),"mutation de preuve invalide.");
-   if(e.source==="query"){assert(e.kind==="verification","consultation d'intervention interdite.");validateQuery(e.match);assert((e.match.sourceId??e.match.targetId)===e.assetId,"origine du contrôle incompatible.");}
+   if(e.source==="query"){assert(e.kind==="verification","consultation d'intervention interdite.");validateQuery(e.match);assert((e.match.sourceId??e.match.targetId??e.match.clientId)===e.assetId,"origine du contrôle incompatible.");}
    const mk=JSON.stringify([e.source,e.assetId,e.match]);assert(!matchKeys.has(mk),"preuve ambiguë.");matchKeys.add(mk);
    if(e.pass!==undefined)validatePredicate(e.pass);
    if(e.observationPath!==undefined)assert(validPath(e.observationPath),"observation invalide.");
