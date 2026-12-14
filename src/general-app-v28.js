@@ -221,6 +221,11 @@ async function start(mode,raw,stillAllowed=()=>true){
  // Le diagnostic est un espace hôte optionnel. Le parc vide ne reçoit ni
  // scénario ni ticket, et aucune navigation de diagnostic n'est imposée.
  const identityFor=id=>!!bank.serviceDefinitions().identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
+ const diagnosticApplicationsFor=id=>{
+  const apps=applicationsFor(id),asset=assembly.query({type:"asset.get",targetId:id}).asset;
+  if(asset?.dhcpServerConfig||asset?.dnsServerConfig)apps.push({id:"services",label:"Services",icon:"settings",mount:mountAssemblyStandaloneServices});
+  return apps;
+ };
  const sameDiagnostic=(a,b)=>a?.scenarioId===b?.scenarioId&&a?.scenarioVersion===b?.scenarioVersion&&a?.ticketId===b?.ticketId;
  function disposeDiagnosticAccess(){
   const previous=diagnosticAccess;if(!previous)return;
@@ -273,11 +278,11 @@ async function start(mode,raw,stillAllowed=()=>true){
     catch(e){disposeDiagnosticAccess();notice.textContent=e.message;}
     if(descriptor.access&&!controller&&diagnostic.can(key,"access"))notice.textContent=notice.textContent||"Équipement distant indisponible.";
     const targets=descriptor.technicalTargets??[];
-    handle=mountDiagnosticWorkspace({root:surface,session,controller,commandId,applicationsFor,getContext:bank.context,
+    handle=mountDiagnosticWorkspace({root:surface,session,controller,commandId,applicationsFor:diagnosticApplicationsFor,getContext:bank.context,
      manualAuthorization:descriptor.access?.manualAuthorization??[],queryControls:descriptor.queryControls??[],
      canObserve:id=>diagnostic.can(key,"observation",id),
      onError:e=>{notice.textContent=e.message??String(e);},
-     mountTechnical:targets.length?args=>mountDiagnosticTechnical({...args,assembly,targets,commandId,getContext:bank.context,applicationsFor,identityFor,detailFor:id=>parc.detail(id),mountIdentityLogin,
+     mountTechnical:targets.length?args=>mountDiagnosticTechnical({...args,assembly,targets,commandId,getContext:bank.context,applicationsFor:diagnosticApplicationsFor,identityFor,detailFor:id=>parc.detail(id),mountIdentityLogin,
       can:(id,command)=>{
        const t=targets.find(x=>x.assetId===id);
        return !!t&&diagnostic.can(key,"access",id)&&canOperate(actorId)&&(!command||permits(command.type,command.targetId)&&(!Array.isArray(t.allowedCommands)||t.allowedCommands.includes(command.type)));

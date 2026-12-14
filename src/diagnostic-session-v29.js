@@ -123,7 +123,12 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
     if(d.choices.some(c=>c.id==="back-group"))diag.choose("back-group");
     diag.choose("group:"+group);
     slot={id:evidence.id,kind:evidence.kind,result:evidence.result};
-    try{await diag.choose("check:"+evidence.id);return diag.getCompleted().includes(evidence.id);}finally{slot=null;}
+    try{
+     const before=diag.getHistory().length;
+     await diag.choose("check:"+evidence.id);
+     const last=diag.getHistory().at(-1);
+     return diag.getHistory().length===before+1&&last?.id===evidence.id&&last.executed===true;
+    }finally{slot=null;}
    }
    return false;
   }).catch(e=>{onError(e);return false;}).finally(()=>{pending--;publish();});

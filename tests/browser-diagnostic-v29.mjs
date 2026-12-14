@@ -26,7 +26,7 @@ try{
    await page.getByRole("button",{name:"Puis-je prendre la main ?",exact:true}).click();
    await page.waitForFunction(()=>window.diagnosticRecette.remote().find(x=>x.name==="PC01").authorized);
    const frame=pc.frameLocator('iframe[title="TeamViewer"]');
-   await frame.locator("#partner").fill("000");await frame.locator(".connect").click();assert.equal(await frame.locator("#remote-password").isVisible(),false);
+   await frame.locator("#partner").fill("000");await frame.locator(".connect").click();assert.equal(await frame.locator(".remote-password").isVisible(),false);
    await frame.locator("#partner").fill("847216390");await frame.locator(".connect").click();await frame.locator("#remote-pass").fill("000");await frame.locator("#remote-confirm").click();
    assert.equal((await remote("PC01")).state,"closed");
    await frame.locator("#remote-pass").fill("683512");await frame.locator("#remote-confirm").click();

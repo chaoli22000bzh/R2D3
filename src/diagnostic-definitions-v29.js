@@ -75,10 +75,15 @@ function validateAccess(access,messages){
   if(t.modes.includes("rds"))assert(Array.isArray(t.rdsGroupIds)&&t.rdsGroupIds.length&&t.rdsGroupIds.every(str),"groupes RDS requis.");
   if(t.modes.some(m=>m!=="local"))assert(str(access.source?.assetId)&&str(access.source?.portId)&&str(t.portId)&&access.source.assetId!==t.assetId,"interfaces distantes requises.");
  }
+ for(const t of access.targets){
+  assert(!own(t,"allowedCommands")||Array.isArray(t.allowedCommands)&&t.allowedCommands.every(str),"commandes autorisées invalides.");
+  for(const name of ["allowPhysical","allowRestart","allowUserIntervention"])assert(!own(t,name)||typeof t[name]==="boolean","politique d'accès invalide.");
+ }
  const tv=id=>access.targets.some(t=>t.assetId===id&&t.modes.includes("teamviewer"));
  assert(!own(access,"manualAuthorization")||Array.isArray(access.manualAuthorization)&&access.manualAuthorization.every(tv),"autorisation manuelle invalide.");
  assert(!own(access,"authorizations")||Array.isArray(access.authorizations)&&access.authorizations.every(a=>obj(a)&&messages.has(a.messageId)&&tv(a.assetId)&&typeof a.allowed==="boolean"&&(!own(a,"when")||obj(a.when)&&safeKey(a.when.fact)&&scalar(a.when.equals))),"autorisation conversationnelle invalide.");
  assert(new Set((access.authorizations??[]).map(a=>a.messageId)).size===(access.authorizations??[]).length,"autorisation ambiguë.");
+ assert(!(access.manualAuthorization??[]).some(id=>(access.authorizations??[]).some(a=>a.assetId===id)),"autorisation conversationnelle et manuelle incompatibles.");
  return ids;
 }
 export function normalizeDiagnosticDefinitions(raw){
@@ -94,6 +99,7 @@ export function normalizeDiagnosticDefinitions(raw){
    assert(Array.isArray(d.technicalTargets),"équipements techniques invalides.");
    for(const t of d.technicalTargets){
     assert(obj(t)&&str(t.assetId)&&!assets.has(t.assetId)&&["network","admin","services","cabling","computer"].includes(t.view),"équipement technique invalide.");
+    assert(!own(t,"allowedCommands")||Array.isArray(t.allowedCommands)&&t.allowedCommands.every(str),"commandes techniques invalides.");
     assets.add(t.assetId);
    }
   }
@@ -118,7 +124,7 @@ export function normalizeDiagnosticDefinitions(raw){
    if(d.diagnostic)assert(e.kind==="verification"?checks.has(e.id):actions.has(e.id),"preuve sans contrôle ou intervention.");
    if(e.source==="windows.command")assert(str(e.match.command)&&e.kind==="verification","commande de contrôle invalide.");
    if(e.source==="dispatch")assert(str(e.match.type),"mutation de preuve invalide.");
-   if(e.source==="query"){assert(e.kind==="verification","consultation d'intervention interdite.");validateQuery(e.match);}
+   if(e.source==="query"){assert(e.kind==="verification","consultation d'intervention interdite.");validateQuery(e.match);assert((e.match.sourceId??e.match.targetId)===e.assetId,"origine du contrôle incompatible.");}
    const mk=JSON.stringify([e.source,e.assetId,e.match]);assert(!matchKeys.has(mk),"preuve ambiguë.");matchKeys.add(mk);
    if(e.pass!==undefined)validatePredicate(e.pass);
    if(e.observationPath!==undefined)assert(validPath(e.observationPath),"observation invalide.");
