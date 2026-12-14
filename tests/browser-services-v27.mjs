@@ -48,8 +48,9 @@ try {
   await link("PC01").waitFor();
   await restore(Buffer.from(JSON.stringify(state)));
   await link("PC-ACCUEIL").click();
-  await page.getByText("Utilisateurs : Léa Roux", { exact: true }).waitFor();
-  await page.getByText("Bureau Windows", { exact: true }).click();
+  await page.getByText("Utilisateurs du parc : Léa Roux", { exact: true }).waitFor();
+  await page.locator(".r2-detail-header").getByRole("button",{name:"Administration",exact:true}).click();
+  await page.locator('.r2-admin-window:visible [data-computer-admin="desktop"]').click();
   await page.getByLabel("Session active").selectOption(sessionId);
   await page.getByText("En service · lea", { exact: true }).waitFor();
   await button(">_ Invite de commandes").dblclick();
@@ -69,6 +70,7 @@ try {
   }
   await input.press("ArrowUp");
   assert.equal(await input.inputValue(), "arp -a");
+  await page.locator(".r2-admin-window:visible").getByRole("button",{name:"Fermer l’administration"}).click();
   await nav("Cloud").click();
   assert.equal(await page.locator("[name=cloud-pc]").inputValue(), h.pc.id);
   await page.locator("[name=cloud-url]").fill(url);

@@ -434,6 +434,9 @@ test("V27-C10 : deux Box successives, y compris depuis le profil natif local",()
  const a=applied(parc.createFromProfile("library:profile:builtin:box",{info:{name:"BOX01"}})).asset;
  const local=f.h.query({type:"profile.list"}).profiles.find(p=>p.id===a.profileId);
  assert.equal(modelNeedsConformity(local),false);
+ const choices=parc.creationProfiles().filter(p=>networkFamily(p)==="box"||p.id===local.id||p.id==="library:profile:builtin:box");
+ assert.equal(choices.length,1,JSON.stringify(choices));
+ assert.equal(choices[0].name,"Box Internet");
  const b=applied(parc.createFromProfile(local.id,{info:{name:"BOX02"}})).asset;
  assert.equal(a.profileId,b.profileId);assert.notEqual(a.id,b.id);
  assert.equal(a.boxConfig.internalCableIds.length,2);assert.equal(b.boxConfig.internalCableIds.length,2);

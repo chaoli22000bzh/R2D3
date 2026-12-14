@@ -127,11 +127,20 @@ try {
     }
     if (type) {
       assert.equal(await page.locator("summary").filter({ hasText: "Composants" }).count(), 1, id);
-      assert.equal(
-        await page.getByText("Bureau Windows", { exact: true }).count(),
-        ["M11", "M12"].includes(id) ? 0 : 1,
-        id,
-      );
+      assert.equal(await page.locator("summary").filter({hasText:"Bureau Windows"}).count(),0,id);
+      await page.locator(".r2-detail-header").getByRole("button",{name:"Administration",exact:true}).click();
+      const computerDialog=page.locator(".r2-admin-window:visible");
+      await computerDialog.locator('[data-computer-admin="desktop"]').click();
+      if(["M11","M12"].includes(id)){
+        await computerDialog.getByText(id==="M11"?"Android · Smartphone":"Android · Tablette",{exact:true}).waitFor();
+        assert.equal(await computerDialog.locator(".c2win-desktop").count(),0);
+      }else{
+        await computerDialog.locator(".c2win-desktop").waitFor();
+        assert.ok((await computerDialog.innerText()).includes(id==="M09"?"Windows Server":"Windows 11"),id);
+      }
+      await computerDialog.locator('[data-computer-admin="network"]').click();
+      await computerDialog.locator('[data-computer-admin-panel="network"]:visible').waitFor();
+      await computerDialog.getByRole("button",{name:"Fermer l’administration"}).click();
     }
     await nav("Parc");
   }

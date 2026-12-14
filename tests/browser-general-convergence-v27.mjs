@@ -18,6 +18,7 @@ try{
   await page.getByRole("link",{name:"PC01",exact:true}).waitFor();
   assert.equal(await page.locator("html").getAttribute("data-ctp-theme"),colorScheme==="dark"?"dark":"pure");
   for(const name of ["Bibliothèque de profils","Écrans","Caméras IP","Imprimantes","Ordinateurs","Architecture","Utilisateurs","Tickets","Techniciens","Câblage","Services réseau","Stockage","Messagerie","Cloud","Sauvegardes"])await nav(name);
+  assert.equal(await page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Smartphones",exact:true}).count(),0);
   const download=page.waitForEvent("download");
   await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();
   const data=await readFile(await (await download).path());
