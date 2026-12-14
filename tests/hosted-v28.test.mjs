@@ -94,6 +94,39 @@ test("Redémarrages simultanés : vrais clients, délai de trois secondes, repri
  assert.deepEqual(current(),lease);
 });
 
+test("DHCP et DNS sur un même serveur : échéances indépendantes après restauration",t=>{
+ t.mock.timers.enable({apis:["Date","setTimeout"],now:100000});
+ const {bank,context,query,send,dispatch}=agency();
+ context.actorId="user-7";
+ const assets=query("asset.list").assets;
+ const host=assets.find(a=>a.dhcpServerConfig);
+ const dns=assets.find(a=>a.dnsServerConfig);
+ const current=()=>query("asset.get",host).asset;
+ send("network.hosted",host,{service:"dns",action:"install"});
+ send("network.dns.configure",host,{configuration:{...dns.dnsServerConfig,assetId:host.id}});
+ const before=current();
+ send("network.hosted",host,{service:"dhcp",action:"restart"});
+ t.mock.timers.tick(1000);
+ assert.deepEqual(current().dnsServerConfig,before.dnsServerConfig);
+ send("network.hosted",host,{service:"dns",action:"restart"});
+ const saved=bank.exportState();
+ t.mock.timers.tick(500);
+ bank.restore(saved);
+ for(const service of ["dhcp","dns"]){
+  const configuration=before[service+"ServerConfig"];
+  assert.equal(dispatch("network."+service+".configure",host,{configuration}).status,"rejected");
+ }
+ t.mock.timers.tick(1499);
+ assert.equal(current().dhcpServerConfig.enabled,false);
+ t.mock.timers.tick(1);
+ assert.deepEqual(current().dhcpServerConfig,before.dhcpServerConfig);
+ t.mock.timers.tick(999);
+ assert.equal(current().dnsServerConfig.enabled,false);
+ t.mock.timers.tick(1);
+ assert.deepEqual(current().dnsServerConfig,before.dnsServerConfig);
+ assert.deepEqual(current().dhcpServerConfig,before.dhcpServerConfig);
+});
+
 test("Serveur NAS sur fibre : dernier port protégé, box exclue, réinstallation vierge",async()=>{
  const {createAssetRegistry,installDesktopProfile}=await import("../src/asset-profiles.js");
  const r=createAssetRegistry();
