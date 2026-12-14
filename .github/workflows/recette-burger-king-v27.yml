@@ -1,10 +1,5 @@
 name: Recette Burger King V27 (parcs acceptés)
 on:
-  push:
-    branches: ['recette/v27-burgerking-migration']
-    paths:
-      - 'recette-burger-king-v27/**'
-      - '.github/workflows/recette-burger-king-v27.yml'
   workflow_dispatch:
 permissions:
   contents: read
