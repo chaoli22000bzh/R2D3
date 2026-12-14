@@ -1,8 +1,10 @@
 /* Adaptation du navigateur Windows historique : même chrome, aucune requête
  * Internet réelle. L'hôte assemblé atteste uniquement l'accessibilité du service. */
 export function navigateAssemblyWeb({assembly,assetId,portId,address}){
+ const input=String(address).trim();
+ if(/^[a-z][a-z0-9+.-]*:\/\//i.test(input)&&!/^https?:\/\//i.test(input))return {success:false,reason:"Protocole HTTP ou HTTPS attendu."};
  let url;
- try{url=new URL(/^https?:\/\//i.test(String(address).trim())?String(address).trim():"http://"+String(address).trim());}
+ try{url=new URL(/^https?:\/\//i.test(input)?input:"http://"+input);}
  catch{return {success:false,reason:"Adresse Web invalide."};}
  if(!["http:","https:"].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname.includes(":"))
   return {success:false,reason:"Adresse HTTP ou HTTPS IPv4 attendue."};

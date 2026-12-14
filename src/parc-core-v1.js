@@ -82,7 +82,7 @@ export function createParc({assembly,users,can=()=>false,commandId=()=>globalThi
  }
  function detail(id){
  const a=query("asset.get",{targetId:id}).asset;if(!a)return null;
- return {asset:a,profile:profiles().find(p=>p.id===a.profileId),places:places(),warrantyTypes:warrantyTypes(),warrantyEnd:a.purchaseDate!=null&&a.warrantyMonths!=null?warrantyEndDate(a.purchaseDate,a.warrantyMonths):null,users:users?.listForAsset(id)??[],interfaces:query("network.interfaces",{targetId:id})?.interfaces??[],cables:query("cable.list").cables.filter(c=>c.ends.some(e=>a.ports.some(p=>p.id===e?.portId)))};
+ return {asset:a,profile:profiles().find(p=>p.id===a.profileId),places:places(),warrantyTypes:warrantyTypes(),warrantyEnd:a.purchaseDate!=null&&a.warrantyMonths!=null?warrantyEndDate(a.purchaseDate,a.warrantyMonths):null,users:users?.listForAsset(id)??[],interfaces:(query("network.interfaces",{targetId:id})?.interfaces??[]).filter(p=>!a.boxConfig?.internalPortIds?.includes(p.id)),cables:query("cable.list").cables.filter(c=>!c.internalBoxId&&c.ends.some(e=>a.ports.some(p=>p.id===e?.portId&&!a.boxConfig?.internalPortIds?.includes(p.id))))};
  }
  return {rows,detail,profiles,places,warrantyTypes,query,can,subscribe:fn=>assembly.subscribe(fn),
  create:(profileId,name)=>send("asset.create","registry",{profileId,info:{name}}),

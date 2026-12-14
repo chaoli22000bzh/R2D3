@@ -59,8 +59,9 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
   body.replaceChildren(...(fixedAssetId?[]:[label("Équipement",assetsSelect)]));
   if(!assetId)return;
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
-  const physical=assets.find(a=>a.id===assetId).ports;
-  const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces;
+  const current=assets.find(a=>a.id===assetId),internal=new Set(current.boxConfig?.internalPortIds??[]);
+  const physical=current.ports.filter(p=>!internal.has(p.id));
+  const ports=(assembly.query({type:"network.interfaces",targetId:assetId}).interfaces??[]).filter(p=>!internal.has(p.id));
   for(const p of physical.filter(p=>p.type==="cellular"&&!ports.some(q=>q.id===p.id)))ports.push(p);
   if(!ports.some(p=>p.id===portId))portId=fixedAssetId&&!selectedOnly&&ports.length===1?ports[0].id:"";
   const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":p.type==="cellular"?"Mobile":"Ethernet")+")"])],portId);

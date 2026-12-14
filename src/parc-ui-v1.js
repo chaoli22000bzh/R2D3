@@ -210,7 +210,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   place.parentElement.classList.add("r2-place-wide");identity.append(g);
   if(parc.can("asset.update",id))group("Identification",common.map(x=>x[2]),()=>Object.fromEntries(common.map(([k,,c])=>[k,c.type==="checkbox"?c.checked:c.value])),(v,old)=>parc.update(id,Object.fromEntries(Object.entries(v).filter(([k,x])=>x!==old[k]))));
   if(!place.disabled)group("Lieu",[place],()=>place.value,v=>parc.move(id,v||null));
-  const associated=el("p","Utilisateurs : "+(d.users.map(personName).join(", ")||"Non renseigné"));associated.className="parc-muted";identity.append(associated);
+  const associated=el("p","Utilisateurs du parc : "+(d.users.map(personName).join(", ")||"Aucun utilisateur associé"));associated.className="parc-muted";identity.append(associated);const associationHelp=el("p","Association facultative à des personnes du parc, distincte des comptes Identity Access. Un matériel partagé ou d’infrastructure peut rester sans utilisateur.");associationHelp.className="parc-muted";identity.append(associationHelp);
   if(users?.open&&d.users.length){
    const links=el("div");links.className="parc-actions";
    for(const user of d.users)links.append(button(personName(user),()=>users.open(user.id)));
