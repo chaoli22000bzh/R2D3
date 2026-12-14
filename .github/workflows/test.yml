@@ -387,14 +387,24 @@ jobs:
         run: node --test tests/conformite-v28-independent.test.mjs
 
   product-entry:
-    name: Produit autonome / V06 / import JSON direct
+    name: Produit autonome / V06 V09 / imports historiques
     needs: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: _recette_v28
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4ad454fb256a5aeddbf0bc65217732f4ebdb4fa2
+          path: _reference_v28
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -415,7 +425,13 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/bk-accepted"
           printf '%s\n' '10951942bf3d322829232dc99be893f76ad4e678c53bf881be2c1d2266b27a77  R2-10-BurgerKing-Avant.json' 'f705d481096fce61f2576818ae2844e37121550e289aaf1d1ebeca01edfb007b  R2-10-BurgerKing-Apres.json' | sha256sum --check
-      - name: Export vide, import direct des deux parcs et deux cycles de sauvegarde
+      - name: Générer les exports des bancs historiques figés
+        run: |
+          set -eu
+          cp _recette_v28/tests/recette-v28/generate-legacy.mjs _reference_v28/tests/generate-legacy-v28.mjs
+          node --check _reference_v28/tests/generate-legacy-v28.mjs
+          node _reference_v28/tests/generate-legacy-v28.mjs "$RUNNER_TEMP/legacy-v28"
+      - name: Export vide, imports BK et historiques, cycles de sauvegarde
         env:
           PRODUCT_PATH: ${{ inputs.product_path }}
         run: |
@@ -426,7 +442,14 @@ jobs:
           import {chromium} from "playwright";
           const browser=await chromium.launch();
           const sourceDir=join(process.env.RUNNER_TEMP,"bk-accepted");
-          const reg=s=>(s.assembly??s).modules.registry;
+          const functional=raw=>{
+            if(raw?.format==="r2d3-functional-state")return raw;
+            const matches=Object.values(raw??{}).filter(x=>x?.format==="r2d3-functional-state");
+            assert.equal(matches.length,1,"État fonctionnel natif unique dans l'enveloppe autonome");
+            return matches[0];
+          };
+          const native=raw=>raw?.format==="r2d3-assembly-state"?raw:functional(raw).assembly;
+          const reg=raw=>native(raw).modules.registry;
           const assets=s=>reg(s).assets.map(a=>[a.id,a.name]).sort((a,b)=>a[0].localeCompare(b[0]));
           try {
             for (const colorScheme of ["light","dark"]) for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
@@ -451,7 +474,7 @@ jobs:
               };
               for(const suffix of ["","?parc=burger-king"]){
                 assert.equal((await page.goto(base+suffix)).status(),200);
-                const state=await save();
+                const state=functional(await save());
                 assert.equal(state.format,"r2d3-functional-state");
                 assert.deepEqual(reg(state).assets,[],"Matériels préchargés");
                 assert.deepEqual(state.users.users,[],"Utilisateurs préchargés");
@@ -475,6 +498,19 @@ jobs:
                 assert.deepEqual(await save(),actual,"Réexport après cycle V28");
                 console.log("PASS import produit",which,colorScheme,viewport.width);
               }
+              for(const name of ["general-v27","convergence-v26","parc-v26","remote-v27"]){
+                const bytes=await readFile(join(process.env.RUNNER_TEMP,"legacy-v28",name+".json"));
+                const reference=JSON.parse(bytes),expectedName=reg(reference).assets[0].name;
+                await restore(name+".json",bytes,expectedName);
+                const actual=await save();
+                assert.deepEqual(assets(actual),assets(reference),"Actifs historiques conservés "+name);
+                const ports=s=>reg(s).assets.flatMap(a=>a.ports.map(p=>[a.id,p.id,p.name,p.type])).sort((a,b)=>a[1].localeCompare(b[1]));
+                assert.deepEqual(ports(actual),ports(reference),"Interfaces historiques conservées "+name);
+                assert.deepEqual(reg(actual).cables.map(c=>[c.id,c.ends]).sort(),reg(reference).cables.map(c=>[c.id,c.ends]).sort(),"Câbles historiques conservés "+name);
+                await restore("cycle-legacy.json",Buffer.from(JSON.stringify(actual)),expectedName);
+                assert.deepEqual(await save(),actual,"Réexport après cycle historique "+name);
+                console.log("PASS import historique",name,colorScheme,viewport.width);
+              }
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Débordement global");
               assert.deepEqual(errors,[]);
               await page.close();
@@ -482,3 +518,48 @@ jobs:
             }
           } finally {await browser.close();}
           JS
+
+  product-conformite:
+    name: Produit autonome / C04 V08 V09
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Installer Chromium et vérifier le candidat
+        working-directory: candidate
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "${{ inputs.candidate_sha }}"
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+          test ! -e tests/recette-v28-product-independent.mjs
+          cp ../suite/tests/recette-v28/product-autonomous.mjs tests/recette-v28-product-independent.mjs
+          node --check tests/recette-v28-product-independent.mjs
+          python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/product-conformite-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:3000/${{ inputs.product_path }}" > /dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Exécuter les témoins indépendants C04 V08 V09
+        working-directory: candidate
+        env:
+          PRODUCT_URL: http://127.0.0.1:3000/${{ inputs.product_path }}
+          PRODUCT_EVIDENCE: ${{ runner.temp }}/product-v28
+        run: node tests/recette-v28-product-independent.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-produit-C04-V08-V09
+          path: ${{ runner.temp }}/product-v28
+          if-no-files-found: warn
