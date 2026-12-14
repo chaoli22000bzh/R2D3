@@ -213,7 +213,11 @@ function drawings(panel){
    for(const port of assembly.query({type:"network.interfaces",targetId:selectedId}).interfaces??[]){
     if(port.type!=="wifi")continue;
     const r=planRadioRoaming({registry,state,assetId:selectedId,portId:port.id});
-    if(r.bssid)diagnostic.append(text("p","Borne associée : "+r.apName+" · BSSID : "+r.bssid+" · "+r.rssi+" dBm"));
+    const actual=assembly.query({type:"network.wifi.association",targetId:selectedId,portId:port.id});
+    const candidate=r.candidates?.find(c=>actual.success&&c.apId===actual.apId&&c.ssidId===actual.ssidId);
+    if(candidate)diagnostic.append(text("p","Borne associée : "+candidate.apName+" · BSSID : "+candidate.bssid+" · "+candidate.rssi+" dBm"));
+    else if(actual.success)diagnostic.append(text("p","Borne associée : "+(byId.get(actual.apId)?.name??actual.apId)+" · Signal non évalué"));
+    else diagnostic.append(text("p","Wi-Fi non associé."));
    }
   }
  }
