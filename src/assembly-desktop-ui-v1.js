@@ -7,7 +7,7 @@ import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
-export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false,fixedSessionId=null}){
+export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false,fixedSessionId=null,environment=null}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
  const networkApp={id:"network-command",label:"Invite de commandes",icon:"command",mount:mountAssemblyWindowsNetwork};
@@ -46,7 +46,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   if(next===signature)return;
   signature=next;desktop?.destroy();desktop=null;
   if(!a||a.status!=="En service"||a.poweredOn===false||(fixedSessionId&&!session)){surface.textContent=!a?"Poste indisponible.":a.poweredOn===false?"Équipement éteint.":fixedSessionId&&!session?"Session indisponible.":a.name+" : "+a.status;return;}
-  desktop=new window.C2Windows11(surface,{computer:a.name,apps:apps.map(({id,label,icon})=>({id,label,icon})),host:{modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
+  desktop=new window.C2Windows11(surface,{computer:a.name,apps:apps.map(({id,label,icon})=>({id,label,icon})),host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled&&!fixedSessionId)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
  const unsubscribe=assembly.subscribe(refresh);refresh();

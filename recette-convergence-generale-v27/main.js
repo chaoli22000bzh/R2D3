@@ -21,7 +21,8 @@ import {mountAssemblyCabling} from "../src/assembly-cabling-ui-v1.js";
 import {mountArchirCore} from "../src/archir-ui-v1.js?v=1.0.15";
 import {mountAssemblyAdmin} from "../src/assembly-network-admin-ui-v1.js";
 import {mountAssemblyNetwork} from "../src/assembly-network-ui-v1.js";
-import {mountAssemblyDesktop} from "../src/assembly-desktop-ui-v1.js";
+import {mountComputerAdmin} from "../src/assembly-computer-admin-v27.js";
+import {computerEnvironment} from "../src/parc-core-v1.js";
 import {mountGeneralRemoteAccess} from "../src/general-remote-access-ui-v27.js";
 import {mountAssemblyOutlook} from "../src/assembly-outlook-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "../src/assembly-identity-admin-ui-v1.js";
@@ -260,10 +261,17 @@ async function start(mode="reference",raw){
     open:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;}
    },
    administration:{
-    available:({asset:a})=>!!(scenario.storage&&permits("services.configure",a.id)&&a.values?.type_ordinateur==="Serveur"||a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera||a.dnsServerConfig||a.dhcpServerConfig),
+    key:detail=>computerEnvironment(detail.asset,detail.profile),
+    available:detail=>{const a=detail.asset,environment=computerEnvironment(a,detail.profile);return !!(environment&&([primaryActorId,administratorId].includes(actorId)||environment==="windows-server"&&scenario.storage&&permits("services.configure",a.id))||a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera||a.dnsServerConfig||a.dhcpServerConfig);},
     mount:({root,id,detail})=>{
-     if(scenario.storage&&permits("services.configure",id)&&(detail.asset.values?.type_ordinateur==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(detail.profile?.name)))
-      return mountApplicationServiceAdmin({...options(root),bank,assetId:id,canConfigure:()=>permits("services.configure",id)});
+     const environment=computerEnvironment(detail.asset,detail.profile),canDesktop=[primaryActorId,administratorId].includes(actorId);
+     if(environment&&(canDesktop||environment==="windows-server"&&scenario.storage&&permits("services.configure",id))){
+      const identityEnabled=!!bank.serviceDefinitions().identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
+      const mountRoles=environment!=="windows-server"?null:scenario.storage&&permits("services.configure",id)?
+       surface=>mountApplicationServiceAdmin({...options(surface),bank,assetId:id,canConfigure:()=>permits("services.configure",id)}):
+       detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig?surface=>mountAssemblyStandaloneServices({...options(surface),assetId:id}):null;
+      return mountComputerAdmin({...options(root),assetId:id,detail,canDesktop,identityEnabled,applications:applicationsFor(id),mountRoles});
+     }
      if(detail.asset.netCamera)return mountAssemblyNetCam({...options(root),assetId:id});
      if(!detail.asset.routerConfig&&!detail.asset.vlanConfig&&(detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig))return mountAssemblyStandaloneServices({...options(root),assetId:id});
      const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;
@@ -272,8 +280,10 @@ async function start(mode="reference",raw){
    technical:{mount:({root,id,detail})=>{
     const details=element("details"), panel=element("div");
     details.append(element("summary","Interfaces réseau"),panel);
-    root.append(details,button("Câblage",()=>view.select("Câblage")));
-    let handle,desktop,components,storage,volumes,disposed=false;
+    const isComputer=!!computerEnvironment(detail.asset,detail.profile);
+    if(!isComputer)root.append(details);
+    root.append(button("Câblage",()=>view.select("Câblage")));
+    let handle,components,storage,volumes,disposed=false;
     const network=()=>handle??(handle=mountAssemblyNetwork({...options(panel),fixedAssetId:id}));
     details.ontoggle=()=>{if(!disposed&&details.open)network();};
     if(detail.profile?.name==="Ordinateur"||detail.profile?.netcamProfile||detail.asset.netCamera||detail.profile?.name==="Photocopieur multifonction laser couleur"||detail.asset.scanner){
@@ -290,22 +300,7 @@ async function start(mode="reference",raw){
      section.append(element("summary","Stockage USB"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!storage){storage=mountAssemblyStorage({...options(surface),fixedAssetId:id});}};
     }
-    const computerTypes=["PC fixe","PC portable","Tout-en-un","Serveur"];
-    if([primaryActorId,administratorId].includes(actorId)&&computerTypes.includes(detail.asset.values?.type_ordinateur)){
-     const section=element("details"),surface=element("div");
-     section.append(element("summary","Bureau Windows"),surface);
-     root.append(section);
-     section.ontoggle=()=>{
-      if(disposed)return;
-      if(section.open&&!desktop){
-       const definitions=bank.serviceDefinitions();
-       const identityEnabled=!!definitions.identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));
-       const applications=applicationsFor(id);
-       desktop=mountAssemblyDesktop({...options(surface),assetId:id,identityEnabled,remote:false,applications});
-      }else if(!section.open&&desktop){desktop.destroy();desktop=null;}
-     };
-    }
-    return {selectPort(portId){details.open=true;return network().selectPort(portId);},destroy(){disposed=true;desktop?.destroy();handle?.destroy();components?.destroy();storage?.destroy();volumes?.destroy();root.replaceChildren();}};
+    return {selectPort(portId){if(!details.isConnected)return false;details.open=true;return network().selectPort(portId);},destroy(){disposed=true;handle?.destroy();components?.destroy();storage?.destroy();volumes?.destroy();root.replaceChildren();}};
    }}
   });
  }

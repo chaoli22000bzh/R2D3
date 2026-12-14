@@ -18,7 +18,7 @@ class C2Windows11{
   this.root.classList.add('c2win');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   this.root.innerHTML=`
-  <div class="c2win-remote"><b>${this.host?esc(this.host.modeLabel||"POSTE DE TRAVAIL"):"PRISE EN MAIN À DISTANCE"}</b><strong>${esc(this.scenario.computer||"PC-DISTANT")} · Windows 11</strong><span>${this.host?esc(this.host.status||""):"● Connecté"}</span></div>
+  <div class="c2win-remote"><b>${this.host?esc(this.host.modeLabel||"POSTE DE TRAVAIL"):"PRISE EN MAIN À DISTANCE"}</b><strong>${esc(this.scenario.computer||"PC-DISTANT")} · ${this.host?esc(this.host.osLabel||"Windows 11"):"Windows 11"}</strong><span>${this.host?esc(this.host.status||""):"● Connecté"}</span></div>
   <div class="c2win-desktop">
    <div class="c2win-icons">
     <button data-c2="explorer"><i class="c2ico folder"></i><span>Documents</span></button>
