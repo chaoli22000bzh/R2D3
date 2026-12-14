@@ -43,7 +43,16 @@ async function dhcp(u,on){
 }
 const cams=[["CAM01","LAN1","ethernet-rj45"],["CAM02","WIFI1","wifi"]];
 async function renew(u,n,iface,release){
- if(release){await u.open(n);const d=await u.expand("Interfaces réseau");await chooseLabel(d,"network-port",iface+" ("+(iface==="LAN1"?"Ethernet":"Wi-Fi")+")");await button(d,"Libérer le bail").click();}
+ if(release){
+  const before=reg(await u.snapshot());const a=asset(before,n),p=a.ports.find(p=>p.name===iface);assert.ok(p,"Port à libérer "+iface);
+  const oldIp=a.interfaceIpv4[p.id];lease(oldIp);
+  await u.open(n);const d=await u.expand("Interfaces réseau");await d.getByRole("heading",{name:"Interfaces réseau",exact:true}).waitFor();
+  await chooseLabel(d,"network-port",iface+" ("+(iface==="LAN1"?"Ethernet":"Wi-Fi")+")");
+  const summary=d.locator('[data-interface-summary='+JSON.stringify(p.id)+']');await visibleOne(summary,"Interface du matériel : "+iface);assert.ok((await summary.innerText()).startsWith(iface+" : "));
+  await button(d,"Libérer le bail").click();await d.locator('[role="status"][data-success="true"]').waitFor();
+  const after=reg(await u.snapshot());const released=asset(after,n).interfaceIpv4[p.id];
+  assert.notEqual(released?.address,oldIp.address,"Le bail initial du bon port a été libéré");
+ }
  const d=await u.admin(n);await button(d,"Réseau").click();
  await button(d,new RegExp("^"+iface+"(?:\\s|$)")).click();
  await button(d,"Renouveler DHCP").click();
