@@ -53,19 +53,28 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
  }
  function render(){
   const assets=[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
+  if(fixedAssetId)assetId=fixedAssetId;
   if(!assets.some(a=>a.id===assetId))assetId="";
   const assetsSelect=select("network-asset",[["","Choisir un équipement"],...assets.map(a=>[a.id,a.name])],assetId);
   assetsSelect.onchange=()=>{assetId=assetsSelect.value;portId="";vpnRouterId="";render();};
   body.replaceChildren(...(fixedAssetId?[]:[label("Équipement",assetsSelect)]));
-  if(!assetId)return;
+  if(!assetId){
+   if(fixedAssetId)body.append(el("p","Équipement indisponible."));
+   return;
+  }
   for(const item of assembly.query({type:"network.notifications",targetId:assetId}).notifications??[]){const alert=el("p",item.message);alert.setAttribute("role","alert");body.append(alert);}
   const current=assets.find(a=>a.id===assetId),internal=new Set(current.boxConfig?.internalPortIds??[]);
   const physical=current.ports.filter(p=>!internal.has(p.id));
   const ports=(assembly.query({type:"network.interfaces",targetId:assetId}).interfaces??[]).filter(p=>!internal.has(p.id));
   for(const p of physical.filter(p=>p.type==="cellular"&&!ports.some(q=>q.id===p.id)))ports.push(p);
   if(!ports.some(p=>p.id===portId))portId=fixedAssetId&&!selectedOnly&&ports.length===1?ports[0].id:"";
+  if(fixedAssetId&&!selectedOnly&&!ports.length)body.append(el("p","Aucune interface configurable."));
   const portSelect=select("network-port",[["","Choisir une interface"],...ports.map(p=>[p.id,p.name+" ("+(p.type==="wifi"?"Wi-Fi":p.type==="ethernet-fibre"?"Ethernet fibre":p.type==="cellular"?"Mobile":"Ethernet")+")"])],portId);
-  portSelect.onchange=()=>{portId=portSelect.value;render();};if(!selectedOnly)body.append(label("Interface",portSelect));
+  portSelect.onchange=()=>{portId=portSelect.value;render();};
+  if(!selectedOnly){
+   if(fixedAssetId&&ports.length===1)body.append(el("p","Interface : "+ports[0].name));
+   else if(!fixedAssetId||ports.length)body.append(label("Interface",portSelect));
+  }
   const mapping=new Map(assembly.query({type:"network.projection"}).mapping.map(m=>[m.portId,m]));
   const configured=new Map(ports.map(p=>[p.id,p]));
   for(const p of (selectedOnly?[]:physical.filter(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)))){
