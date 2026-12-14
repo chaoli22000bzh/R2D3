@@ -70,7 +70,7 @@ export function verifyMigration(raw,before){
   const pc=asset(raw,name("PC",s)),ip=pc.interfaceIpv4[port(pc,"LAN1")];
   assert.match(ip.address,new RegExp("^192\\.168\\."+s.n+"\\.(1\\d\\d)$"));
   assert.equal(ip.gateway,lan(s,1));assert.deepEqual(ip.dns,[dns]);
-  if(s.n!==30){const helper=rt.ipHelperConfig.helpers[port(rt,"GE02")];assert.equal(helper.serverAddress,"192.168.30.1");assert.equal(helper.enabled,true);}
+  if(s.n!==30){const helper=rt.ipHelperConfig.helpers["interface:"+port(rt,"GE02")];assert.equal(helper.serverAddress,"192.168.30.1");assert.equal(helper.enabled,true);}
  }
  assert.equal(new Set(sites.map(s=>asset(raw,name("RTR",s)).profileId)).size,1,"Un seul profil routeur");
  const central=asset(raw,"BK-RTR-Republique");
