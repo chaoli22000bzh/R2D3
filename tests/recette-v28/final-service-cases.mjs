@@ -239,6 +239,7 @@ export async function cloud(u){
  const stopped=await u.save();assert.deepEqual(stopped.assembly.modules.cloud[asset(stopped,server).id].accounts,before.accounts);
  await webRole(u,server,"https",true);await cloudLogin(u,true);
  await service(u,server,"cloud.service.set",{enabled:false});await cloudLogin(u,false);await pair(u,true,false);
+ await webRole(u,server,"https",true);await pair(u,true,true);await cloudLogin(u,false);
  await service(u,server,"cloud.service.set",{enabled:true});await cloudLogin(u,true);await pair(u,true,true);
  const final=await u.save();assert.deepEqual(final.assembly.modules.cloud[asset(final,server).id].accounts,before.accounts);
  await u.openFile(final,client);assert.deepEqual(await u.save(),final);await cloudLogin(u,true);
