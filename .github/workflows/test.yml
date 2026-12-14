@@ -5,13 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       campaign_scope:
-        description: Périmètre de recette (ciblée = les deux lots rouges du 49282173361)
+        description: Périmètre (ciblee = deux rouges sur ancien SHA ; finale = corrections REC-10 et C04-S ; globale = tous les lots)
         required: true
         type: choice
         options:
           - ciblee
+          - finale
           - globale
-        default: ciblee
+        default: finale
       candidate_sha:
         description: SHA complet et figé de feat/v28-convergence-generale
         required: true
@@ -64,7 +65,13 @@ jobs:
           test "$GITHUB_REF" = refs/heads/recette/v28-globale
           test "$APPROVED" = true
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$CAMPAIGN_SCOPE" == ciblee || "$CAMPAIGN_SCOPE" == globale ]]
+          [[ "$CAMPAIGN_SCOPE" == ciblee || "$CAMPAIGN_SCOPE" == finale || "$CAMPAIGN_SCOPE" == globale ]]
+          if [[ "$CAMPAIGN_SCOPE" == finale ]]; then
+            test "$CANDIDATE_SHA" != 88923125b4cd63a8d5de81393fef8fedacc940ce
+            test "$GENERAL_BANK" = recette-convergence-generale-v27/
+            test "$BK_BANK" = recette-convergence-generale-v27/
+            test "$PRODUCT_PATH" = index.html
+          fi
           if [[ "$CAMPAIGN_SCOPE" == ciblee ]]; then
             test "$CANDIDATE_SHA" = 88923125b4cd63a8d5de81393fef8fedacc940ce
             test "$GENERAL_BANK" = recette-convergence-generale-v27/
@@ -95,7 +102,7 @@ jobs:
   node:
     name: Node complet
     needs: gate
-    if: inputs.campaign_scope == 'globale'
+    if: inputs.campaign_scope != 'ciblee'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -114,7 +121,7 @@ jobs:
   identity:
     name: Identity canonique et intégration
     needs: gate
-    if: inputs.campaign_scope == 'globale'
+    if: inputs.campaign_scope != 'ciblee'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -152,14 +159,14 @@ jobs:
   chromium:
     name: Chromium / ${{ matrix.suite }}
     needs: gate
-    if: inputs.campaign_scope == 'globale'
+    if: inputs.campaign_scope != 'ciblee'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        suite: [tests/browser-general-convergence-v27.mjs, tests/browser-materials-v27.mjs, tests/browser-services-v27.mjs, tests/browser-convergence-v26.mjs, tests/browser-network-library-v27.mjs, tests/browser-network-tools-v26.mjs, tests/browser-assembly-park.mjs, tests/browser-archir-four-views.mjs, tests/browser-archir-geometry.mjs, tests/browser-archir-layout-comparison.mjs, tests/browser-archir-physical.mjs, tests/browser-internet-final.mjs, tests/browser-multi-vpn.mjs, tests-integration/recette-internet-corrections.chromium.cjs]
+        suite: ${{ fromJSON(inputs.campaign_scope == 'finale' && '["tests/browser-general-convergence-v27.mjs","tests/browser-materials-v27.mjs","tests/browser-services-v27.mjs","tests/browser-convergence-v26.mjs","tests/browser-network-library-v27.mjs","tests/browser-network-tools-v26.mjs","tests/browser-assembly-park.mjs","tests/browser-internet-final.mjs","tests/browser-multi-vpn.mjs","tests-integration/recette-internet-corrections.chromium.cjs"]' || '["tests/browser-general-convergence-v27.mjs","tests/browser-materials-v27.mjs","tests/browser-services-v27.mjs","tests/browser-convergence-v26.mjs","tests/browser-network-library-v27.mjs","tests/browser-network-tools-v26.mjs","tests/browser-assembly-park.mjs","tests/browser-archir-four-views.mjs","tests/browser-archir-geometry.mjs","tests/browser-archir-layout-comparison.mjs","tests/browser-archir-physical.mjs","tests/browser-internet-final.mjs","tests/browser-multi-vpn.mjs","tests-integration/recette-internet-corrections.chromium.cjs"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -224,7 +231,7 @@ jobs:
 
   bk-native:
     needs: gate
-    if: inputs.campaign_scope == 'globale'
+    if: inputs.campaign_scope != 'ciblee'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -376,7 +383,7 @@ jobs:
   conformite:
     name: Conformité V28 / C01-C03 et V01-V05
     needs: gate
-    if: inputs.campaign_scope == 'globale'
+    if: inputs.campaign_scope != 'ciblee'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -410,7 +417,7 @@ jobs:
   product-entry:
     name: Produit autonome / V06 V09 / imports historiques
     needs: gate
-    if: inputs.campaign_scope == 'globale'
+    if: inputs.campaign_scope != 'ciblee'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -559,7 +566,7 @@ jobs:
     name: Produit autonome / C04 V08 V09
     needs: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -583,15 +590,18 @@ jobs:
           npx playwright install --with-deps chromium
           test ! -e tests/recette-v28-product-independent.mjs
           cp ../suite/tests/recette-v28/product-autonomous.mjs tests/recette-v28-product-independent.mjs
+          cp ../suite/tests/recette-v28/final-service-cases.mjs tests/recette-v28-final-service-cases.mjs
+          node --check tests/recette-v28-final-service-cases.mjs
           node --check tests/recette-v28-product-independent.mjs
           python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/product-conformite-http.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS "http://127.0.0.1:3000/${{ inputs.product_path }}" > /dev/null && exit 0; sleep 1; done
           exit 1
-      - name: Exécuter les témoins indépendants C04 V08 V09
+      - name: Exécuter les témoins indépendants C04 V08 V09 et compléments finaux
         working-directory: candidate
         env:
           PRODUCT_URL: http://127.0.0.1:3000/${{ inputs.product_path }}
           PRODUCT_EVIDENCE: ${{ runner.temp }}/product-v28
+          PRODUCT_FINAL_SERVICES: ${{ inputs.campaign_scope != 'ciblee' && '1' || '0' }}
         run: node tests/recette-v28-product-independent.mjs
       - uses: actions/upload-artifact@v4
         if: always()
