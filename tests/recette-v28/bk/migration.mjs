@@ -57,11 +57,40 @@ async function createServer(u,n,subnet){
  assert.equal(connected.length,1,"Cordon réel entre LAN1 et Internet");assert.equal(asset(after,n).id,server.id);
  await ipv4(u,n,staticIp("94.81."+subnet+".5",29,"94.81."+subnet+".1",dnsOrange));
 }
+// REC-21 : la console Web d'un serveur neuf ne choisit pas automatiquement
+// LAN1 lorsqu'une seconde interface (WIFI1) existe. Le libellé de l'option
+// vient de la projection réseau native et doit prouver l'IPv4 attendue.
+async function webLan(d){
+ const section=d.locator("section").filter({has:d.page().getByRole("heading",{name:"Serveur Web",exact:true})}).filter({visible:true});
+ await visibleOne(section,"Administration Serveur Web");
+ const iface=section.locator("select:visible");await visibleOne(iface,"Interface réseau du serveur Web");
+ const expected="LAN1 · 94.81.24.5";
+ const options=await iface.locator("option").evaluateAll(es=>es.map(e=>({label:e.textContent,value:e.value,disabled:e.disabled})));
+ const lan=options.filter(o=>o.label===expected&&!o.disabled&&o.value);
+ assert.equal(lan.length,1,"REC-21 : LAN1 et IPv4 attendue avant HTTP ; options = "+JSON.stringify(options));
+ await iface.selectOption(lan[0].value);
+ assert.equal(await iface.inputValue(),lan[0].value);
+ assert.equal(await iface.locator("option:checked").innerText(),expected);
+ return section;
+}
 async function configureRole(u,n,role,fn){
  const d=await u.admin(n),lists=await u.roleLists(d);
- if(!await button(lists.installed,role).count())await u.roleInstall(d,role);
+ if(!await button(lists.installed,role).count()){
+  if(role===webRole){
+   assert.equal(n,"SRV-WEB-PUBLIC");
+   const row=lists.available.locator('[data-server-role="http"]:visible');
+   await visibleOne(row,"Rôle Web disponible");
+   await button(row,"Installer Serveur Web").click();
+   const section=await webLan(d);
+   const http=section.locator(".park-fields").filter({has:u.page.getByText("HTTP",{exact:true})});
+   await visibleOne(http,"Ligne HTTP de LAN1");
+   await button(http,"Installer le service HTTP").click();await u.confirm("Appliquer");
+   await visibleOne(button((await u.roleLists(d)).installed,role),"Rôle Web installé");
+  }else await u.roleInstall(d,role);
+ }
  // La messagerie est créée lors de l’ajout de son premier domaine.
  if(role!==mailRole||await button((await u.roleLists(d)).installed,role).count())await u.roleOpen(d,role);
+ if(role===webRole)await webLan(d);
  await fn(d);await u.close(d);
 }
 async function httpCheck(u,n,url){
@@ -207,7 +236,7 @@ await runSuite("recette-nr-migration",[
    const t=await u.terminal(await u.desktop(name("PC",s)));const config=await u.command(t,"ipconfig /all");assert.ok(config.includes(lan(s,1)));assert.ok(config.includes(dnsOrange[0]));
    await u.ping(t,lan(s,10));await u.ping(t,lan(s,20));await u.ping(t,lan(sites.find(x=>x!==s),10),false);
   }});
-  await step("M3-WEB-PREPARATION",async()=>{await createServer(u,"SRV-WEB-PUBLIC",24);await configureRole(u,"SRV-WEB-PUBLIC",webRole,async d=>{const http=d.locator(".park-fields").filter({has:u.page.getByText("HTTP",{exact:true})});await visibleOne(http,"Ligne HTTP du serveur Web");const start=button(http,"Démarrer");if(await start.count()){await start.click();await u.confirm("Appliquer");}await button(http,"Arrêter").waitFor();});});
+  await step("M3-WEB-PREPARATION",async()=>{await createServer(u,"SRV-WEB-PUBLIC",24);await configureRole(u,"SRV-WEB-PUBLIC",webRole,async d=>{const http=d.locator(".park-fields").filter({has:u.page.getByText("HTTP",{exact:true})});await visibleOne(http,"Ligne HTTP du serveur Web");const start=button(http,"Démarrer");if(await start.count()){await start.click();await u.confirm("Appliquer");}await button(http,"Arrêter").waitFor();await http.getByText("Actif",{exact:true}).waitFor();});});
   for(const s of sites)await step("M3-BASCULE-"+s.suffix,()=>migrateSite(u,s));
   await step("M3-MAIL-SERVEUR",()=>createServer(u,"SRV-MESSAGERIE-PUBLIC",25));
   await step("M3-VPN-SITES",()=>mesh(u));
