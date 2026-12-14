@@ -13,6 +13,7 @@ export const input=(root,n)=>root.locator('input[name="'+n+'"],textarea[name="'+
 export const select=(root,n)=>root.locator('select[name="'+n+'"]').filter({visible:true});
 export async function visibleOne(locator,reason){await locator.waitFor({state:"visible"});assert.equal(await locator.count(),1,reason??"Sélecteur ambigu");return locator;}
 export async function chooseLabel(root,n,label){
+ if(n==="network-port")await root.getByRole("heading",{name:"Interfaces réseau",exact:true}).waitFor();
  const control=select(root,n);
  if(n==="network-port"&&!await control.count()){
   // Le port unique est sélectionné nativement. Vérifier son identité
@@ -23,6 +24,7 @@ export async function chooseLabel(root,n,label){
  await control.selectOption({label});
 }
 export async function chooseNetworkPort(root,pattern){
+ await root.getByRole("heading",{name:"Interfaces réseau",exact:true}).waitFor();
  const control=select(root,"network-port");
  if(await control.count())return chooseMatching(control,pattern);
  const line=root.getByText(/^Interface : /);
@@ -64,8 +66,21 @@ export class UI{
   }
   await d.locator(".c2win-desktop").waitFor();return d;
  }
- async app(desktop,label){const app=button(desktop.locator(".c2win-icons"),label);await visibleOne(app,"Application Windows "+label);await app.click();}
- async terminal(desktop){await this.app(desktop,"Invite de commandes");return desktop.locator(".c2win-terminal").filter({visible:true});}
+ async app(desktop,label){
+  const ids=[["Invite de commandes","network-command"],["Advanced IP Scanner","ip-scanner"],["Client VPN","vpn-client"],["Navigateur Web","web-browser"],["Outlook","outlook"]];
+  const matches=ids.filter(([name])=>typeof label==="string"?name===label:label.test(name));
+  const app=matches.length===1?desktop.locator('.c2win-icons [data-app="'+matches[0][1]+'"]').filter({visible:true}):button(desktop.locator(".c2win-icons"),label);
+  await visibleOne(app,"Application Windows "+label);
+  const task=matches.length===1?button(desktop.locator(".c2win-taskbar"),"Afficher "+matches[0][0]):null;
+  if(task&&await task.count())await task.click();else await app.click();
+ }
+ async terminal(desktop){
+  await this.app(desktop,"Invite de commandes");
+  const win=desktop.locator('[data-hosted-window="network-command"]:visible');await visibleOne(win);
+  const iface=select(win,"windows-network-interface");
+  if(await iface.count())await chooseMatching(iface,/^LAN0?1 · (?!IPv4 non attribuée)/);
+  const terminal=win.locator(".c2win-terminal:visible");await visibleOne(terminal);return terminal;
+ }
  async command(term,line){const task=button(this.page.locator(".c2win-taskbar"),"Afficher Invite de commandes");if(await task.count())await task.click();const i=term.getByRole("textbox",{name:"Commande Windows"});await i.fill("cls");await i.press("Enter");await i.fill(line);await i.press("Enter");const output=term.getByRole("log");const t=await output.innerText();assert.ok(t.includes(line));return t.slice(t.indexOf(line)+line.length).trim();}
  async ping(term,ip,ok=true){const t=await this.command(term,"ping "+ip);if(ok)assert.match(t,new RegExp("Réponse de "+ip.replaceAll(".","\\.")));else assert.doesNotMatch(t,/Réponse de /);return t;}
  async nslookup(term,host,ip){const t=await this.command(term,"nslookup "+host);assert.ok(t.includes(ip),t);return t;}
@@ -75,37 +90,54 @@ export class UI{
  /* Nouveau client historique V2 : les champs visibles sont recherchés par
     leurs libellés, et NON dans la fiche Interfaces réseau. */
  async windowsVpn(d,password="BK-recette"){
-  if(!await d.locator(".c2win-window:visible").filter({has:this.page.getByLabel("Service VPN",{exact:true})}).count())await this.app(d,/VPN nomade|Client VPN/i);
-  const win=d.locator(".c2win-window").filter({has:this.page.getByRole("button",{name:/^Connecter le VPN$|^Se connecter$/i})}).filter({visible:true});
+  await this.app(d,"Client VPN");
+  const win=d.locator('[data-hosted-window="vpn-client"]:visible');
   await visibleOne(win,"Fenêtre du client VPN Windows");
-  const svc=field(win,/Service VPN|Serveur VPN/i);await chooseMatching(svc,/^BK-RTR-Republique$/);await field(win,"Interface réseau").selectOption({label:"LAN1 · 94.81.23.5"});
-  const addr=field(win,/Adresse distante|Adresse du serveur/i);await addr.fill("94.81.22.5");
-  await chooseMatching(field(win,/Protocole/i),/^UDP$/i);
-  await field(win,/Port distant|Port VPN|^Port$/i).fill("1194");
-  await field(win,/Utilisateur|Identifiant/i).fill("dirigeant");await field(win,/Mot de passe/i).fill(password);
+  const svc=select(win,"vpn-router");await visibleOne(svc);await chooseMatching(svc,/^BK-RTR-Republique$/);
+  await select(win,"vpn-interface").selectOption({label:"LAN1 · 94.81.23.5"});
+  await input(win,"serverAddress").fill("94.81.22.5");
+  await chooseMatching(select(win,"vpn-protocol"),/^UDP$/i);
+  await input(win,"vpn-port").fill("1194");
+  await input(win,"username").fill("dirigeant");await input(win,"password").fill(password);
   await button(win,/^Connecter le VPN$|^Se connecter$|^Connecter$/i).click();return win;
  }
- async connectWindows(){const d=await this.desktop("BK-PC-Dirigeant");const w=await this.windowsVpn(d);await w.getByText(/192\.168\.50\.10/).waitFor();return {d,w};}
+ async connectWindows(){const d=await this.desktop("BK-PC-Dirigeant");const w=await this.windowsVpn(d);await w.getByText("Connecté",{exact:true}).waitFor();await w.getByText("192.168.50.10",{exact:true}).waitFor();return {d,w};}
  async printFromAdmin(printerName,source,doc,success=true){
   const d=await this.admin(printerName);const s=select(d,"print-source");await chooseMatching(s,new RegExp("^"+source+" / LAN1$"));
   const f=d.locator('form[data-print-form="submit"]').filter({visible:true});
   await setFields(f,{document:doc,pages:1,printMode:"mono"});await button(f,"Envoyer au port 9100").click();
   const row=d.locator("tr").filter({hasText:doc});
-  if(!success){assert.equal(await row.count(),0,"Impression interdite acceptée");await d.getByText(/inaccessible|échoue|non confirmée|impossible/i).filter({visible:true}).waitFor();await this.close(d);return;}
-  await row.waitFor();for(let i=0;i<2;i++)await button(d,"Traiter l’étape suivante").click();
+  if(!success){const feedback=d.locator('.r2-print-feedback[data-ok="false"]:visible');await visibleOne(feedback,"Refus natif de l’impression sans VPN");assert.match(await feedback.innerText(),/\S/,"Motif de refus absent");assert.equal(await row.count(),0,"Impression interdite acceptée");await this.close(d);return;}
+  await d.locator('.r2-print-feedback[data-ok="true"]:visible').waitFor();await row.waitFor();for(let i=0;i<2;i++)await button(d,"Traiter l’étape suivante").click();
   assert.match(await row.innerText(),/Imprimé/i);await this.close(d);
  }
  async outlook(n){const d=await this.desktop(n);await this.app(d,"Outlook");const o=d.locator(".ou-app").filter({visible:true});await o.waitFor();return o;}
  async configureOutlook(o,email){
-  if(await o.locator(".ou-mail-account-name").filter({hasText:email}).count())return;
+  const matching=o.locator(".ou-mail-account-name[title="+JSON.stringify(email)+"]");
+  if(await matching.count()){assert.equal(await matching.count(),1);return;}
   await button(o,"Paramètres").click();const settings=o.getByRole("dialog",{name:"Paramètres Outlook"});await button(settings,/Ajouter un compte/).click();
   const f=settings.locator("#ou-account");await setFields(f,{type:"imap",email,incomingHost:"imap.bk.test",incomingSecurity:"ssl",incomingPort:"993",incomingUsername:email,incomingPassword:"BK-mail-2026",outgoingHost:"smtp.bk.test",outgoingSecurity:"starttls",outgoingPort:"587",smtpAuthMode:"same"});
-  await button(f,"Ajouter le compte").click();await settings.waitFor({state:"hidden"});await o.locator(".ou-mail-account-name").filter({hasText:email}).waitFor();
+  await button(f,"Ajouter le compte").click();await settings.waitFor({state:"hidden"});await matching.waitFor({state:"attached"});assert.equal(await matching.count(),1);
  }
  async sendMail(o,to,subject){
-  await button(o,/Nouveau courrier/).click();const f=o.locator("#ou-compose-form");await setFields(f,{to,subject,body:"Contrôle de non-régression Burger King : "+subject});await button(f,/Envoyer/).click();await f.waitFor({state:"hidden"});
+  const compose=o.locator('[data-action="compose"]');
+  if(!await compose.isVisible()){
+   const back=o.locator('[data-action="mobile-back"]:visible');if(await back.count())await back.click();
+   const folders=o.locator('[data-action="mobile-folders"]:visible');await visibleOne(folders,"Menu Dossiers Outlook mobile");await folders.click();
+  }
+  await visibleOne(compose.filter({visible:true}),"Nouveau courrier");await compose.click();
+  const f=o.locator("#ou-compose-form");await f.waitFor();assert.ok(await select(f,"fromAccountId").inputValue(),"Compte expéditeur absent");
+  await setFields(f,{to,subject,body:"Contrôle de non-régression Burger King : "+subject});await button(f,/Envoyer/).click();await f.waitFor({state:"hidden"});
+  // Réafficher la liste des messages après l'envoi en mode mobile.
+  if(await o.evaluate(e=>e.classList.contains("ou-mobile-folders-open"))){
+   const inbox=o.locator('.ou-folders:visible [data-target-folder="inbox"].selected');await visibleOne(inbox,"Boîte de réception du compte actif");await inbox.click();
+  }
  }
- async receive(o,subject){const m=o.locator(".ou-message").filter({hasText:subject});await m.waitFor();await m.click();return m;}
+ async receive(o,subject){
+  const back=o.locator('[data-action="mobile-back"]:visible');if(await back.count())await back.click();
+  if(await o.evaluate(e=>e.classList.contains("ou-mobile-folders-open"))){const inbox=o.locator('.ou-folders:visible [data-target-folder="inbox"].selected');await visibleOne(inbox,"Boîte de réception active");await inbox.click();}
+  const m=o.locator(".ou-message").filter({hasText:subject});await visibleOne(m,"Message reçu "+subject);await m.click();return m;
+ }
  async serviceOperation(type,material,fields={}){
   await this.nav("Configuration des services");const f=this.page.locator('form').filter({has:select(this.page,"type")}).filter({visible:true});
   await select(f,"service-scope").selectOption(material==="BK-MFC-Republique"?"mfc":material.startsWith("BK-PC-")?"computer":"server");await select(f,"type").selectOption(type);await chooseLabel(f,"assetId",material);await chooseMatching(select(f,"portId"),/^LAN0?1(?:\s|$)/);await setFields(f,fields);
@@ -123,7 +155,10 @@ export class UI{
  }
  async roleOpen(dialog,pattern){const {installed}=await this.roleLists(dialog);const b=button(installed,pattern);await visibleOne(b,"Ouvrir le rôle "+pattern);await b.click();}
  async roleInstall(dialog,pattern){
-  const {available}=await this.roleLists(dialog);const role=available.locator('[data-server-role]').filter({hasText:pattern}).filter({visible:true});
+  const {available}=await this.roleLists(dialog);
+  const roles=[["dhcp","Serveur DHCP"],["dns","Serveur DNS"],["http","Serveur HTTP"],["identity","Identity Access"],["ad-ds","Services de domaine AD DS"],["smb","Service de fichiers SMB"],["mail","Serveur de messagerie"],["cloud","Service Cloud (HTTPS)"]];
+  const candidates=roles.filter(([,title])=>typeof pattern==="string"?title===pattern:pattern.test(title));assert.equal(candidates.length,1,"Rôle demandé ambigu : "+pattern);
+  const role=available.locator('[data-server-role="'+candidates[0][0]+'"]:visible');
   await visibleOne(role,"Rôle disponible "+pattern);const id=await role.getAttribute("data-server-role");await button(role,/^Installer /i).click();
   // DHCP et DNS s'installent directement. Les autres rôles ouvrent leur formulaire natif.
   if(id==="http"){await button(dialog,"Installer le service HTTP").click();await this.confirm("Appliquer");}
