@@ -6,6 +6,8 @@ import {createUsersAdapters} from "./users-adapters-v1.js";
 import {createD3} from "./d3-core-v1.js";
 import {createD3ActorSource} from "./d3-adapters-v1.js";
 import {createFunctionalAdapters} from "./functional-adapters-v26.js";
+import {createDiagnosticHost} from "./diagnostic-host-v29.js";
+import {createDiagnosticCatalog} from "./diagnostic-definitions-v29.js";
 
 export const CONVERGENCE_VERSION = "1.0.0";
 const copy = structuredClone;
@@ -14,7 +16,7 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, initialAssembly, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
+ identityModule, resolveSmbCredential, initialAssembly, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp, diagnosticOptions = {}
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
@@ -89,10 +91,57 @@ export function createFunctionalHost({
    }
    tickets.restore({...saved.d3,scope:instanceScope});
   }
-  native.subscribe(e=>{
+  // Le catalogue et les projections appartiennent au candidat, pas à l'ancien
+  // parc. Les résolveurs de C2 sont injectés par le code hôte, jamais par le JSON.
+  const diagnosticCatalog=createDiagnosticCatalog(candidateDefinition.diagnosticDefinitions);
+  const diagnosticAssembly=Object.freeze({query:native.query,getSnapshot:native.getSnapshot,subscribe:native.subscribe});
+  const environment={assembly:diagnosticAssembly,tickets,users,scope:copy(instanceScope)};
+  const keyOf=k=>JSON.stringify([k.scenarioId,k.scenarioVersion,k.ticketId??null]);
+  const diagnosticList=()=>{
+   const entries=[...diagnosticCatalog.list(),...(diagnosticOptions.listDefinitions?.(environment)??[])];
+   const seen=new Set();
+   return entries.map(k=>{
+    if(typeof k?.scenarioId!=="string"||!k.scenarioId||typeof k.scenarioVersion!=="string"||!k.scenarioVersion||k.ticketId!=null&&typeof k.ticketId!=="string"||seen.has(keyOf(k)))throw Error("Catalogue diagnostic incompatible.");
+    seen.add(keyOf(k));return {scenarioId:k.scenarioId,scenarioVersion:k.scenarioVersion,ticketId:k.ticketId??null,label:k.label??"Diagnostic"};
+   });
+  };
+  const ticketFor=id=>tickets.observe().tickets.find(t=>t.id===id);
+  const descriptor=k=>diagnosticCatalog.describe(k)??diagnosticOptions.describe?.(k,environment)??null;
+  const resolveDefinition=k=>{
+   if(k.ticketId!=null&&!ticketFor(k.ticketId)||!diagnosticList().some(x=>keyOf(x)===keyOf(k)))return null;
+   return diagnosticCatalog.resolveDefinition(k)??diagnosticOptions.resolveDefinition?.(k,environment)??null;
+  };
+  function canDiagnostic(request){
+   const ctx=context(),{action,scenarioId,scenarioVersion,ticketId=null,assetId}=request;
+   const k={scenarioId,scenarioVersion,ticketId};
+   if(!tickets.getActor(ctx.actorId)?.active||!resolveDefinition(k))return false;
+   if(ticketId!==null){
+    const t=ticketFor(ticketId),currentActor=t?.escalation?.n2??t?.assignee;
+    if(!t||currentActor!==ctx.actorId||!["En cours","Résolu"].includes(t.status))return false;
+    // Le titulaire initial demeure l'interlocuteur du demandeur en escalade.
+    if(action==="chat.send"&&t.escalation)return false;
+    // Une confirmation de résolution est possible sans rouvrir ni modifier
+    // le ticket ; une nouvelle intervention technique exige En cours.
+    if(t.status==="Résolu"&&!["diagnostic.open","chat.send","diagnostic.choose","diagnostic.close"].includes(action))return false;
+   }
+   if(assetId!==undefined){
+    const d=descriptor(k),ids=[...(d?.access?.targets??[]),...(d?.technicalTargets??[])].map(t=>t.assetId);
+    if(ids.length&&!ids.includes(assetId))return false;
+   }
+   const permission=action.startsWith("diagnostic.")?action:"diagnostic."+action;
+   return can(permission,{...k,...(assetId===undefined?{}:{assetId})},ctx)===true&&
+    (diagnosticOptions.canInteract?.({...request,context:ctx},environment)??true)===true;
+  }
+  const diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,
+   resolveDefinition,canInteract:canDiagnostic,engines:diagnosticOptions.engines??globalThis,
+   saved:saved&&Object.hasOwn(saved,"diagnostic")?saved.diagnostic:undefined,onError:diagnosticOptions.onError});
+  const unDiagnostic=tickets.subscribe(()=>diagnostic.refreshContext());
+  const unNative=native.subscribe(e=>{
    if(current?.native===native&&e.type==="network.hosted"&&e.commandId.startsWith("resume-"))emit(e);
   });
-  return {native, users, tickets, adapters};
+  return {native, users, tickets, adapters,diagnostic,diagnosticList,descriptor,canDiagnostic,
+   destroyDiagnostic(){unDiagnostic();unNative();diagnostic.destroy();}};
+
  }
 
  const start = build(initialAssembly===undefined?null:{assembly:initialAssembly}, true);
@@ -140,6 +189,7 @@ export function createFunctionalHost({
    }
   }
   const result = current.users[method](...args);
+  current.diagnostic.refreshContext();
   emit({type:"users."+method});
   return result;
  };
@@ -154,11 +204,17 @@ export function createFunctionalHost({
  const format = "r2d3-functional-state";
  function exportState() {
   if (!permits("save.export", null)) throw Error("Export non autorisé.");
+  const diagnostic=current.diagnostic.exportState();
   return {format, version:authoring?2:1, scope:copy(instanceScope),
    ...(authoring?{serviceDefinitions:serviceDefinitions(definition)}:{}),
-   assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export()};
+   assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export(),
+   ...(diagnostic.sessions.length?{diagnostic}:{})};
  }
  function replace(candidate,candidateDefinition=definition) {
+  const previous=current;
+  // Le candidat a intégralement passé les validations, y compris diagnostic.
+  // Une erreur de destruction d'une ancienne vue ne doit pas annuler le commit.
+  try{previous?.destroyDiagnostic();}catch{/* Nettoyage isolé. */}
   definition=candidateDefinition;
   current = candidate;
   emit({type:"convergence.restore"});
@@ -171,7 +227,8 @@ export function createFunctionalHost({
   }
   if (raw?.format !== format || !(raw.version===1||authoring&&raw.version===2) || !raw.assembly ||
       raw.scope?.tpId !== instanceScope.tpId || raw.scope?.studentId !== instanceScope.studentId ||
-      Object.hasOwn(raw,"users") && !raw.users || Object.hasOwn(raw,"d3") && !raw.d3) {
+      Object.hasOwn(raw,"users") && !raw.users || Object.hasOwn(raw,"d3") && !raw.d3 ||
+      Object.hasOwn(raw,"diagnostic") && !raw.diagnostic) {
    throw Error("Sauvegarde incompatible avec le contexte élève et TP.");
   }
   const candidateDefinition=raw.version===2?withServiceDefinitions(definition,raw.serviceDefinitions):definition;
@@ -201,8 +258,16 @@ export function createFunctionalHost({
    return () => { unsubscribe(); listeners.delete(onReplace); };
   }
  };
+ const diagnostic={
+  list({ticketId=null}={}){return current.diagnosticList().filter(k=>k.ticketId===ticketId&&current.canDiagnostic({action:"diagnostic.open",...k}));},
+  can(key,action="diagnostic.open",assetId){return current.canDiagnostic({...key,action,assetId});},
+  describe(key){if(!current.canDiagnostic({...key,action:"diagnostic.open"}))throw Error("Diagnostic non autorisé.");return current.descriptor(key);},
+  open(key){return current.diagnostic.open(key);},
+  refreshContext(){current.diagnostic.refreshContext();},
+  destroy(){current.destroyDiagnostic();}
+ };
  return {
-  assembly, parc, users, tickets,
+  assembly, parc, users, tickets,diagnostic,
   adapters: {
    get users() { return current.adapters.d3.users; },
    get assets() { return current.adapters.d3.assets; }
@@ -210,10 +275,13 @@ export function createFunctionalHost({
   permits, context, exportState, restore,
   ...(authoring?{configureServices(operation){
    if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
-   const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export()};
+   const diagnosticState=current.diagnostic.exportState();
+   const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export(),
+    ...(diagnosticState.sessions.length?{diagnostic:diagnosticState}:{})};
    const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
    const candidate=build({...before,assembly:change.state},false,change.scenario);
-   for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}
+   try{for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}}
+   catch(e){candidate.destroyDiagnostic();throw e;}
    replace(candidate,change.scenario);
    return {success:true};
   },serviceDefinitions:()=>serviceDefinitions(definition)}:{}),
