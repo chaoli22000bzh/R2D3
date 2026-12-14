@@ -26,7 +26,7 @@ const cases=[
  ["BK-R02-ARCHIR",async u=>{
   await u.start();await u.vpnGraph(3);await u.connectWindows();const g=await u.vpnGraph(4);
   const title=g.locator("path title").filter({hasText:/VPN nomade.*192\.168\.50\.10/});assert.equal(await title.count(),1);
-  const edge=g.locator("path").filter({has:title});assert.equal(await edge.getAttribute("data-vpn-state"),"active");
+  const edge=title.locator("..");assert.equal(await edge.evaluate(e=>e.localName),"path");assert.equal(await edge.getAttribute("data-vpn-state"),"active");
   const label=g.locator("text").filter({hasText:/VPN nomade|192\.168\.50\.10/}).filter({visible:true});
   await label.first().waitFor();assert.ok((await label.first().boundingBox()).width>0);
   await u.page.locator(".archir-vpn-details li").filter({hasText:/BK-PC-Dirigeant.*BK-RTR-Republique.*192\.168\.50\.10/}).waitFor();
@@ -251,8 +251,15 @@ const cases=[
   await u.start();const d=await u.desktop("BK-PC-Cesson");const t=await u.terminal(d);
   await u.app(d,"Advanced IP Scanner");const windows=d.locator(".c2win-window").filter({visible:true});assert.equal(await windows.count(),2);
   assert.equal(await t.getByRole("textbox",{name:"Commande Windows"}).count(),1);
-  await button(d.locator('[data-hosted-window="network-command"]'),"Ancrer à gauche").click();await button(d.locator('[data-hosted-window="ip-scanner"]'),"Ancrer à droite").click();
-  await u.ping(t,"192.168.20.10");await button(d.locator('[data-hosted-window="ip-scanner"]'),"Fermer").click();assert.equal(await windows.count(),1);
+  // Activer les fenêtres via la barre des tâches avant chaque manipulation.
+  await u.app(d,"Invite de commandes");
+  await button(d.locator('[data-hosted-window="network-command"]'),"Ancrer à gauche").click();
+  await u.app(d,"Advanced IP Scanner");await button(d.locator('[data-hosted-window="ip-scanner"]'),"Ancrer à droite").click();
+  const left=await d.locator('[data-hosted-window="network-command"]').boundingBox(),right=await d.locator('[data-hosted-window="ip-scanner"]').boundingBox();
+  assert.ok(left&&right&&left.width>0&&right.width>0&&left.x+left.width<=right.x+1,"Ancrage réel côte à côte");
+  assert.equal(await windows.count(),2);
+  await u.ping(t,"192.168.20.10");await u.app(d,"Advanced IP Scanner");
+  await button(d.locator('[data-hosted-window="ip-scanner"]'),"Fermer").click();assert.equal(await windows.count(),1);
   assert.equal(await u.page.locator("html").getAttribute("data-ctp-theme"),u.theme==="dark"?"dark":"pure");
   return "Fenêtres natives simultanées, ancrage et invite fonctionnelle";
  }],
@@ -264,16 +271,16 @@ const cases=[
   return "Refus sans VPN, traitement complet et bonne source avec VPN";
  }],
  ["BK-MESSAGERIE-SCAN",async u=>{
-  await u.start();let a=await u.outlook("BK-PC-Saint-Gregoire");await u.configureOutlook(a,sites[0].mail);await u.sendMail(a,sites[1].mail,"NR intersite");
-  let b=await u.outlook("BK-PC-Cesson");await u.configureOutlook(b,sites[1].mail);await u.receive(b,"NR intersite");await u.sendMail(b,sites[0].mail,"NR retour intersite");
-  a=await u.outlook("BK-PC-Saint-Gregoire");await u.receive(a,"NR retour intersite");
-  await u.connectWindows();a=await u.outlook(nomad);await u.configureOutlook(a,"dirigeant@bk.test");await u.sendMail(a,sites[2].mail,"NR nomade");
-  b=await u.outlook("BK-PC-Republique");await u.receive(b,"NR nomade");await u.sendMail(b,"dirigeant@bk.test","NR retour nomade");
-  a=await u.outlook(nomad);await u.receive(a,"NR retour nomade");
+  await u.start();let a=await u.outlook("BK-PC-Saint-Gregoire");await u.configureOutlook(a,sites[0].mail);await u.sendMail(a,sites[1].mail,"NR intersite",sites[0].mail);
+  let b=await u.outlook("BK-PC-Cesson");await u.configureOutlook(b,sites[1].mail);await u.receive(b,"NR intersite",sites[1].mail);await u.sendMail(b,sites[0].mail,"NR retour intersite",sites[1].mail);
+  a=await u.outlook("BK-PC-Saint-Gregoire");await u.receive(a,"NR retour intersite",sites[0].mail);
+  await u.connectWindows();a=await u.outlook(nomad);await u.configureOutlook(a,"dirigeant@bk.test");await u.sendMail(a,sites[2].mail,"NR nomade","dirigeant@bk.test");
+  b=await u.outlook("BK-PC-Republique");await u.receive(b,"NR nomade",sites[2].mail);await u.sendMail(b,"dirigeant@bk.test","NR retour nomade",sites[2].mail);
+  a=await u.outlook(nomad);await u.receive(a,"NR retour nomade","dirigeant@bk.test");
   const d=await u.admin(mfc);await button(d,"Scanner").click();const f=d.locator('[data-mfc-form="smtp-scan"]');
   await setFields(f,{document:"NR-scan.pdf",to:sites[2].mail});await button(f,"Numériser").click();
   await d.getByText(/numéris.*(?:réussi|terminé)|message envoyé|document envoyé/i).filter({visible:true}).first().waitFor({timeout:20000});await u.close(d);
-  b=await u.outlook("BK-PC-Republique");await u.receive(b,"NR-scan.pdf");await b.getByText("NR-scan.pdf",{exact:true}).filter({visible:true}).first().waitFor();
+  await u.receiveScan("BK-PC-Republique",mfc,sites[2].mail,"NR-scan.pdf");
   return "Outlook intersites et nomade dans les deux sens, scan SMTP reçu";
  }]
 ];
