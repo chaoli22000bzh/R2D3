@@ -247,16 +247,27 @@ async function mailSetup(u){
  await mf.getByText(/numéris.*(?:réussi|terminé)|message envoyé|document envoyé/i).filter({visible:true}).first().waitFor({timeout:20000});await u.close(mf);
  await u.receiveScan("BK-PC-Republique",mfc,sites[2].mail,"migration-scan.pdf");
 }
+// REC-23 : adaptation locale du témoin historique, limitée à la file.
+// Le journal peut contenir le même document après impression.
+async function printMigration(u,printerName,source,doc,success=true){
+  const d=await u.admin(printerName);const s=select(d,"print-source");await chooseMatching(s,new RegExp("^"+source+" / LAN1$"));
+  const f=d.locator('form[data-print-form="submit"]').filter({visible:true});
+  await setFields(f,{document:doc,pages:1,printMode:"mono"});await button(f,"Envoyer au port 9100").click();
+  const row=d.locator(".r2-print-table tbody tr").filter({has:u.page.getByRole("cell",{name:doc,exact:true})});
+  if(!success){const feedback=d.locator('.r2-print-feedback[data-ok="false"]:visible');await visibleOne(feedback,"Refus natif de l’impression sans VPN");assert.match(await feedback.innerText(),/inaccessible|échoue|non confirmée|impossible|non joignable|non atteignable|route|trajet|réseau|IPv4|VPN|communication|destination/i,"Motif réseau du refus attendu");assert.equal(await row.count(),0,"Impression interdite acceptée");await u.close(d);return;}
+  await d.locator('.r2-print-feedback[data-ok="true"]:visible').waitFor();await visibleOne(row,"Travail unique dans la file d’impression : "+doc);for(let i=0;i<2;i++)await button(d,"Traiter l’étape suivante").click();
+  await visibleOne(row,"Travail imprimé unique : "+doc);assert.match(await row.innerText(),/Imprimé/i);assert.equal(await row.locator("td").nth(4).innerText(),"Imprimé");await u.close(d);
+ }
 async function nomadSetup(u){
  const d=await u.admin(central);await button(d,"VPN nomade").click();const f=d.locator('[data-form="vpn"]');
  await chooseLabel(f,"wanPortId","GE01");await chooseLabel(f,"lanPortId","GE02");await setFields(f,{vpnNetwork:"192.168.50.0",vpnPrefix:24,dns1:dns,dns2:"",transportProtocol:"udp",transportPort:1194,enabled:true});
  await button(f,"Enregistrer les paramètres").click();const user=d.locator('[data-form="vpn-add"]');
  await setFields(user,{username:"dirigeant",password:"BK-recette"});await button(user,"Ajouter un nomade").click();await d.getByText("dirigeant",{exact:true}).first().waitFor();await u.close(d);
- await u.printFromAdmin(mfc,nomad,"avant-vpn.pdf",false);
+ await printMigration(u,mfc,nomad,"avant-vpn.pdf",false);
  const {d:desk,w}=await u.connectWindows();const t=await u.terminal(desk);
  for(const s of sites){await u.ping(t,lan(s,10));await u.nslookup(t,"srv-"+s.suffix.toLowerCase()+".bk.test",lan(s,10));}
  const cfg=await u.command(t,"ipconfig /all");assert.match(cfg,/Carte VPN nomade[\s\S]*192\.168\.50\.10[\s\S]*192\.168\.30\.10/);
- await u.vpnGraph(4);await u.printFromAdmin(mfc,nomad,"migration-nomade.pdf");
+ await u.vpnGraph(4);await printMigration(u,mfc,nomad,"migration-nomade.pdf");
  let o=await u.outlook(nomad);await u.configureOutlook(o,"dirigeant@bk.test");await u.sendMail(o,sites[2].mail,"Migration nomade","dirigeant@bk.test");
  o=await u.outlook("BK-PC-Republique");await u.receive(o,"Migration nomade",sites[2].mail);await u.sendMail(o,"dirigeant@bk.test","Migration retour",sites[2].mail);
  o=await u.outlook(nomad);await u.receive(o,"Migration retour","dirigeant@bk.test");
@@ -281,7 +292,7 @@ await runSuite("recette-nr-migration",[
   await step("M3-DHCP-RELAYS",()=>centralDhcp(u));
   await step("M3-DNS",()=>dnsSetup(u));
   await step("M3-OUTLOOK-SMTP",()=>mailSetup(u));
-  await step("M3-PRINT",async()=>{for(const s of sites)await u.printFromAdmin(printer(s),name("PC",sites.find(x=>x!==s)),"migration-print-"+s.n+".pdf");});
+  await step("M3-PRINT",async()=>{for(const s of sites)await printMigration(u,printer(s),name("PC",sites.find(x=>x!==s)),"migration-print-"+s.n+".pdf");});
   await step("M3-NOMADE",()=>nomadSetup(u));
   let final;
   await step("M3-EXPORT",async()=>{final=await u.snapshot("migration-finale");verifyMigration(final,u.refs.Avant.raw);});
