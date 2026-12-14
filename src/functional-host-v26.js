@@ -137,6 +137,9 @@ export function createFunctionalHost({
    return can(permission,{...k,...(assetId===undefined?{}:{assetId})},ctx)===true&&
     (diagnosticOptions.canInteract?.({...request,context:ctx},environment)??true)===true;
   }
+  // Le candidat radio est validé avant publication, sur son propre registre.
+  // Les commandes du contrôleur restent soumises aux permissions du host.
+  const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
   diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,
    resolveDefinition,canInteract:canDiagnostic,engines:diagnosticOptions.engines??globalThis,
    saved:saved&&Object.hasOwn(saved,"diagnostic")?saved.diagnostic:undefined,onError:diagnosticOptions.onError});
@@ -144,12 +147,10 @@ export function createFunctionalHost({
   const unNative=native.subscribe(e=>{
    if(current?.native===native&&(e.type==="network.hosted"&&e.commandId.startsWith("resume-")||e.type==="storage.raid.rebuild.tick"))emit(e);
   });
-  // Le candidat radio est validé avant publication, sur son propre registre.
-  // Les commandes du contrôleur restent soumises aux permissions du host.
-  const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
   const unRadio=radio.subscribe(()=>{if(current?.radio===radio&&!publishingNative)emit({type:"radio.change",revision:native.getSnapshot().revision});});
   return {native, users, tickets, adapters,radio,diagnostic,diagnosticList,descriptor,canDiagnostic,
-   destroyDiagnostic(){unRadio();unDiagnostic();unNative();diagnostic.destroy();}};
+   destroyDiagnostic(){unDiagnostic();diagnostic.destroy();},
+   dispose(){unRadio();unNative();this.destroyDiagnostic();}};
 
  }
 
@@ -278,7 +279,7 @@ export function createFunctionalHost({
   const previous=current;
   // Le candidat a intégralement passé les validations, y compris diagnostic.
   // Une erreur de destruction d'une ancienne vue ne doit pas annuler le commit.
-  try{previous?.destroyDiagnostic();}catch{/* Nettoyage isolé. */}
+  try{previous?.dispose();}catch{/* Nettoyage isolé. */}
   definition=candidateDefinition;
   current = candidate;
   emit({type:"convergence.restore"});
@@ -337,7 +338,7 @@ export function createFunctionalHost({
    get assets() { return current.adapters.d3.assets; }
   },
   permits, context, exportState, restore,
-  destroy(){stopStorageClock();current.destroyDiagnostic();},
+  destroy(){stopStorageClock();current.dispose();listeners.clear();},
   ...(authoring?{configureServices(operation){
    if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
    const diagnosticState=current.diagnostic.exportState();
@@ -346,7 +347,7 @@ export function createFunctionalHost({
    const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
    const candidate=build({...before,assembly:change.state},false,change.scenario);
    try{for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}}
-   catch(e){candidate.destroyDiagnostic();throw e;}
+   catch(e){candidate.dispose();throw e;}
    replace(candidate,change.scenario);
    return {success:true};
   },serviceDefinitions:()=>serviceDefinitions(definition)}:{}),

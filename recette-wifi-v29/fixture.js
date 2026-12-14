@@ -9,7 +9,7 @@ import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
 import {exportAutonomousPark} from "../src/general-park-v28.js";
 const ok=r=>{if(!r?.success)throw Error(JSON.stringify(r));return r;};
-export function wifiV29Fixture({disjoint=false,near=false}={}){
+export function wifiV29Fixture({disjoint=false,near=false,hostOptions={}}={}){
  const scenario=emptyGeneralScenario();scenario.scenarioId="wifi-v29-produit";scenario.storage.spaces=[];
  const r=createAssetRegistry(scenario.registry),place=ok(r.createPlace({name:"Atelier"})).place;
  const ssid={id:"pro",name:"PRO",enabled:true,security:"wpa2-personal",password:"secret123",clientIsolation:false,vlanNumber:10,bands:["2.4"]};
@@ -43,7 +43,7 @@ export function wifiV29Fixture({disjoint=false,near=false}={}){
  scenario.registry=r.exportState();
  let seq=0,allow=true;
  const scope={studentId:"autonome",tpId:scenario.scenarioId};
- const newHost=(definition=scenario)=>createFunctionalHost({scenario:definition,scope,authoring:true,can:(action)=>allow||action.startsWith("save."),
+ const newHost=(definition=scenario)=>createFunctionalHost({...hostOptions,scenario:definition,scope,authoring:true,can:(action)=>allow||action.startsWith("save."),
   getContext:()=>({actorId:"system-admin",provenance:"student"}),d3:{systemActors:[{id:"system-admin",label:"Administration"}]},
   clock:()=>"2026-12-14T18:00:00Z",commandId:()=>"wifi-v29-"+(++seq)});
  const bank=newHost(),bX=near?48:96;

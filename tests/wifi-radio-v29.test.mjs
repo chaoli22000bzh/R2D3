@@ -113,7 +113,12 @@ test("Plans historiques, implantation, diagnostic et auto-canal sans mutation du
  view=observe();assert.equal(view.diagnostic.pairs[0].classification,"partage_canal");
  assert.equal(view.assignments[0].channel,6);
  put(b,110);
+ // À 80 m dans le même atelier, la grille historique reste couverte en commun.
+ view=observe();assert.ok(view.diagnostic.pairs[0].overlapPoints>0);
+ assert.equal(view.diagnostic.pairs[0].classification,"partage_canal");
+ put(f.ap,10); // De l’autre côté du mur plein à x=20.
  view=observe();assert.equal(view.diagnostic.pairs[0].classification,"reuse_distance");
+ assert.equal(view.diagnostic.pairs[0].overlapPoints,0);
  assert.deepEqual(restoreRadioState(JSON.parse(JSON.stringify(state)),snapshot()),state);
  assert.deepEqual(restoreRadioState(undefined,snapshot()),emptyRadioState());
  assert.throws(()=>restoreRadioState({...state,positions:[...state.positions,{...state.positions[0],assetId:"inconnu"}]},snapshot()));
