@@ -12,7 +12,7 @@ export const resolveSmbCredential=({login,password,account})=>{
  return null;
 };
 
-export function preparePark({mode,raw,identityModule},reference){
+export function preparePark({mode,raw,identityModule,storageV29=false},reference){
  const saved=raw?.format==="r2d3-functional-state"?raw.assembly:raw;
  if(mode==="import"&&saved?.format!=="r2d3-assembly-state")throw Error("Format de sauvegarde inconnu.");
  const id=saved?.scenarioId;
@@ -27,7 +27,8 @@ export function preparePark({mode,raw,identityModule},reference){
   else delete scenario.storage;
  }else throw Error("Scénario inconnu : "+(id??mode));
  if(raw?.format==="r2d3-functional-state"&&raw.version===2){scenario=withServiceDefinitions(scenario,raw.serviceDefinitions);scenario.registry=structuredClone(saved.modules.registry);}
- const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential});
+ if(storageV29&&!scenario.storage)scenario={...scenario,storage:{spaces:[]}};
+ const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential,storageV29});
  if(!saved)initialize?.(native);
  return {scenario,native,initialAssembly:native.exportState(),sessions};
 }
@@ -38,7 +39,11 @@ export function exportAutonomousPark(bank,scenario){
  const state=bank.exportState();
  const {format,schemaVersion,scenarioId,scenarioVersion,storage,internetServices}=scenario;
  const definition={format,schemaVersion,scenarioId,scenarioVersion};
- if(storage)definition.storage=structuredClone(storage);
+ const currentStorage=state.assembly.modules.storage;
+ // La définition exportée est une projection d'identités ; fichiers et montages
+ // appartiennent exclusivement à modules.storage. Le scénario initial reste intact.
+ if(currentStorage?.usbReserveId)definition.storage={spaces:currentStorage.spaces.map(({id,name,type})=>({id,name,type,files:[]}))};
+ else if(storage)definition.storage=structuredClone(storage);
  if(internetServices!==undefined)definition.internetServices=structuredClone(internetServices);
  return {...state,autonomous:{version:1,definition}};
 }
@@ -53,6 +58,12 @@ export function autonomousDefinition(raw){
   if(!functional||raw.version!==2||!raw.users||!raw.d3||raw.autonomous?.version!==1||!def||
      Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices"].includes(k))||
      !!def.storage!==!!saved.modules.storage)throw Error("Définition de parc autonome incompatible.");
+  if(saved.modules.storage?.usbReserveId){
+   const current=saved.modules.storage.spaces,declared=def.storage?.spaces;
+   if(!Array.isArray(current)||!Array.isArray(declared)||current.length!==declared.length||
+      declared.some(s=>!s||!Array.isArray(s.files)||s.files.length!==0||!current.some(c=>c.id===s.id&&c.name===s.name&&c.type===s.type))||
+      new Set(declared.map(s=>s.id)).size!==declared.length||def.storage.mounts!==undefined)throw Error("Définition USB V29 incohérente.");
+  }
   return {...def,registry:saved.modules.registry};
  }
  // Anciens fichiers sans définition. Les services applicatifs nécessitent
