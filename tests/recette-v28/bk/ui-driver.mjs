@@ -18,7 +18,7 @@ export async function chooseMatching(control,pattern){
  const options=await control.locator("option").evaluateAll(es=>es.map(e=>({text:e.textContent,value:e.value,disabled:e.disabled})));
  const match=options.filter(o=>!o.disabled&&pattern.test(o.text));assert.equal(match.length,1,"Option non unique : "+pattern+" / "+JSON.stringify(options));await control.selectOption(match[0].value);
 }
-export function sectionByHeading(root,pattern){return root.locator("section").filter({has:root.getByRole("heading",{name:pattern,exact:typeof pattern==="string"})}).filter({visible:true});}
+export function sectionByHeading(root,pattern){return root.locator("section").filter({has:root.page().getByRole("heading",{name:pattern,exact:typeof pattern==="string"})}).filter({visible:true});}
 export class UI{
  constructor(page,base,refs,out,theme){Object.assign(this,{page,base,refs,out,theme});this.errors=[];page.on("pageerror",e=>this.errors.push(e.message));page.on("response",r=>{if(r.status()>=400&&r.url().startsWith(new URL(base).origin))this.errors.push("HTTP "+r.status()+" "+r.url());});}
  async nav(n){await this.closeAdmin();await button(this.page.getByRole("navigation",{name:"Navigation principale"}),n).click();}
@@ -36,7 +36,7 @@ export class UI{
  async screenshot(label){await this.page.screenshot({path:resolve(this.out,this.theme+"-"+label+".png"),fullPage:true});}
  async confirm(label){const d=this.page.locator(".c2-modal").getByRole("dialog");await button(d,label).click();await d.waitFor({state:"detached"});}
  async boxMode(d,mode){const form=d.locator('[data-form="box-mode"]');await select(form,"mode").selectOption(mode);await button(form,"Enregistrer le mode").click();const msg=d.getByText(mode==="bridge"?"Mode Bridge activé.":"Mode Routeur activé.",{exact:true}).filter({visible:true});await visibleOne(msg,"Confirmation unique du changement de mode");assert.equal(await select(form,"mode").inputValue(),mode);return msg;}
- async expand(label){if(label==="Interfaces réseau"||label==="Bureau Windows"){const d=this.page.locator(".r2-admin-window:visible");if(!await d.count()){await button(this.page.locator(".r2-detail-header"),"Administration").click();await d.waitFor();}const tab=label==="Interfaces réseau"?"network":"desktop";await d.locator('[data-computer-admin="'+tab+'"]').click();const panel=d.locator('[data-computer-admin-panel="'+tab+'"]:visible');await panel.waitFor();return panel;}const summary=this.page.locator("details > summary").and(this.page.getByText(label,{exact:true})).filter({visible:true});await visibleOne(summary,label);const details=summary.locator("..");if(!await details.evaluate(e=>e.open))await summary.click();return details;}
+ async expand(label){const existing=this.page.locator("details > summary").and(this.page.getByText(label,{exact:true})).filter({visible:true});if(await existing.count()){await visibleOne(existing,label);const details=existing.locator("..");if(!await details.evaluate(e=>e.open))await existing.click();return details;}if(label==="Interfaces réseau"||label==="Bureau Windows"){const d=this.page.locator(".r2-admin-window:visible");if(!await d.count()){await button(this.page.locator(".r2-detail-header"),"Administration").click();await d.waitFor();}const tab=label==="Interfaces réseau"?"network":"desktop";await d.locator('[data-computer-admin="'+tab+'"]').click();const panel=d.locator('[data-computer-admin-panel="'+tab+'"]:visible');await panel.waitFor();return panel;}const summary=this.page.locator("details > summary").and(this.page.getByText(label,{exact:true})).filter({visible:true});await visibleOne(summary,label);const details=summary.locator("..");if(!await details.evaluate(e=>e.open))await summary.click();return details;}
  async desktop(n,{login=true}={}){
   await this.open(n);const d=await this.expand("Bureau Windows");
   const account=select(d,"identity-account");
@@ -58,10 +58,10 @@ export class UI{
  /* Nouveau client historique V2 : les champs visibles sont recherchés par
     leurs libellés, et NON dans la fiche Interfaces réseau. */
  async windowsVpn(d,password="BK-recette"){
-  if(!await d.locator(".c2win-window:visible").filter({has:d.getByLabel("Service VPN",{exact:true})}).count())await this.app(d,/VPN nomade|Client VPN/i);
-  const win=d.locator(".c2win-window").filter({has:button(d,/Connecter le VPN|Se connecter/i)}).filter({visible:true});
+  if(!await d.locator(".c2win-window:visible").filter({has:this.page.getByLabel("Service VPN",{exact:true})}).count())await this.app(d,/VPN nomade|Client VPN/i);
+  const win=d.locator(".c2win-window").filter({has:this.page.getByRole("button",{name:/^Connecter le VPN$|^Se connecter$/i})}).filter({visible:true});
   await visibleOne(win,"Fenêtre du client VPN Windows");
-  const svc=field(win,/Service VPN|Serveur VPN/i);await chooseMatching(svc,/^BK-RTR-Republique$/);await chooseMatching(field(win,"Interface réseau"),/^LAN1 · 94\.81\.23\.5$/);
+  const svc=field(win,/Service VPN|Serveur VPN/i);await chooseMatching(svc,/^BK-RTR-Republique$/);await field(win,"Interface réseau").selectOption({label:"LAN1 · 94.81.23.5"});
   const addr=field(win,/Adresse distante|Adresse du serveur/i);await addr.fill("94.81.22.5");
   await chooseMatching(field(win,/Protocole/i),/^UDP$/i);
   await field(win,/Port distant|Port VPN|^Port$/i).fill("1194");
@@ -115,8 +115,8 @@ export class UI{
   if(id==="mail")return; // création effective au premier domaine, par le parcours appelant
   const installed=(await this.roleLists(dialog)).installed;await button(installed,pattern).waitFor();
  }
- async focusVpn(desktop){const task=button(desktop.locator(".c2win-taskbar"),"Afficher Client VPN");if(await task.count())await task.click();else if(!await desktop.locator(".c2win-window:visible").filter({has:desktop.getByLabel("Service VPN",{exact:true})}).count())await this.app(desktop,/VPN nomade|Client VPN/i); }
- async browser(desktop){await this.app(desktop,/Navigateur Web|Google Chrome|Microsoft Edge|Firefox/i);const win=desktop.locator(".c2win-window").filter({has:desktop.getByRole("textbox",{name:"Adresse Web",exact:true})}).filter({visible:true});await visibleOne(win,"Navigateur historique");return win;}
+ async focusVpn(desktop){const task=button(desktop.locator(".c2win-taskbar"),"Afficher Client VPN");if(await task.count())await task.click();else if(!await desktop.locator(".c2win-window:visible").filter({has:this.page.getByLabel("Service VPN",{exact:true})}).count())await this.app(desktop,/VPN nomade|Client VPN/i); }
+ async browser(desktop){await this.app(desktop,/Navigateur Web|Google Chrome|Microsoft Edge|Firefox/i);const win=desktop.locator(".c2win-window").filter({has:this.page.getByRole("textbox",{name:"Adresse Web",exact:true})}).filter({visible:true});await visibleOne(win,"Navigateur historique");return win;}
  async browse(win,url){const addr=field(win,"Adresse Web");const iface=win.locator("select");await chooseMatching(iface,/^LAN0?1 · /);await addr.fill(url);await addr.press("Enter");}
 }
 export async function runSuite(label,cases){
