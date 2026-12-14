@@ -1,14 +1,23 @@
 /* R2 V1: projection du registre unique, sans stockage métier. */
 import {warrantyEndDate} from "./asset-profiles.js";
 import {networkFamily,profileDisplayName} from "./network-library-v1.js";
-export const categories=Object.freeze(["Ordinateurs","Smartphones","Matériels réseau","Imprimantes","Caméras IP","Écrans","Câblage","Architecture"]);
+export const categories=Object.freeze(["Ordinateurs","Matériels réseau","Imprimantes","Caméras IP","Écrans","Câblage","Architecture"]);
 export const generalColumns=Object.freeze([
  ["name","Nom"],["type","Type"],["manufacturer","Fabricant"],["model","Modèle"],["serialNumber","N° de série"],["ipv4","IPv4/CIDR"],["place","Lieu"],["users","Utilisateur"],["status","Statut"]
 ]);
+// R13 : le type de l'actif, et non une duplication de profil, détermine son environnement.
+export function computerEnvironment(asset,profile){
+ const t=asset.values?.type_ordinateur;
+ if(t==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(profile?.name))return "windows-server";
+ if(t==="Smartphone"||profile?.name==="Smartphone")return "android";
+ if(t==="Tablette")return "android-tablet";
+ if(["PC fixe","PC portable","Tout-en-un"].includes(t))return "windows";
+ return null;
+}
 export function categoryOf(asset,profile){
  const n=profile?.name??"",t=asset.values?.type_ordinateur;
  if(networkFamily(asset))return "Matériels réseau";
- if(t==="Smartphone"||n==="Smartphone")return "Smartphones";
+ if(computerEnvironment(asset,profile))return "Ordinateurs";
  if(n==="Écran")return "Écrans";
  if(n==="Serveur DHCP"||n==="Serveur DNS")return "Ordinateurs";
  if(n==="Ordinateur"||n==="PC fixe"||["PC fixe","Serveur","PC portable","Tout-en-un","Tablette"].includes(t))return "Ordinateurs";

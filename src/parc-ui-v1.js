@@ -20,7 +20,7 @@ export function parcIcon(kind){
  s.setAttribute("viewBox",kind==="switch"?"0 0 43 24":"0 0 24 24");s.setAttribute("aria-hidden","true");s.classList.add("parc-icon");
  p.setAttribute("d",glyphs[kind]??glyphs.device);p.setAttribute("fill","none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","1.5");s.append(p);return s;
 }
-const categoryIcons=["computer","phone","switch","printer","camera","computer","panel","group"];
+const categoryIcons=["computer","switch","printer","camera","computer","panel","group"];
 const external=new Set(["Câblage","Architecture","Tickets","Techniciens","Utilisateurs","Lieux","Bibliothèque de profils"]);
 export function mountParcNavigation({root,onSelect,initial="Parc",extraAdministration=[],extraAssistance=[],available=()=>true}){
  root.classList.add("parc-ui","parc-nav");let active=initial;const buttons=new Map(),sections=new Map();
@@ -53,7 +53,7 @@ export function parcColumns(category,profiles){
  for(const p of profiles)for(const f of p.fields??[]){const key="field:"+f.key;if(f.key==="type_ordinateur"||seen.has(key))continue;seen.add(key);cols.push([key,f.label+(f.unit?" ("+f.unit+")":"")]);}
  cols.push(last);return cols;
 }
-function compatible(p,c){return !c||categoryOf({values:{},networkCapabilities:p.networkCapabilities??[]},p)===c||c==="Smartphones"&&p.fields?.some(f=>f.key==="type_ordinateur"&&f.options?.includes("Smartphone"));}
+function compatible(p,c){return !c||categoryOf({values:{},networkCapabilities:p.networkCapabilities??[]},p)===c;}
 function message(r){return r?.result?.message??r?.message??r?.code??"Action indisponible.";}
 export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}){
  root.classList.add("parc-ui");root.replaceChildren();let search="",status="",key="name",direction=1;
@@ -86,7 +86,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
   const printer=profile.value===printerFamilyId;colorLabel.hidden=scannerLabel.hidden=!printer;printerColor.disabled=printerScanner.disabled=!printer;
   const types=profiles().find(p=>p.id===profile.value)?.fields?.find(f=>f.key==="type_ordinateur")?.options??[];
   computerType.replaceChildren(...types.map(v=>new Option(v,v)));typeLabel.hidden=!!definition||!types.length;computerType.disabled=typeLabel.hidden;
-  if(types.includes(category==="Smartphones"?"Smartphone":"PC fixe"))computerType.value=category==="Smartphones"?"Smartphone":"PC fixe";
+  if(types.includes("PC fixe"))computerType.value="PC fixe";
   if(definition){directHandle=mountNetworkAssetCreation({root:direct,parc,profileId:profile.value,onDirty:()=>{creationDirty=true;},onCancel:closeCreation,onCreated:id=>{closeCreation();draw();onCreated?.(id);}});directHandle.focus();}
   else name.focus();
  }
@@ -225,7 +225,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    for(const user of d.users)links.append(button(personName(user),()=>users.open(user.id)));
    identity.append(links);
   }
-  if(users?.list&&parc.can("users.associate",id)){
+  if(users?.list&&parc.can("users.associate",id)&&!networkFamily(a)&&!a.boxConfig&&!a.routerConfig&&!a.wifiConfig&&!a.vlanConfig){
    const ug=grid(),checks=[];for(const u of users.list()){const c=input("","checkbox");c.checked=d.users.some(x=>x.id===u.id);checks.push([u.id,c]);addField(ug,users.label?.(u)??personName(u),c,"users.associate");}
    identity.append(ug);group("Utilisateurs",checks.map(x=>x[1]),()=>checks.filter(x=>x[1].checked).map(x=>x[0]),v=>parc.setUsers(id,v));
   }

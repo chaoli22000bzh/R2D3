@@ -20,7 +20,7 @@ export function projectPhysicalPark(assembly){
   ...(cloudPoint?[{id:cloudPoint.internetId,name:cloudPoint.assetName,kind:"internet",profile:"Réseau étendu",switchLevel:null,ports:ports({id:cloudPoint.internetId}),place:""}]:[]),
   ...assets.map(a=>{
    const definition=profileById.get(a.profileId);
-   const profile=definition?.name??"Équipement";
+   const profile=a.boxConfig?"Box Internet":definition?.name??"Équipement";
    const icon=assetIcon(a,definition);
    const usbOnly=icon==="printer"&&a.ports.some(p=>p.type.startsWith("usb-"))&&
     !a.ports.some(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type));

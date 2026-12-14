@@ -14,7 +14,7 @@ const applied=r=>assert.equal(r.status,"applied",JSON.stringify(r));
 const find=(p,name)=>p.rows().find(r=>r.name===name);
 test("R01: catégories issues des profils réels",()=>{
  const {parc:p}=setup();
- for(const [category,name] of [["Ordinateurs","PC01"],["Smartphones","MOBILE01"],["Matériels réseau","SW01"],["Imprimantes","IMP01"],["Caméras IP","CAM01"]])assert.ok(p.rows(category).some(r=>r.name===name),category);
+ for(const [category,name] of [["Ordinateurs","PC01"],["Ordinateurs","MOBILE01"],["Matériels réseau","SW01"],["Imprimantes","IMP01"],["Caméras IP","CAM01"]])assert.ok(p.rows(category).some(r=>r.name===name),category);
  assert.equal(p.rows().length,5);
  assert.equal(categoryOf({values:{type_ordinateur:"Tablette"}},{name:"Ordinateur"}),"Ordinateurs");
 });

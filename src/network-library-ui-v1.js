@@ -153,7 +153,9 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
  function chooseProfile(e){localSelection=null;fieldEdit=null;creating=null;legacy=modelNeedsConformity(e.profile);draft=canonicalModelProfile(e.profile);nameText=profileDisplayName(draft);selected=e.builtin?null:e.id;dirty=false;fieldOpen=false;draw();}
  function drawProfiles(){
   const local=mountLocalProfiles?(parc?.profiles()??[]):[],sameIdentity=(p,q)=>networkFamily(p)&&networkFamily(p)===networkFamily(q)&&profileDisplayName(p)===profileDisplayName(q);
-  const all=[...library.listProfiles().filter(e=>!local.some(p=>sameIdentity(p,e.profile))),...local.map(profile=>({id:profile.id,profile,local:true}))],list=block("Profils disponibles");list.classList.add("netlib-list");
+  const candidates=[...library.listProfiles().filter(e=>!local.some(p=>sameIdentity(p,e.profile))),...local.map(profile=>({id:profile.id,profile,local:true}))];
+  const box=candidates.find(e=>e.local&&networkFamily(e.profile)==="box")??candidates.find(e=>networkFamily(e.profile)==="box");
+  const all=candidates.filter(e=>networkFamily(e.profile)!=="box"||e===box),list=block("Profils disponibles");list.classList.add("netlib-list");
   if(mountLocalProfiles&&allowed()){const add=btn("+ Nouveau profil",async()=>{if(!await canLeave())return;creating=null;draft=null;selected=null;dirty=false;localSelection="new";draw();});add.className="parc-primary";list.append(add);}
   if(localSelection!==null){const target=el("div"),back=btn("Retour aux profils",()=>{localSelection=null;draw();});body.append(back,target);localHandle=mountLocalProfiles(target,localSelection==="new"?"":localSelection);return;}
   const printers=parc?.unifiedPrinterChoice?local.filter(isHistoricalPrinterProfile):[];
@@ -178,7 +180,7 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
    if(family&&profileDisplayName(e.profile)!==family)name.append(el("small",family));
    if(!e.local&&modelNeedsConformity(e.profile))name.append(el("small","Ancien modèle à mettre en conformité"));
    d.append(name);
-   const actions=compactActions(btn(e.local?"Modifier":networkFamily(e.profile)==="box"?"Consulter":e.builtin?"Personnaliser":"Modifier",async()=>{if(!await canLeave())return;if(e.local){localSelection=e.id;creating=null;draft=null;dirty=false;draw();}else chooseProfile(e);}));
+   const actions=compactActions(btn(networkFamily(e.profile)==="box"?"Consulter":e.local?"Modifier":e.builtin?"Personnaliser":"Modifier",async()=>{if(!await canLeave())return;if(e.local&&networkFamily(e.profile)!=="box"){localSelection=e.id;creating=null;draft=null;dirty=false;draw();}else chooseProfile(e);}));
    if(!e.local&&!e.builtin&&allowed()){
     actions.append(btn("Dupliquer",async()=>{if(!await canLeave())return;act(()=>{creating=null;draft=canonicalModelProfile(e.profile);draft.name=e.profile.name+" (copie)";nameText=draft.name;selected=null;dirty=true;legacy=modelNeedsConformity(e.profile);});}),
      btn("Retirer",async()=>{if(!await canLeave()||!await confirmC2("Retirer ce modèle ? Les parcs existants ne sont pas modifiés.",root.ownerDocument,"Retirer"))return;act(()=>{library.remove("profiles",e.id);creating=null;draft=null;selected=null;dirty=false;});}));

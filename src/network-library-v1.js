@@ -29,7 +29,10 @@ export function networkFamily(p){
  return null;
 }
 export const familyNames={"switch-simple":"Switch non administrable","switch-l2":"Switch L2","switch-l3":"Switch L3","router":"Routeur","box":"Box Internet","wifi":"Borne Wi-Fi"};
-export function profileDisplayName(p){return networkFamily(p)==="switch-l2"&&p.name==="Switch L2 administrable"?"Switch L2":p.name;}
+export function profileDisplayName(p){
+ if(networkFamily(p)==="box"||p?.name==="Box Internet (composition interne)")return "Box Internet";
+ return networkFamily(p)==="switch-l2"&&p.name==="Switch L2 administrable"?"Switch L2":p?.name??"";
+}
 export function profileDefinition(p){
  return {name:p.name,fields:copy(p.fields??[]),portGroups:(p.portGroups??[]).map(({type,prefix,start,count,digits})=>({type,prefix,start,count,digits:digits??2})),
  networkCapabilities:networkCapabilityChoices.map(([c])=>c).filter(c=>p.networkCapabilities?.includes(c)).concat(p.networkCapabilities?.includes("box-internet")?["box-internet"]:[]),poe:p.poe===true};
@@ -161,7 +164,7 @@ function normalizedInfo(info){
 function applyAsset(registry,p,info,values,extensions,base=null,sourceId=null){
  let created;
  if(networkFamily(p)==="box"){
-  created=need(registry.createBoxComposite(info.name,null,info.manufacturer));
+  created=need(registry.createBoxComposite(info.name,sourceId,info.manufacturer));
   need(registry.updateAsset(created.asset.id,info));
  }else{
   const comparable=registry.listProfiles().filter(q=>!q.processorInventory&&!q.netcamProfile&&networkFamily(q)===networkFamily(p));
@@ -327,7 +330,9 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
  const visibleProfiles=()=>{
   const all=availableProfiles();if(!singleLibrary)return all;
   const local=all.filter(p=>!p.entry);
-  return all.filter(p=>!p.entry||!local.some(q=>sameIdentity(q,p.entry.profile))).map(p=>p.entry?{...p,name:profileDisplayName(p.entry.profile),label:profileDisplayName(p.entry.profile)+" · Bibliothèque"}:{...p,label:profileDisplayName(p)});
+  const candidates=all.filter(p=>!p.entry||!local.some(q=>sameIdentity(q,p.entry.profile)));
+  const box=candidates.find(p=>networkFamily(p.entry?.profile??p)==="box");
+  return candidates.filter(p=>networkFamily(p.entry?.profile??p)!=="box"||p===box).map(p=>p.entry?{...p,name:profileDisplayName(p.entry.profile),label:profileDisplayName(p.entry.profile)+" · Bibliothèque"}:{...p,name:profileDisplayName(p),label:profileDisplayName(p)});
  };
  function creationDefinition(profileId){
   if(!parc.can("asset.library.create","registry")||!parc.can("asset.create","registry"))return null;

@@ -2,7 +2,7 @@ import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
 import {warrantyEndDate} from "./asset-profiles.js";
 import {renderProfileHardware,groupEditor} from "./network-library-ui-v1.js";
-import {networkFamily} from "./network-library-v1.js";
+import {networkFamily,profileDisplayName} from "./network-library-v1.js";
 export function mountParkView({root,assembly,mode="inventory",commandId,allowProfileEditing=false,allowNetworkProfileEditing=false,onSaveNetworkProfile,assetActions=[],initialProfileId=null,embedded=false,fixedAssetId=null,canComponent=()=>true}){
  if(!root||!assembly||typeof commandId!=="function"||!["inventory","places","profiles","warranties","components"].includes(mode))throw Error("Vue de parc invalide");
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -47,7 +47,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   const section=el("section");section.className="parc-block r2-profile-editor";
   const p=profiles.find(p=>p.id===profileSelection);
   if(!embedded){
-   const choice=select("profile-edit",[["","Choisir un profil"],...profiles.map(p=>[p.id,p.name])],profileSelection);
+   const choice=select("profile-edit",[["","Choisir un profil"],...profiles.map(p=>[p.id,profileDisplayName(p)])],profileSelection);
    choice.onchange=()=>{profileSelection=choice.value;fieldEdit=null;profileAction=null;render();};section.append(label("Profil à modifier",choice));
   }
   if(!p){
@@ -57,7 +57,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
     if(r.status==="applied"){profileSelection=r.result.profile.id;render();}
    }));section.append(row);body.append(section);return;
   }
-  const header=el("div");header.className="r2-inline-actions";header.append(el("h3",p.name==="Switch L2 administrable"?"Switch L2":p.name),
+  const header=el("div");header.className="r2-inline-actions";header.append(el("h3",profileDisplayName(p)),
    btn("Renommer",()=>{profileAction=profileAction==="rename"?null:"rename";render();}),
    btn("Dupliquer",()=>{profileAction=profileAction==="duplicate"?null:"duplicate";render();}));section.append(header);
   if(profileAction){
@@ -129,7 +129,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   branch(null,nav);body.append(nav);
  }
  function renderInventoryList(container,assets,profiles,places){
-  const profileName=a=>profiles.find(p=>p.id===a.profileId)?.name??"";
+  const profileName=a=>profileDisplayName(profiles.find(p=>p.id===a.profileId));
   const location=a=>placePath(places,a.placeId)||"Sans lieu";
   const columns=[["name","Nom",a=>a.name],["profile","Profil",profileName],["manufacturer","Fabricant",a=>a.manufacturer??""],["model","Modèle",a=>a.model??""],["serialNumber","N° de série",a=>a.serialNumber??""],["status","Statut",a=>a.status],["place","Lieu",location]];
   const normalize=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr");
