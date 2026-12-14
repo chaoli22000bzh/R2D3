@@ -150,7 +150,9 @@ export function createFunctionalHost({
   const unDiagnostic=tickets.subscribe(()=>diagnostic.refreshContext());
   const unNative=native.subscribe(e=>{
    if(current?.native===native&&(e.type==="network.hosted"&&e.commandId.startsWith("resume-")||e.type==="storage.raid.rebuild.tick")){
-    trace.run({source:"system",action:e.type,targetId:e.targetId,operationId:e.commandId,provenance:"system",ticketId:null,revisionBefore:Math.max(0,e.revision-1)},()=>({status:"applied",revision:e.revision}));
+    // La progression RAID reste une conséquence native dans l'état Storage ;
+    // chaque tick n'est pas une nouvelle action pédagogique.
+    if(e.type==="network.hosted")trace.run({source:"system",action:e.type,targetId:e.targetId,operationId:e.commandId,provenance:"system",ticketId:null,revisionBefore:Math.max(0,e.revision-1)},()=>({status:"applied",revision:e.revision}));
     emit(e);
    }
   });
@@ -174,7 +176,7 @@ export function createFunctionalHost({
   traceOperation:(spec,fn,options)=>current.trace.run(spec,fn,options),
   beginTrace:spec=>current.trace.begin(spec),
   dispatch(command) {
-   if(!command||typeof command.type!=="string"||command.type==="storage.raid.rebuild.tick")return forbidden();
+   if(!command||typeof command.type!=="string")return current.trace.run({source:"assembly",action:"assembly.invalid"},()=>forbidden());
    return current.trace.run({source:"assembly",action:command.type,targetId:command.targetId,operationId:typeof command.id==="string"&&command.id?command.id:undefined,request:command},()=>dispatchNative(command));
   }
  };
@@ -259,7 +261,7 @@ export function createFunctionalHost({
   const result = current.users[method](...args);
   current.diagnostic.refreshContext();
   emit({type:"users."+method});
-  return typeof result==="string"?result:result;
+  return result;
  },{errorStatus:"refusee"});
  const parc = createParc({assembly, commandId, can:permits, users:{
   listForAsset:users.usersForAsset,
@@ -320,7 +322,7 @@ export function createFunctionalHost({
   command: (action, payload, {operationId}={}) => {
    const candidate=current,ctx=context(),before=candidate.tickets.observe().revision;
    return candidate.trace.run({source:"d3",action:"d3."+action,ticketId:payload?.ticketId??null,operationId,request:{ticketId:payload?.ticketId}},()=>candidate.tickets.command(action,payload,ctx),
-    {errorStatus:"refusee",ref:()=>{const revision=candidate.tickets.observe().revision;return revision>before?{source:"d3",revision}:undefined;}});
+    {errorStatus:"refusee",ref:()=>{const state=candidate.tickets.observe(),revision=state.revision;return revision>before?{source:"d3",revision,ticketId:state.events.at(-1)?.ticketId??null}:undefined;}});
   },
   observe: () => current.tickets.observe(),
   list: filters => current.tickets.list(filters),

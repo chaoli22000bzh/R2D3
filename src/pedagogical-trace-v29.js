@@ -11,7 +11,7 @@ const sources=new Set(["assembly","radio","users","services","windows.command","
 const outcomes=new WeakMap();
 export const traceOperationId=result=>obj(result)?outcomes.get(result):undefined;
 const uid=()=>globalThis.crypto?.randomUUID?.()??("local-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
-const fields=new Set(("id assetId targetId sourceId sourcePortId targetPortId portId fromPortId toPortId cableId end placeId profileId modelId componentId spaceId diskId volumeId partitionId raidId readerId accountId machineId groupId sessionId userId serviceId ticketId scenarioId scenarioVersion name manufacturer model type kind mode medium address ip ipv4 prefix gateway dns mac macAddress peerAddress network mask vlan vlanId pvid nativeVlan allowedVlans tagged untagged enabled active poweredOn automatic bridge role direction status state connected available reachable found success executed changed passed revision code count total processed port ports interfaces addresses records recordType value values ssid band channel width security radius x y floorId planId length capacity size sizeBytes letter format filesystem level raidLevel members disks volumes partitions destination path fileId folderId jobId function operation request result data lease dnsResult rows effects params configuration config field supportLevel assetIds accountRefs serviceIds radioTransitions transitions buildingId z floors apId bssid rssi quality subnet start endAddress protocol record source destinationId oldValue newValue allowed actorSessionId first last refused rangeCount cancelled stale").split(" "));
+const fields=new Set(("id assetId targetId sourceId sourcePortId targetPortId portId fromPortId toPortId cableId end placeId profileId modelId componentId spaceId diskId volumeId partitionId raidId readerId accountId machineId groupId sessionId userId serviceId ticketId scenarioId scenarioVersion name manufacturer model type kind mode medium address ip ipv4 prefix gateway dns mac macAddress peerAddress network mask vlan vlanId pvid nativeVlan allowedVlans tagged untagged enabled active poweredOn automatic bridge role direction status state connected available reachable found success executed changed passed revision code count total processed port ports interfaces addresses records recordType value values ssid band channel width security radius x y floorId planId length capacity size sizeBytes letter format filesystem level raidLevel members disks volumes partitions destination path fileId folderId jobId function operation request result data lease dnsResult rows effects params configuration config field supportLevel assetIds accountRefs serviceIds radioTransitions transitions buildingId z floors apId bssid rssi quality subnet start endAddress protocol record source destinationId oldValue newValue allowed actorSessionId first last refused rangeCount cancelled stale info asset fieldId pools zones domain ttl routes route vlans wan lan access trunk roaming service targetAddress serialNumber portCount poe extensionId group color confirmLoss volume partition raid files file assetRefs shortName dnsName accountKind").split(" "));
 const sensitive=/password|passwd|secret|credential|token|authorization|partnerid|pincode|passphrase|pin\b|privatekey|pre.shared.key|psk/i;
 // Liste positive : pas de texte libre de message, de mot de passe, de formulaire
 // ni de dump intégral d'un objet métier. Les textes D3/ChatCore restent à leur source.
@@ -21,7 +21,7 @@ function safe(value,depth=0){
  if(typeof value==="string")return value.slice(0,512);
  if(Array.isArray(value))return value.slice(0,2048).map(x=>safe(x,depth+1)??null);
  if(!obj(value))return undefined;
- const privateValue=typeof value.field==="string"&&sensitive.test(value.field)||typeof value.type==="string"&&sensitive.test(value.type);
+ const privateValue=[value.field,value.fieldId,value.key,value.type].some(v=>typeof v==="string"&&sensitive.test(v));
  return Object.fromEntries(Object.entries(value).filter(([k])=>fields.has(k)&&!sensitive.test(k)&&!(privateValue&&["value","oldValue","newValue"].includes(k))).map(([k,v])=>[k,safe(v,depth+1)]).filter(([,v])=>v!==undefined));
 }
 export function traceWindowsCommand(command){
@@ -38,15 +38,18 @@ function cleanRequest(spec){
   const p=spec.request?.params??{},q=p.request??{};
   return safe({params:{operation:p.operation,sessionId:p.sessionId,portId:p.portId,accountId:p.accountId,request:{type:q.type,actorSessionId:q.actorSessionId,params:{machineId:q.params?.machineId,accountId:q.params?.accountId,groupId:q.params?.groupId}}}})??{};
  }
+ if(spec.source==="assembly"&&spec.action==="asset.field"&&typeof spec.request?.params?.key==="string"&&!sensitive.test(spec.request.params.key))request.params={...request.params,field:spec.request.params.key};
  if(spec.source==="windows.command")request.command=traceWindowsCommand(spec.request?.command);
  if(spec.source==="scanner.ip"&&typeof spec.request?.range==="string"&&/^[0-9./ -]{1,64}$/.test(spec.request.range))request.range=spec.request.range;
  return request;
 }
 function cleanOutcome(spec,result,status){
- let v=safe(result)??{};
+ let v=spec.source==="users"&&str(result)?{id:result}:safe(result)??{};
+ if(spec.source==="radio")v=safe({success:result?.success,code:result?.code,roaming:result?.roaming})??{};
+ if(spec.source==="assembly"&&obj(v.result?.asset))v.result.asset=safe({id:result.result.asset.id,name:result.result.asset.name,profileId:result.result.asset.profileId});
  if(spec.source==="assembly"&&/^(?:identity\.command|outlook\.|mail\.|cloud\.|scan\.(?:smb|smtp)\.)/.test(spec.action))v=safe({status:result?.status,code:result?.code,changed:result?.changed,revision:result?.revision,result:{success:result?.result?.success,code:result?.result?.code}})??{};
  const state=status??(result===false?"refusee":result?.status==="rejected"?"refusee":result?.status==="unavailable"?"impossible":result?.cancelled||result?.stale?"annulee":result?.success===false||result?.result?.success===false||result?.status==="error"?"echouee":"reussie");
- if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)!=="commande_non_reconnue"&&typeof result?.output==="string")v.output=result.output.slice(0,65536);
+ if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)!=="commande_non_reconnue"&&typeof result?.output==="string")v.output=result.output;
  if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)==="commande_non_reconnue")v.code="unknown_command";
  return {status:state,result:obj(v)?v:{}};
 }
@@ -64,6 +67,7 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
  const generation=scope.generation??null;
  if(generation!==null&&(!Number.isSafeInteger(generation)||generation<1))throw Error("Génération pédagogique invalide.");
  let identity=scope.copyId??workspaceId,coverage=legacy?"since-import":"since-start",entries=[],sequence=0,disposed=false,active=null;
+ if(!str(identity))throw Error("Identifiant de copie pédagogique invalide.");
  const ids=new Set(),pending=new Set();
  if(saved!==undefined){
   if(!obj(saved)||saved.format!=="r2d3-pedagogical-trace"||saved.schemaVersion!==1||saved.scope?.studentId!==fixed.studentId||saved.scope?.tpId!==fixed.tpId||
@@ -74,7 +78,12 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
   for(const e of saved.entries){
    if(!obj(e)||e.sequence!==sequence+1||!str(e.operationId)||ids.has(e.operationId)||!sources.has(e.source)||!str(e.action)||!validContext(e.context)||!statuses.has(e.outcome?.status)||!rev(e.revisionBefore)||!rev(e.revisionAfter)||!str(e.at)||!Array.isArray(e.effects)||!checkSafe(e))throw Error("Trace pédagogique invalide ou dupliquée.");
    if(e.ref!==undefined&&(!obj(e.ref)||!["d3","chat","diagcore","observation"].includes(e.ref.source)))throw Error("Référence pédagogique invalide.");
-   sequence=e.sequence;ids.add(e.operationId);entries.push(clone(e));
+   sequence=e.sequence;ids.add(e.operationId);
+   for(const f of e.effects){
+    if(!obj(f)||!sources.has(f.source)||!str(f.action)||!origins.has(f.provenance)||!statuses.has(f.outcome?.status)||f.operationId!==undefined&&(!str(f.operationId)||ids.has(f.operationId)))throw Error("Effet pédagogique invalide ou dupliqué.");
+    if(f.operationId!==undefined)ids.add(f.operationId);
+   }
+   entries.push(clone(e));
   }
  }
  const savedGeneration=saved?.generation??generation;
@@ -88,20 +97,21 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
  const duplicate=()=>({status:"rejected",code:"duplicate_command",message:"Commande déjà enregistrée."});
  const stale=()=>({status:"rejected",success:false,code:"trace_context_obsolete",message:"Contexte de travail obsolète.",output:"Contexte de travail obsolète."});
  function start(spec){
-  if(disposed)throw Error("Contexte de trace détruit.");
+  if(disposed)return null;
   if(!sources.has(spec.source)||!str(spec.action))throw Error("Action de trace invalide.");
-  const operationId=spec.operationId??("trace:"+identity+":"+(sequence+1));
+  const operationId=str(spec.operationId)?spec.operationId:("trace:"+identity+":"+(sequence+1));
   if(!str(operationId)||ids.has(operationId))return null;
   const e={sequence:sequence+1,operationId,source:spec.source,action:spec.action,context:context(spec),
    at:String(clock()),revisionBefore:spec.revisionBefore??getRevision(),targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),effects:[]};
   if(!rev(e.revisionBefore)||!str(e.at))throw Error("Révision de trace invalide.");
   sequence=e.sequence;ids.add(operationId);entries.push(e);pending.add(e);
   let done=false;
-  const stillValid=()=>!disposed&&(!spec.guardActor||getContext().actorId===e.context.actorId);
+  const stillValid=()=>!disposed&&(!spec.guardActor||getContext().actorId===e.context.actorId&&
+   (e.context.ticketBinding==="explicit"||(getTicket(e.context.actorId)?.id??null)===e.context.ticketId))&&(!spec.valid||spec.valid()===true);
   function finish(result,{status,ref}={}){
    if(done||disposed)return result;
    const o=cleanOutcome(spec,result,status);
-   e.outcome=o;e.revisionAfter=getRevision();if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};}
+   e.outcome=o;e.revisionAfter=getRevision();if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
    pending.delete(e);done=true;
    if(obj(result))outcomes.set(result,e.operationId);
    return result;
@@ -114,7 +124,13 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
   // Le wrapper d'une façade et celui de l'hôte peuvent voir la même mutation.
   // Une seule intention ; les autres commandes natives sont des effets corrélés.
   if(active){
-   if(spec.operationId&&(spec.operationId===active.operationId||active.effects.some(f=>f.operationId===spec.operationId)))return fn();
+   if(str(spec.operationId)){
+    if(spec.operationId===active.operationId)return fn();
+    const previousEffect=active.effects.find(f=>f.operationId===spec.operationId);
+    if(previousEffect)return previousEffect.outcome?duplicate():fn();
+    if(ids.has(spec.operationId))return duplicate();
+    ids.add(spec.operationId);
+   }
    const parent=active;
    const effect={source:spec.source,action:spec.action,provenance:spec.provenance??"system",targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),...(str(spec.operationId)?{operationId:spec.operationId}:{})};
    parent.effects.push(effect);
@@ -135,7 +151,7 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
   if(pending.size)throw Error("Une action pédagogique est en cours ; attendre son résultat avant export.");
   return clone({format:"r2d3-pedagogical-trace",schemaVersion:1,scope:fixed,definition,workspaceId:identity,generation:savedGeneration,coverage,entries});
  }
- return Object.freeze({run,begin:start,reference,exportState,hasEntries:()=>entries.length>0||saved!==undefined,has:id=>ids.has(id)||entries.some(e=>e.effects.some(f=>f.operationId===id)),dispose(){disposed=true;pending.clear();}});
+ return Object.freeze({run,begin:start,reference,exportState,hasEntries:()=>entries.length>0||saved!==undefined||!legacy,has:id=>ids.has(id),dispose(){disposed=true;pending.clear();}});
 }
 /* Façade de contexte : ne donne aucun droit ni nouvelle méthode métier.
  * Les fonctions passent toujours par le contrôleur/dispatch d'origine. */
@@ -148,10 +164,12 @@ export function bindTraceContext(assembly,diagnostic){
 export function extractPedagogicalEvidence(raw){
  if(raw?.format!=="r2d3-functional-state")throw Error("Sauvegarde fonctionnelle requise.");
  const trace=raw.pedagogicalTrace,events=raw.d3?.events??[],sessions=raw.diagnostic?.sessions??[];
+ if(trace!==undefined)createPedagogicalTrace({scope:raw.scope,scenario:raw.assembly,clock:()=>"",getContext:()=>({}),getRevision:()=>0,saved:trace});
+ const eventById=new Map(events.map(e=>[e.revision,e]));
  const refKey=(s,r)=>s.scenarioId===r.scenarioId&&s.scenarioVersion===r.scenarioVersion&&(s.ticketId??null)===(r.ticketId??null);
  const referenced=new Set();
  const resolve=r=>{
-  if(r.source==="d3"){const e=events.find(e=>e.revision===r.revision);if(e)referenced.add("d3:"+e.revision);return e?{event:e,ticket:raw.d3.tickets.find(t=>t.id===e.ticketId)?.notes?.find(n=>n.id===e.details?.noteId)??null}:null;}
+  if(r.source==="d3"){const e=eventById.get(r.revision);if(e)referenced.add("d3:"+e.revision);return e?{event:e,ticket:raw.d3.tickets.find(t=>t.id===e.ticketId)?.notes?.find(n=>n.id===e.details?.noteId)??null}:null;}
   const s=sessions.find(s=>refKey(s,r));if(!s)return null;
   const prefix=JSON.stringify([s.scenarioId,s.scenarioVersion,s.ticketId]);
   if(r.source==="chat"){const t=s.turns.find(t=>t.historyIndex===r.historyIndex);if(!t)return null;referenced.add(prefix+":chat:"+t.historyIndex);return {turn:t,messages:s.chat?.history?.slice(t.historyIndex,t.historyIndex+2)??[]};}
@@ -162,10 +180,11 @@ export function extractPedagogicalEvidence(raw){
  const timeline=(trace?.entries??[]).map(e=>{const reference=e.ref?resolve(e.ref):null;return {...e,...(e.ref?{reference,referenceMissing:reference===null}:{})};});
  // Les observations liées à une intention native gardent leur résultat de
  // contrôle propre ; on ne les transforme pas en deuxième opération élève.
- const controls=[],unsequenced=[];
+ const controls=[],unsequenced=[],byOperation=new Map();
+ for(const e of timeline){byOperation.set(e.operationId,e);for(const f of e.effects??[])if(f.operationId)byOperation.set(f.operationId,e);}
  for(const s of sessions){
   const prefix=JSON.stringify([s.scenarioId,s.scenarioVersion,s.ticketId]),key=keyOf(s);
-  for(const o of s.observations){const linked=timeline.find(e=>e.operationId===o.operationId||e.effects?.some(f=>f.operationId===o.operationId));controls.push({...key,...o,sequence:linked?.sequence??null});if(!linked&&!referenced.has(prefix+":observation:"+o.operationId))unsequenced.push({source:"observation",...key,operationId:o.operationId});}
+  for(const o of s.observations){const linked=byOperation.get(o.operationId);controls.push({...key,...o,sequence:linked?.sequence??null});if(!linked&&!referenced.has(prefix+":observation:"+o.operationId))unsequenced.push({source:"observation",...key,operationId:o.operationId});}
   for(const t of s.turns)if(!referenced.has(prefix+":chat:"+t.historyIndex))unsequenced.push({source:"chat",...key,historyIndex:t.historyIndex});
   for(const d of s.decisions??[])if(!referenced.has(prefix+":diagcore:"+d.historyIndex))unsequenced.push({source:"diagcore",...key,historyIndex:d.historyIndex});
  }

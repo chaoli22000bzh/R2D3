@@ -210,16 +210,21 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  }
  // Les appels de présentation ne sont pas un journal ; seules les opérations
  // significatives du contrôleur sont enregistrées, sans les codes saisis.
- const traced=(action,id,fn,{provenance,request,status}={})=>assembly.traceOperation?
-  assembly.traceOperation({source:"remote",action,targetId:id,request,...(provenance?{provenance}:{})},fn,{status}):fn();
+ const traced=(action,id,fn,{provenance,request,status,cleanup=false}={})=>{
+  if(!assembly.traceOperation)return fn();
+  const result=assembly.traceOperation({source:"remote",action,targetId:id,request,...(provenance?{provenance}:{})},fn,{status});
+  // Le nettoyage d'une ancienne présentation ne peut pas conserver un accès
+  // actif, même si sa trace a été détruite par une restauration.
+  return cleanup&&result?.code==="trace_context_obsolete"?fn():result;
+ };
  return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,
-  setTeamViewerAuthorization:(id,value,meta)=>traced("remote.teamviewer.authorization",id,()=>setTeamViewerAuthorization(id,value),{provenance:meta?.provenance??"simulated",request:{allowed:value}}),
+  setTeamViewerAuthorization:(id,value,meta)=>traced("remote.teamviewer.authorization",id,()=>setTeamViewerAuthorization(id,value),{provenance:meta?.provenance??"simulated",request:{allowed:value},cleanup:meta?.cleanup}),
   beginTeamViewer:id=>traced("remote.teamviewer.prepare",id,()=>beginTeamViewer(id),{provenance:"system"}),
   connectTeamViewer:(attempt,partnerId,password)=>traced("remote.teamviewer.connect",attempt?.assetId,()=>connectTeamViewer(attempt,partnerId,password)),
   cancelTeamViewer:attempt=>attempt&&attempts.get(attempt.assetId)===attempt?traced("remote.teamviewer.cancel",attempt.assetId,()=>cancelTeamViewer(attempt),{provenance:"system",status:"annulee"}):cancelTeamViewer(attempt),
   openLocal:id=>traced("remote.local.open",id,()=>openLocal(id)),
   openRds:(id,accountId,credentialRevision)=>traced("remote.rds.connect",id,()=>openRds(id,accountId,credentialRevision),{request:{accountId}}),
-  rdsAccounts,close:(id,meta)=>traced("remote.close",id,()=>close(id),{provenance:meta?.provenance}),scopedAssembly,
+  rdsAccounts,close:(id,meta)=>traced("remote.close",id,()=>close(id),{provenance:meta?.provenance,cleanup:meta?.cleanup}),scopedAssembly,
   restart:id=>traced("remote.restart",id,()=>restart(id)),
   setLocalPower:(id,poweredOn)=>traced("remote.local.power",id,()=>setLocalPower(id,poweredOn),{request:{poweredOn}}),
   userIntervention:(id,type,targetId,params)=>traced("remote.user.intervention",id,()=>userIntervention(id,type,targetId,params),{provenance:"simulated",request:{type,targetId}}),

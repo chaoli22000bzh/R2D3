@@ -74,7 +74,10 @@ export function createParc({assembly,users,can=()=>false,commandId=()=>globalThi
  if(!assembly?.query||!assembly?.dispatch)throw Error("Assemblage requis.");
  const query=(type,params={})=>assembly.query({type,...params});
  const send=(type,targetId,params={})=>{
- if(!can(type,targetId))return {status:"rejected",code:"forbidden",message:"Action non autorisée."};
+ if(!can(type,targetId)){
+  const refuse=()=>({status:"rejected",code:"forbidden",message:"Action non autorisée."});
+  return assembly.traceOperation?assembly.traceOperation({source:"assembly",action:type,targetId,request:{params}},refuse):refuse();
+ }
  return assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params});
  };
  const profiles=()=>query("profile.list").profiles;

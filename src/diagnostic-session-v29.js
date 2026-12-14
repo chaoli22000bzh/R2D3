@@ -19,7 +19,7 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  const metadata=()=>({at:String(clock()),step:getContext()?.step??null});
  const authorized=(action,extra={})=>!disposed&&validActor(readActor())&&canInteract({action,...key,context:readActor(),...extra})===true;
  const currentRevision=()=>definition.getRevision?definition.getRevision(assembly):assembly.getSnapshot().revision;
- const specFor=spec=>({...spec,ticketId:key.ticketId,diagnostic:key,guardActor:true});
+ const specFor=spec=>({...spec,ticketId:key.ticketId,diagnostic:key,guardActor:true,...(spec.source==="scanner.ip"?{valid:()=>authorized("access")}:{})});
  const traceOperation=(spec,fn,options)=>trace?trace.run(specFor(spec),fn,options):fn();
  const beginTrace=spec=>trace?.begin(specFor(spec));
  if(!revisionOk(currentRevision()))throw Error("Révision technique invalide.");
@@ -51,7 +51,7 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  function unbindRemote(controller=remote){
   if(!remote||remote!==controller)return;
   const old=remote;unRemote();remote=null;remoteActor=null;
-  for(const row of old.observe()){old.close(row.assetId,{provenance:"system"});if(row.kind==="computer")old.setTeamViewerAuthorization(row.assetId,false,{provenance:"system"});}
+  for(const row of old.observe()){old.close(row.assetId,{provenance:"system",cleanup:true});if(row.kind==="computer")old.setTeamViewerAuthorization(row.assetId,false,{provenance:"system",cleanup:true});}
  }
  function refreshActor(){
   if(remote&&(!same(readActor(),remoteActor)||!authorized("access")))unbindRemote();
