@@ -1,4 +1,5 @@
 import {createAssembly} from "./assembly-v1.js";
+import {startStorageRaidClock} from "./storage-raid-clock-v29.js";
 import {prepareServiceChange,serviceDefinitions,withServiceDefinitions} from "./service-authoring-v27.js";
 import {createParc} from "./parc-core-v1.js";
 import {createUsers} from "./users-core-v1.js";
@@ -14,7 +15,7 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, initialAssembly, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
+ identityModule, resolveSmbCredential, initialAssembly, storageV29=false, canUseUsb=()=>false, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
@@ -42,10 +43,11 @@ export function createFunctionalHost({
  };
  let current=null;
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
- const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&can(action,target,ctx)===true;};
+ const usbAction=action=>action==="storage.usb.mount"||action==="storage.usb.remove";
+ const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
 
  function build(saved, seed, candidateDefinition=definition) {
-  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
+  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;
@@ -90,7 +92,7 @@ export function createFunctionalHost({
    tickets.restore({...saved.d3,scope:instanceScope});
   }
   native.subscribe(e=>{
-   if(current?.native===native&&e.type==="network.hosted"&&e.commandId.startsWith("resume-"))emit(e);
+   if(current?.native===native&&(e.type==="network.hosted"&&e.commandId.startsWith("resume-")||e.type==="storage.raid.rebuild.tick"))emit(e);
   });
   return {native, users, tickets, adapters};
  }
@@ -98,13 +100,14 @@ export function createFunctionalHost({
  const start = build(initialAssembly===undefined?null:{assembly:initialAssembly}, true);
  const initial = {...(initialAssembly===undefined?{}:{assembly:copy(initialAssembly)}),users:start.users.exportState(), d3:start.tickets.export()};
  current = start;
+ const stopStorageClock=storageV29?startStorageRaidClock({getAssembly:()=>current&&({getSnapshot:current.native.getSnapshot,dispatch:current.native.dispatchStorageTick})}):()=>{};
  let deleting = false;
  const assembly = {
   query: request => current.native.query(request),
   getSnapshot: () => current.native.getSnapshot(),
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   dispatch(command) {
-   if (!command || !permits(command.type==="network.hosted"?"services.configure":command.type, command.targetId)) return forbidden();
+   if (!command || command.type==="storage.raid.rebuild.tick" || !permits(command.type==="network.hosted"?"services.configure":command.type, command.targetId)) return forbidden();
    if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
    let event;
    const unsubscribe = current.native.subscribe(value => { event = value; });
@@ -208,6 +211,7 @@ export function createFunctionalHost({
    get assets() { return current.adapters.d3.assets; }
   },
   permits, context, exportState, restore,
+  destroy(){stopStorageClock();},
   ...(authoring?{configureServices(operation){
    if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
    const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export()};
