@@ -14,10 +14,10 @@ const cases=[
   await u.start();let d=await u.desktop(nomad),t=await u.terminal(d);await u.ping(t,"192.168.30.10",false);
   let vpn=await u.windowsVpn(d,"incorrect");await vpn.getByText(/refus|incorrect|invalide|échec/i).filter({visible:true}).waitFor();await u.ping(t,"192.168.30.10",false);
   // Même fenêtre cliente : re-saisie, puis véritable changement de session.
-  await field(vpn,/Mot de passe/i).fill("BK-recette");await button(vpn,/^Connecter le VPN$|^Se connecter$|^Connecter$/i).click();await vpn.getByText(/192\.168\.50\.10/).waitFor();
+  vpn=await u.windowsVpn(d);await vpn.getByText(/192\.168\.50\.10/).waitFor();
   for(const s of sites){await u.ping(t,lan(s,10));await u.nslookup(t,"srv-"+s.suffix.toLowerCase()+".bk.test",lan(s,10));}
-  await button(vpn,/Déconnecter|Se déconnecter/i).click();await u.ping(t,"192.168.30.10",false);
-  await field(vpn,/Mot de passe/i).fill("BK-recette");await button(vpn,/^Connecter le VPN$|^Se connecter$|^Connecter$/i).click();await vpn.getByText(/192\.168\.50\.10/).waitFor();
+  await u.focusVpn(d);await button(vpn,/Déconnecter|Se déconnecter/i).click();await u.ping(t,"192.168.30.10",false);
+  vpn=await u.windowsVpn(d);await vpn.getByText(/192\.168\.50\.10/).waitFor();
   await u.ping(t,"192.168.30.10");
   const saved=await u.snapshot("R01-vpn-active");await u.restoreFile(u.out+"/"+u.theme+"-R01-vpn-active.json");await u.vpnGraph(3);
   assert.equal(registry(saved).assets.length,24);
@@ -60,7 +60,7 @@ const cases=[
   const vpn=config.match(/Carte VPN nomade[\s\S]*$/)?.[0];assert.ok(vpn);assert.match(vpn,/192\.168\.50\.10/);assert.match(vpn,/DNS[\s\S]*192\.168\.30\.10/i);
   const physical=config.split("Carte VPN nomade")[0];assert.match(physical,/94\.81\.23\.5/);assert.match(physical,/80\.10\.246\.2/);assert.match(physical,/80\.10\.246\.129/);
   await u.nslookup(t,"srv-republique.bk.test",dns);
-  await button(w,/Déconnecter|Se déconnecter/i).click();assert.doesNotMatch(await u.command(t,"ipconfig /all"),/192\.168\.50\.10/);
+  await u.focusVpn(d);await button(w,/Déconnecter|Se déconnecter/i).click();assert.doesNotMatch(await u.command(t,"ipconfig /all"),/192\.168\.50\.10/);
   return "DNS VPN distinct des DNS WAN, adresse retirée à la déconnexion";
  }],
  ["BK-R06-CABLAGE-LIEUX",async u=>{
@@ -183,7 +183,7 @@ const cases=[
   return "Rôles déduits des anciennes sauvegardes, formulaires historiques réservés aux rôles ouverts";
  }],
  ["BK-R11-MULTI-ROLES",async u=>{
-  await u.start("Avant");const n="BK-SRV-Saint-Gregoire";const d=await u.admin(n);
+  await u.start("Avant");const n="BK-SRV-Saint-Gregoire";const initialRaw=await u.snapshot("R11-initial");const d=await u.admin(n);
   const initial=await u.roleLists(d);
   for(const p of Object.values(roles))await initial.available.getByText(p).filter({visible:true}).first().waitFor();
   for(const label of ["Nouvelle zone","Nom de domaine","URL HTTPS","Administrateur du domaine","Début"])assert.equal(await field(d,label).count(),0);
@@ -192,10 +192,26 @@ const cases=[
   await u.roleOpen(d,roles.dns);await field(d,"Nouvelle zone").fill("nr.bk.test");await button(d,"Ajouter la zone").click();
   await u.roleOpen(d,roles.dhcp);await field(d,"Identifiant").waitFor();
   await u.roleOpen(d,roles.web);await d.getByText("HTTP",{exact:true}).filter({visible:true}).first().waitFor();
-  await u.close(d);const raw=await u.snapshot("R11-multi-roles"),a=asset(raw,n),old=asset(u.refs.Avant.raw,n);
+  await u.close(d);const raw=await u.snapshot("R11-multi-roles"),a=asset(raw,n),old=asset(initialRaw,n);
   assert.equal(a.id,old.id);assert.equal(a.profileId,old.profileId,"Pas de profil dédié par rôle");assert.equal(registry(raw).assets.length,19);
   assert.ok(a.dnsServerConfig.zones.some(z=>z.domain==="nr.bk.test"));assert.ok(a.dhcpServerConfig);
   return "Plusieurs rôles sur un même serveur, DNS et DHCP historiques, profil inchangé";
+ }],
+ ["BK-R11-ROLES-COMPLEMENTAIRES",async u=>{
+  await u.start("Avant");const n="BK-SRV-Cesson",initial=await u.snapshot("R11-c2-initial");
+  const d=await u.admin(n);
+  for(const p of [roles.identity,roles.mail,roles.smb]){
+   const lists=await u.roleLists(d);await lists.available.getByText(p).filter({visible:true}).first().waitFor();
+   await u.roleInstall(d,p);await u.roleOpen(d,p);
+   if(p===roles.identity)await d.getByText(/Administrateur local|Domaine|Active Directory/i).filter({visible:true}).first().waitFor();
+   if(p===roles.mail)await field(d,/Nom de domaine/i).waitFor();
+   if(p===roles.smb)await d.getByText(/Partage|SMB|Fichiers/i).filter({visible:true}).first().waitFor();
+  }
+  const lists=await u.roleLists(d);for(const p of [roles.identity,roles.mail,roles.smb])await visibleOne(button(lists.installed,p));
+  for(const p of [roles.dns,roles.dhcp,roles.web])assert.equal(await button(lists.installed,p).count(),0);
+  assert.equal(await button(d,/Installer Outlook|Raccorder un client de messagerie|Raccorder un client Cloud/i).count(),0,"Les clients ne sont pas des rôles serveur");
+  await u.close(d);const raw=await u.snapshot("R11-c2-roles");assert.equal(asset(raw,n).id,asset(initial,n).id);assert.equal(asset(raw,n).profileId,asset(initial,n).profileId);assert.equal(registry(raw).assets.length,19);
+  return "Identity/AD, messagerie et SMB : rôles distincts et cumulables ; pas de formulaire client";
  }],
  ["BK-APPLICATIONS-WINDOWS",async u=>{
   await u.start();const d=await u.desktop("BK-PC-Cesson");const t=await u.terminal(d);
