@@ -9,6 +9,7 @@ import {createD3ActorSource} from "./d3-adapters-v1.js";
 import {createFunctionalAdapters} from "./functional-adapters-v26.js";
 import {createDiagnosticHost} from "./diagnostic-host-v29.js";
 import {createDiagnosticCatalog} from "./diagnostic-definitions-v29.js";
+import {createWifiRadioController} from "./wifi-radio-controller-v29.js";
 
 export const CONVERGENCE_VERSION = "1.0.0";
 const copy = structuredClone;
@@ -43,7 +44,7 @@ export function createFunctionalHost({
   }
   return {actorId, provenance, step, scope:copy(instanceScope)};
  };
- let current=null;
+ let current=null, publishingNative=false;
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
  const usbAction=action=>action==="storage.usb.mount"||action==="storage.usb.remove";
  const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
@@ -143,8 +144,12 @@ export function createFunctionalHost({
   const unNative=native.subscribe(e=>{
    if(current?.native===native&&(e.type==="network.hosted"&&e.commandId.startsWith("resume-")||e.type==="storage.raid.rebuild.tick"))emit(e);
   });
-  return {native, users, tickets, adapters,diagnostic,diagnosticList,descriptor,canDiagnostic,
-   destroyDiagnostic(){unDiagnostic();unNative();diagnostic.destroy();}};
+  // Le candidat radio est validé avant publication, sur son propre registre.
+  // Les commandes du contrôleur restent soumises aux permissions du host.
+  const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
+  const unRadio=radio.subscribe(()=>{if(current?.radio===radio&&!publishingNative)emit({type:"radio.change",revision:native.getSnapshot().revision});});
+  return {native, users, tickets, adapters,radio,diagnostic,diagnosticList,descriptor,canDiagnostic,
+   destroyDiagnostic(){unRadio();unDiagnostic();unNative();diagnostic.destroy();}};
 
  }
 
@@ -154,7 +159,8 @@ export function createFunctionalHost({
  const stopStorageClock=storageV29?startStorageRaidClock({getAssembly:()=>current&&({getSnapshot:current.native.getSnapshot,dispatch:current.native.dispatchStorageTick})}):()=>{};
  let deleting = false;
  const assembly = {
-  query: request => current.native.query(request),
+  query: request => request?.type==="radio.client.status"
+   ?current.radio.observeClient(request.targetId,request.portId):current.native.query(request),
   getSnapshot: () => current.native.getSnapshot(),
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   dispatch(command) {
@@ -170,17 +176,49 @@ export function createFunctionalHost({
     );
    if(!allowed&&!usbScoped)return forbidden();
    if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
-   let event;
+   // Conserver l'autorisation network.wifi.connect, y compris via les
+   // façades Windows et accès distant, sans second chemin privilégié.
+   if(command.type==="network.wifi.connect"&&command.params?.automatic===true&&
+      current.radio.observeClient(command.targetId,command.params.portId).positioned){
+    const revision=current.native.getSnapshot().revision;
+    if(command.commandVersion!==1||typeof command.id!=="string"||!command.id||
+       typeof command.params.portId!=="string"||Object.keys(command.params).some(k=>!["portId","automatic"].includes(k)))
+     return reject("invalid_command","Paramètres ou cible invalides.");
+    if(command.expectedRevision!==undefined&&command.expectedRevision!==revision)
+     return reject("revision_conflict","Révision attendue différente.");
+    const result=current.radio.dispatch({type:"radio.client.connect",targetId:command.targetId,params:{portId:command.params.portId},id:command.id});
+    return result.success?{status:"applied",revision:current.native.getSnapshot().revision,
+     changed:revision!==current.native.getSnapshot().revision,result:{...result,message:result.reason??result.message}}:reject(result.code,result.message);
+   }
+   let event, response;
    const unsubscribe = current.native.subscribe(value => { event = value; });
    try {
-    if (command.type !== "asset.remove") return current.native.dispatch(command);
-    deleting = true;
-    return current.users.removeAssetWith(command.targetId, () => current.native.dispatch(command));
+    if (command.type !== "asset.remove") response=current.native.dispatch(command);
+    else {
+     deleting = true;
+     response=current.users.removeAssetWith(command.targetId, () => current.native.dispatch(command));
+    }
    } finally {
     deleting = false;
     unsubscribe();
-    if (event) emit(event);
+    if(event){
+     // Publication après la transaction native et les bascules associées.
+     // Un défaut du raccordement radio ne peut annuler une commande déjà appliquée.
+     publishingNative=true;
+     try{
+      if(response?.status==="applied"){
+       const transitions=current.radio.afterNative(command);
+       if(transitions.length)response={...response,revision:current.native.getSnapshot().revision,radioTransitions:transitions};
+      }
+     }catch(error){if(response?.status==="applied")response={...response,radioWarning:error.message};}
+     finally{publishingNative=false;emit({...event,revision:current.native.getSnapshot().revision});}
+    }
    }
+   if(!event&&response?.status==="applied"&&["network.wifi.disconnect","network.wifi.set"].includes(command.type)){
+    // Une déconnexion déjà sans association peut annuler une intention.
+    current.radio.afterNative(command);
+   }
+   return response;
   }
  };
  const readUsers = ["listServices","listAssets","listAccounts","getUser","getPhoto","listUsers","usersForAsset","openAgdlp","canOpenAgdlp"];
@@ -217,13 +255,24 @@ export function createFunctionalHost({
   }
  }});
  const format = "r2d3-functional-state";
+ const radio={
+  getState:()=>current.radio.getState(),
+  can:(action,target)=>current.radio.can(action,target),
+  dispatch:command=>current.radio.dispatch(command)
+  // Les vues reçoivent les changements radio sur assembly.subscribe,
+  // comme les autres mutations du parc ; pas de double publication.
+ };
+ function radioSave(candidate=current){
+  const value=candidate.radio.exportState();
+  return value.radio.plans.length||value.radio.positions.length||value.requests.length?{wifiRadio:value}:{};
+ }
  function exportState() {
   if (!permits("save.export", null)) throw Error("Export non autorisé.");
   const diagnostic=current.diagnostic.exportState();
   return {format, version:authoring?2:1, scope:copy(instanceScope),
    ...(authoring?{serviceDefinitions:serviceDefinitions(definition)}:{}),
    assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export(),
-   ...(diagnostic.sessions.length?{diagnostic}:{})};
+   ...radioSave(), ...(diagnostic.sessions.length?{diagnostic}:{})};
  }
  function replace(candidate,candidateDefinition=definition) {
   const previous=current;
@@ -282,7 +331,7 @@ export function createFunctionalHost({
   destroy(){current.destroyDiagnostic();}
  };
  return {
-  assembly, parc, users, tickets,diagnostic,
+  assembly, parc, users, tickets,radio,diagnostic,
   adapters: {
    get users() { return current.adapters.d3.users; },
    get assets() { return current.adapters.d3.assets; }
@@ -293,7 +342,7 @@ export function createFunctionalHost({
    if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
    const diagnosticState=current.diagnostic.exportState();
    const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export(),
-    ...(diagnosticState.sessions.length?{diagnostic:diagnosticState}:{})};
+    ...radioSave(), ...(diagnosticState.sessions.length?{diagnostic:diagnosticState}:{})};
    const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
    const candidate=build({...before,assembly:change.state},false,change.scenario);
    try{for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}}
