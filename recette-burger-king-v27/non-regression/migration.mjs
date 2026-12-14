@@ -1,0 +1,225 @@
+/* Rejeu continu du TP R2-10, sans restauration du corrigé ni injection de
+ * données. La référence Après est un oracle, jamais la source du parc.
+ * Toute phase en erreur bloque les suivantes : pas de faux succès. */
+import assert from "node:assert/strict";
+import {asset,port,cableBetween,registry,verifyMigration,sites,name,lan,wan,dns,records,emailList,printer} from "./reference.mjs";
+import {runSuite,button,field,input,select,chooseMatching,chooseLabel,visibleOne,setFields} from "./ui-driver.mjs";
+const nomad="BK-PC-Dirigeant",mfc="BK-MFC-Republique",central="BK-RTR-Republique";
+const re=s=>new RegExp("^"+s.replace(/[.*+?^$()|[\]\\]/g,"\\$&")+"$");
+const dnsRole=/\bDNS\b/i,webRole=/Web|HTTP/i,mailRole=/Messagerie/i;
+const gateway=s=>"94.81."+s.wan+".1";
+const dnsOrange=["80.10.246.2","80.10.246.129"];
+async function ipv4(u,n,params){
+ await u.open(n);const d=await u.expand("Interfaces réseau");await chooseMatching(select(d,"network-port"),/^LAN0?1 \(/);
+ await setFields(d,{"network-mode":params.mode});
+ if(params.mode==="static")await setFields(d,{"network-address":params.address,"network-prefix":params.prefix,"network-gateway":params.gateway,"network-dns1":params.dns[0]??"","network-dns2":params.dns[1]??""});
+ await button(d,"Enregistrer IPv4").click();
+ if(params.mode==="dhcp"&&params.renew)await button(d,"Demander / renouveler le bail").click();
+}
+const staticIp=(address,prefix,gateway,dns)=>({mode:"static",address,prefix,gateway,dns});
+async function cableView(u){
+ await u.nav("Câblage");await u.expand("Gestion des cordons et raccordements détaillés");
+ // Le filtre peut être conservé : remettre la vue globale avant un câblage.
+ const filter=field(u.page,/^Lieu$|^Site$|Filtrer par lieu/i);
+ if(await filter.count())await chooseMatching(filter,/^Tous les lieux$|^Tous les sites$/i);
+ return u.page.locator("#cabling-visual");
+}
+const device=(root,n)=>root.locator(".cv-device").filter({has:root.getByText(n,{exact:true})});
+const jack=(root,n,p)=>button(device(root,n),p);
+async function createServer(u,n,subnet){
+ await u.nav("Parc");await button(u.page,/Nouvel équipement/).click();
+ const tile=u.page.getByRole("group",{name:"Choisir un profil"}).getByRole("button").filter({has:u.page.getByText("Ordinateur",{exact:true})});
+ await visibleOne(tile);await tile.click();const picker=u.page.locator(".r2-create-picker");
+ await field(picker,"Nom").fill(n);await field(picker,"Type d’ordinateur").selectOption({label:"Serveur"});
+ await button(picker,"Créer").click();
+ await u.page.getByRole("heading",{name:n,exact:true}).waitFor();const fiche=u.page.locator(".parc-detail");
+ await field(fiche,"Fabricant").fill("Dell");await field(fiche,"Modèle").fill("PowerEdge R350");await field(fiche,"N° de série").fill("BK-FICT-"+(subnet===24?"WEB":"MAIL"));
+ await field(fiche,"Lieu").selectOption({label:"Internet - hors restaurants"});
+ const os=fiche.locator("[data-field=systeme_exploitation] input,[data-field=systeme_exploitation] select");
+ // Champs historiques du profil Ordinateur, repérés par leur libellé.
+ const sys=await field(fiche,/Système d’exploitation|Système d'exploitation/i).count()?field(fiche,/Système d’exploitation|Système d'exploitation/i):os;
+ const tag=await sys.evaluate(e=>e.tagName);
+ if(tag==="SELECT")await sys.selectOption({label:"Windows Server"});else await sys.fill("Windows Server");
+ const version=field(fiche,/Version (de l'OS|de l’OS|OS)|^Version$/i);await version.fill("2022");
+ await button(fiche,"Enregistrer").click();
+ const components=await u.expand("Composants");
+ for(const [kind,fields] of [["cpu",{marque:"Intel",modele:"Xeon E-2334",quantite:1}],["ram",{marque:"Kingston",type:"DDR4",capaciteGo:16,quantite:2}],["disk",{marque:"Samsung",type:"SSD SATA",interface:"SATA",capaciteGo:960}]]){
+  await select(components,"component-kind").selectOption(kind);
+  await select(components,"component-id").selectOption("");
+  await setFields(components,fields);await button(components,"Ajouter le composant").click();
+ }
+ const v=await cableView(u);await jack(v,n,"LAN1").click();
+ const free=device(v,"Internet").locator("button.cv-port.cv-free").filter({hasText:/RJ45|Ethernet/i});
+ // Le libellé du point est issu du banc, jamais d'un identifiant inventé.
+ await free.first().waitFor();await free.first().click();
+ await ipv4(u,n,staticIp("94.81."+subnet+".5",29,"94.81."+subnet+".1",dnsOrange));
+}
+async function configureRole(u,n,role,fn){
+ const d=await u.admin(n),lists=await u.roleLists(d);
+ if(!await button(lists.installed,role).count())await u.roleInstall(d,role);
+ await u.roleOpen(d,role);await fn(d);await u.close(d);
+}
+async function httpCheck(u,n,url){
+ const w=await u.browser(await u.desktop(n));
+ await u.browse(w,url);await w.getByText(/HTTP.*(?:200|accessible|succès)|(?:200|accessible|succès).*HTTP/i).filter({visible:true}).waitFor();
+}
+async function createRouter(u,s){
+ await u.nav("Bibliothèque de profils");await button(u.page.locator('[data-profile-id="builtin:router"]'),"Créer un actif").click();
+ const f=u.page.locator("form.netlib-editor");
+ await field(f,"Nom").fill(name("RTR",s));await field(f,"Fabricant").fill("Teltonika");await field(f,"Modèle").fill("RUTX08");await field(f,"N° de série").fill("BK-FICT-RTR-"+s.n);
+ await field(f,"Lieu").selectOption({label:s.label});await field(f,"Ports RJ45").fill("4");await button(f,"Créer").click();
+ await u.page.getByRole("heading",{name:name("RTR",s),exact:true}).waitFor();
+}
+async function migrateSite(u,s){
+ await createRouter(u,s);
+ const before=u.refs.Avant.raw,box=asset(before,name("LIVEBOX",s)),sw=asset(before,name("SW",s));
+ const old=cableBetween(before,box,"LAN1",sw,s.uplink),end=old.ends.findIndex(e=>e?.portId===port(box,"LAN1"))===0?"A":"B";
+ let v=await cableView(u);await v.locator(".cv-cable-choice").getByText(old.id,{exact:true}).click();
+ await button(v.locator(".cv-connection-selected"),"Débrancher "+end).click();
+ const d=await u.admin(box.name),mode=d.locator('[data-form="box-mode"]');
+ await select(mode,"mode").selectOption("bridge");await button(mode,"Enregistrer le mode").click();
+ await visibleOne(d.getByText("Mode Bridge activé.",{exact:true}).filter({visible:true}));await u.close(d);
+ v=await cableView(u);await v.locator(".cv-cable-choice").getByText(old.id,{exact:true}).click();
+ await button(v.locator(".cv-connection-selected"),"Raccorder "+end).click();await jack(v,name("RTR",s),"GE02").click();
+ await jack(v,box.name,"LAN1").click();await jack(v,name("RTR",s),"GE01").click();
+ const rt=await u.admin(name("RTR",s));await button(rt,"Ports et IPv4").click();
+ for(const [p,role,address,prefix,gw,servers] of [["GE01","wan",wan(s),29,gateway(s),dnsOrange],["GE02","lan",lan(s,1),24,"",[]]]){
+  await rt.locator(".mini-port").filter({hasText:p}).click();const f=rt.locator('[data-form="router-port"]');
+  await setFields(f,{role,mode:"static",address,prefix,gateway:gw,wanDns1:servers[0]??"",wanDns2:servers[1]??""});await button(f,"Appliquer au port").click();
+ }
+ await u.close(rt);
+ // Web public préparé en parallèle, comme autorisé en A2. IP statique
+ // provisoire hors plage pour valider l'accès réel avant DHCP central.
+ await ipv4(u,name("PC",s),staticIp(lan(s,90),24,lan(s,1),dnsOrange));
+ await httpCheck(u,name("PC",s),"http://94.81.24.5");
+ await ipv4(u,name("PC",s),{mode:"dhcp",renew:false});
+ const check=await u.snapshot("MIG-site-"+s.suffix),newbox=asset(check,box.name),r=asset(check,name("RTR",s));
+ assert.equal(newbox.boxConfig.mode,"bridge");
+ assert.equal(cableBetween(check,r,"GE02",asset(check,sw.name),s.uplink).id,old.id);
+ cableBetween(check,newbox,"LAN1",r,"GE01");
+ assert.equal(r.routerConfig.interfaces[port(r,"GE01")].address,wan(s));
+ assert.equal(r.routerConfig.interfaces[port(r,"GE02")].address,lan(s,1));
+}
+function networkList(s){return [lan(s,0)+"/24",...(s.n===30?["192.168.50.0/24"]:[])].join("\n");}
+async function mesh(u){
+ for(const [i,s] of sites.entries()){
+  const d=await u.admin(name("RTR",s));await button(d,"VPN site à site").click();
+  for(const [j,t] of sites.entries())if(i!==j){
+   await button(d,"Ajouter un tunnel").click();const f=d.locator('[data-form="site-vpn"]');
+   await chooseLabel(f,"wanPortId","GE01");
+   await field(f,"GE02").check();
+   await setFields(f,{peerAddress:wan(t),localNetworks:networkList(s),remoteNetworks:networkList(t),sharedKey:"BK-recette-"+Math.min(i,j)+Math.max(i,j),metric:1,enabled:true});
+   await button(f,"Enregistrer").click();await f.waitFor({state:"hidden"});
+  }
+  await u.close(d);
+ }
+ await u.vpnGraph(3);
+}
+async function centralDhcp(u){
+ const d=await u.admin(central);await button(d,"Serveur DHCP").click();
+ for(const s of sites){
+  await button(d,"+ Nouvelle plage").click();const f=d.locator('[data-form="router-dhcp-pool"]');
+  await chooseMatching(select(f,"portId"),s.n===30?/^GE02 \(LAN\)$/:/^Distante \(relais\)$/);
+  await setFields(f,{poolId:"bk-"+s.n,start:lan(s,100),end:lan(s,199),prefix:24,gateway:lan(s,1),dns1:dns,dns2:"",leaseHours:24});await button(f,"Enregistrer la plage").click();
+  await d.locator("tr").filter({hasText:lan(s,100)}).waitFor();
+ }
+ const f=d.locator('[data-form="router-dhcp-state"]');await input(f,"enabled").check();await button(f,"Appliquer").click();await u.close(d);
+ for(const s of sites.filter(s=>s.n!==30)){
+  const d=await u.admin(name("RTR",s));await button(d,"IP Helper").click();const f=d.locator('[data-form="router-helper"]');
+  await chooseMatching(select(f,"portId"),/^GE02 \(LAN\)$/);await setFields(f,{serverAddress:"192.168.30.1",enabled:true});await button(f,"Enregistrer").click();await u.close(d);
+ }
+ for(const s of sites){
+  await u.open(name("PC",s));const d=await u.expand("Interfaces réseau");await chooseMatching(select(d,"network-port"),/^LAN1 \(/);
+  await button(d,"Demander / renouveler le bail").click();
+  const t=await u.terminal(await u.desktop(name("PC",s)));const config=await u.command(t,"ipconfig /all");assert.match(config,new RegExp("192\\.168\\."+s.n+"\\.1\\d\\d"));assert.ok(config.includes(dns));assert.ok(config.includes(lan(s,1)));
+  for(const p of sites)await u.ping(t,lan(p,10));
+ }
+}
+async function dnsSetup(u){
+ await configureRole(u,"BK-SRV-Republique",dnsRole,async d=>{
+  // Dans l'import Avant, le DNS historique existe mais est arrêté.
+  await button(d,"Démarrer").click();await field(d,"Nouvelle zone").fill("bk.test");await button(d,"Ajouter la zone").click();
+  for(const [host,value] of records){
+   const zone=d.locator("section").filter({has:d.getByRole("heading",{name:"bk.test",exact:true})});
+   const row=zone.locator(".park-fields").filter({has:button(zone,"Ajouter")});
+   await visibleOne(row,"Éditeur du nouvel enregistrement DNS");
+   await field(row,"Nom").fill(host);await field(row,"Type").selectOption("A");await field(row,"Valeur").fill(value);await button(row,"Ajouter").click();
+  }
+ });
+ for(const s of sites){
+  for(const [n,h] of [[name("SRV",s),10],[printer(s),20]])await ipv4(u,n,staticIp(lan(s,h),24,lan(s,1),[dns]));
+  const d=await u.admin(name("SW",s));await button(d,"IPv4 de gestion").click();const f=d.locator("form").filter({has:field(d,/DNS 1/i)});
+  await field(f,/DNS 1/i).fill(dns);await field(f,/DNS 2/i).fill("");await button(f,/Appliquer|Enregistrer/i).click();await u.close(d);
+  const t=await u.terminal(await u.desktop(name("PC",s)));for(const [host,ip] of records)await u.nslookup(t,host,ip);
+  await httpCheck(u,name("PC",s),"http://www.bk.test");
+ }
+}
+async function mailSetup(u){
+ await configureRole(u,"SRV-MESSAGERIE-PUBLIC",mailRole,async d=>{
+  await field(d,"Nom de domaine").fill("bk.test");await button(d,"Ajouter le domaine").click();
+  for(const email of emailList){await field(d,"Adresse de la nouvelle boîte").fill(email);await field(d,"Mot de passe fictif").fill("BK-mail-2026");await field(d,"Accès au courrier entrant").selectOption("imap");await button(d,"Créer la boîte").click();await d.getByText(email,{exact:true}).filter({visible:true}).first().waitFor();}
+ });
+ for(const n of [...sites.map(s=>name("PC",s)),nomad]){
+  await u.serviceOperation("identity.machine.add",n,{login:"Administrateur"});
+  await u.serviceOperation("mail.outlook.add",n);
+ }
+ await u.serviceOperation("mail.client.add",mfc);
+ const d=await u.admin(mfc);await button(d,"Scanner").click();await d.getByText("Configuration SMTP",{exact:true}).click();
+ const f=d.locator('[data-mfc-form="smtp-config"]');
+ await setFields(f,{email:"scan@bk.test",host:"smtp.bk.test",port:"587",security:"starttls",username:"scan@bk.test",password:"BK-mail-2026"});await button(f,"Enregistrer").click();await u.close(d);
+ for(const s of sites){const o=await u.outlook(name("PC",s));await u.configureOutlook(o,s.mail);}
+ for(const [i,s] of sites.entries()){
+  const target=sites[(i+1)%sites.length];const o=await u.outlook(name("PC",s));await u.sendMail(o,target.mail,"Migration "+s.suffix);
+  const dest=await u.outlook(name("PC",target));await u.receive(dest,"Migration "+s.suffix);
+ }
+ const mf=await u.admin(mfc);await button(mf,"Scanner").click();const scan=mf.locator('[data-mfc-form="smtp-scan"]');
+ await setFields(scan,{to:sites[2].mail,document:"migration-scan.pdf"});await button(scan,"Numériser").click();
+ await mf.getByText(/numéris.*(?:réussi|terminé)|message envoyé|document envoyé/i).filter({visible:true}).first().waitFor({timeout:20000});await u.close(mf);
+ const o=await u.outlook("BK-PC-Republique");await u.receive(o,"migration-scan.pdf");
+ await o.getByText("migration-scan.pdf",{exact:true}).filter({visible:true}).first().waitFor();
+}
+async function nomadSetup(u){
+ const d=await u.admin(central);await button(d,"VPN nomade").click();const f=d.locator('[data-form="vpn"]');
+ await chooseLabel(f,"wanPortId","GE01");await chooseLabel(f,"lanPortId","GE02");await setFields(f,{vpnNetwork:"192.168.50.0",vpnPrefix:24,dns1:dns,dns2:"",transportProtocol:"udp",transportPort:1194,enabled:true});
+ await button(f,"Enregistrer les paramètres").click();const user=d.locator('[data-form="vpn-add"]');
+ await setFields(user,{username:"dirigeant",password:"BK-recette"});await button(user,"Ajouter un nomade").click();await d.getByText("dirigeant",{exact:true}).first().waitFor();await u.close(d);
+ await u.printFromAdmin(mfc,nomad,"avant-vpn.pdf",false);
+ const {d:desk,w}=await u.connectWindows();const t=await u.terminal(desk);
+ for(const s of sites){await u.ping(t,lan(s,10));await u.nslookup(t,"srv-"+s.suffix.toLowerCase()+".bk.test",lan(s,10));}
+ const cfg=await u.command(t,"ipconfig /all");assert.match(cfg,/Carte VPN nomade[\s\S]*192\.168\.50\.10[\s\S]*192\.168\.30\.10/);
+ await u.vpnGraph(4);await u.printFromAdmin(mfc,nomad,"migration-nomade.pdf");
+ let o=await u.outlook(nomad);await u.configureOutlook(o,"dirigeant@bk.test");await u.sendMail(o,sites[2].mail,"Migration nomade");
+ o=await u.outlook("BK-PC-Republique");await u.receive(o,"Migration nomade");await u.sendMail(o,"dirigeant@bk.test","Migration retour");
+ o=await u.outlook(nomad);await u.receive(o,"Migration retour");
+ // Revenir au client Windows déjà connecté (pas de réinitialisation du parc).
+ const n=await u.desktop(nomad);await u.app(n,/VPN nomade|Client VPN/i);const win=n.locator(".c2win-window").filter({has:button(n,/Déconnecter|Se déconnecter/i)});
+ await button(win,/Déconnecter|Se déconnecter/i).click();
+ const terminal=await u.terminal(n);await u.ping(terminal,"192.168.30.10",false);
+ await u.windowsVpn(n);await u.ping(terminal,"192.168.30.10");
+ await button(win,/Déconnecter|Se déconnecter/i).click();await u.ping(terminal,"192.168.30.10",false);await u.vpnGraph(3);
+}
+await runSuite("recette-nr-migration",[
+ ["MIGRATION-GRAPHIQUE-INTEGRALE",async u=>{
+  const stages=[];const step=async(id,fn)=>{try{await fn();stages.push(id);await u.screenshot("migration-"+id);}catch(e){throw Error("Phase "+id+" ; réussies : "+stages.join(", ")+" ; suivantes BLOQUÉES. "+e.message,{cause:e});}};
+  await step("M1-AVANT",async()=>{await u.start("Avant");await u.snapshot("migration-initiale");for(const s of sites){
+   const t=await u.terminal(await u.desktop(name("PC",s)));const config=await u.command(t,"ipconfig /all");assert.ok(config.includes(lan(s,1)));assert.ok(config.includes(dnsOrange[0]));
+   await u.ping(t,lan(s,10));await u.ping(t,lan(s,20));await u.ping(t,lan(sites.find(x=>x!==s),10),false);
+  }});
+  await step("M3-WEB-PREPARATION",async()=>{await createServer(u,"SRV-WEB-PUBLIC",24);await configureRole(u,"SRV-WEB-PUBLIC",webRole,async d=>{await button(d,"Démarrer").click();});});
+  for(const s of sites)await step("M3-BASCULE-"+s.suffix,()=>migrateSite(u,s));
+  await step("M3-MAIL-SERVEUR",()=>createServer(u,"SRV-MESSAGERIE-PUBLIC",25));
+  await step("M3-VPN-SITES",()=>mesh(u));
+  await step("M3-DHCP-RELAYS",()=>centralDhcp(u));
+  await step("M3-DNS",()=>dnsSetup(u));
+  await step("M3-OUTLOOK-SMTP",()=>mailSetup(u));
+  await step("M3-PRINT",async()=>{for(const s of sites)await u.printFromAdmin(printer(s),name("PC",sites.find(x=>x!==s)),"migration-print-"+s.n+".pdf");});
+  await step("M3-NOMADE",()=>nomadSetup(u));
+  let final;
+  await step("M3-EXPORT",async()=>{final=await u.snapshot("migration-finale");verifyMigration(final,u.refs.Avant.raw);});
+  await step("M3-RESTAURATION",async()=>{await u.restoreFile(u.out+"/"+u.theme+"-migration-finale.json");await u.vpnGraph(3);verifyMigration(await u.snapshot("migration-restauree"),u.refs.Avant.raw);
+   for(const s of sites){const t=await u.terminal(await u.desktop(name("PC",s)));for(const p of sites)await u.ping(t,lan(p,10));await u.nslookup(t,"www.bk.test","94.81.24.5");}
+   const t=await u.terminal(await u.desktop(nomad));await u.ping(t,"192.168.30.10",false);
+  });
+  return {stages,conformity:verifyMigration(final,u.refs.Avant.raw)};
+ }]
+]);
