@@ -48,7 +48,13 @@ try {
   for (const [id, profile, type, , admin] of catalog) {
     console.log(id, profile);
     await page.getByRole("button", { name: /Nouvel équipement/ }).click();
-    await page.locator("[data-profile-id]").filter({ hasText: profile }).click();
+    if(["M15","M16","M17"].includes(id)){
+      const tile=page.locator('[data-profile-id="family:printer"]');
+      assert.equal(await tile.count(),1);
+      await tile.click();
+      await page.getByLabel("Mode d’impression",{exact:true}).selectOption(id==="M15"?"mono":"color");
+      await page.getByLabel("Scanner intégré",{exact:true}).selectOption(id==="M17"?"true":"false");
+    }else await page.locator("[data-profile-id]").filter({ hasText: profile }).click();
     await page.getByLabel("Nom", { exact: true }).filter({ visible: true }).fill(id);
     if (type) await page.getByLabel("Type d’ordinateur").selectOption({ label: type });
     await button("Créer").click();
@@ -60,6 +66,7 @@ try {
         await control.click();
         const frame = page.locator(".r2-admin-window:visible");
         if (id === "M06") await frame.locator('[data-tab="networks"]').click();
+        if(["M21","M22"].includes(id))await frame.getByRole("button",{name:id==="M21"?"Administrer Serveur DHCP":"Administrer Serveur DNS",exact:true}).click();
         const text = await frame.innerText();
         if (!admin.test(text)) failures.push([id, text.slice(0, 320)]);
         if (["M21", "M22"].includes(id)) {

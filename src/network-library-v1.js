@@ -242,6 +242,9 @@ export function createNetworkLibrary({saved,storage,key="r2d3-library-v1"}={}){
   const p=normalizeNetworkProfile(profile);
   return change(s=>{
    if(id){const e=s.profiles.find(e=>e.id===id);if(!e)throw Error("Profil inconnu.");e.profile=p;return e;}
+   // Un réenregistrement identique ne crée pas un nouveau profil de bibliothèque.
+   const equivalent=s.profiles.find(e=>JSON.stringify(e.profile)===JSON.stringify(p));
+   if(equivalent)return equivalent;
    const e={id:"model-"+s.nextId++,profile:p};s.profiles.push(e);return e;
   });
  }
@@ -306,6 +309,16 @@ export function libraryChoices(library){
  return [...library.listProfiles().map(e=>({id:"library:profile:"+e.id,name:e.profile.name,label:e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e})),
  ...library.listAssets().map(e=>({id:"library:asset:"+e.id,name:e.info.name+" · "+e.profile.name,label:e.info.name+" · "+e.profile.name+" · Bibliothèque",networkCapabilities:e.profile.networkCapabilities,fields:e.profile.fields,entry:e}))];
 }
+// Façade de choix imprimante : les trois compositions historiques gardent
+// leurs identifiants, champs et moteurs. Aucun renommage des sauvegardes.
+export const printerFamilyId="family:printer";
+export const historicalPrinterVariants=Object.freeze({
+ "mono:false":"Imprimante laser monochrome",
+ "color:false":"Imprimante laser couleur",
+ "color:true":"Photocopieur multifonction laser couleur"
+});
+export function isHistoricalPrinterProfile(profile){return Object.values(historicalPrinterVariants).includes(profile?.name);}
+export function printerVariantProfile(profiles,color,scanner){return profiles.find(p=>p.name===historicalPrinterVariants[color+":"+String(scanner)])??null;}
 export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID(),enforceModelPolicy=false,singleLibrary=false}){
  const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
  const choices=()=>libraryChoices(library).filter(p=>!singleLibrary||p.id.startsWith("library:profile:"));
@@ -338,6 +351,13 @@ export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.ra
  }
  return {...parc,
  creationProfiles:visibleProfiles,creationDefinition,createFromProfile,
+ unifiedPrinterChoice:singleLibrary,
+ createPrinterVariant({name,color,scanner}){
+  if(!["mono","color"].includes(color)||typeof scanner!=="boolean")return {status:"rejected",code:"invalid_variant",message:"Caractéristiques imprimante invalides."};
+  const p=printerVariantProfile(parc.profiles(),color,scanner);
+  if(!p)return {status:"rejected",code:"printer_variant_unavailable",message:color==="mono"&&scanner?"Multifonction monochrome : raccordement natif à valider avant disponibilité. Aucun équipement créé.":"Composition historique indisponible dans ce parc."};
+  return parc.create(p.id,name);
+ },
  create(profileId,name){
   if(!profileId.startsWith("library:"))return parc.create(profileId,name);
   const e=choices().find(x=>x.id===profileId)?.entry;

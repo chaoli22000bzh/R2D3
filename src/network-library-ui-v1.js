@@ -1,6 +1,6 @@
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* V27: shared hardware editor, native operation callbacks, no network simulation. */
-import {portChoices,networkFamily,familyNames,profileDisplayName,profileDefinition,draftRegistry,editNetworkProfile,modelPortChoices,canonicalModelProfile,modelNeedsConformity,editModelHardware} from "./network-library-v1.js";
+import {portChoices,networkFamily,familyNames,profileDisplayName,profileDefinition,draftRegistry,editNetworkProfile,modelPortChoices,canonicalModelProfile,modelNeedsConformity,editModelHardware,printerFamilyId,isHistoricalPrinterProfile,printerVariantProfile} from "./network-library-v1.js";
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const btn=(text,fn)=>{const n=el("button",text);n.type="button";n.onclick=fn;return n;};
 const input=(value="",type="text")=>{const n=el("input");n.type=type;n.value=value??"";return n;};
@@ -156,7 +156,22 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
   const all=[...library.listProfiles().filter(e=>!local.some(p=>sameIdentity(p,e.profile))),...local.map(profile=>({id:profile.id,profile,local:true}))],list=block("Profils disponibles");list.classList.add("netlib-list");
   if(mountLocalProfiles&&allowed()){const add=btn("+ Nouveau profil",async()=>{if(!await canLeave())return;creating=null;draft=null;selected=null;dirty=false;localSelection="new";draw();});add.className="parc-primary";list.append(add);}
   if(localSelection!==null){const target=el("div"),back=btn("Retour aux profils",()=>{localSelection=null;draw();});body.append(back,target);localHandle=mountLocalProfiles(target,localSelection==="new"?"":localSelection);return;}
-  for(const e of all){
+  const printers=parc?.unifiedPrinterChoice?local.filter(isHistoricalPrinterProfile):[];
+  if(printers.length){
+   const d=el("div");d.className="netlib-list-row";d.dataset.profileId=printerFamilyId;
+   const name=el("div");name.className="netlib-list-name";name.append(el("strong","Imprimante"),el("small","Monochrome / couleur · Scanner intégré ou non"));
+   const controls=el("div");controls.className="park-fields";
+   const color=select([["mono","Monochrome"],["color","Couleur"]],"mono"),scanner=select([["false","Non"],["true","Oui"]],"false"),feedback=el("small");
+   const variant=()=>printerVariantProfile(printers,color.value,scanner.value==="true");
+   const edit=btn("Modifier la variante",async()=>{if(!await canLeave())return;const p=variant();if(p){localSelection=p.id;creating=null;draft=null;dirty=false;draw();}});
+   const create=btn("Créer un actif",async()=>{if(!await canLeave())return;creating={id:printerFamilyId,printer:true};draft=null;selected=null;dirty=false;draw();});
+   const refresh=()=>{edit.disabled=!variant()||!allowed();feedback.textContent=variant()?"Composition historique disponible.":"Composition non raccordée au moteur historique.";};
+   color.onchange=scanner.onchange=refresh;refresh();
+   controls.append(label("Mode d’impression",color),label("Scanner intégré",scanner),edit,feedback);
+   if(parc.can("asset.create","registry"))controls.append(create);
+   d.append(name,controls);list.append(d);
+  }
+  for(const e of all.filter(e=>!printers.some(p=>e.local&&p.id===e.id))){
    const d=el("div");d.className="netlib-list-row";d.dataset.profileId=e.id;
    const name=el("div");name.className="netlib-list-name";name.append(el("strong",profileDisplayName(e.profile)));
    const family=familyNames[networkFamily(e.profile)];
@@ -172,7 +187,15 @@ export function mountNetworkLibrary({root,library,parc,onOpen,mountLocalProfiles
    d.append(actions);list.append(d);
   }
   body.append(list);
-  if(creating){const target=el("div");body.append(target);mountNetworkAssetCreation({root:target,parc,profileId:creating.local?creating.id:"library:profile:"+creating.id,onDirty:()=>{dirty=true;},onCancel:()=>{creating=null;dirty=false;draw();},onCreated:id=>{dirty=false;creating=null;onOpen?.(id);}});return;}
+  if(creating){const target=el("div");body.append(target);
+   if(creating.printer){
+    const form=el("form");form.className="parc-block park-fields";
+    const name=input(),color=select([["mono","Monochrome"],["color","Couleur"]],"mono"),scanner=select([["false","Non"],["true","Oui"]],"false"),submit=el("button","Créer"),status=el("p");name.required=true;submit.type="submit";status.setAttribute("role","status");
+    form.append(el("h3","Nouvelle imprimante"),label("Nom",name),label("Mode d’impression",color),label("Scanner intégré",scanner),submit,btn("Annuler",()=>{creating=null;dirty=false;draw();}),status);
+    form.oninput=()=>{dirty=true;};form.onsubmit=e=>{e.preventDefault();const result=parc.createPrinterVariant({name:name.value,color:color.value,scanner:scanner.value==="true"});if(result.status!=="applied"){status.textContent=result.message??result.code;return;}dirty=false;creating=null;onOpen?.(result.result.asset.id);};target.append(form);name.focus();
+   }else mountNetworkAssetCreation({root:target,parc,profileId:creating.local?creating.id:"library:profile:"+creating.id,onDirty:()=>{dirty=true;},onCancel:()=>{creating=null;dirty=false;draw();},onCreated:id=>{dirty=false;creating=null;onOpen?.(id);}});
+   return;
+  }
   if(!draft)return;
   const family=networkFamily(draft),s=block(familyNames[family]);s.classList.add("netlib-editor");s.dataset.family=family;
   if(family==="box"){renderProfileHardware({root:s,profile:draft});s.append(el("p","Le fabricant et le modèle commercial se renseignent à la création de l’actif."),compactActions(btn("Fermer",()=>{draft=null;selected=null;dirty=false;draw();})));body.append(s);return;}

@@ -5,7 +5,7 @@ import {categories,generalColumns,categoryOf,sortRows,filterRows,displayValue,ty
 import {assetIcon,glyphs} from "./archir-icons-v1.js";
 import {warrantyEndDate} from "./asset-profiles.js";
 import {renderAssetExtensions,mountNetworkAssetCreation} from "./network-library-ui-v1.js";
-import {networkFamily} from "./network-library-v1.js";
+import {networkFamily,printerFamilyId,isHistoricalPrinterProfile} from "./network-library-v1.js";
 
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
 const button=(text,fn)=>{const b=el("button",text);b.type="button";b.onclick=fn;return b;};
@@ -64,17 +64,26 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  const wrap=el("div");wrap.className="parc-scroll";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Tableau du parc");
  const table=el("table");table.className="parc-inventory-table";wrap.append(table);
  const creation=el("form");creation.className="parc-fields";creation.hidden=true;
- const profiles=()=>(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
+ const profiles=()=>{
+  const items=(parc.creationProfiles?.()??parc.profiles()).filter(p=>compatible(p,category));
+  if(!parc.unifiedPrinterChoice||!items.some(isHistoricalPrinterProfile))return items;
+  return [...items.filter(p=>!isHistoricalPrinterProfile(p)),{id:printerFamilyId,name:"Imprimante",fields:[],networkCapabilities:[]}];
+ };
  const profile=input("","hidden"),tiles=el("div"),name=input("");tiles.className="r2-profile-tiles";tiles.setAttribute("role","group");tiles.setAttribute("aria-label","Choisir un profil");name.required=true;name.addEventListener("input",()=>{creationDirty=true;});
  const direct=el("div");let directHandle=null,creationDirty=false;
  const submit=el("button","Créer");submit.type="submit";
  const computerType=el("select"),typeLabel=label("Type d’ordinateur",computerType);typeLabel.hidden=true;computerType.disabled=true;
- const ordinary=el("div");ordinary.className="parc-fields";ordinary.append(label("Nom",name),typeLabel,submit,button("Annuler",closeCreation));
+ const ordinary=el("div");ordinary.className="parc-fields";const printerColor=select([["mono","Monochrome"],["color","Couleur"]],"mono"),printerScanner=select([["false","Non"],["true","Oui"]],"false");
+ printerColor.name="printer-color";printerScanner.name="printer-scanner";
+ const colorLabel=label("Mode d’impression",printerColor),scannerLabel=label("Scanner intégré",printerScanner);
+ colorLabel.hidden=scannerLabel.hidden=true;printerColor.disabled=printerScanner.disabled=true;
+ ordinary.append(label("Nom",name),typeLabel,colorLabel,scannerLabel,submit,button("Annuler",closeCreation));
  ordinary.hidden=true;creation.classList.add("r2-create-picker");creation.append(tiles,profile,ordinary);const cancelPicker=button("Annuler le choix",closeCreation);creation.append(cancelPicker);
  function closeCreation(){creation.hidden=true;directHandle?.destroy();direct.replaceChildren();directHandle=null;creationDirty=false;creation.reset();profile.value="";ordinary.hidden=true;}
  function selectCreation(){
   directHandle?.destroy();directHandle=null;creationDirty=false;
   const definition=parc.creationDefinition?.(profile.value);ordinary.hidden=!!definition;name.required=!definition;
+  const printer=profile.value===printerFamilyId;colorLabel.hidden=scannerLabel.hidden=!printer;printerColor.disabled=printerScanner.disabled=!printer;
   const types=profiles().find(p=>p.id===profile.value)?.fields?.find(f=>f.key==="type_ordinateur")?.options??[];
   computerType.replaceChildren(...types.map(v=>new Option(v,v)));typeLabel.hidden=!!definition||!types.length;computerType.disabled=typeLabel.hidden;
   if(types.includes(category==="Smartphones"?"Smartphone":"PC fixe"))computerType.value=category==="Smartphones"?"Smartphone":"PC fixe";
@@ -86,7 +95,7 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  if(parc.can("asset.create","registry")){const add=button("＋ Nouvel équipement",()=>{if(!creation.hidden)return;renderTiles();creation.hidden=false;tiles.querySelector("button")?.focus();});add.className="parc-primary btn";toolbar.append(add);}
  creation.onsubmit=e=>{e.preventDefault();if(directHandle)return;const p=profiles().find(p=>p.id===profile.value);if(!p||!name.value.trim())return;
  // Le profil Ordinateur est commun aux smartphones: la commande native de champ est explicite.
- const r=parc.create(p.id,name.value.trim());notice.textContent=message(r);if(r.status!=="applied")return;
+ const r=p.id===printerFamilyId?parc.createPrinterVariant({name:name.value.trim(),color:printerColor.value,scanner:printerScanner.value==="true"}):parc.create(p.id,name.value.trim());notice.textContent=message(r);if(r.status!=="applied")return;
  const id=r.result?.asset?.id;
  if(id&&!computerType.disabled&&computerType.value){
  const typed=parc.field(id,"type_ordinateur",computerType.value);if(typed.status!=="applied")notice.textContent="Actif créé, type non enregistré : "+message(typed);
