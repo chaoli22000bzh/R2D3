@@ -1,4 +1,5 @@
 /* Campagne produit, à lancer uniquement sur autorisation. */
+import {extractPedagogicalEvidence} from "../src/pedagogical-trace-v29.js";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createRequire} from "node:module";
@@ -66,6 +67,10 @@ try{
    await pc.locator('[data-app="network-command"]:visible').first().click();
    await pc.getByRole("textbox",{name:"Commande Windows"}).fill("ipconfig /all");
    await pc.getByRole("textbox",{name:"Commande Windows"}).press("Enter");
+   const prompt=pc.getByRole("textbox",{name:"Commande Windows"});
+   for(const command of ["arp -a","ping 192.0.2.99"]){
+    await prompt.fill(command);await prompt.press("Enter");
+   }
    await child.getByRole("button",{name:"Formuler une hypothèse",exact:true}).click();
    await child.getByRole("button",{name:"Liaison indisponible",exact:true}).click();
    await child.getByText("Intervention / vérification",{exact:true}).waitFor();
@@ -74,12 +79,17 @@ try{
    await btn(child,"SRV-FICHIERS").click();
    assert.equal(await child.locator(".diagnostic-target:visible").count(),1);
    await btn(pc,"Bureau à distance").click();
+   await btn(pc,"Annuler").click();
+   await btn(pc,"Bureau à distance").click();
    await pc.getByRole("combobox",{name:"Nom d’utilisateur"}).click();
    const option=pc.getByRole("option",{name:"Domaine : technicien",exact:true});
    const box=await option.boundingBox();
    assert.ok(box);
    await child.mouse.click(box.x+10,box.y+box.height/2);
    assert.equal(await pc.locator('[name="rds-account"]').inputValue(),"Domaine : technicien");
+   await pc.locator('[name="rds-password"]').fill("invalide");
+   await btn(pc,"Connexion").click();
+   await pc.getByText("Informations d’identification incorrectes.",{exact:true}).waitFor();
    await pc.locator('[name="rds-password"]').fill("1");
    await btn(pc,"Connexion").click();
    await btn(pc,"Déconnecter").waitFor();
@@ -112,6 +122,17 @@ try{
    const data=await readFile(await (await download).path()),saved=JSON.parse(data.toString());
    assert.equal(saved.format,"r2d3-functional-state");assert.equal(saved.diagnostic.sessions.length,2);
    assert.equal(saved.d3.tickets[0].status,"En cours");assert.equal(saved.autonomous.definition.diagnosticDefinitions.length,2);
+   const {timeline,controls}=extractPedagogicalEvidence(saved);
+   assert.equal(new Set(timeline.map(e=>e.operationId)).size,timeline.length);
+   const actions=timeline.filter(e=>e.source==="windows.command"||e.action.startsWith("remote.rds."));
+   assert.deepEqual(actions.map(e=>[e.request.command??e.action,e.outcome.status]),[
+    ["ipconfig /all","reussie"],["arp -a","reussie"],["ping 192.0.2.99","echouee"],
+    ["remote.rds.cancel","annulee"],["remote.rds.connect","refusee"],["remote.rds.connect","reussie"]
+   ]);
+   assert.ok(actions.every(e=>e.context.ticketId==="T1"&&e.context.ticketBinding==="explicit"&&e.context.actorId==="user-1"));
+   assert.equal(controls.filter(c=>c.id==="ip").length,1);
+   const notes=timeline.filter(e=>e.action==="d3.note.add");
+   assert.equal(notes.length,1);assert.ok(notes[0].sequence<actions[0].sequence);
    const diag=saved.diagnostic.sessions.find(s=>s.ticketId==="T1");assert.equal(diag.diagnostic.phase,"work");
    assert.ok(diag.observations.find(o=>o.id==="ip").result.observation.text.includes("PC01"));assert.equal(diag.observations[0].actorId,"user-1");
    assert.equal(diag.observations.filter(o=>o.id==="ip").length,1);
@@ -128,6 +149,7 @@ try{
    const again=page.waitForEvent("download");
    await btn(page,"Exporter la sauvegarde").click();
    const restored=JSON.parse(await readFile(await (await again).path()));
+   assert.deepEqual(restored.pedagogicalTrace,saved.pedagogicalTrace);
    const after=restored.diagnostic.sessions.find(s=>s.ticketId==="T1");
    for(const k of ["observations","turns","decisions","chat"])assert.deepEqual(after[k],diag[k]);
    assert.deepEqual(restored.d3.tickets[0].notes,saved.d3.tickets[0].notes);

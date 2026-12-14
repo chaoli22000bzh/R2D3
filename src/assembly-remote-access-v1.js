@@ -212,6 +212,10 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
  // significatives du contrôleur sont enregistrées, sans les codes saisis.
  const traced=(action,id,fn,{provenance,request,status,cleanup=false}={})=>{
   if(!assembly.traceOperation)return fn();
+  // Fermer une vue restaurée sans accès actif ne crée aucun acte pédagogique.
+  // Exécuter tout de même le nettoyage natif et ses notifications.
+  if(cleanup&&action==="remote.close"&&!accesses.has(id)&&!attempts.has(id))return fn();
+  if(cleanup&&action==="remote.teamviewer.authorization"&&request.allowed===false&&grants.get(id)!==true)return fn();
   const result=assembly.traceOperation({source:"remote",action,targetId:id,request,...(provenance?{provenance}:{})},fn,{status});
   // Le nettoyage d'une ancienne présentation ne peut pas conserver un accès
   // actif, même si sa trace a été détruite par une restauration.
