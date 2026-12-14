@@ -6,7 +6,7 @@ import {asset,port,cableBetween,registry,verifyMigration,sites,name,lan,wan,dns,
 import {runSuite,button,field,input,select,chooseMatching,chooseLabel,chooseNetworkPort,visibleOne,setFields} from "./ui-driver.mjs";
 const nomad="BK-PC-Dirigeant",mfc="BK-MFC-Republique",central="BK-RTR-Republique";
 const re=s=>new RegExp("^"+s.replace(/[.*+?^$()|[\]\\]/g,"\\$&")+"$");
-const dnsRole=/\bDNS\b/i,webRole=/Serveur HTTP/i,mailRole=/Messagerie/i;
+const dnsRole=/\bDNS\b/i,webRole=/Serveur (?:Web|HTTP)$/i,mailRole=/Messagerie/i;
 const gateway=s=>"94.81."+s.wan+".1";
 const dnsOrange=["80.10.246.2","80.10.246.129"];
 async function ipv4(u,n,params){
