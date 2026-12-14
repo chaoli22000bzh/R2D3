@@ -49,6 +49,21 @@ try{
   let p=await network();assert.equal(await p.locator('[name="network-ap"]').count(),1);
   let old=await save();assert.equal(Object.hasOwn(old,"wifiRadio"),false);
   let view=await archir();assert.match(await view.locator("[data-status]").innerText(),/Aucun plan radio/);
+  // Préparation par l'enseignant sur un lieu existant, sans créer d'actif.
+  await view.locator("[data-building]").selectOption(f.place.id);
+  await button(view,"Associer un plan").click();
+  const editor=view.locator("[data-plan-editor]");
+  await editor.getByLabel("Environnement").selectOption("workshop");
+  await editor.getByLabel("RDC").selectOption(f.place.id);
+  await button(editor,"Enregistrer").click();
+  await view.locator("[data-equipment]").selectOption(f.aps[0].id);
+  await button(view,"+ Ajouter une borne").click();
+  const initialPanel=view.locator("#plan"),bounds=await initialPanel.boundingBox();assert.ok(bounds?.width&&bounds.height);
+  await initialPanel.click({position:{x:bounds.width*24/120,y:bounds.height*25/65}});
+  assert.equal(await initialPanel.locator("[data-asset-id]").count(),1);
+  const prepared=await save();
+  assert.equal(prepared.wifiRadio.radio.positions.length,1);
+  assert.deepEqual(prepared.assembly.modules.registry,legacy.assembly.modules.registry);
   // Parc radio : le même bouton Connecter passe par le raccordement natif.
   await restore(planned);p=await network();
   assert.equal(await p.locator('[name="network-ap"]').count(),0);
