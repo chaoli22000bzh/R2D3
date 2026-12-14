@@ -56,6 +56,9 @@ async function webRole(u,n,protocol,on){
  const p=await openRole(u,n,"http"),label=protocol.toUpperCase();
  const section=p.locator("section").filter({has:u.page.getByRole("heading",{name:/^Serveur (?:Web|HTTP(?:\/HTTPS)?|HTTPS)$/i})}).filter({visible:true});
  await unique(section,"Administration Web");
+ const iface=section.locator("select").filter({has:u.page.getByRole("option",{name:"LAN1 · "+ip,exact:true})});
+ // Le choix de l'interface doit correspondre au port réellement câblé.
+ await unique(iface,"Interface Web LAN1");if(await iface.isEnabled())await iface.selectOption({label:"LAN1 · "+ip});else assert.equal(await iface.locator("option:checked").innerText(),"LAN1 · "+ip);
  const rows=section.locator(".park-fields").filter({has:u.page.getByText(label,{exact:true})}).filter({has:u.page.getByRole("button",{name:on?"Démarrer":"Arrêter",exact:true})});
  if(on&&!await rows.count()){
   // Installation explicite du protocole absent, jamais celle de l'autre.
@@ -125,8 +128,7 @@ async function hostedCycle(u,n,id){
 }
 async function restrictions(u,t,n){
  await u.userReadOnly(t.firstName,t.lastName);
- const f=u.page.locator(".users-form");for(const label of ["Associer un compte","Associer un équipement","Consulter AGDLP"])assert.equal(await button(f,new RegExp("^"+label)).count(),0,label);
- assert.equal(await button(u.page,/Consulter AGDLP/).count(),0);
+ const f=u.page.locator(".users-form");for(const label of ["Associer un compte","Associer un équipement","Dissocier"])assert.equal(await button(f,new RegExp("^"+label)).count(),0,label);
  await u.open(n);assert.equal(await u.page.getByRole("checkbox",{name:new RegExp(t.firstName+"|"+t.lastName)}).count(),0,"Association Users depuis la fiche parc interdite");
  const nav=u.page.getByRole("navigation",{name:"Navigation principale"});
  assert.equal(await button(nav,"Sauvegardes").count(),0,"Sauvegardes réservées à l'administration");
@@ -145,16 +147,7 @@ export async function c04s(u){
  assert.ok(n1&&n2&&n2b&&inactive);
  await u.nav("Utilisateurs");await button(u.page,"Inactif Inès").click();await button(u.page,"Désactiver").click();await u.page.getByText("Statut modifié.",{exact:true}).waitFor();
  assert.equal(await u.page.locator('#demo-role option[value='+JSON.stringify(inactive.id)+']').count(),0);
- await u.connectIdentity(server,"adminrecette");
- const identity=await u.save(),account=identity.assembly.modules.identity.accounts.find(a=>a.login==="adminrecette"&&a.ownerId===asset(identity,server).id);assert.ok(account);
- // Rattachement de contrôle par l'administrateur avant les interventions.
- for(const t of [n1,n2]){
-  await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();const form=u.page.locator(".users-form");
-  await button(form,"Associer un compte").click();await form.getByRole("searchbox",{name:"Rechercher un compte"}).fill("adminrecette");
-  await form.locator(".users-association-option").filter({hasText:"adminrecette"}).click();await button(form,"Enregistrer").click();await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();
- }
  const expectedUsers=(await u.save()).users;
- for(const t of [n1,n2])assert.deepEqual(expectedUsers.users.find(x=>x.id===t.id).accountRefs,[{engine:"identity-access",context:account.ownerId,id:account.id}]);
  for(const t of [n1,n2]){
   await u.actor(t.id);await restrictions(u,t,server);
   await u.ticket("Service N"+t.supportLevel);await busyGuard(u,"Second N"+t.supportLevel);
@@ -184,20 +177,57 @@ export async function c04s(u){
  // Administrateur : les mêmes opérations restent possibles.
  for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
  await webRole(u,server,"http",false);await web(u,"http://"+ip,false);await webRole(u,server,"http",true);await web(u,"http://"+ip,true);
- return "N1/N2/admin : DHCP/DNS, HTTP, restrictions Users/sauvegardes/AGDLP, désactivation, occupation, escalade/transmission/restitution";
+ return "N1/N2/admin : DHCP/DNS, HTTP, restrictions Users/sauvegardes, désactivation, occupation, escalade/transmission/restitution";
+}
+export async function acl(u){
+ await topology(u);await u.newUser("Nora","ControleN1",1);await u.newUser("Noé","ControleN2",2);
+ await u.connectIdentity(server,"adminrecette");
+ const initial=await u.save(),account=initial.assembly.modules.identity.accounts.find(a=>a.login==="adminrecette"&&a.ownerId===asset(initial,server).id);assert.ok(account);
+ const techs=initial.users.users.filter(x=>[1,2].includes(x.supportLevel));assert.equal(techs.length,2);
+ const admin=await u.page.locator("#demo-role").inputValue();
+ for(const t of techs){
+  await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();const form=u.page.locator(".users-form");
+  await button(form,"Associer un compte").click();await form.getByRole("searchbox",{name:"Rechercher un compte"}).fill("adminrecette");
+  await form.locator(".users-association-option").filter({hasText:"adminrecette"}).click();
+  await button(form,"Associer un équipement").click();await form.getByRole("searchbox",{name:"Rechercher un équipement"}).fill(client);
+  await form.locator('.users-association-option:visible').filter({hasText:client}).click();
+  await button(form,"Enregistrer").click();await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();
+ }
+ const expected=(await u.save()).users;
+ for(const t of techs){
+  const row=expected.users.find(x=>x.id===t.id);assert.deepEqual(row.accountRefs,[{engine:"identity-access",context:account.ownerId,id:account.id}]);assert.deepEqual(row.assetIds,[asset(initial,client).id]);
+  await u.actor(t.id);await restrictions(u,t,client);
+  // Même une session Windows administrative réelle ne change pas le droit
+  // de l'acteur pédagogique au raccourci AGDLP réservé.
+  const desk=await u.admin(server,"desktop");
+  await desk.locator('[name="identity-account"]').selectOption(account.id);await desk.locator('[name="credential-revision"]').fill("0");await button(desk,"Ouvrir la session").click();
+  assert.ok(await desk.locator('[name="identity-session"]').inputValue());await u.closeAdmin();
+  await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();
+  const shortcut=button(u.page,/Consulter AGDLP/);
+  if(await shortcut.count()&&await shortcut.isEnabled()){
+   await shortcut.click();
+   // Un refus doit être explicite. Une exception non interceptée reste rouge
+   // (contrôle général pageerror du lanceur), jamais assimilée à un succès.
+   await u.page.getByText(/Accès AGDLP non autorisé|Action non autorisée|droits insuffisants/i).filter({visible:true}).first().waitFor();
+  }
+  assert.equal(await u.page.getByText("Groupes effectifs du compte associé",{exact:true}).count(),0);
+ }
+ await u.actor(admin);assert.deepEqual((await u.save()).users,expected);
+ return "Associations réelles protégées pour N1 et N2, AGDLP refusé même après session locale administrative";
 }
 async function cloudLogin(u,ok){
  await u.nav("Cloud");
  await u.page.locator('[name="cloud-pc"]').selectOption({label:client});
- await u.page.locator('[name="cloud-url"]').fill("https://"+ip);
+ const logout=button(u.page,"Se déconnecter");if(await logout.count())await logout.click();
+ await u.page.locator('[name="cloud-url"]').fill("https://www.recette.test");
  await u.page.locator('[name="login"]').fill("recette");await u.page.locator('[name="password"]').fill("code-fictif-2026");
  await button(u.page,"Se connecter").click();const folders=u.page.locator('[name="cloud-folder"]');
  if(ok){await folders.locator('option').filter({hasText:"/Dossier-recette"}).waitFor({state:"attached"});assert.equal(await folders.isEnabled(),true);await folders.selectOption({label:"/Dossier-recette"});}
- else{await u.page.getByRole("status").filter({hasText:/inaccessible|indisponible|arrêté|refus|connexion.*requise/i}).first().waitFor();assert.equal(await folders.isDisabled(),true);assert.equal(await folders.locator("option").count(),0);}
+ else{await u.page.locator('[data-login-status][data-success="false"]').getByText("Connexion refusée.",{exact:true}).waitFor();assert.equal(await folders.isDisabled(),true);assert.equal(await folders.locator("option").count(),0);}
 }
 export async function cloud(u){
- await topology(u);
- await service(u,server,"cloud.account.add",{url:"https://"+ip,login:"recette",password:"code-fictif-2026",path:"/Dossier-recette"});
+ await topology(u);await dns(u);
+ await service(u,server,"cloud.account.add",{url:"https://www.recette.test",login:"recette",password:"code-fictif-2026",path:"/Dossier-recette"});
  await service(u,client,"cloud.client.add",{},"computer");
  await cloudLogin(u,true);await pair(u,false,true);
  await service(u,server,"http.service.set",{service:"http",enabled:true});await cloudLogin(u,true);await pair(u,true,true);
