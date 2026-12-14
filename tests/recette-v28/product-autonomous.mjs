@@ -32,6 +32,10 @@ function state(raw){
 function asset(raw,name){const a=reg(state(raw)).assets.find(a=>a.name===name);assert.ok(a,name);return a;}
 const json=(name,raw)=>({name,mimeType:"application/json",buffer:Buffer.from(JSON.stringify(raw))});
 const results=[];
+const finalCases=process.env.PRODUCT_FINAL_SERVICES==="1"
+ ?Object.entries(await import("./recette-v28-final-service-cases.mjs")).map(([id,fn])=>[{rec10:"REC-10",c04s:"C04-S",cloud:"CLOUD-NR"}[id],fn]):[];
+assert.ok(finalCases.length===0||finalCases.length===3&&finalCases.every(([id,fn])=>id&&typeof fn==="function"));
+
 class Product{
  constructor(page){this.page=page;this.errors=[];page.on("pageerror",e=>this.errors.push(e.message));}
  async start(){assert.equal((await this.page.goto(base)).status(),200);await this.nav("Parc");}
@@ -136,7 +140,7 @@ async function v09(u){
 }
 try{
  for(const colorScheme of ["light","dark"])for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
-  for(const [id,fn] of [["C04",c04],["V08",v08],["V09",v09]]){
+  for(const [id,fn] of [["C04",c04],["V08",v08],["V09",v09],...finalCases]){
    const context=await browser.newContext({colorScheme,viewport,acceptDownloads:true});const page=await context.newPage();page.setDefaultTimeout(12000);
    const u=new Product(page),key=id+"-"+colorScheme+"-"+viewport.width;
    try{const evidence=await fn(u);assert.deepEqual(u.errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));results.push({key,status:"OK",evidence});console.log("OK",key);}
@@ -145,4 +149,4 @@ try{
   }
  }
 }finally{await browser.close();await writeFile(join(out,"resultats.json"),JSON.stringify(results,null,2));}
-assert.equal(results.length,12);if(results.some(r=>r.status!=="OK"))process.exitCode=1;
+assert.equal(results.length,12+4*finalCases.length);if(results.some(r=>r.status!=="OK"))process.exitCode=1;
