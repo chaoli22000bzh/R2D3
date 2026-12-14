@@ -78,7 +78,7 @@ export function planRadioRoaming({registry,state,assetId,portId,requested=false,
  if(!radio.success)return radio;
  const cmd=(type,params)=>({type,targetId:assetId,params:{portId,...params}});
  if(!radio.connected)return {...radio,command:config.association?cmd("network.wifi.disconnect",{}):null,lastSelection:selection};
- if(config.association?.apId===radio.apId&&config.association.ssidId===radio.ssidId)
+ if(config.association?.apId===radio.apId&&config.association.ssidId===radio.ssidId&&config.association.band===radio.band)
   return {...radio,command:null};
  const preview=createAssetRegistry(registry);
  const proposed=connectAssemblyWifi(preview,assetId,portId,radio.apId,radio.ssidId);
@@ -90,7 +90,13 @@ export function planRadioRoaming({registry,state,assetId,portId,requested=false,
   const a=old.success?observeWifiAttachment(before,assetId,portId):null;
   const b=observeWifiAttachment(preview,assetId,portId);
   if(a?.success&&b.success){
-   const proof=observeAssemblyLayer2(preview,a.endpoint,b.endpoint);
+   // Le graphe L2 nomme le domaine radio tagué par numéro de VLAN,
+   // et non par l'identifiant local du VLAN du switch montant.
+   const endpoint=path=>{
+    const ap=path.endpoint.asset,ssid=ap.wifiConfig?.ssids.find(s=>s.id===path.association.ssidId);
+    return !ap.boxConfig&&Number.isInteger(ssid?.vlanNumber)?{asset:ap,vlanId:"radio-"+ssid.vlanNumber}:path.endpoint;
+   };
+   const proof=observeAssemblyLayer2(preview,endpoint(a),endpoint(b));
    sameDomain=proof.success===true&&!proof.storm;
   }
   // Ne pas substituer un réseau distinct ou non prouvé à une connexion
