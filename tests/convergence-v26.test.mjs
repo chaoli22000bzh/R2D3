@@ -114,12 +114,16 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
  const user=bank.users.addUser({firstName:"Rita",lastName:"Noël"});
  const ticket=bank.tickets.command("create",{title:"Journal",requester:user,description:"Texte ancien"});
  const saved=JSON.parse(JSON.stringify(bank.exportState()));
+ // Deux bornes par acte, en plus de l’unique lecture métier de D3.
+ assert.deepEqual(saved.pedagogicalTrace.entries.map(e=>e.action),["users.addUser","d3.create"]);
+ const traceTicks=2*saved.pedagogicalTrace.entries.length;
+ assert.equal(ticks-traceTicks,1);
  const invalid=structuredClone(saved);
  invalid.d3.tickets[0].description={ops:[{insert:{video:"https://example.test/video"}}]};
  invalid.users.users[0].firstName="Modification candidate";
  assert.throws(()=>bank.restore(invalid),/Image locale/);
  assert.deepEqual(bank.exportState(),saved);
- assert.equal(ticks,1);
+ assert.equal(ticks-traceTicks,1);
  for(const otherScope of [{studentId:"eleve-2",tpId:"tp-1"},{studentId:"eleve-1",tpId:"tp-2"}]){
   const other=host({...options,scope:otherScope});
   assert.throws(()=>other.restore(saved),/contexte/);
@@ -130,7 +134,7 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
  bank.restore(saved);
  assert.equal(bank.tickets.observe().tickets[0].id,ticket.id);
  assert.equal(bank.tickets.observe().tickets[0].description,"Texte ancien");
- assert.equal(ticks,1);
+ assert.equal(ticks-traceTicks,1);
  const missing=structuredClone(saved);
  missing.users.users.find(u=>u.id===user).assetIds.push("ancien-identifiant");
  bank.restore(missing);
@@ -143,7 +147,7 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
  assert.deepEqual(bank.tickets.observe().tickets,[]);
  bank.restore(saved.assembly);
  assert.deepEqual(bank.users.listUsers().map(u=>u.id),["user-1","user-2"]);
- assert.equal(ticks,1);
+ assert.equal(ticks-traceTicks,1);
  assert.throws(()=>host({scope:{studentId:"",tpId:"tp-1"}}),/obligatoire/);
 });
 

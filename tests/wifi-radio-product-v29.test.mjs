@@ -68,11 +68,19 @@ test("V28 : sauvegarde historique inchangée et droits existants",()=>{
  applied(f.request());
  const legacy=f.save();assert.equal(Object.hasOwn(legacy,"wifiRadio"),false);
  f.bank.restore(legacy);assert.deepEqual(f.save(),legacy);
+ function checkRefusals(before,actions){
+  const after=f.save(),entries=after.pedagogicalTrace.entries;
+  const start=before.pedagogicalTrace.entries.length;
+  const added=entries.splice(start);
+  assert.deepEqual(after,before);
+  assert.deepEqual(added.map(e=>[e.action,e.outcome.status,e.outcome.result.code]),
+   actions.map(action=>[action,"refusee","forbidden"]));
+ }
  f.setAllowed(false);
  assert.equal(f.bank.radio.dispatch({type:"radio.plan.set",targetId:f.place.id,params:{buildingId:f.place.id,planId:"workshop",floors:[f.place.id]}}).code,"forbidden");
- assert.deepEqual(f.save(),legacy);
+ checkRefusals(legacy,["radio.plan.set"]);
  f.setAllowed(true);f.setup();const positioned=f.save();
- f.setAllowed(false);assert.equal(f.put(f.pc,96).code,"forbidden");assert.equal(f.connect().code,"forbidden");assert.deepEqual(f.save(),positioned);
+ f.setAllowed(false);assert.equal(f.put(f.pc,96).code,"forbidden");assert.equal(f.connect().code,"forbidden");checkRefusals(positioned,["radio.position.set","network.wifi.connect"]);
 });
 test("INV-08 : plans historiques, niveaux, propagation et atténuation interétage",()=>{
  const r=createAssetRegistry(),building=r.createPlace({name:"Bureaux"}).place;
