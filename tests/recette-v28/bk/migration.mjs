@@ -191,11 +191,11 @@ async function nomadSetup(u){
  o=await u.outlook("BK-PC-Republique");await u.receive(o,"Migration nomade");await u.sendMail(o,"dirigeant@bk.test","Migration retour");
  o=await u.outlook(nomad);await u.receive(o,"Migration retour");
  // Revenir au client Windows déjà connecté (pas de réinitialisation du parc).
- const n=await u.desktop(nomad);await u.app(n,/VPN nomade|Client VPN/i);const win=n.locator(".c2win-window").filter({has:button(n,/Déconnecter|Se déconnecter/i)});
+ const n=await u.desktop(nomad);await u.app(n,/VPN nomade|Client VPN/i);const win=n.locator('[data-hosted-window="vpn-client"]:visible');await visibleOne(win,"Fenêtre VPN du poste nomade");
  await button(win,/Déconnecter|Se déconnecter/i).click();
  const terminal=await u.terminal(n);await u.ping(terminal,"192.168.30.10",false);
  await u.windowsVpn(n);await u.ping(terminal,"192.168.30.10");
- await button(win,/Déconnecter|Se déconnecter/i).click();await u.ping(terminal,"192.168.30.10",false);await u.vpnGraph(3);
+ await u.focusVpn(n);await button(win,/Déconnecter|Se déconnecter/i).click();await u.ping(terminal,"192.168.30.10",false);await u.vpnGraph(3);
 }
 await runSuite("recette-nr-migration",[
  ["MIGRATION-GRAPHIQUE-INTEGRALE",async u=>{
