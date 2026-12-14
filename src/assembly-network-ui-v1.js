@@ -19,7 +19,7 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
    if(r.result?.dhcpStatus)message="DHCP : "+(r.result.configuration?.address??"aucune adresse")+" ("+r.result.dhcpStatus+")";
   }
   notice.textContent=message;
-  notice.dataset.success=String(r.status==="applied");
+  notice.dataset.success=String(r.status==="applied"&&!(type==="network.wifi.connect"&&params.automatic&&r.result?.connected===false));
  }
  function renderVpn(assets){
   const candidates=assets.filter(a=>a.id!==assetId&&a.routerConfig?.remoteVpn);
@@ -128,9 +128,19 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
   if(port.type==="wifi"){
    const w=port.clientWifi,ssid=input("network-ssid",w?.ssid,"22ch"),security=select("network-security",["open","wpa2-personal","wpa3-personal","wpa2-wpa3-personal"].map(x=>[x,x]),w?.security??"open"),password=input("network-password",w?.password,"22ch");password.type="password";
    const radio=el("div");radio.className="park-fields";radio.append(label("SSID",ssid),label("Sécurité",security),label("Mot de passe fictif",password),button("Enregistrer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:{ssid:ssid.value,security:security.value,password:security.value==="open"?"":password.value}})),button("Retirer Wi-Fi",()=>act("network.wifi.set",{portId,configuration:null})));body.append(radio);
-   const choices=assets.flatMap(a=>{const wifi=a.boxConfig?(a.boxConfig.mode==="router"?a.boxConfig.wifi:null):a.wifiConfig;return wifi?.enabled?wifi.ssids.filter(s=>s.enabled&&s.name===w?.ssid).map(s=>[a.id+"|"+s.id,a.name+" / "+s.name]):[];});
-   const ap=select("network-ap",[["","Choisir une borne"],...choices],w?.association?w.association.apId+"|"+w.association.ssidId:"");
-   body.append(label("Borne",ap),button("Connecter",()=>{const [apId,ssidId]=ap.value.split("|");if(apId&&ssidId)act("network.wifi.connect",{portId,apId,ssidId});}),button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
+   const radioStatus=assembly.query({type:"radio.client.status",targetId:assetId,portId});
+   if(radioStatus?.positioned){
+    const peer=assets.find(a=>a.id===radioStatus.apId);
+    body.append(el("p","Borne associée : "+(radioStatus.connected?(radioStatus.apName??peer?.name??radioStatus.apId):"Non associé")+
+     (radioStatus.bssid?" · BSSID : "+radioStatus.bssid:"")+
+     (Number.isFinite(radioStatus.rssi)?" · "+radioStatus.rssi+" dBm":"")),
+     button("Connecter",()=>act("network.wifi.connect",{portId,automatic:true})),
+     button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
+   }else{
+    const choices=assets.flatMap(a=>{const wifi=a.boxConfig?(a.boxConfig.mode==="router"?a.boxConfig.wifi:null):a.wifiConfig;return wifi?.enabled?wifi.ssids.filter(s=>s.enabled&&s.name===w?.ssid).map(s=>[a.id+"|"+s.id,a.name+" / "+s.name]):[];});
+    const ap=select("network-ap",[["","Choisir une borne"],...choices],w?.association?w.association.apId+"|"+w.association.ssidId:"");
+    body.append(label("Borne",ap),button("Connecter",()=>{const [apId,ssidId]=ap.value.split("|");if(apId&&ssidId)act("network.wifi.connect",{portId,apId,ssidId});}),button("Déconnecter",()=>act("network.wifi.disconnect",{portId})));
+   }
   }
   renderVpn(assets);
  }
