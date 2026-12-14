@@ -65,6 +65,7 @@ jobs:
           name: R2-10-BurgerKing
           path: ${{ runner.temp }}/bk-accepted
       - name: Préparer les contrôles sans toucher au code candidat
+        id: prepare_native
         run: |
           set -eu
           cd "$RUNNER_TEMP/bk-accepted"
@@ -73,9 +74,13 @@ jobs:
           test ! -e candidate/recette-bk-independent
           mkdir -p candidate/recette-bk-independent
           cp suite/recette-burger-king-v27/recette-native.mjs suite/recette-burger-king-v27/scenario.js candidate/recette-bk-independent/
+          cp -r suite/recette-burger-king-v27/non-regression candidate/recette-bk-independent/
           git -C candidate rev-parse HEAD
       - name: 41 contrôles natifs historiques, assertions intactes
         run: node candidate/recette-bk-independent/recette-native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-native"
+      - name: Six contrôles natifs complémentaires BK-R04, R05 et R08
+        if: always() && steps.prepare_native.outcome == 'success'
+        run: node candidate/recette-bk-independent/non-regression/native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-native"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
