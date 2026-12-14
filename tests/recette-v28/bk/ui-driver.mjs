@@ -91,7 +91,7 @@ export class UI{
  async receive(o,subject){const m=o.locator(".ou-message").filter({hasText:subject});await m.waitFor();await m.click();return m;}
  async serviceOperation(type,material,fields={}){
   await this.nav("Configuration des services");const f=this.page.locator('form').filter({has:select(this.page,"type")}).filter({visible:true});
-  await select(f,"type").selectOption(type);await chooseLabel(f,"assetId",material);await chooseMatching(select(f,"portId"),/^LAN0?1(?:\s|$)/);await setFields(f,fields);
+  await select(f,"service-scope").selectOption(material==="BK-MFC-Republique"?"mfc":material.startsWith("BK-PC-")?"computer":"server");await select(f,"type").selectOption(type);await chooseLabel(f,"assetId",material);await chooseMatching(select(f,"portId"),/^LAN0?1(?:\s|$)/);await setFields(f,fields);
   await button(f,"Appliquer le raccordement").click();
   await this.confirm("Appliquer");
   // Le host peut remonter la vue. La preuve de succès est le contrôle d'état
