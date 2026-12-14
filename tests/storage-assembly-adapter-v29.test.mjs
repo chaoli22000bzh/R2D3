@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry,restoreAssetRegistry,installDesktopProfile} from "../src/asset-profiles.js";
+import {queryStorageV29,prepareStorageCommandV29} from "../src/storage-assembly-adapter-v29.js";
+function setup(){
+ let r=createAssetRegistry(),profile=installDesktopProfile(r).profile;
+ const a=r.createAsset(profile.id,{name:"PC01"}).asset.id,b=r.createAsset(profile.id,{name:"PC02"}).asset.id;
+ const add=(capacity=4000)=>r.addAssetComponent(a,"disk",{capaciteGo:capacity,type:"HDD"}).component.id;
+ const cmd=(type,target,p)=>{const f=prepareStorageCommandV29(r,type,target,p);assert.equal(typeof f,"function");return f();};
+ const raids=()=>queryStorageV29(r,{type:"storage.raid.list",targetId:a}).raids;
+ return {a,b,add,cmd,raids,get registry(){return r},restore(){r=restoreAssetRegistry(r.exportState());}};
+}
+test("raccordement RAID : spare, capacité constante, HS et confirmation",()=>{
+ const s=setup(),disks=[4000,8000,8000,8000].map(s.add);
+ const members=disks.map((diskId,i)=>({diskId,role:i===3?"spare":"active"}));
+ const g=s.cmd("storage.raid.create",s.a,{level:"5",members}).raid;
+ assert.equal(s.raids()[0].calculated.capacitiesTB.usable,8);
+ const v=s.registry.applyStorageLayout(s.a,"create",{supportId:g.id,startMB:0,name:"Archives",capacity:1000,unit:"Go"}).volume;
+ assert.equal(s.registry.setVolumeReader(s.a,v.id,"D").success,true);
+ assert.equal(s.registry.writeVolumeFile(s.a,"D","archive.pdf").success,true);
+ assert.equal(s.registry.detachPhysicalDisk(s.a,disks[0]).success,true);
+ assert.equal(s.raids()[0].rebuild.progress,0);
+ for(let i=0;i<20;i++)assert.equal(s.cmd("storage.raid.rebuild.tick",s.a,{raidId:g.id,step:2}).success,true);
+ s.restore();assert.equal(s.raids()[0].rebuild.progress,40);
+ assert.deepEqual(s.registry.listVolumeFiles(s.a,"D").files,["archive.pdf"]);
+ for(let i=0;i<30;i++)assert.equal(s.cmd("storage.raid.rebuild.tick",s.a,{raidId:g.id,step:2}).success,true);
+ const next=s.raids()[0];assert.equal(next.rebuild,undefined);assert.equal(next.calculated.capacitiesTB.usable,8);
+ assert.ok(next.members.some(m=>m.diskId===disks[3]&&m.role==="active"));
+ assert.equal(s.cmd("storage.raid.remove",s.a,{raidId:g.id,confirmLoss:true}).success,false);
+ const spare=s.add(8000);
+ assert.equal(s.cmd("storage.raid.spare.add",s.a,{raidId:g.id,diskId:spare}).success,true);
+ assert.equal(s.registry.detachPhysicalDisk(s.a,disks[1]).success,true);
+ assert.equal(s.registry.detachPhysicalDisk(s.a,disks[2]).success,true);
+ assert.equal(s.raids()[0].failed,true);
+ s.restore();assert.equal(s.registry.listVolumeFiles(s.a,"D").success,false);
+ assert.equal(s.cmd("storage.raid.remove",s.a,{raidId:g.id,confirmLoss:false}).code,"confirmation_required");
+ assert.equal(s.cmd("storage.raid.remove",s.a,{raidId:g.id,confirmLoss:true}).success,true);
+ assert.equal(s.raids().length,0);
+ assert.ok(s.registry.listVolumeReaders(s.a).every(r=>r.volumeId!==v.id));
+});
+test("disque autonome déplacé sans modifier son identité ni son contenu",()=>{
+ const s=setup(),d=s.add(1000);
+ const v=s.registry.applyStorageLayout(s.a,"create",{supportId:d,startMB:0,name:"Documents",capacity:200,unit:"Go"}).volume;
+ assert.equal(s.registry.setVolumeReader(s.a,v.id,"D").success,true);
+ assert.equal(s.registry.writeVolumeFile(s.a,"D","notes.txt").success,true);
+ assert.equal(s.registry.detachPhysicalDisk(s.a,d).success,true);
+ assert.ok(queryStorageV29(s.registry,{type:"storage.disk.detached.list",targetId:"registry"}).disks.some(x=>x.id===d));
+ s.restore();assert.equal(s.cmd("storage.disk.attach",s.b,{diskId:d}).success,true);
+ assert.equal(s.registry.setVolumeReader(s.b,v.id,"E").success,true);
+ assert.deepEqual(s.registry.listVolumeFiles(s.b,"E").files,["notes.txt"]);
+ assert.equal(s.registry.listVolumeReaders(s.a).length,0);
+ assert.equal(prepareStorageCommandV29(s.registry,"storage.disk.attach",s.b,{diskId:d,extra:true}),null);
+ assert.equal(prepareStorageCommandV29(s.registry,"storage.raid.rebuild.tick",s.b,{raidId:"raid-1",step:100}),null);
+});
