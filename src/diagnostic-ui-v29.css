@@ -1,0 +1,14 @@
+/* Disposition reprise du banc conversationnel V1.0.3 ; sélecteurs isolés. */
+.diagnostic-v29 .diagnostic-workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:start;color:var(--ctp-text)}
+.diagnostic-v29 .diagnostic-no-chat{grid-template-columns:minmax(0,1fr)}
+.diagnostic-v29 .diagnostic-technical,.diagnostic-v29 .diagnostic-conversation{min-width:0}
+.diagnostic-v29 .diagnostic-targets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.diagnostic-v29 .diagnostic-targets button[aria-pressed=true]{background:var(--ctp-accent,#1269af);color:var(--ctp-accent-text,#fff)}
+.diagnostic-v29 .diagnostic-target{display:none;min-width:0}
+.diagnostic-v29 .diagnostic-target.diagnostic-selected,.diagnostic-v29 .diagnostic-target.diagnostic-connected{display:block}
+.diagnostic-v29 .diagnostic-panels{display:grid;gap:8px;min-width:0}
+.diagnostic-v29 .diagnostic-deduction{margin-top:8px;padding:8px;border:1px solid var(--ctp-line,#cbd6e2);border-radius:8px;background:var(--ctp-panel,#fff)}
+.diagnostic-v29 .diagnostic-deduction h3{margin:0 0 6px;font-size:1rem}
+.diagnostic-v29 .diagnostic-deduction button{margin:4px;min-height:38px}
+.diagnostic-v29 .chatcore .cc-history{height:clamp(240px,45vh,560px)}
+@media(max-width:850px){.diagnostic-v29 .diagnostic-workspace{grid-template-columns:minmax(0,1fr)}.diagnostic-v29 .diagnostic-target.diagnostic-connected:not(.diagnostic-selected){display:none}.diagnostic-v29 .diagnostic-targets button{min-height:44px}.diagnostic-v29 .chatcore .cc-history{height:36vh;min-height:220px}}
