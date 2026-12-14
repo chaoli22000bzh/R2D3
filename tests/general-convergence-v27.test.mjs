@@ -4,6 +4,16 @@ import {readFileSync} from "node:fs";
 import {prepareGeneralPark,resolveSmbCredential} from "../recette-convergence-generale-v27/scenario.js";
 import {createFunctionalHost} from "../src/functional-host-v26.js";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
+// L'état métier doit rester strictement identique après un refus ; le seul
+// changement désormais exigé est l'enregistrement de la tentative refusée.
+function unchangedAfterRefusal(after,before,count=1){
+ const {pedagogicalTrace:trace,...business}=after,{pedagogicalTrace:previous,...priorBusiness}=before;
+ assert.deepEqual(business,priorBusiness);
+ const old=previous?.entries??[];
+ assert.deepEqual(trace.entries.slice(0,old.length),old);
+ assert.equal(trace.entries.length,old.length+count);
+ assert.ok(trace.entries.slice(old.length).every(e=>e.outcome.status==="refusee"));
+}
 const identityTemplate=JSON.parse(readFileSync(new URL("../vendor/identity-access-v1/cybernet.json",import.meta.url)));
 const scope={studentId:"eleve-recette",tpId:"convergence-generale-v27"};
 const initialUsers={format:"r2d3-users",version:1,nextId:3,services:[],users:[
@@ -81,14 +91,14 @@ test("Construction libre à partir de zéro, services ajoutés sans perte et res
  const user=bank.users.addUser({firstName:"Test",lastName:"Libre",assetIds:[pc.id]});
  const ticket=bank.tickets.command("create",{title:"Incident libre",requester:user,asset:pc.id});
  const initial=bank.exportState();
- permitted=false;assert.throws(()=>op("identity.machine.add",srv,{login:"Administrateur"}),/autoris/i);assert.deepEqual(bank.exportState(),initial);permitted=true;
- assert.throws(()=>bank.configureServices({type:"identity.machine.add",assetId:srv.id,portId:"invalide",login:"Administrateur"}),/interface/i);assert.deepEqual(bank.exportState(),initial);
+ permitted=false;assert.throws(()=>op("identity.machine.add",srv,{login:"Administrateur"}),/autoris/i);unchangedAfterRefusal(bank.exportState(),initial);permitted=true;
+ assert.throws(()=>bank.configureServices({type:"identity.machine.add",assetId:srv.id,portId:"invalide",login:"Administrateur"}),/interface/i);unchangedAfterRefusal(bank.exportState(),initial,2);
  op("identity.machine.add",srv,{login:"Administrateur"});
  op("identity.machine.add",pc,{login:"Administrateur"});
  op("identity.machine.add",mfc);
  const unconfigured=bank.exportState();
  assert.throws(()=>op("identity.domain.create",srv,{shortName:"ATELIER",dnsName:"atelier.test",login:"admin"}),/IPv4/i);
- assert.deepEqual(bank.exportState(),unconfigured);
+ unchangedAfterRefusal(bank.exportState(),unconfigured);
  // Préparer le réseau par les commandes normales du parc. Pas de service simulé hors réseau.
  const staticIp=(target,address)=>send(a,"network.ipv4.set",target.id,{portId:eth(target),configuration:{mode:"static",address,prefix:24,gateway:null,dns:[],status:"disconnected"}});
  staticIp(srv,"192.168.10.2");
@@ -97,7 +107,7 @@ test("Construction libre à partir de zéro, services ajoutés sans perte et res
  op("identity.domain.create",srv,{shortName:"ATELIER",dnsName:"atelier.test",login:"admin"});
  const isolated=bank.exportState();
  assert.throws(()=>op("identity.domain.join",pc),/joignable/i);
- assert.deepEqual(bank.exportState(),isolated);
+ unchangedAfterRefusal(bank.exportState(),isolated);
  send(a,"cable.connect","registry",{fromPortId:eth(pc),toPortId:eth(srv)});
  assert.equal(a.query({type:"network.applicationReachability",sourceId:pc.id,sourcePortId:eth(pc),targetId:srv.id,targetPortId:eth(srv),service:"ad-ds"}).status,"reachable");
  const preparedRegistry=bank.exportState().assembly.modules.registry;
@@ -122,5 +132,5 @@ test("Construction libre à partir de zéro, services ajoutés sans perte et res
  const restored=create(prepare("import",state));restored.restore(state);
  assert.deepEqual(restored.exportState(),state);
  assert.throws(()=>op("identity.machine.add",pc,{login:"Autre"}),/déjà/i);
- assert.deepEqual(bank.exportState(),state);
+ unchangedAfterRefusal(bank.exportState(),state);
 });
