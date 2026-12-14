@@ -443,10 +443,21 @@ jobs:
           const browser=await chromium.launch();
           const sourceDir=join(process.env.RUNNER_TEMP,"bk-accepted");
           const functional=raw=>{
-            if(raw?.format==="r2d3-functional-state")return raw;
-            const matches=Object.values(raw??{}).filter(x=>x?.format==="r2d3-functional-state");
-            assert.equal(matches.length,1,"État fonctionnel natif unique dans l'enveloppe autonome");
-            return matches[0];
+            assert.equal(raw?.format,"r2d3-functional-state");
+            return raw;
+          };
+          const autonomous=raw=>{
+            assert.equal(raw.format,"r2d3-functional-state");
+            assert.equal(raw.version,2);
+            assert.equal(raw.autonomous?.version,1);
+            const d=raw.autonomous.definition;
+            assert.equal(d.format,"r2d3-assembly-scenario");
+            assert.equal(d.scenarioId,raw.assembly.scenarioId);
+            assert.equal(d.scenarioVersion,raw.assembly.scenarioVersion);
+            assert.equal(!!d.storage,!!raw.assembly.modules.storage);
+            assert.deepEqual(raw.scope,raw.d3.scope);
+            assert.ok(!Object.hasOwn(raw.autonomous,"permissions")&&!Object.hasOwn(raw.autonomous,"policy"));
+            return raw;
           };
           const native=raw=>raw?.format==="r2d3-assembly-state"?raw:functional(raw).assembly;
           const reg=raw=>native(raw).modules.registry;
@@ -462,14 +473,16 @@ jobs:
                 await nav();
                 const download=page.waitForEvent("download");
                 await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();
-                return JSON.parse(await readFile(await (await download).path(),"utf8"));
+                return autonomous(JSON.parse(await readFile(await (await download).path(),"utf8")));
               };
               const restore=async(name,buffer,expectedName)=>{
                 await nav();
+                const old=await page.locator("#parc").elementHandle();assert.ok(old);
                 await page.locator('input[type="file"]').setInputFiles({name,mimeType:"application/json",buffer});
                 const dialog=page.getByRole("dialog");
                 await dialog.getByRole("button",{name:"Restaurer",exact:true}).click();
                 await dialog.waitFor({state:"detached"});
+                await page.waitForFunction(node=>!node.isConnected,old);await old.dispose();
                 await page.getByRole("link",{name:expectedName,exact:true}).waitFor();
               };
               for(const suffix of ["","?parc=burger-king"]){
@@ -480,6 +493,7 @@ jobs:
                 assert.deepEqual(state.users.users,[],"Utilisateurs préchargés");
                 assert.deepEqual(state.users.services,[],"Services Users préchargés");
                 assert.deepEqual(state.d3.tickets,[],"Tickets préchargés");
+                assert.deepEqual(state.autonomous.definition.storage.spaces,[],"Support USB préchargé");
                 assert.equal(await page.getByRole("button",{name:"Parc Burger King",exact:true}).count(),0);
                 assert.equal(await page.getByRole("button",{name:"Parc de référence",exact:true}).count(),0);
               }
