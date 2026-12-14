@@ -69,6 +69,21 @@ export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=
   for(const b of actions.children)b.hidden=!canInfrastructure(b.dataset.permission);
   for(const f of [outlet,create])for(const c of f.querySelectorAll("input,select,button[type=submit]"))c.disabled=!options.length;
  }
+ const filterControls=el("div"),viewMode=select("cabling-view-mode"),site=select("cabling-site");
+ filterControls.className="r2-inline-fields";
+ replaceOptions(viewMode,[["all","Tous les sites"],["site","Site sélectionné seul"],["internet","Site sélectionné avec Internet"]]);
+ filterControls.append(label("Affichage du câblage",viewMode),label("Site",site));
+ function refreshSiteChoices(){
+  const places=registry.listPlaces(),byId=new Map(places.map(p=>[p.id,p]));
+  const path=id=>{const names=[],seen=new Set();while(id&&!seen.has(id)){seen.add(id);const p=byId.get(id);if(!p)break;names.unshift(p.name);id=p.parentId;}return names.join(" / ");};
+  replaceOptions(site,places.map(p=>[p.id,path(p.id)]));
+  if(!places.length)viewMode.value="all";
+  site.disabled=viewMode.value==="all"||!places.length;
+ }
+ function viewModel(){return buildCablingViewModel(registry,viewMode.value==="all"?"":site.value,{includeInternet:viewMode.value!=="site",includeDescendants:true,siteInternetOnly:true});}
+ function ensureVisible(predicate){
+  if(viewMode.value!=="all"&&!viewModel().devices.some(predicate)){viewMode.value="all";refreshSiteChoices();panel.resetSelection();}
+ }
  const connectors=[el("select"),el("select")];
  for(let i=0;i<2;i++){
   const s=connectors[i];s.setAttribute("aria-label","Connecteur "+(i?"B":"A"));
@@ -79,14 +94,14 @@ export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=
  function say(r){status.textContent=r.message;status.dataset.success=String(r.success);}
  function refresh(){
   if(disposed)return;
-  refreshInfrastructure();
+  refreshInfrastructure();refreshSiteChoices();
   const points=registry.listCablePoints(),cables=registry.listCables();
   availability.textContent=(registry.getInternet().unavailable??[]).map(item=>item.message).join(" ");
   availability.hidden=!availability.textContent;
   if(!points.some(p=>p.portId===selectedPort))selectedPort=null;
   if(!cables.some(c=>c.id===selectedCable))selectedCable=null;
   if(pending&&!cables.some(c=>c.id===pending.id&&!c.ends[pending.end]))pending=null;
-  renderCablingVisual(visual,buildCablingViewModel(registry),{
+  renderCablingVisual(visual,viewModel(),{
    selectedPortId:selectedPort,selectedCableId:selectedCable,
    onPortClick(id){
     if(pending){const p=pending;const r=registry.connectCableEnd(p.id,p.end,id);if(r.success){pending=null;selectedCable=p.id;}say(r);refresh();return;}
@@ -106,10 +121,13 @@ export function mountAssemblyCabling({root,assembly,commandId,canInfrastructure=
  button("Annuler la sélection",()=>{pending=null;selectedPort=null;selectedCable=null;refresh();}));
  visual.id="cabling-visual";front.id="cabling-frontpanel";
  const cableDetails=el("details");cableDetails.className="parc-block";cableDetails.open=initiallyExpanded;cableDetails.append(el("summary","Gestion des cordons et raccordements détaillés"),controls,status,availability,visual);
- root.replaceChildren(title,infra,front,cableDetails);
- const panel=mountCablingFrontpanel({root:front,registry,showCableList:false});
+ root.replaceChildren(title,filterControls,infra,front,cableDetails);
+ refreshSiteChoices();
+ const panel=mountCablingFrontpanel({root:front,registry,showCableList:false,getModel:viewModel});
+ const changeFilter=()=>{selectedPort=selectedCable=pending=null;refresh();panel.resetSelection();};
+ viewMode.onchange=site.onchange=changeFilter;
  // Notifications synchrones : le composant ayant lancé l'action termine d'abord son traitement.
  const unsub=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refresh();panel.refresh();}}));
  refresh();
- return {selectPort(id){const point=registry.listCablePoints().find(p=>p.portId===id);if(!point)return false;pending=null;const cable=registry.listCables().find(c=>c.ends.some(e=>e?.portId===id));selectedCable=cable?.id??null;selectedPort=cable?null:id;cableDetails.open=true;say({success:true,message:point.assetName+" / "+point.portName+(cable?" : cordon raccordé.":" : choisir un deuxième port compatible.")});refresh();const row=visual.querySelector(cable?".cv-connection-selected":".cv-port.cv-selected");row?.scrollIntoView({block:"center"});return true;},selectCable(id){if(!registry.listCables().some(c=>c.id===id))return false;selectedCable=id;selectedPort=null;pending=null;cableDetails.open=true;refresh();const row=visual.querySelector(".cv-connection-selected");row?.scrollIntoView({block:"center"});return true;},selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;selectedPort=null;selectedCable=null;pending=null;cableDetails.open=true;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();root.classList.remove("r2-cabling");}};
+ return {selectPort(id){const point=registry.listCablePoints().find(p=>p.portId===id);if(!point)return false;ensureVisible(d=>d.ports.some(p=>p.id===id));pending=null;const cable=registry.listCables().find(c=>c.ends.some(e=>e?.portId===id));selectedCable=cable?.id??null;selectedPort=cable?null:id;cableDetails.open=true;say({success:true,message:point.assetName+" / "+point.portName+(cable?" : cordon raccordé.":" : choisir un deuxième port compatible.")});refresh();const row=visual.querySelector(cable?".cv-connection-selected":".cv-port.cv-selected");row?.scrollIntoView({block:"center"});return true;},selectCable(id){if(!registry.listCables().some(c=>c.id===id))return false;if(!viewModel().connections.some(c=>c.id===id)){viewMode.value="all";refreshSiteChoices();panel.resetSelection();}selectedCable=id;selectedPort=null;pending=null;cableDetails.open=true;refresh();const row=visual.querySelector(".cv-connection-selected");row?.scrollIntoView({block:"center"});return true;},selectAsset(id){const a=registry.listAssets().find(a=>a.id===id);if(!a)return false;ensureVisible(d=>d.id===id);selectedPort=null;selectedCable=null;pending=null;cableDetails.open=true;refresh();const ports=registry.listCablePoints().filter(p=>a.ports.some(q=>q.id===p.portId));say({success:true,message:"Équipement : "+a.name+" ("+ports.length+" points de câblage)."});return true;},destroy(){disposed=true;unsub();panel.destroy();root.replaceChildren();root.classList.remove("r2-cabling");}};
 }
