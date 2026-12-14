@@ -137,14 +137,20 @@ export function createFunctionalHost({
    } finally {
     deleting = false;
     unsubscribe();
+    if(event){
+     // Publication après la transaction native et les bascules associées.
+     // Un défaut du raccordement radio ne peut annuler une commande déjà appliquée.
+     publishingNative=true;
+     try{
+      if(response?.status==="applied"){
+       const transitions=current.radio.afterNative(command);
+       if(transitions.length)response={...response,revision:current.native.getSnapshot().revision,radioTransitions:transitions};
+      }
+     }catch(error){if(response?.status==="applied")response={...response,radioWarning:error.message};}
+     finally{publishingNative=false;emit({...event,revision:current.native.getSnapshot().revision});}
+    }
    }
-   if(event){
-    // L'événement d'origine reste publié après les transitions radio,
-    // une fois la transaction native terminée. Aucun replay à la lecture.
-    publishingNative=true;
-    try{if(response?.status==="applied")current.radio.afterNative(command);}
-    finally{publishingNative=false;emit({...event,revision:current.native.getSnapshot().revision});}
-   }else if(response?.status==="applied"&&["network.wifi.disconnect","network.wifi.set"].includes(command.type)){
+   if(!event&&response?.status==="applied"&&["network.wifi.disconnect","network.wifi.set"].includes(command.type)){
     // Une déconnexion déjà sans association peut annuler une intention.
     current.radio.afterNative(command);
    }
@@ -187,9 +193,9 @@ export function createFunctionalHost({
  const radio={
   getState:()=>current.radio.getState(),
   can:(action,target)=>current.radio.can(action,target),
-  dispatch:command=>current.radio.dispatch(command),
-  subscribe(listener){const onEvent=e=>{if(e.type==="radio.change"||e.type==="convergence.restore")listener(e);};
-   listeners.add(onEvent);return()=>listeners.delete(onEvent);}
+  dispatch:command=>current.radio.dispatch(command)
+  // Les vues reçoivent les changements radio sur assembly.subscribe,
+  // comme les autres mutations du parc ; pas de double publication.
  };
  function radioSave(candidate=current){
   const value=candidate.radio.exportState();
