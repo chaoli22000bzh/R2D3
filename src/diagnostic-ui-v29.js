@@ -3,7 +3,7 @@ import {mountAssemblyRemoteAccess} from "./assembly-remote-access-ui-v1.js";
 import {mountAssemblyDesktop} from "./assembly-desktop-ui-v1.js";
 import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js";
 import {diagnosticAssembly,recordWindowsResult} from "./diagnostic-adapter-v29.js";
-export function mountDiagnosticWorkspace({root,session,controller=null,mountTechnical=null,commandId,applicationsFor=()=>[],getContext,onError=()=>{},engines=globalThis}){
+export function mountDiagnosticWorkspace({root,session,controller=null,mountTechnical=null,commandId,applicationsFor=()=>[],getContext,onError=()=>{},engines=globalThis,manualAuthorization=[],queryControls=[],canObserve=()=>false,mountLocalTechnical=null}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  root.classList.add("diagnostic-v29");const layout=el("div"),left=el("section"),right=el("aside"),tabs=el("div"),panels=el("div"),diag=el("section"),chat=el("div"),notice=el("p");
  layout.className="diagnostic-workspace";left.className="diagnostic-technical";right.className="diagnostic-conversation";tabs.className="diagnostic-targets";tabs.setAttribute("role","group");tabs.setAttribute("aria-label","Équipements");panels.className="diagnostic-panels";diag.className="diagnostic-deduction";notice.setAttribute("role","status");
@@ -15,25 +15,53 @@ export function mountDiagnosticWorkspace({root,session,controller=null,mountTech
  let selected=null,disposed=false;const views=new Map();
  function report(e){notice.textContent=e?.message??String(e);onError(e);}
  if(controller)session.bindRemote(controller);
- const nativeTechnical=mountTechnical?.({root:technical,session});
+ function mountControls(host,assetId,scoped){
+  const controls=queryControls.filter(c=>c.assetId===assetId);
+  if(!controls.length)return;
+  const section=el("section"),feedback=el("p");feedback.setAttribute("role","status");section.append(el("h3","Contrôles"));
+  for(const control of controls){
+   const b=el("button",control.label);b.type="button";b.onclick=()=>{
+    if(!canObserve(assetId)){feedback.textContent="Contrôle non autorisé.";return;}
+    const actor=getContext();
+    try{
+     const result=scoped.query(control.query);
+     const operationId=session.nextOperationId();
+     Promise.resolve(session.recordNative({operationId,assetId,kind:"query",request:control.query,result,actor:{actorId:actor.actorId,provenance:actor.provenance}})).catch(report);
+     const entry=session.observe().observations.find(o=>o.operationId===operationId);
+     const observation=entry?.result.observation;
+     feedback.textContent=typeof observation==="string"?observation:observation?.text??(observation==null?result.message??result.code??"Contrôle effectué.":JSON.stringify(observation));
+    }catch(error){report(error);}
+   };section.append(b);
+  }section.append(feedback);host.append(section);
+ }
+
+ const nativeTechnical=mountTechnical?.({root:technical,session,mountControls});
  function select(id){selected=id;for(const [key,p] of views){p.button.setAttribute("aria-pressed",String(key===selected));p.panel.classList.toggle("diagnostic-selected",key===selected);}}
  function renderRemote(rows){
   if(disposed)return;
   for(const row of rows){
    if(!views.has(row.assetId)){
     const panel=el("section"),button=el("button",row.name),host=el("div");button.type="button";button.onclick=()=>select(row.assetId);panel.className="diagnostic-target";panel.append(host);tabs.append(button);panels.append(panel);
-    const p={panel,button,handle:null};views.set(row.assetId,p);
+    const p={panel,button,handle:null,manual:null};views.set(row.assetId,p);
+    if(manualAuthorization.includes(row.assetId)){
+     const label=el("label","Autorisation donnée par l’utilisateur fictif "),check=el("input");check.type="checkbox";
+     check.onchange=()=>{const result=controller.setTeamViewerAuthorization(row.assetId,check.checked);if(result.status!=="ok"){check.checked=false;notice.textContent=result.message??result.code;}};
+     label.prepend(check);panel.prepend(label);p.manual=check;
+    }
     p.handle=mountAssemblyRemoteAccess({root:host,controller,assetId:row.assetId,commandId,applications:applicationsFor(row.assetId),
      mountDesktop:args=>{
       const guarded=diagnosticAssembly({assembly:args.assembly,session,assetId:args.assetId,getContext,onError:report});
       const apps=args.applications.filter(a=>a.id!=="network-command");
-      // Le point onResult sera raccordé dans le montage Windows natif
-      // après réservation du fichier commun auprès du coordinateur.
       apps.push({id:"network-command",label:"Invite de commandes",icon:"command",mount:app=>mountAssemblyWindowsNetwork({...app,onResult:event=>recordWindowsResult({session,assetId:args.assetId,...event,context:getContext(),revision:session.getRevision(),onError:report})})});
-      return mountAssemblyDesktop({...args,assembly:guarded,applications:apps});
+      const desktopHost=el("div"),extras=el("div");args.root.replaceChildren(desktopHost,extras);
+      const desktop=mountAssemblyDesktop({...args,root:desktopHost,assembly:guarded,applications:apps});
+      mountControls(extras,args.assetId,guarded);
+      const local=!args.remote?mountLocalTechnical?.({root:extras,assembly:guarded,assetId:args.assetId}):null;
+      return {destroy(){local?.destroy?.();desktop.destroy();args.root.replaceChildren();}};
+
      }});
    }
-   views.get(row.assetId).panel.classList.toggle("diagnostic-connected",row.state==="connected");
+   const p=views.get(row.assetId);p.panel.classList.toggle("diagnostic-connected",row.state==="connected");if(p.manual)p.manual.checked=row.authorized;
   }
   if(!selected&&rows.length)selected=rows[0].assetId;select(selected);
  }
