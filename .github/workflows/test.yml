@@ -1,56 +1,106 @@
-name: Convergence V27 - recette générale
+name: R2D3 V28 - recette globale indépendante
 
-# Définition dédiée à feat/v27-convergence-generale, à l'emplacement du
-# workflow manuel déjà présent sur main. Aucun déclenchement automatique.
+# Aucune CI automatique. La branche de convergence ne reçoit aucun fichier de recette.
 on:
   workflow_dispatch:
     inputs:
-      campaign:
-        description: "Dernier parcours restant ou campagne locale complète"
-        type: choice
-        options:
-          - targeted
-          - local-complete
-        default: targeted
+      candidate_sha:
+        description: SHA complet et figé de feat/v28-convergence-generale
+        required: true
+        type: string
+      general_bank_path:
+        description: Chemin du banc général candidat (répertoire avec slash final)
+        required: true
+        type: string
+        default: recette-convergence-generale-v27/
+      bank_path:
+        description: Chemin du banc candidat compatible import BK (sans paramètre)
+        required: true
+        type: string
+      product_path:
+        description: Entrée autonome du produit candidat (répertoire ou fichier HTML)
+        required: true
+        type: string
+      approved:
+        description: Commit figé et autorisation explicite du coordinateur
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
+  actions: read
 concurrency:
-  group: convergence-v27-${{ github.ref }}
+  group: recette-v28-globale
   cancel-in-progress: false
 
 env:
   LAB_SHA: e5609d38cf4ad14ae3b7b92ceaaea8af3096c115
 
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Autorisation et entrées
+        env:
+          APPROVED: ${{ inputs.approved }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          GENERAL_BANK: ${{ inputs.general_bank_path }}
+          BK_BANK: ${{ inputs.bank_path }}
+          PRODUCT_PATH: ${{ inputs.product_path }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/recette/v28-globale
+          test "$APPROVED" = true
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          for path in "$GENERAL_BANK" "$BK_BANK" "$PRODUCT_PATH"; do
+            [[ "$path" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*(/index\.html|/|\.html)?$ ]]
+          done
+          [[ "$GENERAL_BANK" == */ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/v28-convergence-generale
+          persist-credentials: false
+      - name: Vérifier la tête figée
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          GENERAL_BANK: ${{ inputs.general_bank_path }}
+          BK_BANK: ${{ inputs.bank_path }}
+          PRODUCT_PATH: ${{ inputs.product_path }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          for path in "$GENERAL_BANK" "$BK_BANK" "$PRODUCT_PATH"; do
+            test -f "${path%/}/index.html" || test -f "$path"
+          done
+          git rev-parse HEAD
   node:
     name: Node complet
-    if: github.ref == 'refs/heads/feat/v27-convergence-generale' && inputs.campaign == 'local-complete'
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.candidate_sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Révision recettée
-        run: git rev-parse HEAD
-      - name: Node complet (objectif 1227/1227)
+        run: test "$(git rev-parse HEAD)" = "${{ inputs.candidate_sha }}"
+      - name: Node complet (comptage TAP réel, sans seuil historique codé en dur)
         run: npm test
 
   identity:
     name: Identity canonique et intégration
-    if: github.ref == 'refs/heads/feat/v27-convergence-generale' && inputs.campaign == 'local-complete'
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.candidate_sha }}
           path: R2D3
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -64,7 +114,7 @@ jobs:
           node-version: '22'
       - name: Révisions recettées
         run: |
-          git -C R2D3 rev-parse HEAD
+          test "$(git -C R2D3 rev-parse HEAD)" = "${{ inputs.candidate_sha }}"
           git -C identity-source rev-parse HEAD
           test "$(git -C identity-source rev-parse HEAD)" = "$LAB_SHA"
       - name: Identity canonique
@@ -81,20 +131,18 @@ jobs:
 
   chromium:
     name: Chromium / ${{ matrix.suite }}
-    if: github.ref == 'refs/heads/feat/v27-convergence-generale'
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        # Les suites inter-dépôts restent dans browser.yml, non exécuté ici.
-        # Targeted : dernier parcours rouge au run 49146099006, correction du scénario SMTP/IMAP.
-        suite: ${{ fromJSON(inputs.campaign == 'local-complete' && '["tests/browser-general-convergence-v27.mjs","tests/browser-materials-v27.mjs","tests/browser-services-v27.mjs","tests/browser-convergence-v26.mjs","tests/browser-network-library-v27.mjs","tests/browser-network-tools-v26.mjs","tests/browser-assembly-park.mjs","tests/browser-archir-four-views.mjs","tests/browser-archir-geometry.mjs","tests/browser-archir-layout-comparison.mjs","tests/browser-archir-physical.mjs","tests/browser-internet-final.mjs","tests/browser-multi-vpn.mjs","tests-integration/recette-internet-corrections.chromium.cjs"]' || '["tests/browser-assembly-park.mjs"]') }}
+        suite: [tests/browser-general-convergence-v27.mjs, tests/browser-materials-v27.mjs, tests/browser-services-v27.mjs, tests/browser-convergence-v26.mjs, tests/browser-network-library-v27.mjs, tests/browser-network-tools-v26.mjs, tests/browser-assembly-park.mjs, tests/browser-archir-four-views.mjs, tests/browser-archir-geometry.mjs, tests/browser-archir-layout-comparison.mjs, tests/browser-archir-physical.mjs, tests/browser-internet-final.mjs, tests/browser-multi-vpn.mjs, tests-integration/recette-internet-corrections.chromium.cjs]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.candidate_sha }}
           path: R2D3
           persist-credentials: false
       # Aucun checkout des miroirs C2-Lab pour Chromium local.
@@ -108,7 +156,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Révision recettée
         working-directory: R2D3
-        run: git rev-parse HEAD
+        run: test "$(git rev-parse HEAD)" = "${{ inputs.candidate_sha }}"
       - name: Démarrer les serveurs statiques locaux
         shell: bash
         run: |
@@ -122,7 +170,7 @@ jobs:
             done
             return 1
           }
-          wait_http http://127.0.0.1:3000/recette-convergence-generale-v27/
+          wait_http "http://127.0.0.1:3000/${{ inputs.general_bank_path }}"
           wait_http http://127.0.0.1:8766/assembly-park-demo/
       - name: Export initial authentique du TP R2-10
         if: matrix.suite == 'tests/browser-network-library-v27.mjs'
@@ -135,7 +183,7 @@ jobs:
         working-directory: R2D3
         env:
           SUITE: ${{ matrix.suite }}
-          CONVERGENCE_GENERALE_URL: http://127.0.0.1:3000/recette-convergence-generale-v27/
+          CONVERGENCE_GENERALE_URL: http://127.0.0.1:3000/${{ inputs.general_bank_path }}
           CONVERGENCE_URL: http://127.0.0.1:3000/recette-convergence-fonctionnelle-v26/banc.html
           NETWORK_LIBRARY_URL: http://127.0.0.1:8766/recette-bibliotheque-profils-v27/
           ARCHIR_BASE_URL: http://127.0.0.1:8766/
@@ -152,3 +200,186 @@ jobs:
               echo "::endgroup::"
             fi
           done
+
+  bk-native:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 30e382cb76207c97228ae6d54006d6f174640cf9
+          path: suite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49158569006
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: R2-10-BurgerKing
+          path: ${{ runner.temp }}/bk-accepted
+      - name: Préparer les contrôles sans toucher au code candidat
+        id: prepare_native
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/bk-accepted"
+          printf '%s\n' '10951942bf3d322829232dc99be893f76ad4e678c53bf881be2c1d2266b27a77  R2-10-BurgerKing-Avant.json' 'f705d481096fce61f2576818ae2844e37121550e289aaf1d1ebeca01edfb007b  R2-10-BurgerKing-Apres.json' | sha256sum --check
+          cd "$GITHUB_WORKSPACE"
+          test ! -e candidate/recette-bk-independent
+          mkdir -p candidate/recette-bk-independent
+          cp suite/recette-burger-king-v27/recette-native.mjs suite/recette-burger-king-v27/scenario.js candidate/recette-bk-independent/
+          cp -r suite/recette-burger-king-v27/non-regression candidate/recette-bk-independent/
+          test "$(git -C candidate rev-parse HEAD)" = "${{ inputs.candidate_sha }}"
+      - name: 41 contrôles natifs historiques, assertions intactes
+        run: node candidate/recette-bk-independent/recette-native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-native"
+      - name: Six contrôles natifs complémentaires BK-R04, R05 et R08
+        if: always() && steps.prepare_native.outcome == 'success'
+        run: node candidate/recette-bk-independent/non-regression/native.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-native-BK
+          path: ${{ runner.temp }}/bk-native
+          if-no-files-found: warn
+  bk-chromium:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 30e382cb76207c97228ae6d54006d6f174640cf9
+          path: suite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49158569006
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: R2-10-BurgerKing
+          path: ${{ runner.temp }}/bk-accepted
+      - name: Installer Chromium et préparer la suite
+        working-directory: candidate
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/bk-accepted"
+          printf '%s\n' '10951942bf3d322829232dc99be893f76ad4e678c53bf881be2c1d2266b27a77  R2-10-BurgerKing-Avant.json' 'f705d481096fce61f2576818ae2844e37121550e289aaf1d1ebeca01edfb007b  R2-10-BurgerKing-Apres.json' | sha256sum --check
+          cd "$GITHUB_WORKSPACE/candidate"
+          test ! -e recette-bk-independent
+          mkdir recette-bk-independent
+          cp ../suite/recette-burger-king-v27/recette-chromium.mjs recette-bk-independent/
+          cp -r ../suite/recette-burger-king-v27/non-regression recette-bk-independent/
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Servir uniquement le banc du candidat (aucun repli)
+        id: prepare
+        env:
+          BANK_PATH: ${{ inputs.bank_path }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -eu
+          [[ "$BANK_PATH" =~ ^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*(/index\.html|/)?$ ]]
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -f "candidate/${BANK_PATH%/}/index.html" || test -f "candidate/$BANK_PATH"
+          python3 -m http.server 3000 --bind 127.0.0.1 --directory candidate > /tmp/bk-http.log 2>&1 &
+          url="http://127.0.0.1:3000/$BANK_PATH"
+          for i in $(seq 1 30); do
+            if curl -fsS "$url" > /dev/null; then echo "BK_URL=$url" >> "$GITHUB_ENV"; exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: 18 contrôles Chromium historiques, assertions intactes
+        run: node candidate/recette-bk-independent/recette-chromium.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - name: Corrections BK-R01 à BK-R11 et services
+        if: always() && steps.prepare.outcome == 'success'
+        run: node candidate/recette-bk-independent/non-regression/corrections.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - name: Rejeu graphique intégral du TP
+        if: always() && steps.prepare.outcome == 'success'
+        run: node candidate/recette-bk-independent/non-regression/migration.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - uses: actions/checkout@v4
+        if: always() && steps.prepare.outcome == 'success'
+        with:
+          ref: 4ad454fb256a5aeddbf0bc65217732f4ebdb4fa2
+          path: reference
+          persist-credentials: false
+      - name: Préparer la fixture NetCam depuis la référence gelée
+        id: prepare_netcam
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -eu
+          cp suite/recette-burger-king-v27/non-regression/prepare-netcam-fixture.mjs reference/recette-convergence-generale-v27/
+          node reference/recette-convergence-generale-v27/prepare-netcam-fixture.mjs "${RUNNER_TEMP}/bk-complementaires"
+      - name: BK-R12 à BK-R15, huit contrôles supplémentaires
+        if: always() && steps.prepare.outcome == 'success' && steps.prepare_netcam.outcome == 'success'
+        run: |
+          BK_COMPLEMENTARY_DIR="${RUNNER_TEMP}/bk-complementaires" node candidate/recette-bk-independent/non-regression/profiles-netcam.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-chromium-BK
+          path: ${{ runner.temp }}/bk-ui
+          if-no-files-found: warn
+
+  product-entry:
+    name: Entrée autonome sans parc pédagogique par défaut
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+          python3 -m http.server 3000 --bind 127.0.0.1 > /tmp/product-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/ > /dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Exporter depuis l'entrée réelle sans réinitialiser
+        env:
+          PRODUCT_PATH: ${{ inputs.product_path }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {readFile} from "node:fs/promises";
+          import {chromium} from "playwright";
+          const browser=await chromium.launch();
+          try {
+            for (const colorScheme of ["light","dark"]) for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
+              const page=await browser.newPage({colorScheme,viewport,acceptDownloads:true});
+              const errors=[];
+              page.on("pageerror",e=>errors.push(e.message));
+              assert.equal((await page.goto("http://127.0.0.1:3000/"+process.env.PRODUCT_PATH)).status(),200);
+              const link=page.getByRole("link",{name:"Ouvrir R2D3 autonome",exact:true});
+              if (await link.count()===1) await link.click();
+              await page.getByRole("navigation",{name:"Navigation principale"}).getByRole("button",{name:"Sauvegardes",exact:true}).click();
+              const download=page.waitForEvent("download");
+              await page.getByRole("button",{name:"Exporter la sauvegarde",exact:true}).click();
+              const state=JSON.parse(await readFile(await (await download).path(),"utf8"));
+              assert.equal(state.format,"r2d3-functional-state");
+              assert.deepEqual(state.assembly.modules.registry.assets,[],"Le produit charge des matériels par défaut");
+              assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Débordement global");
+              assert.deepEqual(errors,[]);
+              await page.close();
+              console.log("PASS entrée autonome",colorScheme,viewport.width);
+            }
+          } finally {await browser.close();}
+          JS
