@@ -350,7 +350,7 @@ export function mountArchirCore({root,assembly,onOpenAsset,onOpenCable,radio=nul
  function refresh(){
   const physical=active==="physical";
   const wifi=active==="wifi";
-  controls.hidden=wifi;radioSurface.hidden=!wifi;
+  controls.hidden=wifi;controls.style.display=wifi?"none":"";radioSurface.hidden=!wifi;
   if(!wifi&&radioView){radioView.destroy();radioView=null;}
   if(wifi){
    heading.textContent="ArchirCore "+ARCHIR_UI_VERSION+" • Couverture Wi-Fi";
