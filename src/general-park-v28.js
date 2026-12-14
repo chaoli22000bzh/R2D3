@@ -1,6 +1,7 @@
 import {emptyGeneralScenario} from "./general-profiles-v27.js";
 import {createAssembly} from "./assembly-v1.js";
 import {withServiceDefinitions} from "./service-authoring-v27.js";
+import {normalizeDiagnosticDefinitions} from "./diagnostic-definitions-v29.js";
 import {bkStorage} from "../recette-bibliotheque-profils-v27/park-restore.js";
 
 export const resolveSmbCredential=({login,password,account})=>{
@@ -36,10 +37,11 @@ export function preparePark({mode,raw,identityModule},reference){
 // Le registre et les services restent dans leurs emplacements natifs.
 export function exportAutonomousPark(bank,scenario){
  const state=bank.exportState();
- const {format,schemaVersion,scenarioId,scenarioVersion,storage,internetServices}=scenario;
+ const {format,schemaVersion,scenarioId,scenarioVersion,storage,internetServices,diagnosticDefinitions}=scenario;
  const definition={format,schemaVersion,scenarioId,scenarioVersion};
  if(storage)definition.storage=structuredClone(storage);
  if(internetServices!==undefined)definition.internetServices=structuredClone(internetServices);
+ if(diagnosticDefinitions!==undefined)definition.diagnosticDefinitions=normalizeDiagnosticDefinitions(diagnosticDefinitions);
  return {...state,autonomous:{version:1,definition}};
 }
 
@@ -51,9 +53,9 @@ export function autonomousDefinition(raw){
  if(Object.hasOwn(raw,"autonomous")){
   const def=raw.autonomous?.definition;
   if(!functional||raw.version!==2||!raw.users||!raw.d3||raw.autonomous?.version!==1||!def||
-     Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices"].includes(k))||
+     Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices","diagnosticDefinitions"].includes(k))||
      !!def.storage!==!!saved.modules.storage)throw Error("Définition de parc autonome incompatible.");
-  return {...def,registry:saved.modules.registry};
+  return {...def,...(Object.hasOwn(def,"diagnosticDefinitions")?{diagnosticDefinitions:normalizeDiagnosticDefinitions(def.diagnosticDefinitions)}:{}),registry:saved.modules.registry};
  }
  // Anciens fichiers sans définition. Les services applicatifs nécessitent
  // leurs définitions v2 ou la fabrique historique du scénario.

@@ -2,7 +2,7 @@ import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
-export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null}){
+export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null,canOpenDiagnostic=()=>false,onOpenDiagnostic}){
  let selected=initialTicketId,assigneeFilter=initialAssigneeId,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
  const ctx=()=>getContext(), name=id=>core.getActor(id)?.label??id??'Non attribué';
  const technicians=()=>{const list=core.listTechnicians();return list.map(a=>({...a,label:a.label+' (N'+a.supportLevel+')'+(list.some(b=>b.id!==a.id&&b.label===a.label&&b.supportLevel===a.supportLevel)?' · '+a.id:'')}));};
@@ -81,6 +81,9 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
    const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',async()=>{if(await canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
    const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
    const p={ticketId:t.id}, current=(t.escalation?.n2??t.assignee)===who, closed=t.status==='Clôturé', n1=ordinary(who,t);
+   if(current&&!closed&&onOpenDiagnostic&&canOpenDiagnostic(t.id,ctx())){
+    heading.append(button("Diagnostic",async()=>{if(canOpenDiagnostic(t.id,ctx()))await onOpenDiagnostic(t.id);}));
+   }
    detail.append(el('h3','Historique du ticket'));
    const timeline=el('div');timeline.className='d3-timeline';detail.append(timeline);
    const initial=state.events.find(e=>e.ticketId===t.id&&e.action==='create')?.details;
