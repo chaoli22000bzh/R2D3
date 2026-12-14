@@ -1,13 +1,12 @@
 /* Parc de référence : reprise du scénario A4 global historique, sans moteur local. */
 import {createAssetRegistry,installDesktopProfile,installScreenProfile,installMonochromePrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js";
-import {installHistoricalProfiles,emptyGeneralScenario} from "../src/general-profiles-v27.js";
+import {installHistoricalProfiles} from "../src/general-profiles-v27.js";
 import {createWifiAccessPoint} from "../src/wifi-ap-v1.js";
 import {createRouter,configureRouterPort} from "../src/router-interfaces-v1.js";
 import {configureRouterDhcp} from "../src/router-dhcp-service-v1.js";
 import {burgerKingScenario,initializeBurgerKing} from "../recette-bibliotheque-profils-v27/bk-fixture.js";
-import {bkStorage} from "../recette-bibliotheque-profils-v27/park-restore.js";
-import {createAssembly} from "../src/assembly-v1.js";
-import {withServiceDefinitions} from "../src/service-authoring-v27.js";
+import {preparePark} from "../src/general-park-v28.js";
+export {resolveSmbCredential} from "../src/general-park-v28.js";
 export function makeGeneralReference(identityTemplate){
 const registry=createAssetRegistry(undefined,{explicitInternet:true});const desktop=installDesktopProfile(registry);installScreenProfile(registry);
 const ethernet=registry.addPortGroup(desktop.profile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:1,digits:1});
@@ -143,15 +142,6 @@ must(registry.addAssetProcessor(pc.id,{quantite:1,marque:"Intel",modele:"Core i5
 must(registry.addAssetComponent(pc.id,"ram",{quantite:2,capaciteGo:8}));
 return {format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"v27-convergence-generale-reference",scenarioVersion:"1.0.0",registry:registry.exportState(),identity,mail,cloud,storage:{spaces:[{id:"usb-1",name:"Clé USB",type:"usb",files:["rapport.pdf"]}]}};
 }
-export const resolveSmbCredential=({login,password,account})=>{
- const slash=String.fromCharCode(92);
- if(login==="CYBERNET"+slash+"julie"&&password==="demo-julie")return {accountId:"account-2",credentialRevision:0};
- if(login==="SRV-FICHIERS"+slash+"Administrateur"&&password==="demo-local")return {accountId:"account-5",credentialRevision:0};
- // Le code fictif correspond à la révision du secret native Identity Access.
- if(account&&password===String(account.credentialRevision))return {accountId:account.id,credentialRevision:account.credentialRevision};
- return null;
-};
-
 export function initializeGeneralReference(assembly,scenario,commandId){
  const {identity,mail,cloud}=scenario;
  const enable=(targetId,portId,service)=>{const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"network.setApplicationService",targetId,params:{portId,service,enabled:true}});if(r.status!=="applied")throw Error(r.message??r.code);};
@@ -159,24 +149,50 @@ export function initializeGeneralReference(assembly,scenario,commandId){
  for(const server of mail.servers)for(const service of ["smtp","imap","pop3","m365"])enable(server.assetId,server.portId,service);
  for(const server of cloud.services)enable(server.assetId,server.portId,"https");
 }
-export function prepareGeneralPark({mode,raw,identityTemplate,identityModule,commandId}){
+
+export function prepareGeneralPark(options){
+ const {mode,raw,identityTemplate,commandId}=options;
  const saved=raw?.format==="r2d3-functional-state"?raw.assembly:raw;
- if(raw&&saved?.format!=="r2d3-assembly-state")throw Error("Format de sauvegarde inconnu.");
- const id=saved?.scenarioId;
- let scenario,initialize,sessions=[];
- if(mode==="reference"||id==="v27-convergence-generale-reference"){
-  scenario=makeGeneralReference(identityTemplate);initialize=a=>initializeGeneralReference(a,scenario,commandId);
- }else if(mode==="burger-king"){
-  const fixture=burgerKingScenario();scenario=fixture.scenario;sessions=fixture.sessions??[];initialize=a=>initializeBurgerKing(a,fixture,commandId);
- }else if(mode==="empty"||id==="v27-convergence-generale-vide"){
-  scenario=emptyGeneralScenario();
- }else if(["v27-network-library","tp-r2-10-burger-king"].includes(id)){
-  scenario={...emptyGeneralScenario(),scenarioId:id};
-  if(saved.modules?.storage){const spaces=saved.modules.storage.spaces;scenario.storage=Array.isArray(spaces)&&spaces.length===1&&spaces[0].id==="usb-bk"?bkStorage:{spaces:[]};}
-  else delete scenario.storage;
- }else throw Error("Scénario inconnu : "+(id??mode));
- if(raw?.format==="r2d3-functional-state"&&raw.version===2){scenario=withServiceDefinitions(scenario,raw.serviceDefinitions);scenario.registry=structuredClone(saved.modules.registry);}
- const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential});
- if(!saved)initialize?.(native);
- return {scenario,native,initialAssembly:native.exportState(),sessions};
+ if(mode==="reference"||saved?.scenarioId==="v27-convergence-generale-reference"){
+  const scenario=makeGeneralReference(identityTemplate);
+  return preparePark(options,{scenario,initialize:a=>initializeGeneralReference(a,scenario,commandId)});
+ }
+ if(mode==="burger-king"){
+  const fixture=burgerKingScenario();
+  return preparePark(options,{scenario:fixture.scenario,sessions:fixture.sessions,initialize:a=>initializeBurgerKing(a,fixture,commandId)});
+ }
+ return preparePark(options);
+}
+
+const primaryActorId="user-4", secondaryActorId="user-5", ordinaryN2Id="user-6", administratorId="user-7";
+const actorIds=[primaryActorId,secondaryActorId,ordinaryN2Id,administratorId];
+export function demoContext({native,initialAssembly,raw,d3}){
+ const assets=native.query({type:"asset.list"}).assets;
+ const pc=assets.find(a=>a.name==="PC01"),mobile=assets.find(a=>a.name==="MOBILE01");
+ return {
+  administratorId,actorIds:()=>actorIds,canOperate:id=>[primaryActorId,administratorId].includes(id),
+  // Les droits sont propres au scénario et non déduits de la compétence Users.
+  can:(action,target,context)=> (context.actorId===administratorId && !(action==="users.setActive"&&target===administratorId)) ||
+   (context.actorId===primaryActorId && !["users.addUser","users.updateUser","users.setActive","services.configure"].includes(action)) ||
+   (context.actorId===ordinaryN2Id && [
+    "d3.create","d3.assign","d3.qualify","d3.start","d3.wait","d3.resume","d3.escalate","d3.return",
+    "d3.note.add","d3.note.edit","d3.resolve","d3.impossible","d3.reject","d3.close"
+   ].includes(action)) ||
+   (context.actorId===secondaryActorId && ["d3.note.add","d3.note.edit","d3.wait","d3.resume","d3.return","d3.escalate"].includes(action)),
+  initialUsers:{
+   format:"r2d3-users",version:1,nextId:8,
+   services:[{id:"service-1",name:"Support"}],
+   users:[
+    {id:"user-2",firstName:"Julie",lastName:"Bernard",email:"julie@example.test",active:true,serviceIds:["service-1"],assetIds:pc?[pc.id]:[],accountRefs:initialAssembly.modules.identity?.accounts.some(a=>a.id==="account-2"&&a.ownerId==="domain-1"&&a.login==="julie")?[{engine:"identity-access",context:"domain-1",id:"account-2"}]:[]},
+    {id:"user-3",firstName:"Julie",lastName:"Bernard",email:"julie.accueil@example.test",active:true,serviceIds:[],assetIds:mobile?[mobile.id]:[],accountRefs:[]},
+    {id:primaryActorId,firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
+    {id:secondaryActorId,firstName:"Noa",lastName:"Leroy",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
+    {id:ordinaryN2Id,firstName:"Lina",lastName:"Petit",active:true,supportLevel:2,serviceIds:["service-1"],assetIds:[],accountRefs:[]},
+    {id:administratorId,firstName:"Alex",lastName:"Durand",active:true,supportLevel:0,serviceIds:[],assetIds:[],accountRefs:[]}
+   ]
+  },
+  d3:{...d3,initialTickets:pc&&!raw?[
+   {payload:{title:"Accès au poste PC01",description:"La personne signale une difficulté d’accès au poste.",requester:"user-2",asset:pc.id,assignee:primaryActorId},context:{actorId:primaryActorId,provenance:"system"}}
+  ]:[]}
+ };
 }
