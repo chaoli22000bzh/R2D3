@@ -33,20 +33,20 @@ export class UI{
   if(label)await writeFile(resolve(this.out,this.theme+"-"+label+".json"),bytes);return raw;
  }
  async screenshot(label){await this.page.screenshot({path:resolve(this.out,this.theme+"-"+label+".png"),fullPage:true});}
- async expand(label){const details=this.page.locator("details").filter({has:this.page.locator("summary").getByText(label,{exact:true})}).filter({visible:true});const summary=details.locator(":scope > summary");await visibleOne(summary,label);if(!await details.evaluate(e=>e.open))await summary.click();return details;}
+ async expand(label){const summary=this.page.locator("details > summary").filter({hasText:new RegExp("^"+label.replace(/[.*+?^$()|[\]\\]/g,"\\const details=this.page.locator("details").filter({has:this.page.locator("summary").getByText(label,{exact:true})}).filter({visible:true});const summary=details.locator(":scope > summary");")+"$")}).filter({visible:true});const details=summary.locator("..");await visibleOne(summary,label);if(!await details.evaluate(e=>e.open))await summary.click();return details;}
  async desktop(n,{login=true}={}){
   await this.open(n);const d=await this.expand("Bureau Windows");
   const account=select(d,"identity-account");
   if(login&&await account.count()){
-   await chooseMatching(account,/^Local : Administrateur$/);
-   await input(d,"credential-revision").fill("0");await button(d,"Ouvrir la session").click();
+   const active=select(d,"identity-session");
+   if(!(await active.inputValue())){await chooseMatching(account,/^Local : Administrateur$/);await input(d,"credential-revision").fill("0");await button(d,"Ouvrir la session").click();}
    await d.getByText(/^Profil : /).waitFor();
   }
   await d.locator(".c2win-desktop").waitFor();return d;
  }
  async app(desktop,label){const app=button(desktop.locator(".c2win-icons"),label);await visibleOne(app,"Application Windows "+label);await app.click();}
  async terminal(desktop){await this.app(desktop,"Invite de commandes");return desktop.locator(".c2win-terminal").filter({visible:true});}
- async command(term,line){const i=term.getByRole("textbox",{name:"Commande Windows"});await i.fill("cls");await i.press("Enter");await i.fill(line);await i.press("Enter");const output=term.getByRole("log");const t=await output.innerText();assert.ok(t.includes(line));return t.slice(t.indexOf(line)+line.length).trim();}
+ async command(term,line){const task=button(this.page.locator(".c2win-taskbar"),"Afficher Invite de commandes");if(await task.count())await task.click();const i=term.getByRole("textbox",{name:"Commande Windows"});await i.fill("cls");await i.press("Enter");await i.fill(line);await i.press("Enter");const output=term.getByRole("log");const t=await output.innerText();assert.ok(t.includes(line));return t.slice(t.indexOf(line)+line.length).trim();}
  async ping(term,ip,ok=true){const t=await this.command(term,"ping "+ip);if(ok)assert.match(t,new RegExp("Réponse de "+ip.replaceAll(".","\\.")));else assert.doesNotMatch(t,/Réponse de /);return t;}
  async nslookup(term,host,ip){const t=await this.command(term,"nslookup "+host);assert.ok(t.includes(ip),t);return t;}
  async arch(){await this.nav("Architecture");await button(this.page.getByRole("navigation",{name:"Vues ArchirCore"}),"VPN").click();return this.page.getByRole("group",{name:"Cartographie VPN du parc"});}
@@ -88,7 +88,7 @@ export class UI{
  async receive(o,subject){const m=o.locator(".ou-message").filter({hasText:subject});await m.waitFor();await m.click();return m;}
  async serviceOperation(type,material,fields={}){
   await this.nav("Configuration des services");const f=this.page.locator('form').filter({has:select(this.page,"type")}).filter({visible:true});
-  await select(f,"type").selectOption(type);await chooseLabel(f,"assetId",material);await chooseMatching(select(f,"portId"),/^LAN1(?:\s|$)/);await setFields(f,fields);
+  await select(f,"type").selectOption(type);await chooseLabel(f,"assetId",material);await chooseMatching(select(f,"portId"),/^LAN0?1(?:\s|$)/);await setFields(f,fields);
   await button(f,"Appliquer le raccordement").click();
   // Le host peut remonter la vue. La preuve de succès est le contrôle d'état
   // et de service après l'opération, pas un toast éphémère.
@@ -105,6 +105,7 @@ export class UI{
   await visibleOne(role,"Rôle disponible "+pattern);await button(role,/^Installer$/i).click();
   const installed=(await this.roleLists(dialog)).installed;await button(installed,pattern).waitFor();
  }
+ async focusVpn(desktop){await this.app(desktop,/VPN nomade|Client VPN/i);}
  async browser(desktop){await this.app(desktop,/Navigateur Web|Google Chrome|Microsoft Edge|Firefox/i);const win=desktop.locator(".c2win-window").filter({has:field(desktop,/Adresse|URL/i)}).filter({visible:true});await visibleOne(win,"Navigateur historique");return win;}
  async browse(win,url){const addr=field(win,/Adresse|URL/i);await addr.fill(url);await addr.press("Enter");}
 }
