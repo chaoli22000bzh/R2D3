@@ -2,7 +2,7 @@ import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 /* A3.2b : adaptateur de l'explorateur historique, sans stockage parallèle. */
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
-export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null,controlsOnly=false,onMounted=()=>{},onRemoved=()=>{}}){
+export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null,controlsOnly=false,usbOnly=false,onMounted=()=>{},onRemoved=()=>{}}){
  const doc=root.ownerDocument,assets=()=>[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
  const profiles=()=>assembly.query({type:"profile.list"}).profiles;
  const type=a=>nativeProfileName(profiles().find(p=>p.id===a?.profileId));
@@ -20,7 +20,7 @@ export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null,
  readers.dataset.usbReaders="";files.dataset.usbFiles="";
  root.replaceChildren(heading,controls,location,insert,remove,message,...(controlsOnly?[]:[readers,files]));
  let explorer=null,selectedAsset="",selectedKey="",selectedMount=null;
- const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
+ const storage={listReaders:id=>(assembly.query({type:"storage.readers",targetId:id}).readers??[]).filter(r=>!usbOnly||r.type==="usb"),listFiles:({assetId,letter})=>usbOnly&&!storage.listReaders(assetId).some(r=>r.letter===letter&&r.type==="usb"&&r.available)?{success:false,code:"reader_unavailable"}:assembly.query({type:"storage.files",targetId:assetId,letter})};
  const options=(select,placeholder,items,previous)=>{
   select.replaceChildren(new Option(placeholder,""),...items.map(([label,value])=>new Option(label,value)));
   select.value=items.some(([,v])=>v===previous)?previous:"";
