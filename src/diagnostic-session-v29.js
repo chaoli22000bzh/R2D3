@@ -20,8 +20,8 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
  const authorized=(action,extra={})=>!disposed&&validActor(readActor())&&canInteract({action,...key,context:readActor(),...extra})===true;
  const currentRevision=()=>definition.getRevision?definition.getRevision(assembly):assembly.getSnapshot().revision;
  const specFor=spec=>({...spec,ticketId:key.ticketId,diagnostic:key,guardActor:true,...(spec.source==="scanner.ip"?{valid:()=>authorized("access")}:{})});
- const traceOperation=(spec,fn,options)=>trace?trace.run(specFor(spec),fn,options):fn();
- const beginTrace=spec=>trace?.begin(specFor(spec));
+ const traceOperation=(spec,fn,options)=>disposed?{status:"rejected",success:false,code:"trace_context_obsolete",message:"Séance de travail obsolète."}:trace?trace.run(specFor(spec),fn,options):fn();
+ const beginTrace=spec=>disposed?null:trace?.begin(specFor(spec));
  if(!revisionOk(currentRevision()))throw Error("Révision technique invalide.");
  const chat=definition.chat?engines.ChatCore.create(definition.chat):null;
  const rules=definition.diagnostic;
