@@ -11,7 +11,7 @@ export function createWifiRadioController({assembly,can,commandId,saved}){
  const registry=()=>assembly.getSnapshot().registry;
  let state=emptyRadioState(),requests=new Map(),busy=false;
  const listeners=new Set();
- const emit=()=>{for(const listener of listeners)listener();};
+ const emit=()=>{for(const listener of [...listeners])try{listener();}catch{/* Vue sans effet sur la transaction. */}};
  const configured=(r,assetId,portId)=>{
   const a=r.assets.find(a=>a.id===assetId);
   return a?.ports.some(p=>p.id===portId&&p.type==="wifi")&&a.clientWifi?.[portId];
@@ -90,7 +90,7 @@ export function createWifiRadioController({assembly,can,commandId,saved}){
  // Appel du host uniquement après succès de la transaction native, jamais
  // lors d'une lecture, d'une restauration ou d'une mutation issue du roaming.
  function afterNative(command){
-  if(busy)return [];
+  if(busy||!state.plans.length)return [];
   const {type,targetId,params={}}=command;
   if(["network.wifi.set","network.wifi.disconnect"].includes(type))requests.delete(key(targetId,params.portId));
   reconcile();
@@ -100,6 +100,15 @@ export function createWifiRadioController({assembly,can,commandId,saved}){
   const results=relevant?refreshRoaming():[];
   emit();return results;
  }
- return {getState:()=>structuredClone(state),can,dispatch,afterNative,exportState,restore,
+ function observeClient(assetId,portId){
+  if(!state.positions.some(p=>p.assetId===assetId))return {positioned:false};
+  const r=registry(),config=configured(r,assetId,portId),actual=assembly.query({type:"network.wifi.association",targetId:assetId,portId});
+  if(!config?.association||!actual.success)return {positioned:true,connected:false};
+  const result=planRadioRoaming({registry:r,state,assetId,portId});
+  const candidate=result.candidates?.find(c=>c.apId===actual.apId&&c.ssidId===actual.ssidId);
+  return {positioned:true,connected:true,apId:actual.apId,ssidId:actual.ssidId,band:actual.band,
+   ...(candidate?{apName:candidate.apName,bssid:candidate.bssid,rssi:candidate.rssi,quality:candidate.quality}:{})};
+ }
+ return {getState:()=>structuredClone(state),can,dispatch,afterNative,exportState,restore,observeClient,
   subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);}};
 }
