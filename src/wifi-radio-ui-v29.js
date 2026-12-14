@@ -44,7 +44,7 @@ export function mountWifiCoverage({root,assembly,radio}){
  const text=(tag,value)=>Object.assign(document.createElement(tag),{textContent:value});
  const snapshot=()=>assembly.getSnapshot().registry;
  const current=()=>radio.getState();
- const notify=result=>{message=result?.success?"":result?.message??"Action refusée.";render();};
+ const notify=result=>{const failed=result?.roaming?.find(r=>!r.success);message=result?.success?(failed?.message??""):result?.message??"Action refusée.";render();};
  const levelLabel=i=>i===0?"RDC":"R+"+i;
  function el(cls,text,x,y){
  const n=document.createElement("div");n.className=cls;n.textContent=text??"";
@@ -158,7 +158,7 @@ function drawings(panel){
  }
  function render(){
   const registry=snapshot(),state=current();
-  if(!registry.places.some(p=>p.id===buildingId))buildingId=state.plans[0]?.buildingId??"";
+  if(buildingId&&!registry.places.some(p=>p.id===buildingId)||!buildingId&&state.plans.length===1)buildingId=state.plans[0]?.buildingId??"";
   fill($("building"),[["","Choisir un bâtiment"],...registry.places.map(p=>[p.id,p.name])],buildingId);
   const configured=state.plans.find(p=>p.buildingId===buildingId);
   $("edit").disabled=!buildingId||!radio.can("radio.plan.set",buildingId);
