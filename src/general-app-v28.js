@@ -7,7 +7,7 @@ import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "./ne
 import {mountNetworkLibrary} from "./network-library-ui-v1.js";
 import {mountAssemblyNetCam} from "./assembly-netcam-ui-v1.js";
 import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
-import {mountAssemblyVolumes} from "./assembly-volumes-ui-v1.js";
+import {mountStoragePanelV29} from "./storage-panel-v29.js";
 import {mountAssemblyStandaloneServices} from "./assembly-standalone-services-ui-v1.js";
 import {mountAssemblyServices} from "./assembly-services-ui-v1.js";
 import {mountServiceAuthoring} from "./service-authoring-ui-v27.js";
@@ -112,16 +112,28 @@ async function start(mode,raw,stillAllowed=()=>true){
   const {makeRemoteScenario}=await import("../recette-acces-distant-v27/scenario.js");
   legacy={scenario:makeRemoteScenario(identityTemplate).scenario};
  }
- const optionsPark={mode,raw,identityTemplate,identityModule,commandId};
+ const optionsPark={mode,raw,identityTemplate,identityModule,commandId,storageV29:true};
  const {scenario,native,initialAssembly,sessions}=legacy?preparePark(optionsPark,legacy):prepare(optionsPark);
  const d3={prioritySort:true,allowImpossible:true};
  let bank,windows;
- const {administratorId,actorIds,canOperate,...hostOptions}=demo
+ const {administratorId,actorIds:historicalActorIds,canOperate,...hostOptions}=demo
   ?fixtures.demoContext({native,initialAssembly,raw,d3})
   :genericContext(d3,()=>bank?.tickets);
  let actorId=administratorId;
+ // Les utilisateurs ordinaires sont sélectionnables pour leurs usages USB,
+ // sans leur attribuer les droits techniques ou d'administration.
+ const actorIds=tickets=>[...new Set([...historicalActorIds(tickets),...(bank?.users.listUsers({status:"active"})??[]).filter(u=>u.supportLevel===0).map(u=>u.id)])];
+ const canUseUsb=(action,target,ctx,native)=>{
+  if(!native||!["storage.usb.mount","storage.usb.remove"].includes(action))return false;
+  let user;try{user=bank?.users.getUser(ctx.actorId);}catch{return false;}
+  if(!user?.active)return false;
+  const asset=native.query({type:"asset.get",targetId:target}).asset;
+  const profile=native.query({type:"profile.list"}).profiles?.find(p=>p.id===asset?.profileId);
+  const type=nativeProfileName(profile);
+  return !!asset?.ports.some(p=>p.type==="usb-a")&&(type==="Photocopieur multifonction laser couleur"||type==="Ordinateur"&&user.assetIds?.includes(target));
+ };
  bank = createConvergence({
-  scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,
+  scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,storageV29:true,canUseUsb,
   // L'ouverture autonome crée une instance distincte. La restauration interne
   // conserve les contrôles de portée du moteur et de D3.
   scope:!demo?(raw?.format==="r2d3-functional-state"?raw.scope:{studentId:"autonome",tpId:scenario.scenarioId})
@@ -132,6 +144,7 @@ async function start(mode,raw,stillAllowed=()=>true){
   getContext:()=>({actorId,provenance:"student",identitySessionId:windows?.id??null}),
   ...hostOptions
  });
+ try{
  if(raw?.format==="r2d3-functional-state")bank.restore(raw);
  // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
  for(const session of sessions){const r=bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session});if(r.status!=="applied")throw Error(r.message??r.code);}
@@ -352,11 +365,11 @@ async function start(mode,raw,stillAllowed=()=>true){
      section.append(element("summary","Composants"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!components)components=mountParkView({...options(surface),mode:"components",fixedAssetId:id,embedded:true,canComponent:permits});};
     }
-    if(scenario.storage&&nativeProfileName(detail.profile)==="Ordinateur"){
-     const section=element("details"),surface=element("div");section.append(element("summary","Volumes et lecteurs"),surface);root.append(section);
-     section.ontoggle=()=>{if(!disposed&&section.open&&!volumes)volumes=mountAssemblyVolumes({...options(surface),assetId:id});};
+    if(scenario.storage&&nativeProfileName(detail.profile)==="Ordinateur"&&permits("component.add",id)){
+     const section=element("details"),surface=element("div");section.append(element("summary","Stockage"),surface);root.append(section);
+     section.ontoggle=()=>{if(!disposed&&section.open&&!volumes)volumes=mountStoragePanelV29({...options(surface),assetId:id});};
     }
-    if(scenario.storage&&detail.asset.ports.some(p=>p.type==="usb-a")){
+    if(scenario.storage&&detail.asset.ports.some(p=>p.type==="usb-a")&&permits("storage.usb.mount",id)&&!(nativeProfileName(detail.profile)==="Ordinateur"&&permits("component.add",id))){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Stockage USB"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!storage){storage=mountAssemblyStorage({...options(surface),fixedAssetId:id});}};
@@ -366,11 +379,11 @@ async function start(mode,raw,stillAllowed=()=>true){
   });
  }
  // Construire la première vue avant de retirer le parc courant.
- if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();return;}
+ if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();bank.destroy();return;}
  try{mount();}catch(error){windows.destroy();unsubscribeActor();active?.refreshActor();throw error;}
  active?.destroy();
  previousRoot.replaceWith(root);
- active={refreshActor,destroy(){windows.destroy();unsubscribeActor();view?.destroy();}};
+ active={refreshActor,destroy(){bank.destroy();windows.destroy();unsubscribeActor();view?.destroy();}};
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
  role.onchange=async()=>{
   const next=role.value;
@@ -382,6 +395,7 @@ async function start(mode,raw,stillAllowed=()=>true){
   mount(available(initial)?initial:"Parc");
  };
  get("startup-status").hidden=true;
+ }catch(error){bank.destroy();throw error;}
 }
 
 start(demo?(new URLSearchParams(location.search).get("parc")??"reference"):"empty").catch(error=>{
