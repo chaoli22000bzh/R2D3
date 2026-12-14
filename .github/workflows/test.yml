@@ -5,14 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       campaign_scope:
-        description: Périmètre (ciblee = deux rouges de la troisième campagne sur 24af5c60 ; finale = non-régression élargie ; globale = tous les lots)
+        description: Périmètre (migration = deux migrations BK sur 24af5c60 ; ciblee = deux lots ; finale = non-régression élargie ; globale = tous les lots)
         required: true
         type: choice
         options:
+          - migration
           - ciblee
           - finale
           - globale
-        default: ciblee
+        default: migration
       candidate_sha:
         description: SHA complet et figé de feat/v28-convergence-generale
         required: true
@@ -65,14 +66,14 @@ jobs:
           test "$GITHUB_REF" = refs/heads/recette/v28-globale
           test "$APPROVED" = true
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$CAMPAIGN_SCOPE" == ciblee || "$CAMPAIGN_SCOPE" == finale || "$CAMPAIGN_SCOPE" == globale ]]
+          [[ "$CAMPAIGN_SCOPE" == migration || "$CAMPAIGN_SCOPE" == ciblee || "$CAMPAIGN_SCOPE" == finale || "$CAMPAIGN_SCOPE" == globale ]]
           if [[ "$CAMPAIGN_SCOPE" == finale ]]; then
             test "$CANDIDATE_SHA" != 88923125b4cd63a8d5de81393fef8fedacc940ce
             test "$GENERAL_BANK" = recette-convergence-generale-v27/
             test "$BK_BANK" = recette-convergence-generale-v27/
             test "$PRODUCT_PATH" = index.html
           fi
-          if [[ "$CAMPAIGN_SCOPE" == ciblee ]]; then
+          if [[ "$CAMPAIGN_SCOPE" == migration || "$CAMPAIGN_SCOPE" == ciblee ]]; then
             test "$CANDIDATE_SHA" = 24af5c60d567f90353fe75b4aa597178990fa10f
             test "$GENERAL_BANK" = recette-convergence-generale-v27/
             test "$BK_BANK" = recette-convergence-generale-v27/
@@ -102,7 +103,7 @@ jobs:
   node:
     name: Node complet
     needs: gate
-    if: inputs.campaign_scope != 'ciblee'
+    if: inputs.campaign_scope != 'ciblee' && inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -121,7 +122,7 @@ jobs:
   identity:
     name: Identity canonique et intégration
     needs: gate
-    if: inputs.campaign_scope != 'ciblee'
+    if: inputs.campaign_scope != 'ciblee' && inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -159,7 +160,7 @@ jobs:
   chromium:
     name: Chromium / ${{ matrix.suite }}
     needs: gate
-    if: inputs.campaign_scope != 'ciblee'
+    if: inputs.campaign_scope != 'ciblee' && inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -231,7 +232,7 @@ jobs:
 
   bk-native:
     needs: gate
-    if: inputs.campaign_scope != 'ciblee'
+    if: inputs.campaign_scope != 'ciblee' && inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -349,28 +350,29 @@ jobs:
           done
           exit 1
       - name: 18 contrôles Chromium historiques, parcours adaptés et invariants maintenus
+        if: inputs.campaign_scope != 'migration'
         run: node candidate/recette-bk-independent/recette-chromium.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
       - name: Corrections BK-R01 à BK-R11 et services
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outcome == 'success' && inputs.campaign_scope != 'migration'
         run: node candidate/recette-bk-independent/non-regression/corrections.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
       - name: Rejeu graphique intégral du TP
         if: always() && steps.prepare.outcome == 'success'
         run: node candidate/recette-bk-independent/non-regression/migration.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
       - uses: actions/checkout@v4
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outcome == 'success' && inputs.campaign_scope != 'migration'
         with:
           ref: 4ad454fb256a5aeddbf0bc65217732f4ebdb4fa2
           path: reference
           persist-credentials: false
       - name: Préparer la fixture NetCam depuis la référence gelée
         id: prepare_netcam
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.prepare.outcome == 'success' && inputs.campaign_scope != 'migration'
         run: |
           set -eu
           cp suite/recette-burger-king-v27/non-regression/prepare-netcam-fixture.mjs reference/recette-convergence-generale-v27/
           node reference/recette-convergence-generale-v27/prepare-netcam-fixture.mjs "${RUNNER_TEMP}/bk-complementaires"
       - name: BK-R12 à BK-R15, huit contrôles supplémentaires
-        if: always() && steps.prepare.outcome == 'success' && steps.prepare_netcam.outcome == 'success'
+        if: always() && steps.prepare.outcome == 'success' && steps.prepare_netcam.outcome == 'success' && inputs.campaign_scope != 'migration'
         run: |
           BK_COMPLEMENTARY_DIR="${RUNNER_TEMP}/bk-complementaires" node candidate/recette-bk-independent/non-regression/profiles-netcam.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
       - uses: actions/upload-artifact@v4
@@ -383,7 +385,7 @@ jobs:
   conformite:
     name: Conformité V28 / C01-C03 et V01-V05
     needs: gate
-    if: inputs.campaign_scope != 'ciblee'
+    if: inputs.campaign_scope != 'ciblee' && inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -417,7 +419,7 @@ jobs:
   product-entry:
     name: Produit autonome / V06 V09 / imports historiques
     needs: gate
-    if: inputs.campaign_scope != 'ciblee'
+    if: inputs.campaign_scope != 'ciblee' && inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -565,6 +567,7 @@ jobs:
   product-conformite:
     name: Produit autonome / C04 V08 V09
     needs: gate
+    if: inputs.campaign_scope != 'migration'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
