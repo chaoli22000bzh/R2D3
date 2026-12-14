@@ -96,9 +96,13 @@ export function planRadioRoaming({registry,state,assetId,portId,requested=false,
   // Ne pas substituer un réseau distinct ou non prouvé à une connexion
   // existante sous couvert d'itinérance. La négociation radio reste observable.
   if(!sameDomain){
-   return {...radio,connected:false,code:"wifi_domain_not_proven",ipv4:null,preserveIpv4:false,
+   const current=radio.candidates.find(c=>config.association?.apId===c.apId&&config.association?.ssidId===c.ssidId);
+   if(current)return {...radio,...current,connected:true,changed:false,code:"wifi_domain_not_proven",ipv4:port.ipv4?.address??null,preserveIpv4:false,
+    reason:"Le même réseau logique n'est pas démontré. Association actuelle maintenue.",command:null};
+   return {success:true,connected:false,changed:!!config.association,code:"wifi_domain_not_proven",
+    ipv4:null,preserveIpv4:false,candidates:radio.candidates,lastSelection:selection,
     reason:"Le même réseau logique n'est pas démontré. Bascule automatique non appliquée.",
-    command:null};
+    command:config.association?cmd("network.wifi.disconnect",{}):null};
   }
  }
  return {...radio,preserveIpv4:sameDomain,command:cmd("network.wifi.connect",{apId:radio.apId,ssidId:radio.ssidId})};
