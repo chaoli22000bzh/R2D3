@@ -77,8 +77,8 @@ test("V28-V02 : DNS correct, serveur coupé, diagnostic de transport distinct et
  const dns=h.query("network.dns.resolve",h.pc1,{portId:eth(h.pc1),name:"smtp.local.test"});
  assert.equal(dns.address,"192.168.10.11",JSON.stringify(dns));
  const r=h.dispatch("outlook.operation",h.pc1,h.args(0,"send",{to:emails[1],subject:"Refus",body:"Panne"}));
- assert.equal(r.result?.success,false,JSON.stringify(r));
- assert.equal(r.result?.code,"mail_network_unreachable",JSON.stringify(r));
+ assert.equal(r.status,"rejected",JSON.stringify(r));
+ assert.equal(r.code,"mail_network_unreachable",JSON.stringify(r));
  h.reconnect(h.srv);
  h.send("outlook.operation",h.pc1,h.args(0,"send",{to:emails[1],subject:"Reprise",body:"OK"}));
 });
@@ -100,7 +100,8 @@ test("V28-V05 : arrêt administratif SMTP lorsque le lien est coupé, reprise sa
  const h=fixture();h.validate();h.cut(h.srv);
  h.op("mail.service.set",h.srv,{service:"smtp",enabled:false});h.reconnect(h.srv);
  const r=h.dispatch("outlook.operation",h.pc1,h.args(0,"send",{to:emails[1],subject:"Arrêt",body:"Refus"}));
- assert.equal(r.result?.success,false,JSON.stringify(r));
+ assert.equal(r.status,"rejected",JSON.stringify(r));
+ assert.equal(r.code,"mail_network_unreachable",JSON.stringify(r));
  h.op("mail.service.set",h.srv,{service:"smtp",enabled:true});
  h.send("outlook.operation",h.pc1,h.args(0,"send",{to:emails[1],subject:"Reprise SMTP",body:"OK"}));
 });
