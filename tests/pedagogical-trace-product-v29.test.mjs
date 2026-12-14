@@ -83,3 +83,28 @@ test("R2 sans ticket : mutations et refus tracés sans changement métier sur re
   assert.equal(a.dispatch(cmd).code,"duplicate_command");assert.deepEqual(bank.exportState(),after);
  }finally{bank.destroy();}
 });
+test("Scanner et commande simultanés : ordre de début, ordre de fin et reprise après restauration",()=>{
+ const x=createProductFixture(),{bank}=x,commandId=clockId();
+ try{
+  x.start();
+  const opts={assembly:bank.assembly,assetId:x.pc.assetId,portId:x.pc.portId,commandId};
+  const scan=createIpScan({...opts,range:"192.168.10.0/24"});
+  assert.equal(scan.step().done,false);
+  const command=()=>executeWindowsNetworkCommand({...opts,command:"arp -a"});
+  assert.equal(command().success,true);
+  scan.cancel();
+  const saved=json(x.exportPark()),entries=saved.pedagogicalTrace.entries;
+  const [first,second]=entries.slice(-2);
+  assert.equal(first.source,"scanner.ip");assert.equal(first.outcome.status,"annulee");
+  assert.equal(second.request.command,"arp -a");
+  assert.equal(first.sequence+1,second.sequence);
+  assert.equal(second.completionSequence+1,first.completionSequence);
+  bank.restore(saved);
+  assert.equal(command().success,true);
+  const next=x.exportPark().pedagogicalTrace.entries;
+  assert.deepEqual(next.slice(0,-1),entries);
+  assert.equal(next.at(-1).sequence,second.sequence+1);
+  assert.equal(next.at(-1).completionSequence,first.completionSequence+1);
+  assert.equal(new Set(next.map(e=>e.operationId)).size,next.length);
+ }finally{bank.destroy();}
+});
