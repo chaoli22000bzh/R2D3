@@ -1,0 +1,23 @@
+.storage-panel-v29 section{border:1px solid GrayText;border-radius:10px;padding:12px;margin:12px 0}.storage-panel-v29 .scroll{overflow-x:auto}.storage-panel-v29 table{width:100%;border-collapse:collapse}.storage-panel-v29 th,.storage-panel-v29 td{padding:6px;border-bottom:1px solid GrayText;text-align:left}.storage-panel-v29 .actions,.storage-panel-v29 .fields{display:flex;flex-wrap:wrap;gap:6px}.storage-panel-v29 .map{display:flex;min-height:64px;border:1px solid GrayText;border-radius:6px;overflow:hidden}.storage-panel-v29 .map button{min-width:0;padding:4px 2px;overflow:hidden;text-overflow:ellipsis;border-radius:0}.storage-panel-v29 .map .vol{background:#2459a6;color:white}.storage-panel-v29 .map .free{background:Canvas;color:CanvasText}.storage-panel-v29 [aria-pressed=true],.storage-panel-v29 tr.selected{outline:2px solid #e2a235;outline-offset:-2px}.storage-panel-v29 [hidden]{display:none!important}.storage-panel-v29 input{max-width:100%}.storage-panel-v29 .short{width:9ch}
+/* RAID Results UI V1 : couleurs et géométrie du banc historique, portée locale. */
+.raid-results-ui{--raid-line:#a6adbb55;color:CanvasText;min-width:0}
+.raid-results-ui *{box-sizing:border-box}
+.raid-results-ui .raid-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+.raid-results-ui .raid-metric{padding:12px;border-radius:10px;background:color-mix(in srgb,CanvasText 5%,Canvas)}
+.raid-results-ui .raid-metric strong{font-size:1.5rem;display:block;overflow-wrap:anywhere}
+.raid-results-ui .raid-metric span{font-size:.9rem}
+.raid-results-ui .raid-bar{display:flex;height:26px;width:100%;overflow:hidden;border-radius:7px;margin:18px 0 10px;background:var(--raid-line)}
+.raid-results-ui .raid-bar span{display:block;min-width:0}
+.raid-results-ui .raid-usable{background:#2674b9}
+.raid-results-ui .raid-redundancy{background:#4aa27d}
+.raid-results-ui .raid-unused{background:#e2a145}
+.raid-results-ui .raid-sparebar{background:#999}
+.raid-results-ui .raid-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.85rem}
+.raid-results-ui .raid-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px}
+.raid-results-ui .raid-error{color:#b63838;font-weight:700}
+@media(prefers-color-scheme:dark){.raid-results-ui .raid-error{color:#ff8585}}
+.raid-results-ui .raid-small{font-size:.86rem;color:GrayText}
+.raid-results-ui .raid-note{line-height:1.55}
+.raid-results-ui .raid-groups{font-size:.92rem}
+
+.storage-panel-v29{min-width:0}.storage-panel-v29 .scroll{max-width:100%}.storage-panel-v29 .fields label{min-width:0}.storage-panel-v29 .fields input,.storage-panel-v29 select{max-width:100%}.storage-panel-v29 .raid-results-ui{color:inherit}[data-ctp-theme=dark] .storage-panel-v29{color-scheme:dark}[data-ctp-theme=pure] .storage-panel-v29{color-scheme:light}
