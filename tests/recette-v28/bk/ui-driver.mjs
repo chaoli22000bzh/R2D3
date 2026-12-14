@@ -12,7 +12,24 @@ export const field=(root,label)=>root.getByLabel(label,{exact:typeof label==="st
 export const input=(root,n)=>root.locator('input[name="'+n+'"],textarea[name="'+n+'"]').filter({visible:true});
 export const select=(root,n)=>root.locator('select[name="'+n+'"]').filter({visible:true});
 export async function visibleOne(locator,reason){await locator.waitFor({state:"visible"});assert.equal(await locator.count(),1,reason??"Sélecteur ambigu");return locator;}
-export async function chooseLabel(root,n,label){await select(root,n).selectOption({label});}
+export async function chooseLabel(root,n,label){
+ const control=select(root,n);
+ if(n==="network-port"&&!await control.count()){
+  // Le port unique est sélectionné nativement. Vérifier son identité
+  // au lieu d'exiger un sélecteur que l'interface ne rend plus.
+  const port=label.replace(/ \(.*\)$/,"");
+  await root.getByText("Interface : "+port,{exact:true}).waitFor();return;
+ }
+ await control.selectOption({label});
+}
+export async function chooseNetworkPort(root,pattern){
+ const control=select(root,"network-port");
+ if(await control.count())return chooseMatching(control,pattern);
+ const line=root.getByText(/^Interface : /);
+ await visibleOne(line,"Interface unique du matériel");
+ const port=(await line.innerText()).replace(/^Interface : /,"").trim();
+ assert.ok(pattern.test(port+" (Ethernet)"),"Port unique différent : "+port);
+}
 export async function setFields(root,values){for(const [n,v] of Object.entries(values)){const control=root.locator('[name="'+n+'"]').filter({visible:true});await visibleOne(control,n);const kind=await control.evaluate(e=>({tag:e.tagName,type:e.type}));if(kind.tag==="SELECT")await control.selectOption(String(v));else if(kind.type==="checkbox")await control.setChecked(Boolean(v));else await control.fill(String(v));}}
 export async function chooseMatching(control,pattern){
  const options=await control.locator("option").evaluateAll(es=>es.map(e=>({text:e.textContent,value:e.value,disabled:e.disabled})));
