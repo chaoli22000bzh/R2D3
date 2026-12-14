@@ -7,7 +7,7 @@ const fixture=resolve(process.env.BK_COMPLEMENTARY_DIR??"", "05-Wifi-NetCam.json
 const reg=raw=>raw.assembly.modules.registry;
 const asset=(r,n)=>{const a=r.assets.find(x=>x.name===n);assert.ok(a,n);return a;};
 const types=["PC fixe","PC portable","Serveur","Smartphone","Tablette","Tout-en-un"];
-const profileComputer=p=>p.fields?.some(f=>f.key==="type_ordinateur")||/^ordinateur\b/i.test(p.name);
+const profileComputer=p=>p.fields?.some(f=>f.key==="type_ordinateur")||/^(?:ordinateur|smartphone|tablette|pc fixe|pc portable|tout-en-un)\b/i.test(p.name);
 const profileBox=p=>/^box internet\b/i.test(p.name)||p.networkCapabilities?.includes("box-internet");
 async function wifi(u){
  assert.ok(process.env.BK_COMPLEMENTARY_DIR,"Fixture 05 obligatoire");
@@ -17,8 +17,8 @@ async function wifi(u){
  await d.waitFor({state:"detached"});
  await u.page.getByRole("link",{name:"CAM02",exact:true}).waitFor();
 }
-async function create(u,title,n,type,model){
- await u.nav("Parc");await button(u.page,/Nouvel équipement/).click();
+async function create(u,title,n,type,model,category="Parc"){
+ await u.nav(category);await button(u.page,/Nouvel équipement/).click();
  const group=u.page.getByRole("group",{name:"Choisir un profil"});
  const matches=group.getByRole("button").filter({has:group.getByText(title,{exact:true})});
  await visibleOne(matches,"Profil unique visible : "+title);await matches.click();
@@ -71,7 +71,9 @@ await runSuite("profils-netcam",[
   const before=reg(await u.snapshot("R13-avant")),oldNames=["PC01","PORTABLE01","SRV-FICHIERS","MOBILE01","TABLETTE01","TOUT-EN-UN01"];
   assert.equal(new Set(oldNames.map(n=>asset(before,n).profileId)).size,1,"Profil commun des ordinateurs importés");
   for(const [i,t] of types.entries())await create(u,"Ordinateur","NR-ORD-"+i,t);
+  await create(u,"Ordinateur","NR-SMARTPHONE-CATEGORIE","Smartphone",null,"Smartphones");
   const after=reg(await u.snapshot("R13-apres")),ids=oldNames.map(n=>asset(after,n).profileId);
+  const smartphone=asset(after,"NR-SMARTPHONE-CATEGORIE");assert.equal(smartphone.values.type_ordinateur,"Smartphone");ids.push(smartphone.profileId);
   for(const [i,t] of types.entries()){const a=asset(after,"NR-ORD-"+i);assert.equal(a.values.type_ordinateur,t);ids.push(a.profileId);}
   assert.equal(new Set(ids).size,1,"Les types ne doivent pas créer de profils distincts");
   assert.equal(after.profiles.filter(profileComputer).length,1,"Pas de profil Smartphone ou Ordinateur dupliqué");
