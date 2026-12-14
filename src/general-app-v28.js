@@ -126,15 +126,26 @@ async function start(mode,raw,stillAllowed=()=>true){
  let actorId=administratorId;
  // Les utilisateurs ordinaires sont sélectionnables pour leurs usages USB,
  // sans leur attribuer les droits techniques ou d'administration.
- const actorIds=tickets=>[...new Set([...historicalActorIds(tickets),...(bank?.users.listUsers({status:"active"})??[]).filter(u=>u.supportLevel===0).map(u=>u.id)])];
+ // Une rétrogradation retire le rôle technique. Le parcours ordinaire
+ // n'existe que sur un PC rattaché ou une MFC partagée avec port USB.
+ const usbTarget=(user,asset,type)=>asset?.ports.some(p=>p.type==="usb-a")&&
+  (type==="Photocopieur multifonction laser couleur"||type==="Ordinateur"&&user.assetIds?.includes(asset.id));
+ const actorIds=tickets=>{
+  const ids=historicalActorIds(tickets);
+  const ordinary=bank.users.listUsers({status:"active"}).filter(u=>u.supportLevel===0);
+  if(!ordinary.length)return ids;
+  const {assets,profiles}=bank.assembly.getSnapshot().registry;
+  const types=new Map(profiles.map(p=>[p.id,nativeProfileName(p)]));
+  const eligible=ordinary.filter(u=>assets.some(a=>usbTarget(u,a,types.get(a.profileId))));
+  return [...new Set([...ids,...eligible.map(u=>u.id)])];
+ };
  const canUseUsb=(action,target,ctx,native)=>{
   if(!native||!["storage.usb.mount","storage.usb.remove"].includes(action))return false;
   let user;try{user=bank?.users.getUser(ctx.actorId);}catch{return false;}
   if(!user?.active)return false;
   const asset=native.query({type:"asset.get",targetId:target}).asset;
   const profile=native.query({type:"profile.list"}).profiles?.find(p=>p.id===asset?.profileId);
-  const type=nativeProfileName(profile);
-  return !!asset?.ports.some(p=>p.type==="usb-a")&&(type==="Photocopieur multifonction laser couleur"||type==="Ordinateur"&&user.assetIds?.includes(target));
+  return !!usbTarget(user,asset,nativeProfileName(profile));
  };
  bank = createConvergence({
   scenario,identityModule,resolveSmbCredential,initialAssembly,authoring:true,storageV29:true,canUseUsb,
@@ -442,7 +453,10 @@ async function start(mode,raw,stillAllowed=()=>true){
   if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){windows.clear();actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
   refreshDiagnosticContext();refreshActor();
  });
- const unsubscribeDiagnosticRestore=assembly.subscribe(e=>{if(e.type==="convergence.restore")disposeDiagnosticAccess();});
+ const unsubscribeDiagnosticRestore=assembly.subscribe(e=>{
+  if(e.type==="convergence.restore")disposeDiagnosticAccess();
+  if(["asset.create","asset.library.create","asset.remove"].includes(e.type))refreshActor();
+ });
  function mount(initial="Parc") {
   view?.destroy();
   refreshActor();
