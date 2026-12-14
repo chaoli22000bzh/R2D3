@@ -122,7 +122,10 @@ export function createAssemblyVpn(registry){
  }
  function status(clientId){
   const c=current(clientId);
-  return c.success?{success:true,connected:true,session:{...c.entry.session,serverAddress:c.entry.connection.serverAddress,dnsServers:[...c.entry.session.dnsServers]}}:{...c,connected:false};
+  if(c.success)return {success:true,connected:true,session:{...c.entry.session,serverAddress:c.entry.connection.serverAddress,dnsServers:[...c.entry.session.dnsServers]}};
+  // Une coupure de transport ne supprime pas une session encore valide.
+  const retained=sessionInfo(clientId);
+  return {...c,connected:false,...(retained?{session:retained}:{})};
  }
  function sessionEntry(e){
   const entry=e&&sessions.get(e.assetId);

@@ -277,7 +277,7 @@ async function start(mode="reference",raw){
      const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;
     }
    },
-   technical:{mount:({root,id,detail})=>{
+   technical:{key:detail=>computerEnvironment(detail.asset,detail.profile),mount:({root,id,detail})=>{
     const details=element("details"), panel=element("div");
     details.append(element("summary","Interfaces réseau"),panel);
     const isComputer=!!computerEnvironment(detail.asset,detail.profile);

@@ -26,8 +26,8 @@ export function mountAssemblyNetwork({root,assembly,commandId,fixedAssetId=null,
   if(!candidates.length)return;
   const tunnel=assembly.query({type:"network.vpn.remote.status",clientId:assetId});
   const form=el("div");form.className="park-fields";
-  if(tunnel.connected){
-   form.append(el("p","VPN connecté · "+tunnel.session.vpnAddress),
+  if(tunnel.session){
+   form.append(el("p",(tunnel.connected?"VPN connecté":"VPN interrompu (adresse réservée)")+" · "+tunnel.session.vpnAddress),
     button("Déconnecter le VPN",()=>act("network.vpn.remote.disconnect",{})));
   }else{
    const router=select("network-vpn-router",[["","Choisir un service VPN"],...candidates.map(a=>[a.id,a.name])],vpnRouterId);

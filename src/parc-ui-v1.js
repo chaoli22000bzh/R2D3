@@ -128,7 +128,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  const header=el("div"),heading=el("h2"),notice=el("div"),form=el("div"),adminRoot=el("div"),actions=el("div");
  notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.className="parc-feedback";
  form.className="parc-detail";actions.className="parc-actions";adminRoot.hidden=true;
- let open=false,adminHandle,adminWindow,adminKey,technicalHandle,disposed=false,saving=false,groups=[],techTable,techSummary,adminButton,technicalTarget,portInfo;
+ let open=false,adminHandle,adminWindow,adminKey,technicalHandle,technicalKey,disposed=false,saving=false,groups=[],techTable,techSummary,adminButton,technicalTarget,portInfo;
  const back=onClose?button("Retour au parc",async()=>{if(await canLeave())onClose();}):null;
  if(back)back.className="parc-back";
  const save=button("Enregistrer",saveAll),cancel=button("Annuler",()=>{notice.replaceChildren();build();});
@@ -254,12 +254,17 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    renderAssetExtensions({root:tech,asset:a,canAdd:parc.can("asset.extension.add",id),canRemove:parc.can("asset.extension.remove",id),add:g=>extensionAction(()=>parc.addExtension(id,g)),remove:extensionId=>extensionAction(()=>parc.removeExtension(id,extensionId))});
   }
   if(parc.saveAssetModel&&networkFamily(a)&&parc.can("asset.library.create","registry"))tech.append(button("Enregistrer comme modèle d’actif",()=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications avant de créer le modèle."],true);return;}const r=parc.saveAssetModel(id);setNotice([message(r)],r.status!=="applied");}));
-  if(technical?.mount){if(!technicalTarget){technicalTarget=el("div");technicalHandle=technical.mount({root:technicalTarget,id,detail:d});}tech.append(technicalTarget);}
+  if(technical?.mount){
+   const key=technical.key?.(d);
+   if(technicalTarget&&technical.key&&technicalKey!==key){technicalHandle?.destroy?.();technicalTarget=null;}
+   if(!technicalTarget){technicalKey=key;technicalTarget=el("div");technicalHandle=technical.mount({root:technicalTarget,id,detail:d});}
+   tech.append(technicalTarget);
+  }
   if(adminWindow&&administration.key&&adminKey!==administration.key(d)){adminHandle?.destroy?.();adminWindow.destroy();adminHandle=adminWindow=null;open=false;adminButton?.setAttribute("aria-expanded","false");adminRoot.hidden=true;}
   if(administration?.available?.(d)){
    if(!adminButton){adminButton=button("Administration",()=>setAdmin(!open));adminButton.className="parc-primary btn";adminButton.setAttribute("aria-expanded",String(open));}
    header.append(adminButton);
-  }
+  }else if(adminButton){adminButton.remove();}
   blocks.push(tech);form.replaceChildren(...blocks);actions.hidden=false;form.hidden=false;syncActions();
  }
  build();const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});

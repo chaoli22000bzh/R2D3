@@ -80,7 +80,7 @@ export function mountRemoteVpnClient({root,registry,routerId,clientId,addresses,
  };
  const onClick=e=>{
   if(!root.contains(e.target)||!e.target.closest('[data-vpn-action="disconnect"]'))return;
-  if(ipHost){ipHost.disconnect(clientId);session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();
+  if(ipHost){const r=ipHost.disconnect(clientId);if(r?.success===false){message=r.message??"Déconnexion refusée.";error=true;render();return;}session=null;}else session=disconnectRemoteVpn(session);message="VPN déconnecté";error=false;render();
  };
  root.addEventListener("submit",onSubmit);root.addEventListener("click",onClick);render();
  return {
@@ -112,6 +112,10 @@ export function mountAssemblyVpnClient({root,assembly,assetId,commandId}){
   choices(port,(query({type:"network.interfaces",targetId:assetId}).interfaces??[]).filter(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type)&&p.ipv4?.address).map(p=>[p.id,p.name+" · "+p.ipv4.address]),"Choisir une interface");
  }
  refreshChoices();
+ const existing=status().session;
+ if(existing&&[...router.options].some(o=>o.value===existing.routerId))router.value=existing.routerId;
+ const entry=existing&&query({type:"network.vpn.tunnels"}).tunnels?.find(t=>t.sessionId===existing.sessionId);
+ if(entry&&[...port.options].some(o=>o.value===entry.clientPortId))port.value=entry.clientPortId;
  const view=mountRemoteVpnClient({root:host,registry,routerId:router.value,clientId:assetId,
   ipHost:{
    getSession:()=>status().session??null,getStatus:status,
@@ -126,6 +130,7 @@ export function mountAssemblyVpnClient({root,assembly,assetId,commandId}){
   remotePort.value=cfg?.transport?.port??"";protocol.value=cfg?.transport?.protocol??"udp";
  }
  router.onchange=populateServer;populateServer();
+ if(existing){const form=host.querySelector('form[data-vpn="connect"]');form.elements.serverAddress.value=existing.serverAddress;form.elements.username.value=existing.username;}
  let disposed=false;
  const unsubscribe=assembly.subscribe(()=>queueMicrotask(()=>{if(!disposed){refreshChoices();view.refresh();}}));
  return {destroy(){disposed=true;unsubscribe();view.destroy();root.replaceChildren();}};

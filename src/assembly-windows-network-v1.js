@@ -38,12 +38,12 @@ function ipconfig(assembly,asset,all){
   if(all)lines.push("   Adresse physique . . . . . . : "+(p.macAddress??"Non disponible"),"   DHCP activé . . . . . . . . . : "+(v?.mode==="dhcp"?"Oui":"Non"),"   Serveur DHCP . . . . . . . . : "+(v?.mode==="dhcp"?dhcpServerLabel(assembly,lease):"Sans objet"),"   Serveurs DNS . . . . . . . . : "+(v?.dns??[]).join(", "),...(lease?["   Bail obtenu (temps simulé) . : "+lease.start+" s","   Bail expire (temps simulé) . : "+lease.expires+" s"]:[]));
  }
  const vpn=assembly.query({type:"network.vpn.remote.status",clientId:asset.id});
- if(vpn.connected){
+ if(vpn.session){
   const router=assembly.query({type:"asset.get",targetId:vpn.session.routerId}).asset;
   const cfg=router?.routerConfig?.remoteVpn;
   lines.push("","Carte VPN nomade :", "   Adresse IPv4 . . . . . . . . . : "+vpn.session.vpnAddress,
    "   Masque de sous-réseau . . . . : "+subnetMask(cfg?.vpnPrefix),
-   "   État . . . . . . . . . . . . : Connecté");
+   "   État . . . . . . . . . . . . : "+(vpn.connected?"Connecté":"Interrompu"));
   if(all)lines.push("   Serveurs DNS . . . . . . . . : "+(vpn.session.dnsServers??[]).join(", "));
  }
  return {success:true,output:lines.join("\n")};

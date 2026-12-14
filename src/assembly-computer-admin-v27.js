@@ -12,7 +12,7 @@ export function mountAssemblyMobileDesktop({root,assembly,assetId,commandId,envi
   const a=asset();if(!a||a.status!=="En service"||a.poweredOn===false)return "Hors service";
   const ports=assembly.query({type:"network.interfaces",targetId:assetId}).interfaces??[];
   const wifi=ports.filter(p=>p.type==="wifi").some(p=>assembly.query({type:"network.wifi.association",targetId:assetId,portId:p.id}).success);
-  const mobile=ports.some(p=>p.type==="cellular"&&a.cellularConfig?.[p.id]?.active&&p.ipv4?.address);
+  const mobile=ports.some(p=>p.type==="cellular"&&assembly.query({type:"network.cellular.status",targetId:assetId,portId:p.id}).connected);
   return [wifi?"Wi-Fi associé":null,mobile?"Mobile actif":null].filter(Boolean).join(" · ")||"Non connecté";
  };
  function refresh(){
