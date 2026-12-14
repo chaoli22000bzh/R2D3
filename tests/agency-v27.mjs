@@ -17,7 +17,11 @@ export function openAgency(raw, mode = "empty") {
   let sequence = 0;
   const commandId = () => (raw ? "reprise-" : "agence-") + ++sequence;
   const context = { actorId: "user-4", provenance: "student" };
+  // Conserver le contrat historique à la création. Une sauvegarde du produit
+  // avec réserve doit être relue avec les mêmes contrôles USB que son émetteur.
+  const storageV29 = Object.hasOwn(raw?.assembly?.modules?.storage ?? {}, "usbReserveId");
   const { scenario, initialAssembly } = prepareGeneralPark({
+    storageV29,
     mode: raw ? "import" : mode,
     identityTemplate,
     raw,
@@ -25,6 +29,7 @@ export function openAgency(raw, mode = "empty") {
     commandId,
   });
   const bank = createFunctionalHost({
+    storageV29,
     scenario,
     initialAssembly,
     identityModule,
