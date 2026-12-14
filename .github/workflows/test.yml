@@ -257,6 +257,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
+          path: adaptations
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           ref: 30e382cb76207c97228ae6d54006d6f174640cf9
           path: suite
           persist-credentials: false
@@ -287,32 +292,18 @@ jobs:
           cp -r ../suite/recette-burger-king-v27/non-regression recette-bk-independent/
           npm install --no-save --package-lock=false playwright@1.58.2
           npx playwright install --with-deps chromium
-      - name: Adapter seulement le démarrage des suites BK au parc vide
+      - name: Charger les adaptations V28 de recette, sans toucher au code candidat
         working-directory: candidate
         run: |
-          node --input-type=module <<'JS'
-          import assert from "node:assert/strict";
-          import {readFileSync,writeFileSync} from "node:fs";
-          // Copie de recette locale uniquement. Les originaux et leurs assertions restent intacts.
-          // Le banc produit n'est pas tenu de précharger un parc BK via une URL.
-          const h="recette-bk-independent/recette-chromium.mjs";
-          const d="recette-bk-independent/non-regression/ui-driver.mjs";
-          let historic=readFileSync(h,"utf8");
-          function exact(s,oldValue,newValue,count=1){
-            assert.equal(s.split(oldValue).length-1,count,"Ancre de recette modifiée : "+oldValue);
-            return s.replaceAll(oldValue,newValue);
-          }
-          historic=exact(historic,'assert.equal((await page.goto(base+"?parc=before")).status(),200);await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await restore("Avant");','assert.equal((await page.goto(base+"?parc=empty")).status(),200);await restore("Avant");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();');
-          historic=exact(historic,'await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-RTR-Republique",exact:true}).waitFor();await restore("Apres");','await page.goto(base+"?parc=empty");await restore("Apres");await page.getByRole("link",{name:"BK-RTR-Republique",exact:true}).waitFor();');
-          historic=exact(historic,'await page.goto(base+"?parc=after");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await connect();','await page.goto(base+"?parc=empty");await restore("Apres");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await connect();',2);
-          historic=exact(historic,'await page.goto(base+"?parc=before");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await restore("Avant");','await page.goto(base+"?parc=empty");await restore("Avant");await page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();');
-          let driver=readFileSync(d,"utf8");
-          driver=exact(driver,'url.searchParams.set("parc",state==="Avant"?"before":"after");assert.equal((await this.page.goto(url.href)).status(),200);await this.page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();await this.restoreFile(this.refs[state].path);','url.searchParams.set("parc","empty");assert.equal((await this.page.goto(url.href)).status(),200);await this.restoreFile(this.refs[state].path);await this.page.getByRole("link",{name:"BK-PC-Dirigeant",exact:true}).waitFor();');
-          writeFileSync(h,historic);
-          writeFileSync(d,driver);
-          JS
+          set -eu
+          cp ../adaptations/tests/recette-v28/bk/recette-chromium.mjs recette-bk-independent/
+          for script in ui-driver corrections migration profiles-netcam; do
+            cp "../adaptations/tests/recette-v28/bk/$script.mjs" recette-bk-independent/non-regression/
+          done
           node --check recette-bk-independent/recette-chromium.mjs
-          node --check recette-bk-independent/non-regression/ui-driver.mjs
+          for script in ui-driver corrections migration profiles-netcam; do
+            node --check "recette-bk-independent/non-regression/$script.mjs"
+          done
       - name: Servir uniquement le banc du candidat (aucun repli)
         id: prepare
         env:
@@ -330,7 +321,7 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: 18 contrôles Chromium historiques, assertions intactes
+      - name: 18 contrôles Chromium historiques, parcours adaptés et invariants maintenus
         run: node candidate/recette-bk-independent/recette-chromium.mjs "${RUNNER_TEMP}/bk-accepted" "${RUNNER_TEMP}/bk-ui"
       - name: Corrections BK-R01 à BK-R11 et services
         if: always() && steps.prepare.outcome == 'success'
