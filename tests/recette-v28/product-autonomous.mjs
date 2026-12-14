@@ -33,8 +33,8 @@ function asset(raw,name){const a=reg(state(raw)).assets.find(a=>a.name===name);a
 const json=(name,raw)=>({name,mimeType:"application/json",buffer:Buffer.from(JSON.stringify(raw))});
 const results=[];
 const finalCases=process.env.PRODUCT_FINAL_SERVICES==="1"
- ?Object.entries(await import("./recette-v28-final-service-cases.mjs")).map(([id,fn])=>[{rec10:"REC-10",c04s:"C04-S",acl:"C04-S-ACL",cloud:"CLOUD-NR"}[id],fn]):[];
-assert.ok(finalCases.length===0||finalCases.length===4&&finalCases.every(([id,fn])=>id&&typeof fn==="function"));
+ ?Object.entries(await import("./recette-v28-final-service-cases.mjs")).map(([id,fn])=>[{rec10:"REC-10",c04s:"C04-S",acl:"C04-S-ACL",cloud:"CLOUD-NR",techAdmin:"C04-S-ADMIN"}[id],fn]):[];
+assert.ok(finalCases.length===0||finalCases.length===5&&finalCases.every(([id,fn])=>id&&typeof fn==="function"));
 
 class Product{
  constructor(page){this.page=page;this.errors=[];page.on("pageerror",e=>this.errors.push(e.message));}
