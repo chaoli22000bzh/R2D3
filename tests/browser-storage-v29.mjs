@@ -15,7 +15,8 @@ async function run(mode,viewport){
  const context=await browser.newContext({viewport,colorScheme:mode,acceptDownloads:true});
  const page=await context.newPage(),errors=[];
  page.on("pageerror",e=>errors.push(e.message));
- const nav=async name=>button(page.getByRole("navigation",{name:"Navigation principale"}),name).click();
+ const closeAdmin=async()=>{const d=page.locator(".r2-admin-window:visible");if(await d.count()){await button(d,"Fermer l’administration").click();await d.waitFor({state:"detached"});}};
+ const nav=async name=>{await closeAdmin();await button(page.getByRole("navigation",{name:"Navigation principale"}),name).click();};
  const confirm=async name=>{const d=page.locator(".c2-modal").getByRole("dialog");await button(d,name).click();await d.waitFor({state:"detached"});};
  const save=async()=>{await nav("Sauvegardes");const d=page.waitForEvent("download");await button(page,"Exporter la sauvegarde").click();const raw=JSON.parse(await readFile(await(await d).path(),"utf8"));assert.equal(raw.format,"r2d3-functional-state");return raw;};
  const restore=async raw=>{await nav("Sauvegardes");const old=await page.locator("#parc").elementHandle();await page.locator('input[type="file"]').setInputFiles({name:"storage-v29.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(raw))});await confirm("Restaurer");await page.waitForFunction(n=>!n.isConnected,old);await old.dispose();await page.getByRole("navigation",{name:"Navigation principale"}).waitFor();};
@@ -79,6 +80,47 @@ async function run(mode,viewport){
   assert.deepEqual(usb.spaces.find(s=>s.id===usb.usbReserveId).files,[]);
   await restore(withFile);panel=await open("PC-RAID");await panel.locator('select[name="usb-space"]').selectOption(first);await selectFreePort(panel);await button(panel,"Insérer la clé USB").click();await panel.getByText("rapport-v29.pdf",{exact:true}).waitFor();
   const transfer=state(await save()).storage;assert.equal(transfer.usbReserveId,usb.usbReserveId);assert.deepEqual(transfer.spaces.find(s=>s.id===first).files,["rapport-v29.pdf"]);
+  // Déplacement d'un disque autonome avec données et réattribution de lettre.
+  panel=await open("PC-RAID");await button(panel,"Retirer la clé USB").click();
+  const moved=await add(panel,1000,"REC-MOBILE-DISK");
+  await f(panel,"support").selectOption(moved);await f(panel,"layout-map").getByRole("button",{name:/Non alloué/}).click();
+  await f(panel,"volume-name").fill("Mobilité");await f(panel,"volume-capacity").fill("200");await f(panel,"volume-form").getByRole("button",{name:"Enregistrer",exact:true}).click();
+  await field(panel,"Lettre de Mobilité").selectOption("F");
+  await button(panel,/Mobilité \(F:\)/).click();await field(panel,"Nom du fichier").fill("mobilite.txt");await button(panel,"Créer le fichier").click();
+  await remove(panel,moved);panel=await open("PC-USB");await install(panel,moved);await f(panel,"support").selectOption(moved);
+  await field(panel,"Lettre de Mobilité").selectOption("G");await button(panel,/Mobilité \(G:\)/).click();await panel.getByText("mobilite.txt",{exact:true}).waitFor();
+  // MFC depuis un parc vide et utilisateur ordinaire rattaché à un seul PC.
+  await nav("Parc");await button(page,/Nouvel équipement/).click();
+  await page.getByRole("group",{name:"Choisir un profil"}).locator("[data-profile-id]").filter({has:page.getByText("Imprimante",{exact:true})}).click();
+  const picker=page.locator(".r2-create-picker:visible");await field(picker,"Nom").fill("MFC-USB");
+  await field(picker,"Mode d’impression").selectOption({label:"Couleur"});await field(picker,"Scanner intégré").selectOption({label:"Oui"});
+  await button(picker,"Créer").click();await page.getByRole("heading",{name:"MFC-USB",exact:true}).waitFor();
+  await nav("Utilisateurs");await button(page,"Ajouter un utilisateur").click();const form=page.locator(".users-form");
+  await field(form,"Nom").fill("StorageV29");await field(form,"Prénom").fill("Utilisateur");
+  await button(form,"Associer un équipement").click();await form.getByRole("searchbox",{name:"Rechercher un équipement"}).fill("PC-USB");
+  await form.locator(".users-association-option").filter({hasText:"PC-USB"}).click();await button(form,"Enregistrer").click();
+  await page.getByText("Fiche enregistrée.",{exact:true}).waitFor();
+  const beforeUser=await save(),user=beforeUser.users.users.find(u=>u.lastName==="StorageV29");assert.ok(user&&user.supportLevel===0);
+  const admin=await page.locator("#demo-role").inputValue(),freshKey=state(beforeUser).storage.usbReserveId;
+  await page.locator("#demo-role").selectOption(user.id);
+  await nav("Parc");assert.equal(await button(page,/Nouvel équipement/).count(),0);
+  await page.getByRole("link",{name:"PC-RAID",exact:true}).click();assert.equal(await page.locator("summary").filter({hasText:/^Stockage( USB)?$/}).count(),0);
+  await nav("Parc");await page.getByRole("link",{name:"MFC-USB",exact:true}).click();await button(page.locator(".r2-detail-header"),"Administration").click();
+  const d=page.locator(".r2-admin-window:visible");await d.waitFor();await button(d,"Scanner").click();
+  await d.locator('select[name="usb-space"]').selectOption(freshKey);await selectFreePort(d);await button(d,"Insérer la clé USB").click();
+  const scan=d.locator('[data-mfc-form="usb-scan"]');await field(scan,"Document").fill("mfc-v29.pdf");await button(scan,"Numériser").click();
+  await d.locator("[data-mfc-files]").getByText("mfc-v29.pdf",{exact:true}).waitFor({timeout:15000});
+  assert.doesNotMatch(await d.locator("[data-mfc-readers]").innerText(),/\b[A-Z]:/);
+  await button(d,"Retirer la clé USB").click();await closeAdmin();
+  await nav("Parc");await page.getByRole("link",{name:"PC-USB",exact:true}).click();
+  const summary=page.locator("summary").filter({hasText:/^Stockage USB$/});await summary.click();const usbPanel=summary.locator("..");
+  await usbPanel.locator('select[name="usb-space"]').selectOption(freshKey);await selectFreePort(usbPanel);await button(usbPanel,"Insérer la clé USB").click();
+  await usbPanel.getByText("mfc-v29.pdf",{exact:true}).waitFor();
+  assert.equal(await button(usbPanel,/Mobilité/).count(),0,"Pas d'exposition de lecteur local via accès USB utilisateur");
+  await field(usbPanel,"Nom du fichier").fill("utilisateur.txt");await button(usbPanel,"Créer le fichier").click();await usbPanel.getByText("utilisateur.txt",{exact:true}).waitFor();
+  await page.locator("#demo-role").selectOption(admin);const final=await save();
+  assert.deepEqual(state(final).storage.spaces.find(s=>s.id===freshKey).files,["mfc-v29.pdf","utilisateur.txt"]);assert.notEqual(state(final).storage.usbReserveId,freshKey);
+  const mfc=state(final).registry.assets.find(a=>a.name==="MFC-USB");assert.ok(state(final).scan[mfc.id].attempts.some(a=>a.document==="mfc-v29.pdf"&&a.code==="scan_completed"));
   assert.deepEqual(errors,[]);
   console.log("Storage V29",mode,viewport,"OK");
  }finally{await context.close();}
