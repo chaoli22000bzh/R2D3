@@ -372,7 +372,7 @@ async function start(mode,raw,stillAllowed=()=>true){
     if(scenario.storage&&detail.asset.ports.some(p=>p.type==="usb-a")&&permits("storage.usb.mount",id)&&!(nativeProfileName(detail.profile)==="Ordinateur"&&permits("component.add",id))){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Stockage USB"),surface);root.append(section);
-     section.ontoggle=()=>{if(!disposed&&section.open&&!storage){storage=mountAssemblyStorage({...options(surface),fixedAssetId:id});}};
+     section.ontoggle=()=>{if(!disposed&&section.open&&!storage){storage=mountAssemblyStorage({...options(surface),fixedAssetId:id,usbOnly:!permits("storage.file.write",id)});}};
     }
     return {selectPort(portId){if(!details.isConnected)return false;details.open=true;return network().selectPort(portId);},destroy(){disposed=true;handle?.destroy();components?.destroy();storage?.destroy();volumes?.destroy();root.replaceChildren();}};
    }}
