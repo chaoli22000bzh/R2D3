@@ -1,3 +1,4 @@
+import {serviceTargets} from "./profile-kind-v28.js";
 /* Configuration enseignant additive des autorités natives.
  * Le parc, les baux, les journaux, les fichiers et les profils existants ne sont
  * jamais reconstruits à partir d'une fixture. Le candidat est validé par
@@ -32,9 +33,7 @@ export function prepareServiceChange({scenario,state,assembly,operation}){
  const profile=assembly.query({type:"profile.list"}).profiles.find(p=>p.id===asset.profileId);
  const mapping=assembly.query({type:"network.projection"}).mapping.find(m=>m.assetId===assetId&&m.portId===portId&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(m.medium));
  required(mapping,"Choisir une interface réseau cliente projetée.");
- const server=asset.values?.type_ordinateur==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(profile?.name);
- const computer=profile?.name==="Ordinateur"&&!["Serveur","Smartphone","Tablette"].includes(asset.values?.type_ordinateur);
- const mfc=profile?.name==="Photocopieur multifonction laser couleur";
+ const {server,computer,mfc}=serviceTargets(asset,profile);
  const endpoint={assetId,portId};
  const network=()=>assembly.query({type:"network.snapshot"}).state;
  function requireAddress(m){

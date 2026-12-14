@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {byAssetName} from "./asset-name-order.js";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
@@ -29,7 +30,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    const assets=registry.listAssets(),mapping=assembly.query({type:"network.projection"}).mapping;
    const sourceValue=source.value,targetValue=destination.value;
    const byId=new Map(assets.map(asset=>[asset.id,asset]));
-   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&registry.getProfile(x.profileId)?.name==="Ordinateur"))
+   const options=mapping.filter(m=>m.assetId!==a.id&&!m.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)&&assets.some(x=>x.id===m.assetId&&nativeProfileName(registry.getProfile(x.profileId))==="Ordinateur"))
     .sort((left,right)=>byAssetName(byId.get(left.assetId),byId.get(right.assetId))).map(m=>{
     const asset=assets.find(x=>x.id===m.assetId),port=asset.ports.find(p=>p.id===m.portId);
     return new Option(asset.name+" / "+(port?.name??m.portId),JSON.stringify([m.assetId,m.portId]));

@@ -1,3 +1,4 @@
+import {serviceTargets} from "./profile-kind-v28.js";
 /* Console de configuration enseignant : raccordements explicites aux
  * interfaces du registre, aucun compte de démonstration ni succès simulé. */
 import {confirmC2} from "./c2-modal-v1.js";
@@ -75,9 +76,9 @@ export function mountServiceAuthoring({root,assembly,bank,canConfigure,onConfigu
  function refreshAssets(){
   const old=asset.value,assets=assembly.query({type:"asset.list"}).assets,profiles=assembly.query({type:"profile.list"}).profiles;
   const rows=assets.filter(a=>{
-   const p=profiles.find(p=>p.id===a.profileId),server=a.values?.type_ordinateur==="Serveur"||["Serveur DHCP","Serveur DNS"].includes(p?.name);
-   const computer=p?.name==="Ordinateur"&&!["Serveur","Smartphone","Tablette"].includes(a.values?.type_ordinateur);
-   return scope.value==="server"?server:scope.value==="computer"?computer:p?.name==="Photocopieur multifonction laser couleur";
+   const p=profiles.find(p=>p.id===a.profileId);
+   const {server,computer,mfc}=serviceTargets(a,p);
+   return scope.value==="server"?server:scope.value==="computer"?computer:mfc;
   });
   asset.replaceChildren(new Option("Choisir un matériel",""),...rows.map(a=>new Option(a.name,a.id)));
   if(rows.some(a=>a.id===old))asset.value=old;

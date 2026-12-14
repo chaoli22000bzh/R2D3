@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {createDeviceJournal} from "./device-journal-v1.js";
 /* Impression réseau pédagogique V1 : travaux fictifs, port RAW TCP 9100.
  * Aucune socket réelle, aucun pilote ni moteur de rendu papier.
@@ -66,7 +67,7 @@ export function createPrintServiceV1({registry,printerAssetId,saved,now,observeI
  const printer=registry.getAsset(printerAssetId);
  if(!printer||printer.name===" "||!printer.ports?.some(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)))
   throw Error("Imprimante réseau introuvable.");
- const printerType=registry.getProfile(printer.profileId)?.name;
+ const printerType=nativeProfileName(registry.getProfile(printer.profileId));
  if(!["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(printerType))
   throw Error("Profil d’imprimante laser requis.");
  const colorPrinter=["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(printerType);

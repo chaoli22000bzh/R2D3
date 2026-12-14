@@ -1,3 +1,4 @@
+import {nativeProfileName,retainFamily} from "./profile-kind-v28.js";
 import {validSiteVpnStorage,validRemoteVpnStorage,validSiteVpnMutation} from "./vpn-site-config-v1.js";
 import {allocateInternetDomain,internetAddressPlan,internetPool,validInternetDomain} from "./internet-addressing-v1.js";
 import {createEngine,validDnsConfig,validDhcpExclusions,dhcpExcluded} from "./r2d3-core.js";
@@ -239,7 +240,7 @@ function validIpHelperConfiguration(asset,config){
 // Serveur autonome : plages indépendantes du réseau de son interface locale.
 const standaloneDhcp=c=>!c.some(x=>["ethernet-switching","vlan","inter-vlan-routing","ipv4-router","wifi-ap","box-internet"].includes(x));
 export function legacyServer(profile){
- return ["Serveur DHCP","Serveur DNS"].includes(profile?.name)&&
+ return ["Serveur DHCP","Serveur DNS"].includes(nativeProfileName(profile))&&
   profile.networkCapabilities?.some(c=>["dhcp-server","dns-server"].includes(c));
 }
 export function hostedServer(asset,profile){
@@ -680,7 +681,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   entry.files.push(file);s.revision++;return result(true,"written","Fichier enregistré.");
  }
  for(const a of s.assets){
-   const printerType=s.profiles.find(p=>p.id===a.profileId)?.name;
+   const printerType=nativeProfileName(s.profiles.find(p=>p.id===a.profileId));
    const isPrinter=printerProfiles.includes(printerType);
    if(isPrinter)a.printerConsumables??=printerType==="Imprimante laser couleur"?{toner:100,cyan:100,magenta:100,yellow:100,drum:100}:{toner:100,drum:100};
    if(a.printerConsumables!==undefined&&(!isPrinter||!validPrinterConsumables(a.printerConsumables,printerType==="Imprimante laser couleur")))throw Error("Consommables d’imprimante invalides");
@@ -897,7 +898,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   const p=getP(id);if(!p)return result(false,"not_found","Profil introuvable.");
   if(p.networkCapabilities.includes("box-internet"))return result(false,"composite_fixed","La box utilise un profil matériel fixe.");
   const r=createProfile(name||p.name+" (copie)");if(!r.success)return r;
-  const target=getP(r.profile.id);target.fields=clone(p.fields);target.portGroups=clone(p.portGroups).map(g=>({...g,id:"portgroup-"+s.nextPortGroup++}));target.networkCapabilities=clone(p.networkCapabilities);target.poe=p.poe;if(p.processorInventory===true)target.processorInventory=true;if(p.netcamProfile===true)target.netcamProfile=true;s.revision++;
+  const target=getP(r.profile.id);retainFamily(p,target);target.fields=clone(p.fields);target.portGroups=clone(p.portGroups).map(g=>({...g,id:"portgroup-"+s.nextPortGroup++}));target.networkCapabilities=clone(p.networkCapabilities);target.poe=p.poe;if(p.processorInventory===true)target.processorInventory=true;if(p.netcamProfile===true)target.netcamProfile=true;s.revision++;
   return result(true,"duplicated","Profil dupliqué.",{profile:clone(target)});
  }
 
@@ -1170,6 +1171,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
  function renameProfile(id,name){
   const p=getP(id);if(!p)return result(false,"not_found","Profil introuvable.");
   if(!trim(name))return result(false,"invalid_name","Nom de profil obligatoire.");
+  if(p.name!==trim(name))retainFamily(p,p);
   p.name=trim(name);s.revision++;return result(true,"renamed","Profil renommé.");
  }
  function setProfileNetworkCapability(id,capability,enabled){
@@ -1728,9 +1730,9 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   const a={id:"asset-"+s.nextAsset++,profileId,name,manufacturer:trim(info.manufacturer),model:trim(info.model),serialNumber:trim(info.serialNumber),status,location:trim(info.location),placeId:null,reservable:!!info.reservable,values:Object.fromEntries(p.fields.map(f=>[f.key,null])),ports:buildPorts(groups,"integrated"),networkCapabilities:clone(p.networkCapabilities),poe};
   if(p.processorInventory===true){a.processors=[];a.ramModules=[];a.disks=[];}
   if(p.netcamProfile===true)a.netCamera=cameraComponentData();
-  if(p.name==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
-  if(["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(p.name))a.printerConsumables={toner:100,cyan:100,magenta:100,yellow:100,drum:100};
-  if(p.name==="Photocopieur multifonction laser couleur")a.scanner=scannerComponentData();
+  if(nativeProfileName(p)==="Imprimante laser monochrome")a.printerConsumables={toner:100,drum:100};
+  if(["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(nativeProfileName(p)))a.printerConsumables={toner:100,cyan:100,magenta:100,yellow:100,drum:100};
+  if(nativeProfileName(p)==="Photocopieur multifonction laser couleur")a.scanner=scannerComponentData();
   if(a.networkCapabilities.includes("vlan")){
    a.vlanConfig=vlanDefault(a);
    a.managementConfig=managementDefault(a);
@@ -2194,7 +2196,7 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
   if(!valueValid(f,value))return result(false,"invalid_value","Type de valeur incorrect.");
   if(getP(a.profileId)?.name==="Scanner"&&key==="scanner_adf_capacite"&&!empty(value)&&(!Number.isInteger(value)||value<0))
    return result(false,"invalid_value","ADF : capacité entière positive ou zéro attendue.");
-  if(getP(a.profileId)?.name==="Imprimante laser monochrome"&&!empty(value)){
+  if(nativeProfileName(getP(a.profileId))==="Imprimante laser monochrome"&&!empty(value)){
    if(key==="printer_bac1"&&(!Number.isInteger(value)||value<=0))
     return result(false,"invalid_value","Bac 1 : capacité entière strictement positive attendue.");
    if(key==="printer_vitesse"&&!(typeof value==="number"&&Number.isFinite(value)&&value>0))
@@ -2206,8 +2208,8 @@ export function createAssetRegistry(saved,{explicitInternet=false,seedInternet=f
  }
  function setAssetPrinterConsumables(id,levels){
   const a=getA(id);if(!a)return result(false,"not_found","Imprimante introuvable.");
-  const color=["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(getP(a.profileId)?.name);
-  if(!printerProfiles.includes(getP(a.profileId)?.name))return result(false,"invalid_profile","Ce matériel n’est pas une imprimante laser.");
+  const color=["Imprimante laser couleur","Photocopieur multifonction laser couleur"].includes(nativeProfileName(getP(a.profileId)));
+  if(!printerProfiles.includes(nativeProfileName(getP(a.profileId))))return result(false,"invalid_profile","Ce matériel n’est pas une imprimante laser.");
   if(!validPrinterConsumables(levels,color))return result(false,"invalid_consumables","Pourcentages entiers de 0 à 100 requis.");
   a.printerConsumables=color?{toner:levels.toner,cyan:levels.cyan,magenta:levels.magenta,yellow:levels.yellow,drum:levels.drum}:{toner:levels.toner,drum:levels.drum};s.revision++;
   return result(true,"consumables_updated","Consommables enregistrés.",{consumables:clone(a.printerConsumables)});

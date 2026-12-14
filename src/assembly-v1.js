@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {legacyServer} from "./asset-profiles.js";
 import {projectActivePark} from "./archir-core-v1.js";
 import {observeArchirIpv4} from "./archir-ipv4-v1.js";
@@ -31,7 +32,7 @@ import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 const copy=v=>JSON.parse(JSON.stringify(v));
 const printerTypes=new Set(["Imprimante laser monochrome","Imprimante laser couleur","Photocopieur multifonction laser couleur"]);
-const printerIds=(reg,{legacy=false}={})=>reg.listAssets().filter(a=>printerTypes.has(reg.getProfile(a.profileId)?.name)&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre",...(legacy?[]:["wifi"])].includes(p.type))).map(a=>a.id);
+const printerIds=(reg,{legacy=false}={})=>reg.listAssets().filter(a=>printerTypes.has(nativeProfileName(reg.getProfile(a.profileId)))&&a.ports.some(p=>["ethernet-rj45","ethernet-fibre",...(legacy?[]:["wifi"])].includes(p.type))).map(a=>a.id);
 function printStateFor(reg,previous={}){
  return Object.fromEntries(printerIds(reg).map(id=>[id,createPrintServiceV1({registry:reg,printerAssetId:id,saved:previous[id]}).exportState()]));
 }
@@ -50,7 +51,7 @@ function storageFor(reg,definition,saved){
  if(!obj(config)||!Array.isArray(config.spaces)||config.spaces.some(s=>s?.type!=="usb")||
     (config.mounts!==undefined&&!Array.isArray(config.mounts)))throw Error("Scénario USB invalide");
  const checkPort=(assetId,portId)=>{
-  const a=reg.getAsset(assetId),name=reg.getProfile(a?.profileId)?.name;
+  const a=reg.getAsset(assetId),name=nativeProfileName(reg.getProfile(a?.profileId));
   return ["Ordinateur","Photocopieur multifonction laser couleur"].includes(name)&&
    !!a.ports.find(p=>p.id===portId&&p.type==="usb-a"&&!p.connectedCableIds?.length);
  };
@@ -61,7 +62,7 @@ function storageFor(reg,definition,saved){
  if(state.mounts.some(m=>!checkPort(m.assetId,m.portId)||!/^([D-Z]):$/.test(m.letter)))throw Error("Montage USB incohérent");
  return createVolumeExplorerStorage({registry:reg,usbStorage:native});
 }
-const scanIds=reg=>reg.listAssets().filter(a=>reg.getProfile(a.profileId)?.name==="Photocopieur multifonction laser couleur").map(a=>a.id);
+const scanIds=reg=>reg.listAssets().filter(a=>nativeProfileName(reg.getProfile(a.profileId))==="Photocopieur multifonction laser couleur").map(a=>a.id);
 function scanStateFor(reg,definition,storageState,previous={}){
  if(!own(definition,"storage"))return {};
  const sharedStorage=storageFor(reg,definition,storageState);
@@ -499,7 +500,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "storage.files":{
     if(!storageEnabled||!registry.getAsset(q.targetId))return {status:"unavailable",code:"not_found"};
     const storage=storageFor(registry,definition,storageState);
-    const hideLetter=registry.getProfile(registry.getAsset(q.targetId).profileId)?.name==="Photocopieur multifonction laser couleur";
+    const hideLetter=nativeProfileName(registry.getProfile(registry.getAsset(q.targetId).profileId))==="Photocopieur multifonction laser couleur";
     if(q.type==="storage.readers")return {status:"ok",readers:storage.listReaders(q.targetId).map(r=>hideLetter?{...r,displayLetter:false}:r)};
     return storage.listFiles({assetId:q.targetId,letter:q.letter});
    }

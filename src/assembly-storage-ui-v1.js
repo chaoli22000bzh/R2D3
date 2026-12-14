@@ -1,10 +1,11 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {byAssetName} from "./asset-name-order.js";
 /* A3.2b : adaptateur de l'explorateur historique, sans stockage parallèle. */
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
 export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null}){
  const doc=root.ownerDocument,assets=()=>[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
  const profiles=()=>assembly.query({type:"profile.list"}).profiles;
- const type=a=>profiles().find(p=>p.id===a?.profileId)?.name;
+ const type=a=>nativeProfileName(profiles().find(p=>p.id===a?.profileId));
  const supports=()=>assembly.query({type:"storage.usb.list"}).spaces??[];
  const heading=doc.createElement("h2");heading.textContent="Stockage USB";
  const asset=doc.createElement("select"),key=doc.createElement("select"),port=doc.createElement("select");

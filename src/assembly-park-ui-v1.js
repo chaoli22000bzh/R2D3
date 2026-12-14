@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {legacyServer} from "./asset-profiles.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 /* Vues de parc A1 : état métier exclusivement dans la composition. */
@@ -195,7 +196,7 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
   body.append(section);
  }
  function renderComponents(detail,a,p){
-   const mfc=p?.name==="Photocopieur multifonction laser couleur";
+   const mfc=nativeProfileName(p)==="Photocopieur multifonction laser couleur";
    if(p?.processorInventory||a.scanner||p?.netcamProfile||mfc){
     const kinds=p?.processorInventory?["cpu","ram","disk","screen","camera"]:p?.netcamProfile?["camera"]:["scanner"];
     if(!kinds.includes(componentKind)){componentKind=kinds[0];componentId="";}

@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {createStorageCore} from "./storage-core-v1.js";
 import {createVolumeExplorerStorage} from "./storage-explorer-adapter-v2.js";
 /* Socle commun de numérisation R2D3 V1.
@@ -48,7 +49,7 @@ function validateState(saved,mfcAssetId){
 export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpClient,cloudClient,sharedStorage,spaceId,now=()=>new Date()}={}){
  if(!registry||typeof registry.getAsset!=="function"||typeof registry.getProfile!=="function")throw Error("Registre d'actifs requis.");
  const mfc=registry.getAsset(mfcAssetId);
- if(!mfc||registry.getProfile(mfc.profileId)?.name!=="Photocopieur multifonction laser couleur")throw Error("Profil multifonction laser couleur requis.");
+ if(!mfc||nativeProfileName(registry.getProfile(mfc.profileId))!=="Photocopieur multifonction laser couleur")throw Error("Profil multifonction laser couleur requis.");
  const state=saved===undefined?{version:3,mfcAssetId,nextScanId:1,attempts:[]}:validateState(saved,mfcAssetId);
  const shared=sharedStorage!==undefined;
  const keyId=shared?spaceId:"usb-"+mfcAssetId;

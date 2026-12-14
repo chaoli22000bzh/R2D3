@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {preparePark,resolveSmbCredential} from "./general-park-v28.js";
 import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "./network-library-v1.js";
@@ -293,12 +294,12 @@ async function start(mode,raw){
     let handle,components,storage,volumes,disposed=false;
     const network=()=>handle??(handle=mountAssemblyNetwork({...options(panel),fixedAssetId:id}));
     details.ontoggle=()=>{if(!disposed&&details.open)network();};
-    if(detail.profile?.name==="Ordinateur"||detail.profile?.netcamProfile||detail.asset.netCamera||detail.profile?.name==="Photocopieur multifonction laser couleur"||detail.asset.scanner){
+    if(nativeProfileName(detail.profile)==="Ordinateur"||detail.profile?.netcamProfile||detail.asset.netCamera||nativeProfileName(detail.profile)==="Photocopieur multifonction laser couleur"||detail.asset.scanner){
      const section=element("details"),surface=element("div");
      section.append(element("summary","Composants"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!components)components=mountParkView({...options(surface),mode:"components",fixedAssetId:id,embedded:true,canComponent:permits});};
     }
-    if(scenario.storage&&detail.profile?.name==="Ordinateur"){
+    if(scenario.storage&&nativeProfileName(detail.profile)==="Ordinateur"){
      const section=element("details"),surface=element("div");section.append(element("summary","Volumes et lecteurs"),surface);root.append(section);
      section.ontoggle=()=>{if(!disposed&&section.open&&!volumes)volumes=mountAssemblyVolumes({...options(surface),assetId:id});};
     }

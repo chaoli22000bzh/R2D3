@@ -1,3 +1,4 @@
+import {nativeProfileName} from "./profile-kind-v28.js";
 const computerIcons={
  "PC fixe":"computer", "Tout-en-un":"computer", "PC portable":"laptop",
  Serveur:"server", Smartphone:"phone", Tablette:"tablet",
@@ -11,7 +12,7 @@ export function assetIcon(asset,profile){
  if(caps.includes("wifi-ap")||asset.wifiConfig)return "wifi";
  if(asset.netCamera||profile?.netcamProfile)return "camera";
  if(profile?.name==="Écran")return "computer";
- if(profile?.name==="Serveur DHCP"||profile?.name==="Serveur DNS")return "server";
+ if(["Serveur DHCP","Serveur DNS"].includes(nativeProfileName(profile)))return "server";
  if(asset.printerConsumables||fields.has("printer_bac1"))return "printer";
  const subtype=asset.values?.type_ordinateur;
  if(Object.hasOwn(computerIcons,subtype))return computerIcons[subtype];
