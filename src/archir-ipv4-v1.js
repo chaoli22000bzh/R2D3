@@ -180,10 +180,26 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
   const edge=links.get(route.edge.id);
   const path=svg("path",{d:route.path,fill:"none",stroke:edge.kind==="vpn"?"#a855f7":"#7088a0","stroke-width":edge.kind==="vpn"?3:2,
    "data-ipv4-edge":edge.kind});
-  if(edge.kind==="vpn"){path.setAttribute("stroke-dasharray",edge.active?"9 4":"2 5");path.setAttribute("data-vpn-state",edge.active?"active":"inactive");if(vpnOnly)path.setAttribute("data-vpn-id",edge.id);}
+  const nomade=edge.kind==="vpn"&&edge.observations?.[0]?.kind==="nomade";
+  if(edge.kind==="vpn"){
+   path.setAttribute("stroke-dasharray",edge.active?"9 4":"2 5");
+   path.setAttribute("data-vpn-state",edge.active?"active":"inactive");
+   path.setAttribute("data-vpn-kind",nomade?"nomade":"site");
+   if(nomade){path.setAttribute("stroke","#d97706");path.setAttribute("stroke-width","4");}
+   if(vpnOnly)path.setAttribute("data-vpn-id",edge.id);
+  }
   const title=svg("title");
   title.textContent=edge.label;
   path.append(title);graph.append(path);
+  if(nomade&&route.points.length>1){
+   // La légende nomade est réellement peinte, et non limitée au title du trait.
+   const segments=route.points.slice(1).map((b,i)=>({a:route.points[i],b,length:Math.hypot(b[0]-route.points[i][0],b[1]-route.points[i][1])}));
+   const {a,b}=segments.sort((x,y)=>y.length-x.length)[0];
+   const label=svg("text",{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2-7,"text-anchor":"middle",
+    "font-size":15,"font-weight":700,fill:"currentColor",stroke:"Canvas","stroke-width":5,"paint-order":"stroke",
+    "stroke-linejoin":"round","data-vpn-label":"nomade","pointer-events":"none"});
+   label.textContent="VPN nomade";graph.append(label);
+  }
  }
  for(const n of drawingNodes){
   const card=drawCard(n,geometry.cards.get(n.id));
@@ -221,12 +237,17 @@ export function renderIpv4(container,{model,svg,drawCard,measure,assetName,scale
  if(edges.some(e=>e.kind==="vpn")){
   legend.className="park-fields";
   legend.style.margin="0";
-  for(const [text,pattern] of [["VPN opérationnel","9 4"],["VPN configuré, désactivé ou interrompu","2 5"]]){
+  for(const [text,pattern] of [["VPN site à site opérationnel","9 4"],["VPN configuré, désactivé ou interrompu","2 5"]]){
    const line=svg("svg",{width:28,height:10,"aria-hidden":"true"});
    line.append(svg("path",{d:"M 1 5 L 27 5",stroke:"#a855f7","stroke-width":3,"stroke-dasharray":pattern}));
    const item=d.createElement("span");
    item.append(line," "+text);
    legend.append(item);
+  }
+  if(edges.some(e=>e.observations?.[0]?.kind==="nomade")){
+   const line=svg("svg",{width:28,height:10,"aria-hidden":"true"});
+   line.append(svg("path",{d:"M 1 5 L 27 5",stroke:"#d97706","stroke-width":4,"stroke-dasharray":"9 4"}));
+   const item=d.createElement("span");item.append(line," VPN nomade");legend.append(item);
   }
   container.replaceChildren(legend,graph,notes);
  }else container.replaceChildren(graph,notes);

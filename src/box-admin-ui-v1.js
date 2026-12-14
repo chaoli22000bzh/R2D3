@@ -67,7 +67,7 @@ export function mountBoxAdmin({root,registry,assetId,onChange,getInternetStatus}
    '<section class="admin-panel"><h3>Mode de fonctionnement</h3><form data-form="box-mode" class="box-form">'+
    '<label>Mode<select name="mode">'+options([["router","Routeur"],["bridge","Bridge"]],c.mode??"router")+'</select></label>'+
    '<p class="box-note box-span">En mode bridge, seuls LAN 1 et WAN sont utilisables. Wi-Fi, DHCP, routage et NAT/PAT sont neutralisés. Les réglages sont conservés.</p>'+ 
-   (feedback&&!feedbackError?'<p class="box-feedback box-span" role="status">'+esc(feedback)+'</p>':'')+
+
    '<div class="form-actions box-span"><button class="primary" type="submit">Enregistrer le mode</button></div></form></section>'+
    '<section class="admin-panel"><h3>Connectiques externes</h3><div class="box-port-bank">'+
    (registry.usesExplicitInternet?.()?portButton(a,c.ports.wanPortId,"WAN / RJ45"):

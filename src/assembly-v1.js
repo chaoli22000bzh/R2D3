@@ -813,7 +813,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      projection.mapping.find(m=>m.assetId===p.peerId&&m.portId===p.peerPortId);
     if(!source||source.configurationDeferred||source.administrativeStatus!=="En service"||(c.type==="network.arpLearn"&&!peer))break;
     run=()=>{
-     const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection)});
+     const engine=restoreEngine(projection.scenario,network,{observeArpNextHop:assemblyArpNextHop(registry,projection,(source,target)=>{
+      // Une carte VPN nomade n'est pas un domaine ARP : aucun apprentissage
+      // Ethernet déduit d'un paquet interne à une session virtuelle.
+      if(vpnEngine().sessionInfo(source.assetId))return false;
+      const proof=vpnEngine().reach(source,target);
+      return proof?.success===true&&!proof.source?.sessionId;
+     })});
      const response=engine.dispatch({commandVersion:1,id:c.id,type:c.type,targetId:source.objectId,params:peer?{peerId:peer.objectId}:{}});
      if(response.status!=="applied")return {success:false,code:response.code,message:response.message};
      dnsCandidate=engine.exportState();
