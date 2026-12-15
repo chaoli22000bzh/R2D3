@@ -1,3 +1,4 @@
+import {assertRefus} from "./assert-refus-v29.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -39,7 +40,7 @@ test("Rôles sur serveur SMB, mail et Cloud : droits, indépendance et reprise",
  assert.equal(role("dns","install").status,"rejected");
  context.actorId="user-7";
  assert.equal(dispatch("network.hosted",pc,{service:"dns",action:"install"}).status,"rejected");
- assert.deepEqual(bank.exportState(),before);
+ assertRefus(before,bank.exportState(),"network.hosted","network.hosted");
  for(const service of ["dns","dhcp"]){
   assert.equal(role(service,"install").status,"applied");
   assert.equal(role(service,"install").status,"rejected");

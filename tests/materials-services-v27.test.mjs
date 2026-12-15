@@ -1,3 +1,4 @@
+import {assertRefus} from "./assert-refus-v29.mjs";
 import { createNetworkLibrary, createLibraryParc } from "../src/network-library-v1.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -108,7 +109,7 @@ for (const [service, type, options] of [
       if (!configured) {
         // S01 : l'activation d'un service exige une configuration IPv4 explicite.
         assert.throws(() => bank.configureServices({ type, assetId, portId, ...options }), /IPv4/i);
-        assert.deepEqual(bank.exportState(), before, "Un refus doit rester atomique");
+        assertRefus(before,bank.exportState(),type);
         return;
       }
       bank.configureServices({ type, assetId, portId, ...options });
@@ -255,7 +256,7 @@ test("M23 Â· administration HTTP native, refus sans IPv4 puis activation et arrÃ
   assert.equal(before.assembly.schemaVersion, 4);
   assert.equal(Object.hasOwn(before.assembly.modules, "scan"), false);
   assert.throws(() => op(true), /IPv4/i);
-  assert.deepEqual(bank.exportState(), before);
+  assertRefus(before,bank.exportState(),"http.service.set");
   send(a, "network.ipv4.set", assetId, {portId, configuration:{mode:"static",status:"disconnected",address:"192.168.10.5",prefix:24,gateway:null,dns:[]}});
   op(true);
   assert.equal(status(bank), "available");

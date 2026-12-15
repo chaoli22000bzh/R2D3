@@ -1,3 +1,4 @@
+import {assertRefus} from "./assert-refus-v29.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { prepareGeneralPark, resolveSmbCredential } from "../recette-convergence-generale-v27/scenario.js";
@@ -171,7 +172,7 @@ export function agency() {
     bank.configureServices({ type, assetId: a.id, portId: eth(a), ...extra });
   const before = bank.exportState();
   assert.throws(() => configure("identity.machine.add", srv, { login: "Admin" }), /autoris/i);
-  assert.deepEqual(bank.exportState(), before);
+  assertRefus(before,bank.exportState(),"identity.machine.add");
   context.actorId = "user-7";
   for (const a of [srv, pc, mfc, dc]) configure("identity.machine.add", a, { login: "Admin" });
   configure("identity.domain.create", dc, { shortName: "AGENCE", dnsName: "agence.test", login: "gestion" });
