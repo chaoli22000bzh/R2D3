@@ -53,7 +53,10 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
   const old=remote;unRemote();remote=null;remoteActor=null;
   for(const row of old.observe()){old.close(row.assetId,{provenance:"system",cleanup:true});if(row.kind==="computer")old.setTeamViewerAuthorization(row.assetId,false,{provenance:"system",cleanup:true});}
  }
+ let lastActor=readActor(),actorGeneration=0;
  function refreshActor(){
+  const actor=readActor();
+  if(!same(actor,lastActor)){lastActor=actor;actorGeneration++;}
   if(remote&&(!same(readActor(),remoteActor)||!authorized("access")))unbindRemote();
   publish();
  }
@@ -132,11 +135,15 @@ export function createDiagnosticSession({assembly,scope,definition,getContext,cl
   // mais pas les paramètres natifs ni un mot de passe saisi.
   const {executed,changed,passed,observation}=projected.result;
   const evidence=copy({operationId,assetId,...actor,...metadata(),id:projected.id,kind:projected.kind,result:{executed,changed,revision,...(typeof passed==="boolean"?{passed}:{}),...(observation!==undefined?{observation}:{})}});
-  seen.add(operationId);observations.push(evidence);pending++;
+  const generation=actorGeneration;
+  seen.add(operationId);pending++;
   queue=queue.then(async()=>{
-   if(disposed)return false;
+   // Une intention native reste tracée même si son contexte a expiré.
+   // Vérifier la validité avant de publier une preuve ou de modifier ChatCore.
+   if(disposed||generation!==actorGeneration||!same(actor,readActor())||!authorized("observation",{assetId})||currentRevision()!==revision)return false;
+   observations.push(evidence);
    refreshFacts();
-   if(!diag||!same(actor,readActor())||!authorized("observation",{assetId})||currentRevision()!==revision||diag.getState().pending)return false;
+   if(!diag||generation!==actorGeneration||!same(actor,readActor())||!authorized("observation",{assetId})||currentRevision()!==revision||diag.getState().pending)return false;
    const d=diag.getState();
    if(d.phase==="work")return diag.reportExternal({generation:diag.getGeneration(),operationId,kind:evidence.kind,id:evidence.id,result:evidence.result});
    if(d.phase==="checks"&&evidence.kind==="verification"){

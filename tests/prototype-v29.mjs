@@ -1,3 +1,4 @@
+import {verifierPreuves} from "./preuves-recette-v29.mjs";
 /* Campagne produit, à lancer uniquement sur autorisation. */
 import {extractPedagogicalEvidence} from "../src/pedagogical-trace-v29.js";
 import assert from "node:assert/strict";
@@ -64,6 +65,13 @@ try{
    await btn(page,"Ajouter un suivi").click();
    const pc=child.locator(".diagnostic-target.diagnostic-selected");
    await pc.getByRole("button",{name:"Sur place",exact:true}).click();
+   await pc.locator('[data-app="ip-scanner"]:visible').first().click();
+   await pc.locator("[name=scan-range]").fill("192.168.10.0/24");
+   await btn(pc,"Analyser").click();
+   await pc.locator(".d303-status progress:not([value='0'])").waitFor();
+   await btn(pc,"Arrêter").click();
+   await pc.getByText("Analyse arrêtée.",{exact:true}).waitFor();
+   await pc.locator(".c2win [data-close]:visible").click();
    await pc.locator('[data-app="network-command"]:visible').first().click();
    await pc.getByRole("textbox",{name:"Commande Windows"}).fill("ipconfig /all");
    await pc.getByRole("textbox",{name:"Commande Windows"}).press("Enter");
@@ -124,6 +132,13 @@ try{
    assert.equal(saved.d3.tickets[0].status,"En cours");assert.equal(saved.autonomous.definition.diagnosticDefinitions.length,2);
    const {timeline,controls}=extractPedagogicalEvidence(saved);
    assert.equal(new Set(timeline.map(e=>e.operationId)).size,timeline.length);
+   const scans=timeline.filter(e=>e.source==="scanner.ip");
+   assert.equal(scans.length,1);
+   assert.equal(scans[0].context.ticketBinding,"explicit");
+   assert.equal(scans[0].context.ticketId,"T1");
+   assert.equal(scans[0].outcome.status,"annulee");
+   assert.ok(scans[0].outcome.result.processed>0&&scans[0].outcome.result.processed<254);
+   assert.ok(!JSON.stringify(saved.pedagogicalTrace).includes("invalide"));
    const actions=timeline.filter(e=>e.source==="windows.command"||e.action.startsWith("remote.rds."));
    assert.deepEqual(actions.map(e=>[e.request.command??e.action,e.outcome.status]),[
     ["ipconfig /all","reussie"],["arp -a","reussie"],["ping 192.0.2.99","echouee"],
@@ -181,6 +196,17 @@ try{
    await page.locator("#demo-role").selectOption("system-admin");
    await closing;
    assert.equal(await page.locator(".floating-host").count(),0);
+   await nav("Sauvegardes").click();
+   const last=page.waitForEvent("download");
+   await btn(page,"Exporter la sauvegarde").click();
+   const final=JSON.parse(await readFile(await (await last).path()));
+   const trace=final.pedagogicalTrace.entries;
+   verifierPreuves(final,"CP02-"+colorScheme);
+   assert.deepEqual(trace.slice(0,timeline.length),saved.pedagogicalTrace.entries);
+   assert.equal(trace.filter(e=>e.action==="remote.teamviewer.connect"&&e.outcome.status==="reussie").length,1);
+   assert.equal(new Set(trace.map(e=>e.operationId)).size,trace.length);
+   assert.ok(trace.every((e,i)=>e.sequence===i+1));
+   assert.doesNotMatch(JSON.stringify(trace),/683512|847216390/);
    assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log("OK fenêtres Diagnostic",colorScheme,viewport.width);
   }finally{await page.close();}
  }
