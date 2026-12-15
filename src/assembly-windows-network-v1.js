@@ -1,4 +1,4 @@
-import {createPingAnimator} from "./ping-animation-v29.js";
+import {createPingAnimator} from "./ping-animation-v29.js?v=29.1";
 import {formatDisplayDns,formatNslookup,formatTypedNslookup} from "./windows-dns-format-v27.js";
 /* AUD-018 : raccordement de l'invite Windows au parc réel.
  * Aucun cache ARP dans l'interface, aucune simulation de réseau parallèle.
