@@ -1,3 +1,4 @@
+import {assertRefus} from "./assert-refus-v29.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { agency, directory, eth, email, openAgency, password, url } from "./agency-v27.mjs";
@@ -54,7 +55,7 @@ test("Accueil • impression, scan USB et Cloud, escalade et retour V2", () => {
   bank.tickets.command("escalate", { ticketId: ticket.id, n2: "user-5" });
   const before = bank.exportState();
   assert.throws(() => bank.users.setActive("user-5", false), /escalade|ticket/i);
-  assert.deepEqual(bank.exportState(), before);
+  assertRefus(before,bank.exportState(),"users.setActive");
   https(true);
   const files = (q) => q("cloud.files", pc, { folderId });
   assert.deepEqual(files(query).files, []);

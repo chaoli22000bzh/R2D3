@@ -7,6 +7,16 @@ import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
 import {makeParcScenario,makeConvergenceScenario} from "../recette-convergence-fonctionnelle-v26/scenario.js";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
 
+// L'état métier doit rester strictement identique après un refus ; le seul
+// changement désormais exigé est l'enregistrement de la tentative refusée.
+function unchangedAfterRefusal(after,before,count=1){
+ const {pedagogicalTrace:trace,...business}=after,{pedagogicalTrace:previous,...priorBusiness}=before;
+ assert.deepEqual(business,priorBusiness);
+ const old=previous?.entries??[];
+ assert.deepEqual(trace.entries.slice(0,old.length),old);
+ assert.equal(trace.entries.length,old.length+count);
+ assert.ok(trace.entries.slice(old.length).every(e=>e.outcome.status==="refusee"));
+}
 const scope={studentId:"eleve-1",tpId:"tp-1"};
 const initialUsers={format:"r2d3-users",version:1,nextId:3,services:[],users:[
  {id:"user-1",firstName:"Camille",lastName:"Martin",active:true,supportLevel:1,serviceIds:[],assetIds:[],accountRefs:[]},
@@ -63,7 +73,7 @@ test("retrait câblé sans mutation puis nettoyage Users avant notification et h
   }
  });
  assert.equal(parc.remove(pc.id).code,"asset_connected");
- assert.deepEqual(bank.exportState(),before);
+ unchangedAfterRefusal(bank.exportState(),before);
  assert.equal(notification,undefined);
  const pcPorts=parc.detail(pc.id).asset.ports;
  const end=cable.ends.findIndex(e=>pcPorts.some(port=>port.id===e.portId));
@@ -104,12 +114,16 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
  const user=bank.users.addUser({firstName:"Rita",lastName:"Noël"});
  const ticket=bank.tickets.command("create",{title:"Journal",requester:user,description:"Texte ancien"});
  const saved=JSON.parse(JSON.stringify(bank.exportState()));
+ // Deux bornes par acte, en plus de l’unique lecture métier de D3.
+ assert.deepEqual(saved.pedagogicalTrace.entries.map(e=>e.action),["users.addUser","d3.create"]);
+ const traceTicks=2*saved.pedagogicalTrace.entries.length;
+ assert.equal(ticks-traceTicks,1);
  const invalid=structuredClone(saved);
  invalid.d3.tickets[0].description={ops:[{insert:{video:"https://example.test/video"}}]};
  invalid.users.users[0].firstName="Modification candidate";
  assert.throws(()=>bank.restore(invalid),/Image locale/);
  assert.deepEqual(bank.exportState(),saved);
- assert.equal(ticks,1);
+ assert.equal(ticks-traceTicks,1);
  for(const otherScope of [{studentId:"eleve-2",tpId:"tp-1"},{studentId:"eleve-1",tpId:"tp-2"}]){
   const other=host({...options,scope:otherScope});
   assert.throws(()=>other.restore(saved),/contexte/);
@@ -120,7 +134,7 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
  bank.restore(saved);
  assert.equal(bank.tickets.observe().tickets[0].id,ticket.id);
  assert.equal(bank.tickets.observe().tickets[0].description,"Texte ancien");
- assert.equal(ticks,1);
+ assert.equal(ticks-traceTicks,1);
  const missing=structuredClone(saved);
  missing.users.users.find(u=>u.id===user).assetIds.push("ancien-identifiant");
  bank.restore(missing);
@@ -133,7 +147,7 @@ test("sauvegarde candidate atomique, anciens blocs, horloge sans rejeu et isolat
  assert.deepEqual(bank.tickets.observe().tickets,[]);
  bank.restore(saved.assembly);
  assert.deepEqual(bank.users.listUsers().map(u=>u.id),["user-1","user-2"]);
- assert.equal(ticks,1);
+ assert.equal(ticks-traceTicks,1);
  assert.throws(()=>host({scope:{studentId:"",tpId:"tp-1"}}),/obligatoire/);
 });
 
@@ -168,7 +182,7 @@ test("compte qualifié, AGDLP sur session réelle et contrôle des habilitations
  assert.equal(send(enabled,"detach","cable.detach",cable.id,{end}).status,"applied");
  const before=enabled.exportState();
  assert.equal(enabled.parc.remove(pc.id).code,"network_projection_rejected");
- assert.deepEqual(enabled.exportState(),before);
+ unchangedAfterRefusal(enabled.exportState(),before);
  assert.deepEqual(enabled.users.getUser(person).assetIds,[pc.id]);
 });
 
@@ -202,7 +216,7 @@ test("V27 A01 : interdire niveau ou désactivation sur attribution non clôturé
  const {users,tickets}=bank;
  const extra=users.addUser({firstName:"Lina",lastName:"Petit",supportLevel:2});
  const t=tickets.command("create",{title:"Assistance",assignee:"user-1"}),p={ticketId:t.id};
- const refuses=fn=>{const before=bank.exportState();assert.throws(fn,/ticket non clôturé|escalade active/);assert.deepEqual(bank.exportState(),before)};
+ const refuses=fn=>{const before=bank.exportState();assert.throws(fn,/ticket non clôturé|escalade active/);unchangedAfterRefusal(bank.exportState(),before)};
  const block=id=>{refuses(()=>users.updateUser(id,{supportLevel:0}));refuses(()=>users.setActive(id,false))};
  assert.equal(tickets.isBusy("user-1"),false);
  refuses(()=>users.updateUser("user-1",{supportLevel:2}));
@@ -275,5 +289,5 @@ test("V1.0.2 un acteur désactivé ne peut exécuter aucune commande hôte ni se
  assert.throws(()=>tickets.command("create",{title:"Refus"}),/inactif/);
  assert.throws(()=>bank.restore(saved),/non autorisée/);assert.throws(()=>bank.reset(),/non autorisée/);
  assert.equal(parc.remove(asset(bank,"PC01").id).code,"forbidden");
- actorId=target;assert.deepEqual(bank.exportState(),saved);users.setActive("user-2",true);assert.equal(users.getUser("user-2").active,true);
+ actorId=target;unchangedAfterRefusal(bank.exportState(),saved,5);users.setActive("user-2",true);assert.equal(users.getUser("user-2").active,true);
 });

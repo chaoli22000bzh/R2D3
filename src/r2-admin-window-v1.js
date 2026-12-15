@@ -1,11 +1,11 @@
 /* Fenêtre locale réutilisable : aucun moteur ni état métier. */
-export function mountAdminWindow({root,title,opener,onClose}){
+export function mountAdminWindow({root,title,opener,onClose,closeLabel="Fermer l’administration",actions=[]}){
  const doc=root.ownerDocument,win=doc.defaultView,el=(tag,text)=>{const n=doc.createElement(tag);if(text)n.textContent=text;return n;};
  const frame=el("section"),bar=el("header"),heading=el("strong",title),content=el("div"),resize=el("button","↘"),maximize=el("button","□"),close=el("button","×");
  frame.className="r2-admin-window";frame.hidden=true;frame.setAttribute("role","dialog");frame.setAttribute("aria-label",title);
  bar.className="r2-admin-titlebar";content.className="r2-admin-content";resize.className="r2-admin-resize";
- for(const [b,label] of [[maximize,"Maximiser"],[close,"Fermer l’administration"],[resize,"Redimensionner"]]){b.type="button";b.setAttribute("aria-label",label);b.title=label;}
- bar.append(heading,maximize,close);frame.append(bar,content,resize);root.append(frame);
+ for(const [b,label] of [[maximize,"Maximiser"],[close,closeLabel],[resize,"Redimensionner"]]){b.type="button";b.setAttribute("aria-label",label);b.title=label;}
+ bar.append(heading,...actions,maximize,close);frame.append(bar,content,resize);root.append(frame);
  let geometry=null,action=null,maximized=false;
  const mobile=()=>win.innerWidth<=720;
  const clamp=(n,min,max)=>Math.max(min,Math.min(n,Math.max(min,max)));

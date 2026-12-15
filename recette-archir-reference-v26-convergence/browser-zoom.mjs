@@ -34,7 +34,7 @@ try {
   const slider = root.getByRole("slider",{name:"Zoom graphique"});
   const fit = root.getByRole("button",{name:"Vue complète",exact:true});
   await nav.waitFor();
-  assert.match(await root.getByRole("heading",{level:2}).textContent(),/1\.0\.12/);
+  assert.match(await root.getByRole("heading",{level:2}).textContent(),/1\.0\.15/);
   const measured = [];
   for (const {width,height,theme} of sizes) {
    await page.setViewportSize({width,height});

@@ -1,4 +1,5 @@
 import {createAssembly} from "./assembly-v1.js";
+import {startStorageRaidClock} from "./storage-raid-clock-v29.js";
 import {prepareServiceChange,serviceDefinitions,withServiceDefinitions} from "./service-authoring-v27.js";
 import {createParc} from "./parc-core-v1.js";
 import {createUsers} from "./users-core-v1.js";
@@ -6,6 +7,10 @@ import {createUsersAdapters} from "./users-adapters-v1.js";
 import {createD3} from "./d3-core-v1.js";
 import {createD3ActorSource} from "./d3-adapters-v1.js";
 import {createFunctionalAdapters} from "./functional-adapters-v26.js";
+import {createDiagnosticHost} from "./diagnostic-host-v29.js";
+import {createDiagnosticCatalog} from "./diagnostic-definitions-v29.js";
+import {createWifiRadioController} from "./wifi-radio-controller-v29.js";
+import {createPedagogicalTrace} from "./pedagogical-trace-v29.js";
 
 export const CONVERGENCE_VERSION = "1.0.0";
 const copy = structuredClone;
@@ -14,7 +19,7 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, initialAssembly, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp
+ identityModule, resolveSmbCredential, initialAssembly, storageV29=false, canUseUsb=()=>false, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp, diagnosticOptions = {}
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
@@ -40,12 +45,13 @@ export function createFunctionalHost({
   }
   return {actorId, provenance, step, scope:copy(instanceScope)};
  };
- let current=null;
+ let current=null, publishingNative=false;
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
- const permits = (action, target) => {const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&can(action,target,ctx)===true;};
+ const usbAction=action=>action==="storage.usb.mount"||action==="storage.usb.remove";
+ const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
 
  function build(saved, seed, candidateDefinition=definition) {
-  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential});
+  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;
@@ -62,10 +68,13 @@ export function createFunctionalHost({
   const users = createUsers({adapters:sources, initialState:people});
   if (saved && Object.hasOwn(saved, "users")) users.restore(saved.users);
   const adapters = createFunctionalAdapters({assembly:native,users});
+  const diagnosticCatalog=createDiagnosticCatalog(candidateDefinition.diagnosticDefinitions);
+  let diagnostic;
   let initializing = seed;
   const tickets = createD3({
    ...d3, actorSource:createD3ActorSource(users,systemActors), clock, scope:instanceScope,
    initialTickets:seed ? initialTickets : [],
+   canClose:(ticket,ctx)=>(d3.canClose?.(ticket,ctx)??true)&&diagnosticCatalog.canCloseTicket(ticket.id,key=>diagnostic?.observe(key)??null),
    authorize:(action, payload, ctx) => initializing || permits("d3."+action, payload) &&
     (d3.authorize?.(action, payload, ctx) ?? true),
    guard:(action, payload, ctx, state) => {
@@ -89,40 +98,150 @@ export function createFunctionalHost({
    }
    tickets.restore({...saved.d3,scope:instanceScope});
   }
-  native.subscribe(e=>{
-   if(current?.native===native&&e.type==="network.hosted"&&e.commandId.startsWith("resume-"))emit(e);
+  // Le catalogue et les projections appartiennent au candidat, pas à l'ancien
+  // parc. Les résolveurs de C2 sont injectés par le code hôte, jamais par le JSON.
+  const diagnosticAssembly=Object.freeze({query:q=>q?.type==="radio.client.status"?radio.observeClient(q.targetId,q.portId):native.query(q),getSnapshot:native.getSnapshot,
+   subscribe(fn){const unNative=native.subscribe(fn),unRadio=radio.subscribe(()=>fn({type:"radio.change"}));return ()=>{unNative();unRadio();};}});
+  const environment={assembly:diagnosticAssembly,tickets,users,scope:copy(instanceScope)};
+  const keyOf=k=>JSON.stringify([k.scenarioId,k.scenarioVersion,k.ticketId??null]);
+  const diagnosticList=()=>{
+   const entries=[...diagnosticCatalog.list(),...(diagnosticOptions.listDefinitions?.(environment)??[])];
+   const seen=new Set();
+   return entries.map(k=>{
+    if(typeof k?.scenarioId!=="string"||!k.scenarioId||typeof k.scenarioVersion!=="string"||!k.scenarioVersion||k.ticketId!=null&&typeof k.ticketId!=="string"||seen.has(keyOf(k)))throw Error("Catalogue diagnostic incompatible.");
+    seen.add(keyOf(k));return {scenarioId:k.scenarioId,scenarioVersion:k.scenarioVersion,ticketId:k.ticketId??null,label:k.label??"Diagnostic"};
+   });
+  };
+  const ticketFor=id=>tickets.observe().tickets.find(t=>t.id===id);
+  const descriptor=k=>diagnosticCatalog.describe(k)??diagnosticOptions.describe?.(k,environment)??null;
+  const resolveDefinition=k=>{
+   if(k.ticketId!=null&&!ticketFor(k.ticketId)||!diagnosticList().some(x=>keyOf(x)===keyOf(k)))return null;
+   return diagnosticCatalog.resolveDefinition(k)??diagnosticOptions.resolveDefinition?.(k,environment)??null;
+  };
+  function canDiagnostic(request){
+   const ctx=context(),{action,scenarioId,scenarioVersion,ticketId=null,assetId}=request;
+   const k={scenarioId,scenarioVersion,ticketId};
+   if(!tickets.getActor(ctx.actorId)?.active||!resolveDefinition(k))return false;
+   if(ticketId!==null){
+    const t=ticketFor(ticketId),currentActor=t?.escalation?.n2??t?.assignee;
+    if(!t||currentActor!==ctx.actorId||!["En cours","Résolu"].includes(t.status))return false;
+    // Le titulaire initial demeure l'interlocuteur du demandeur en escalade.
+    if(action==="chat.send"&&t.escalation)return false;
+    // Une confirmation de résolution est possible sans rouvrir ni modifier
+    // le ticket ; une nouvelle intervention technique exige En cours.
+    if(t.status==="Résolu"&&!["diagnostic.open","chat.send","diagnostic.choose","diagnostic.close"].includes(action))return false;
+   }
+   if(assetId!==undefined){
+    const d=descriptor(k),ids=[...(d?.access?.targets??[]),...(d?.technicalTargets??[])].map(t=>t.assetId);
+    if(ids.length&&!ids.includes(assetId))return false;
+   }
+   const permission=action.startsWith("diagnostic.")?action:"diagnostic."+action;
+   return can(permission,{...k,...(assetId===undefined?{}:{assetId})},ctx)===true&&
+    (diagnosticOptions.canInteract?.({...request,context:ctx},environment)??true)===true;
+  }
+  // Le candidat radio est validé avant publication, sur son propre registre.
+  // Les commandes du contrôleur restent soumises aux permissions du host.
+  const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
+  const trace=createPedagogicalTrace({scope,scenario:candidateDefinition,clock,getContext:context,getRevision:()=>native.getSnapshot().revision,
+   getTicket:actorId=>tickets.currentTicket(actorId),saved:saved?.pedagogicalTrace,legacy:!seed});
+  diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,trace,
+   resolveDefinition,canInteract:canDiagnostic,engines:diagnosticOptions.engines??globalThis,
+   saved:saved&&Object.hasOwn(saved,"diagnostic")?saved.diagnostic:undefined,onError:diagnosticOptions.onError});
+  const unDiagnostic=tickets.subscribe(()=>diagnostic.refreshContext());
+  const unNative=native.subscribe(e=>{
+   if(current?.native===native&&(e.type==="network.hosted"&&e.commandId.startsWith("resume-")||e.type==="storage.raid.rebuild.tick")){
+    // La progression RAID reste une conséquence native dans l'état Storage ;
+    // chaque tick n'est pas une nouvelle action pédagogique.
+    if(e.type==="network.hosted")trace.run({source:"system",action:e.type,targetId:e.targetId,operationId:e.commandId,provenance:"system",ticketId:null,revisionBefore:Math.max(0,e.revision-1)},()=>({status:"applied",revision:e.revision}));
+    emit(e);
+   }
   });
-  return {native, users, tickets, adapters};
+  const unRadio=radio.subscribe(()=>{if(current?.radio===radio&&!publishingNative)emit({type:"radio.change",revision:native.getSnapshot().revision});});
+  return {native, users, tickets, adapters,radio,diagnostic,trace,diagnosticList,descriptor,canDiagnostic,
+   destroyDiagnostic(){unDiagnostic();diagnostic.destroy();},
+   dispose(){trace.dispose();unRadio();unNative();this.destroyDiagnostic();}};
+
  }
 
  const start = build(initialAssembly===undefined?null:{assembly:initialAssembly}, true);
  const initial = {...(initialAssembly===undefined?{}:{assembly:copy(initialAssembly)}),users:start.users.exportState(), d3:start.tickets.export()};
  current = start;
+ const stopStorageClock=storageV29?startStorageRaidClock({getAssembly:()=>current&&({getSnapshot:current.native.getSnapshot,dispatch:current.native.dispatchStorageTick})}):()=>{};
  let deleting = false;
  const assembly = {
-  query: request => current.native.query(request),
+  query: request => request?.type==="radio.client.status"
+   ?current.radio.observeClient(request.targetId,request.portId):current.native.query(request),
   getSnapshot: () => current.native.getSnapshot(),
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  traceOperation:(spec,fn,options)=>current.trace.run(spec,fn,options),
+  beginTrace:spec=>current.trace.begin(spec),
   dispatch(command) {
-   if (!command || !permits(command.type==="network.hosted"?"services.configure":command.type, command.targetId)) return forbidden();
+   if(!command||typeof command.type!=="string")return current.trace.run({source:"assembly",action:"assembly.invalid"},()=>forbidden());
+   return current.trace.run({source:"assembly",action:command.type,targetId:command.targetId,operationId:typeof command.id==="string"&&command.id?command.id:undefined,request:command},()=>dispatchNative(command));
+  }
+ };
+ function dispatchNative(command){
+   if(!command||command.type==="storage.raid.rebuild.tick")return forbidden();
+   const allowed=permits(command.type==="network.hosted"?"services.configure":command.type,command.targetId);
+   // Une autorisation USB ne donne aucun droit sur les volumes locaux,
+   // les autres destinations du scanner, ni sur les services.
+   const usbScoped=storageV29&&!allowed&&["storage.file.write","scan.submit"].includes(command.type)&&
+    permits("storage.usb.mount",command.targetId)&&(
+     command.type==="storage.file.write"
+      ? current.native.query({type:"storage.readers",targetId:command.targetId}).readers?.some(r=>r.type==="usb"&&r.available&&r.letter===command.params?.letter)
+      : command.params?.destination==="usb_key"&&current.native.query({type:"storage.usb.list"}).spaces?.some(s=>s.id===command.params.spaceId&&s.mount?.assetId===command.targetId)
+    );
+   if(!allowed&&!usbScoped)return forbidden();
    if (deleting) return reject("command_busy", "Une suppression est déjà en cours.");
-   let event;
+   // Conserver l'autorisation network.wifi.connect, y compris via les
+   // façades Windows et accès distant, sans second chemin privilégié.
+   if(command.type==="network.wifi.connect"&&command.params?.automatic===true&&
+      current.radio.observeClient(command.targetId,command.params.portId).positioned){
+    const revision=current.native.getSnapshot().revision;
+    if(command.commandVersion!==1||typeof command.id!=="string"||!command.id||
+       typeof command.params.portId!=="string"||Object.keys(command.params).some(k=>!["portId","automatic"].includes(k)))
+     return reject("invalid_command","Paramètres ou cible invalides.");
+    if(command.expectedRevision!==undefined&&command.expectedRevision!==revision)
+     return reject("revision_conflict","Révision attendue différente.");
+    const result=current.radio.dispatch({type:"radio.client.connect",targetId:command.targetId,params:{portId:command.params.portId},id:command.id});
+    return result.success?{status:"applied",revision:current.native.getSnapshot().revision,
+     changed:revision!==current.native.getSnapshot().revision,result:{...result,message:result.reason??result.message}}:reject(result.code,result.message);
+   }
+   let event, response;
    const unsubscribe = current.native.subscribe(value => { event = value; });
    try {
-    if (command.type !== "asset.remove") return current.native.dispatch(command);
-    deleting = true;
-    return current.users.removeAssetWith(command.targetId, () => current.native.dispatch(command));
+    if (command.type !== "asset.remove") response=current.native.dispatch(command);
+    else {
+     deleting = true;
+     response=current.users.removeAssetWith(command.targetId, () => current.native.dispatch(command));
+    }
    } finally {
     deleting = false;
     unsubscribe();
-    if (event) emit(event);
+    if(event){
+     // Publication après la transaction native et les bascules associées.
+     // Un défaut du raccordement radio ne peut annuler une commande déjà appliquée.
+     publishingNative=true;
+     try{
+      if(response?.status==="applied"){
+       const transitions=current.radio.afterNative(command);
+       if(transitions.length)response={...response,revision:current.native.getSnapshot().revision,radioTransitions:transitions};
+      }
+     }catch(error){if(response?.status==="applied")response={...response,radioWarning:error.message};}
+     finally{publishingNative=false;emit({...event,revision:current.native.getSnapshot().revision});}
+    }
    }
-  }
- };
+   if(!event&&response?.status==="applied"&&["network.wifi.disconnect","network.wifi.set"].includes(command.type)){
+    // Une déconnexion déjà sans association peut annuler une intention.
+    current.radio.afterNative(command);
+   }
+   return response;
+ }
  const readUsers = ["listServices","listAssets","listAccounts","getUser","getPhoto","listUsers","usersForAsset","openAgdlp","canOpenAgdlp"];
  const writeUsers = ["addService","renameService","removeService","addUser","updateUser","setActive"];
  const users = Object.fromEntries(readUsers.map(method => [method, (...args) => current.users[method](...args)]));
- for (const method of writeUsers) users[method] = (...args) => {
+ for (const method of writeUsers) users[method] = (...args) => current.trace.run({source:"users",action:"users."+method,targetId:typeof args[0]==="string"?args[0]:null,
+  request:typeof args[0]==="object"?args[0]:typeof args[1]==="object"?args[1]:{value:args[1]}},()=>{
   if (!permits("users."+method, args[0])) throw Error("Action non autorisée.");
   if ((method === "addUser" || method === "updateUser") && !permits("users.associate", null)) {
    const patch = method === "addUser" ? args[0] : args[1];
@@ -140,25 +259,46 @@ export function createFunctionalHost({
    }
   }
   const result = current.users[method](...args);
+  current.diagnostic.refreshContext();
   emit({type:"users."+method});
   return result;
- };
+ },{errorStatus:"refusee"});
  const parc = createParc({assembly, commandId, can:permits, users:{
   listForAsset:users.usersForAsset,
   setForAsset(id, ids) {
-   const result=current.adapters.parc.setForAsset(id,ids);
-   if(result.status==="applied")emit({type:"users.associate",targetId:id});
-   return result;
+   return current.trace.run({source:"users",action:"users.associate",targetId:id,request:{userId:ids}},()=>{
+    const result=current.adapters.parc.setForAsset(id,ids);
+    if(result.status==="applied")emit({type:"users.associate",targetId:id});
+    return result;
+   });
   }
  }});
  const format = "r2d3-functional-state";
+ const radio={
+  getState:()=>current.radio.getState(),
+  can:(action,target)=>current.radio.can(action,target),
+  dispatch:command=>current.trace.run({source:"radio",action:command?.type??"radio.invalid",targetId:command?.targetId,operationId:command?.id,request:command},()=>current.radio.dispatch(command))
+  // Les vues reçoivent les changements radio sur assembly.subscribe,
+  // comme les autres mutations du parc ; pas de double publication.
+ };
+ function radioSave(candidate=current){
+  const value=candidate.radio.exportState();
+  return value.radio.plans.length||value.radio.positions.length||value.requests.length?{wifiRadio:value}:{};
+ }
+ function traceSave(candidate=current){return candidate.trace.hasEntries()?{pedagogicalTrace:candidate.trace.exportState()}:{};}
  function exportState() {
   if (!permits("save.export", null)) throw Error("Export non autorisé.");
+  const diagnostic=current.diagnostic.exportState();
   return {format, version:authoring?2:1, scope:copy(instanceScope),
    ...(authoring?{serviceDefinitions:serviceDefinitions(definition)}:{}),
-   assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export()};
+   assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export(),
+   ...radioSave(), ...traceSave(), ...(diagnostic.sessions.length?{diagnostic}:{})};
  }
  function replace(candidate,candidateDefinition=definition) {
+  const previous=current;
+  // Le candidat a intégralement passé les validations, y compris diagnostic.
+  // Une erreur de destruction d'une ancienne vue ne doit pas annuler le commit.
+  try{previous?.dispose();}catch{/* Nettoyage isolé. */}
   definition=candidateDefinition;
   current = candidate;
   emit({type:"convergence.restore"});
@@ -171,14 +311,19 @@ export function createFunctionalHost({
   }
   if (raw?.format !== format || !(raw.version===1||authoring&&raw.version===2) || !raw.assembly ||
       raw.scope?.tpId !== instanceScope.tpId || raw.scope?.studentId !== instanceScope.studentId ||
-      Object.hasOwn(raw,"users") && !raw.users || Object.hasOwn(raw,"d3") && !raw.d3) {
+      Object.hasOwn(raw,"users") && !raw.users || Object.hasOwn(raw,"d3") && !raw.d3 ||
+      Object.hasOwn(raw,"diagnostic") && !raw.diagnostic || Object.hasOwn(raw,"pedagogicalTrace")&&!raw.pedagogicalTrace) {
    throw Error("Sauvegarde incompatible avec le contexte élève et TP.");
   }
   const candidateDefinition=raw.version===2?withServiceDefinitions(definition,raw.serviceDefinitions):definition;
   replace(build({...initial, ...raw}, false,candidateDefinition),candidateDefinition);
  }
  const tickets = {
-  command: (action, payload) => current.tickets.command(action, payload, context()),
+  command: (action, payload, {operationId}={}) => {
+   const candidate=current,ctx=context(),before=candidate.tickets.observe().revision;
+   return candidate.trace.run({source:"d3",action:"d3."+action,ticketId:payload?.ticketId??null,operationId,request:{ticketId:payload?.ticketId}},()=>candidate.tickets.command(action,payload,ctx),
+    {errorStatus:"refusee",ref:()=>{const state=candidate.tickets.observe(),revision=state.revision;return revision>before?{source:"d3",revision,ticketId:state.events.at(-1)?.ticketId??null}:undefined;}});
+  },
   observe: () => current.tickets.observe(),
   list: filters => current.tickets.list(filters),
   isBusy: id => current.tickets.isBusy(id),
@@ -201,21 +346,38 @@ export function createFunctionalHost({
    return () => { unsubscribe(); listeners.delete(onReplace); };
   }
  };
+ const diagnostic={
+  list({ticketId=null}={}){return current.diagnosticList().filter(k=>k.ticketId===ticketId&&current.canDiagnostic({action:"diagnostic.open",...k}));},
+  can(key,action="diagnostic.open",assetId){return current.canDiagnostic({...key,action,assetId});},
+  describe(key){if(!current.canDiagnostic({...key,action:"diagnostic.open"}))throw Error("Diagnostic non autorisé.");return current.descriptor(key);},
+  open(key){return current.diagnostic.open(key);},
+  refreshContext(){current.diagnostic.refreshContext();},
+  destroy(){current.destroyDiagnostic();}
+ };
  return {
-  assembly, parc, users, tickets,
+  assembly, parc, users, tickets,radio,diagnostic,
   adapters: {
    get users() { return current.adapters.d3.users; },
    get assets() { return current.adapters.d3.assets; }
   },
   permits, context, exportState, restore,
+  destroy(){stopStorageClock();current.dispose();listeners.clear();},
   ...(authoring?{configureServices(operation){
-   if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
-   const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export()};
-   const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
-   const candidate=build({...before,assembly:change.state},false,change.scenario);
-   for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}
-   replace(candidate,change.scenario);
-   return {success:true};
+   const source=current, spec={source:"services",action:operation?.type??"services.invalid",targetId:operation?.assetId,request:{assetId:operation?.assetId,portId:operation?.portId}};
+   let candidate;
+   try{
+    if(!permits("services.configure",operation?.assetId))throw Error("Action non autorisée.");
+    const diagnosticState=current.diagnostic.exportState();
+    const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export(),
+     ...radioSave(), pedagogicalTrace:source.trace.exportState(), ...(diagnosticState.sessions.length?{diagnostic:diagnosticState}:{})};
+    const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
+    candidate=build({...before,assembly:change.state},false,change.scenario);
+    const result=candidate.trace.run({...spec,revisionBefore:source.native.getSnapshot().revision},()=>{
+     for(const c of change.activate){if(!permits(c.type,c.targetId))throw Error("Activation non autorisée.");const r=candidate.native.dispatch({commandVersion:1,id:commandId(),...c});if(r.status!=="applied")throw Error(r.message??r.code);}
+     return {success:true};
+    });
+    replace(candidate,change.scenario);return result;
+   }catch(e){candidate?.dispose();return source.trace.run(spec,()=>{throw e;},{errorStatus:"refusee"});}
   },serviceDefinitions:()=>serviceDefinitions(definition)}:{}),
   reset() {
    if (!permits("save.reset", null)) throw Error("Réinitialisation non autorisée.");

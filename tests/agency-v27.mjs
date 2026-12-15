@@ -1,3 +1,4 @@
+import {assertRefus} from "./assert-refus-v29.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { prepareGeneralPark, resolveSmbCredential } from "../recette-convergence-generale-v27/scenario.js";
@@ -17,7 +18,11 @@ export function openAgency(raw, mode = "empty") {
   let sequence = 0;
   const commandId = () => (raw ? "reprise-" : "agence-") + ++sequence;
   const context = { actorId: "user-4", provenance: "student" };
+  // Conserver le contrat historique à la création. Une sauvegarde du produit
+  // avec réserve doit être relue avec les mêmes contrôles USB que son émetteur.
+  const storageV29 = Object.hasOwn(raw?.assembly?.modules?.storage ?? {}, "usbReserveId");
   const { scenario, initialAssembly } = prepareGeneralPark({
+    storageV29,
     mode: raw ? "import" : mode,
     identityTemplate,
     raw,
@@ -25,6 +30,7 @@ export function openAgency(raw, mode = "empty") {
     commandId,
   });
   const bank = createFunctionalHost({
+    storageV29,
     scenario,
     initialAssembly,
     identityModule,
@@ -166,7 +172,7 @@ export function agency() {
     bank.configureServices({ type, assetId: a.id, portId: eth(a), ...extra });
   const before = bank.exportState();
   assert.throws(() => configure("identity.machine.add", srv, { login: "Admin" }), /autoris/i);
-  assert.deepEqual(bank.exportState(), before);
+  assertRefus(before,bank.exportState(),"identity.machine.add");
   context.actorId = "user-7";
   for (const a of [srv, pc, mfc, dc]) configure("identity.machine.add", a, { login: "Admin" });
   configure("identity.domain.create", dc, { shortName: "AGENCE", dnsName: "agence.test", login: "gestion" });

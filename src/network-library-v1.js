@@ -324,7 +324,11 @@ export const historicalPrinterVariants=Object.freeze({
 export function isHistoricalPrinterProfile(profile){return Object.values(historicalPrinterVariants).includes(profile?.name);}
 export function printerVariantProfile(profiles,color,scanner){return profiles.find(p=>p.name===historicalPrinterVariants[color+":"+String(scanner)])??null;}
 export function createLibraryParc({parc,assembly,library,commandId=()=>crypto.randomUUID(),enforceModelPolicy=false,singleLibrary=false}){
- const send=(type,targetId,params)=>parc.can(type,targetId)?assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision}):{status:"rejected",code:"forbidden",message:"Action non autorisée."};
+ const send=(type,targetId,params)=>{
+  if(parc.can(type,targetId))return assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
+  const refuse=()=>({status:"rejected",code:"forbidden",message:"Action non autorisée."});
+  return assembly.traceOperation?assembly.traceOperation({source:"assembly",action:type,targetId,request:{params}},refuse):refuse();
+ };
  const choices=()=>libraryChoices(library).filter(p=>!singleLibrary||p.id.startsWith("library:profile:"));
  const availableProfiles=()=>[...parc.profiles(),...(parc.can("asset.library.create","registry")?choices():[])];
  const sameIdentity=(a,b)=>networkFamily(a)&&networkFamily(a)===networkFamily(b)&&profileDisplayName(a)===profileDisplayName(b);

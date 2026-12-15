@@ -1,3 +1,4 @@
+import {assertRefus} from "./assert-refus-v29.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {agency,directory} from "./agency-v27.mjs";
@@ -21,5 +22,5 @@ test("S02 : ACL racine initiale explicite, pas d'élévation du droit d'écritur
  const denied=asLea("ntfs.setPermission",{folderId:child.result.data.folder.id,principalId:lea,level:"admin",inheritable:true});
  assert.equal(denied.status,"rejected",JSON.stringify(denied));
  assert.equal(denied.code,"ntfs_insufficient_permission");
- assert.deepEqual(bank.exportState(),before);
+ assertRefus(before,bank.exportState(),"identity.command");
 });

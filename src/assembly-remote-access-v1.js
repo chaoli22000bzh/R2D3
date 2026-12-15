@@ -180,7 +180,8 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
    },
    getSnapshot:()=>assembly.getSnapshot(),
    subscribe:fn=>assembly.subscribe(event=>{if(active())fn(event);}),
-   dispatch:c=>guardedDispatch(t,a,c)
+   ...(assembly.traceOperation?{traceOperation:assembly.traceOperation,beginTrace:assembly.beginTrace}:{}),
+   dispatch:c=>assembly.traceOperation?assembly.traceOperation({source:"assembly",action:c?.type??"assembly.invalid",targetId:id,operationId:c?.id,request:c},()=>guardedDispatch(t,a,c)):guardedDispatch(t,a,c)
   });
  }
  // Le redémarrage logiciel est une action unique de l'hôte composée de deux
@@ -207,6 +208,40 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   const denied=softwarePermission(t,s,c);if(denied)return denied;
   return issue(type,targetId,params);
  }
- return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,setTeamViewerAuthorization,beginTeamViewer,connectTeamViewer,cancelTeamViewer,openLocal,openRds,rdsAccounts,close,scopedAssembly,restart,setLocalPower,userIntervention,
+ // Les appels de présentation ne sont pas un journal ; seules les opérations
+ // significatives du contrôleur sont enregistrées, sans les codes saisis.
+ const traced=(action,id,fn,{provenance,request,status,cleanup=false}={})=>{
+  if(!assembly.traceOperation)return fn();
+  // Fermer une vue restaurée sans accès actif ne crée aucun acte pédagogique.
+  // Exécuter tout de même le nettoyage natif et ses notifications.
+  if(cleanup&&action==="remote.close"&&!accesses.has(id)&&!attempts.has(id))return fn();
+  if(cleanup&&action==="remote.teamviewer.authorization"&&request.allowed===false&&grants.get(id)!==true)return fn();
+  const result=assembly.traceOperation({source:"remote",action,targetId:id,request,...(provenance?{provenance}:{})},fn,{status});
+  // Le nettoyage d'une ancienne présentation ne peut pas conserver un accès
+  // actif, même si sa trace a été détruite par une restauration.
+  return cleanup&&result?.code==="trace_context_obsolete"?fn():result;
+ };
+ // Les refus traités par le formulaire historique avant l'appel natif
+ // sont des tentatives, pas des connexions ni une source d'autorisation.
+ function recordInterfaceOutcome(id,mode,code,attempt=null){
+  const t=configurations.get(id);
+  if(disposed||!t?.modes.includes(mode)||!allowed("open",t,{mode}))return false;
+  if(mode==="teamviewer"){
+   if(attempts.get(id)!==attempt||!["partner_id_rejected","credential_rejected"].includes(code))return false;
+  }else if(mode!=="rds"||!["credential_rejected","cancelled"].includes(code))return false;
+  if(code==="cancelled"){traced("remote.rds.cancel",id,()=>({success:false,code}),{status:"annulee"});return true;}
+  traced("remote."+mode+".connect",id,()=>reject(code));return true;
+ }
+ return Object.freeze({observe:snapshot,subscribe(fn){listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);},refresh,recordInterfaceOutcome,
+  setTeamViewerAuthorization:(id,value,meta)=>traced("remote.teamviewer.authorization",id,()=>setTeamViewerAuthorization(id,value),{provenance:meta?.provenance??"simulated",request:{allowed:value},cleanup:meta?.cleanup}),
+  beginTeamViewer:id=>traced("remote.teamviewer.prepare",id,()=>beginTeamViewer(id),{provenance:"system"}),
+  connectTeamViewer:(attempt,partnerId,password)=>traced("remote.teamviewer.connect",attempt?.assetId,()=>connectTeamViewer(attempt,partnerId,password)),
+  cancelTeamViewer:attempt=>attempt&&attempts.get(attempt.assetId)===attempt?traced("remote.teamviewer.cancel",attempt.assetId,()=>cancelTeamViewer(attempt),{provenance:"system",status:"annulee"}):cancelTeamViewer(attempt),
+  openLocal:id=>traced("remote.local.open",id,()=>openLocal(id)),
+  openRds:(id,accountId,credentialRevision)=>traced("remote.rds.connect",id,()=>openRds(id,accountId,credentialRevision),{request:{accountId}}),
+  rdsAccounts,close:(id,meta)=>traced("remote.close",id,()=>close(id),{provenance:meta?.provenance,cleanup:meta?.cleanup}),scopedAssembly,
+  restart:id=>traced("remote.restart",id,()=>restart(id)),
+  setLocalPower:(id,poweredOn)=>traced("remote.local.power",id,()=>setLocalPower(id,poweredOn),{request:{poweredOn}}),
+  userIntervention:(id,type,targetId,params)=>traced("remote.user.intervention",id,()=>userIntervention(id,type,targetId,params),{provenance:"simulated",request:{type,targetId}}),
   destroy(){if(disposed)return;disposed=true;unsub();attempts.clear();accesses.clear();grants.clear();listeners.clear();}});
 }

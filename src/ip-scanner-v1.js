@@ -21,7 +21,34 @@ export function scanInterfaces(assembly,assetId){
  return mapping.filter(m=>m.assetId===assetId&&!m.configurationDeferred&&(!m.administrativeStatus||m.administrativeStatus==="En service")&&["ethernet-rj45","ethernet-fibre","wifi"].includes(m.medium)).map(m=>({portId:m.portId,...state.objectsById[m.objectId]?.config?.ipv4})).filter(m=>ipv4Number(m.address)!==null&&Number.isInteger(m.prefix)&&m.prefix>=0&&m.prefix<=32);
 }
 // Préparation pure : aucune observation ICMP ni mutation du cache avant step().
-export function createIpScan({assembly,assetId,portId,range,commandId}){
+export function createIpScan(options){
+ const {assembly,assetId,portId,range}=options;
+ if(!assembly.beginTrace)return createIpScanNative(options);
+ const op=assembly.beginTrace({source:"scanner.ip",action:"scanner.ip.scan",targetId:assetId,request:{portId,range},guardActor:true});
+ if(!op)return {success:false,code:"trace_context_obsolete",message:"Contexte de travail indisponible."};
+ let scan;
+ try{scan=createIpScanNative(options);}catch(error){op.finish({success:false,code:"exception"},{status:"echouee"});throw error;}
+ if(!scan.success){op.finish(scan,{status:scan.code==="source_unavailable"?"impossible":"refusee"});return scan;}
+ let finished=false,processed=0,refused=0;
+ const finish=(status,code)=>{
+  if(finished)return;finished=true;
+  op.finish({success:status==="reussie",code,processed,refused,total:scan.total,rangeCount:scan.range.count,rows:scan.rows,revision:scan.revision},{status});
+ };
+ return {...scan,get revision(){return scan.revision;},
+  cancel(){scan.cancel();finish("annulee","scan_cancelled");},
+  step(){
+   if(!op.valid()){scan.cancel();finish("annulee","trace_context_obsolete");return {done:true,stale:true};}
+   let result;
+   try{result=op.within(()=>scan.step());}catch(error){finish("echouee","exception");throw error;}
+   if(result.processed!==undefined)processed=result.processed;
+   if(result.learning&&result.learning.status!=="applied")refused++;
+   if(result.stale||result.cancelled)finish("annulee",result.stale?"scan_stale":"scan_cancelled");
+   else if(result.done)finish("reussie","scan_completed");
+   return result;
+  }
+ };
+}
+function createIpScanNative({assembly,assetId,portId,range,commandId}){
  const parsed=parseScanRange(range),source=scanInterfaces(assembly,assetId).find(p=>p.portId===portId);
  if(!parsed)return {success:false,code:"invalid_range",message:"Plage IPv4 invalide."};
  if(!source)return {success:false,code:"source_unavailable",message:"Interface IPv4 non configurée."};

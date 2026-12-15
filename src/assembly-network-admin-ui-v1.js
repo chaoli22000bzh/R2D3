@@ -1,6 +1,7 @@
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
+import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
 import {createAssemblyAdminRegistry} from "./assembly-network-admin-v1.js?v=1.4.0";
 import {mountBoxAdmin} from "./box-admin-ui-v1.js";
@@ -53,7 +54,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    const refreshKeys=()=>{
     const old=usbSelector.value,keys=assembly.query({type:"storage.usb.list"}).spaces??[];
     usbSelector.replaceChildren(new Option("Choisir un support",""),...keys.map(k=>new Option(k.name,k.id)));
-    usbSelector.value=keys.some(k=>k.id===old)?old:keys.length===1?keys[0].id:"";
+    usbSelector.value=keys.some(k=>k.id===old)?old:(keys.find(k=>k.mount?.assetId===a.id)?.id??(keys.length===1?keys[0].id:""));
    };
    refreshKeys();
    const storage={listReaders:id=>assembly.query({type:"storage.readers",targetId:id}).readers??[],listFiles:({assetId,letter})=>assembly.query({type:"storage.files",targetId:assetId,letter})};
@@ -82,7 +83,12 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    const cloudClient=query("cloud.status").status==="ok"?{authenticate:credentials=>send("cloud.authenticate",credentials),disconnect:()=>send("cloud.disconnect"),listFolders:()=>query("cloud.folders"),getIdentity:()=>query("cloud.status").identity}:undefined;
    mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
-   return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
+   const usbRoot=document.createElement("section");let usbControls=null;
+   if(assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve)&&a.ports.some(p=>p.type==="usb-a")){
+    controls.append(usbRoot);
+    usbControls=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:a.id,controlsOnly:true,onMounted:spaceId=>{refreshKeys();usbSelector.value=spaceId;mountedPrint.refresh();},onRemoved:()=>{refreshKeys();mountedPrint.refresh();}});
+   }
+   return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
   }
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
   return {refresh(){refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
@@ -125,6 +131,8 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
  }
  picker.onchange=()=>{open();refreshClients();};
  const unsub=assembly.subscribe(event=>{
+  // Une reconstruction RAID ne modifie aucun contrôle réseau ou de numérisation.
+  if(event.type==="storage.raid.rebuild.tick")return;
   if(opening){pendingRefresh=true;return;}
   refresh();
   const current=registry.getAsset(selected);

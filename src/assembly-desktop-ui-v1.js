@@ -7,6 +7,7 @@ import {mountAssemblyWindowsNetwork} from "./assembly-windows-network-v1.js?v=1.
 import {mountIdentityExplorer} from "./assembly-identity-explorer-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
+import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
 export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false,fixedSessionId=null,environment=null}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
@@ -26,9 +27,16 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const explorerRoot=doc.createElement("div");explorerRoot.className="r2-usb-reader";readers.dataset.usbReaders="";files.dataset.usbFiles="";explorerRoot.append(readers,files);host.append(explorerRoot);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
    const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
-   const unsub=assembly.subscribe(refresh);refresh();
+   const usbRoot=doc.createElement("div");
+   const hasUsb=asset()?.ports.some(p=>p.type==="usb-a")&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve);
+   let usbView=null;
+   if(hasUsb&&(!identityEnabled||session)){
+    host.insertBefore(usbRoot,explorerRoot);
+    usbView=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:assetId,controlsOnly:true,onMounted:spaceId=>{explorer.openUsb(spaceId);refresh();},onRemoved:refresh});
+   }
+   const unsub=assembly.subscribe(event=>{if(event?.type!=="storage.raid.rebuild.tick")refresh();});refresh();
    const identityView=identityEnabled?mountIdentityExplorer({root:identityRoot,assembly,assetId,session,commandId}):null;
-   return {destroy(){unsub();identityView?.destroy();host.replaceChildren();}};
+   return {destroy(){unsub();usbView?.destroy();identityView?.destroy();host.replaceChildren();}};
   }
   const app=appMap.get(id);
   if(app)return app.mount({root:host,assembly,assetId,session,commandId});
