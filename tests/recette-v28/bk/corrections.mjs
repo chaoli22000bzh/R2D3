@@ -183,13 +183,14 @@ const cases=[
  ["BK-R10-USERS-PORTS",async u=>{
   await u.start();const pc="BK-PC-Saint-Gregoire";await u.open(pc);
   await u.page.getByText(/Utilisateurs du parc : Eva Le Goff/).waitFor();
-  const checkbox=field(u.page,/Eva.*Le Goff/);await visibleOne(checkbox);assert.ok(await checkbox.isChecked());
+  // Le sélecteur de rôle du banc contient aussi ce nom dans ses options.
+  const checkbox=u.page.getByRole("checkbox",{name:/Eva.*Le Goff/});await visibleOne(checkbox);assert.ok(await checkbox.isChecked());
   await checkbox.uncheck();await button(u.page.locator(".parc-actions:visible"),"Enregistrer").click();
   let raw=await u.snapshot("R10-user-removed");assert.ok(!raw.users.users.find(x=>x.id==="user-2").assetIds.includes(asset(raw,pc).id));
   // Compte local Identity Access : indépendant de l'association au parc.
   assert.ok(raw.assembly.modules.identity.accounts.some(x=>x.ownerId===asset(raw,pc).id&&x.login==="Administrateur"));
   for(const s of sites){
-   for(const n of [name("SW",s),name("RTR",s),name("LIVEBOX",s)]){await u.open(n);assert.equal(await field(u.page,/Eva.*Le Goff/).count(),0,"Affectation utilisateur proposée sur "+n);}
+   for(const n of [name("SW",s),name("RTR",s),name("LIVEBOX",s)]){await u.open(n);assert.equal(await field(u.page,/Eva.*Le Goff/).and(u.page.locator(":not(#demo-role)")).count(),0,"Affectation utilisateur proposée sur "+n);}
    await u.open(name("LIVEBOX",s));const table=u.page.locator(".parc-ports");for(const internal of ["LAN5","LAN6","RTLAN1","APETH1"])assert.equal(await button(table,internal).count(),0);
    await u.nav("Câblage");await u.expand("Gestion des cordons et raccordements détaillés");const box=u.page.locator("#cabling-visual .cv-device").filter({has:u.page.getByText(name("LIVEBOX",s),{exact:true})});
    for(const internal of ["LAN5","LAN6","RTLAN1","APETH1"])assert.equal(await button(box,internal).count(),0);
