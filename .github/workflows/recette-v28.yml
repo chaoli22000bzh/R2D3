@@ -528,7 +528,14 @@ jobs:
                 assert.deepEqual(state.users.users,[],"Utilisateurs préchargés");
                 assert.deepEqual(state.users.services,[],"Services Users préchargés");
                 assert.deepEqual(state.d3.tickets,[],"Tickets préchargés");
-                assert.deepEqual(state.autonomous.definition.storage.spaces,[],"Support USB préchargé");
+                const usb=state.assembly.modules.storage;
+                assert.equal(usb.spaces.length,1,"ST-A01 : une réserve unique");
+                assert.equal(usb.spaces[0].type,"usb");
+                assert.ok(usb.usbReserveId);
+                assert.equal(usb.spaces[0].id,usb.usbReserveId);
+                assert.deepEqual(usb.spaces[0].files,[]);
+                assert.deepEqual(usb.mounts,[]);
+                assert.deepEqual(state.autonomous.definition.storage.spaces,usb.spaces);
                 assert.equal(await page.getByRole("button",{name:"Parc Burger King",exact:true}).count(),0);
                 assert.equal(await page.getByRole("button",{name:"Parc de référence",exact:true}).count(),0);
               }

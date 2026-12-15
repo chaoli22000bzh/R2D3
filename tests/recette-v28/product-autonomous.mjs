@@ -113,7 +113,14 @@ async function v08(u){
  return {accountId:target.id,sessionId:sid};
 }
 async function v09(u){
- await u.start();const empty=await u.save();assert.deepEqual(reg(empty).assets,[]);assert.deepEqual(empty.autonomous.definition.storage.spaces,[]);assert.deepEqual(empty.users.users,[]);assert.deepEqual(empty.d3.tickets,[]);await u.make("MEME-NOM");await u.ip("MEME-NOM","192.168.11.21");await u.newUser("Alice","ParcA",0);await u.ticket("Ticket A",false);const a=await u.save();
+ await u.start();const empty=await u.save();assert.deepEqual(reg(empty).assets,[]);const usb=empty.assembly.modules.storage;
+ assert.equal(usb.spaces.length,1,"ST-A01 : une réserve unique");
+ assert.equal(usb.spaces[0].type,"usb");
+ assert.ok(usb.usbReserveId);
+ assert.equal(usb.spaces[0].id,usb.usbReserveId);
+ assert.deepEqual(usb.spaces[0].files,[]);
+ assert.deepEqual(usb.mounts,[]);
+ assert.deepEqual(empty.autonomous.definition.storage.spaces,usb.spaces);assert.deepEqual(empty.users.users,[]);assert.deepEqual(empty.d3.tickets,[]);await u.make("MEME-NOM");await u.ip("MEME-NOM","192.168.11.21");await u.newUser("Alice","ParcA",0);await u.ticket("Ticket A",false);const a=await u.save();
  await u.fresh();assert.deepEqual(reg(state(await u.save())).assets,[]);
  await u.make("MEME-NOM");await u.ip("MEME-NOM","192.168.22.21");await u.make("EXCLUSIF-B");await u.newUser("Bob","ParcB",0);await u.ticket("Ticket B",false);const b=await u.save();
  const sa=state(a),sb=state(b);assert.notEqual(sa.assembly.scenarioId,sb.assembly.scenarioId,"Identités indépendantes des parcs");assert.notEqual(sa.scope.tpId,sb.scope.tpId);
