@@ -1,6 +1,6 @@
 import {mountWifiAdmin} from "../src/wifi-admin-ui-v1.js";
-import {createPingAnimator} from "https://chaoli22000bzh.github.io/C2-Lab/shared-ui/v1/ping-animation.js";
-import "https://chaoli22000bzh.github.io/C2-Lab/shared-ui/v1/button-feedback.js";
+import {createPingAnimator} from "../src/ping-animation-v29.js";
+import "../src/shared-ui/v1/button-feedback.js";
 import {createAssetRegistry} from "../src/asset-profiles.js";
 import {createWifiAccessPoint,configureWifiAp,getWifiConfig} from "../src/wifi-ap-v1.js";
 import {addSwitchVlan,setSwitchTrunkPort} from "../src/vlan-v1.js";

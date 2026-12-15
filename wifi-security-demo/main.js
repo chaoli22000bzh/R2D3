@@ -5,7 +5,7 @@ import {addSwitchVlan,setSwitchTrunkPort} from "../src/vlan-v1.js";
 import {setSwitchVlanInterface} from "../src/inter-vlan-routing-v1.js";
 import {configureSwitchDhcp} from "../src/switch-dhcp-service-v1.js";
 import {mountWifiAdmin} from "../src/wifi-admin-ui-v1.js";
-import "https://chaoli22000bzh.github.io/C2-Lab/shared-ui/v1/button-feedback.js";
+import "../src/shared-ui/v1/button-feedback.js";
 const $=id=>document.getElementById(id);
 const good=r=>{if(!r?.success)throw Error(r?.message||r?.reason||r?.code||"Opération refusée");return r;};
 let registry,ap,sw,client,wifiUi;
