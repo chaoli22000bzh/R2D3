@@ -71,7 +71,7 @@ for(const [name,s] of Object.entries(json('ressources/dns/exercices/zone-r2d3/sc
 
 test("G6 : version exacte, exports publics réels",async()=>{
  assert.equal(manifest.version,"30.0.0");
- assert.equal(manifest.sourceSha,"a45b52e21693a841340e03c064fb489c01cde85f");
+ assert.equal(manifest.sourceSha,"686addde327f92bbcd7418b1ae0fe940b7c3b04d");
  for(const [path,names] of Object.entries(manifest.api)){
   const ns=await load(path);
   for(const name of names)assert.ok(Object.hasOwn(ns,name),path+" : "+name);
