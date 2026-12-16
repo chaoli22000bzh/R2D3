@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {createHash} from "node:crypto";
+import {syncIdentity, testNegativeControls} from "../scripts/sync-identity-v1.mjs";
 // Les octets de distribution sont contrôlés, pas uniquement leur sémantique.
 const mode=process.argv[2],root=process.argv[3];
+if(mode==="native"){
+ assert.equal(process.argv.length,3,"Usage : node tests/convergence-a34.mjs native");
+ syncIdentity({check:true});
+ testNegativeControls();
+ console.log("PASS convergence A3.4 (native locale)");
+ process.exit(0);
+}
 assert.ok(["native","lab"].includes(mode)&&root,"Usage : node tests/convergence-a34.mjs native|lab chemin-source");
 const vendors=[
  ["identity-access-core.js","src/identity-access-core.js","ad55d72e02b2ec3258e55543314fc77a853c9dc1"],

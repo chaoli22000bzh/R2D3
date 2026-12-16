@@ -5,6 +5,8 @@ on:
     paths:
       - 'src/**'
       - 'vendor/identity-access-v1/**'
+      - 'identity-access-v1/**'
+      - 'scripts/sync-identity-v1.mjs'
       - 'tests/convergence-a34.mjs'
       - 'assembly-park-demo/**'
       - 'scenarios/**'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'src/**'
       - 'vendor/identity-access-v1/**'
+      - 'identity-access-v1/**'
+      - 'scripts/sync-identity-v1.mjs'
       - 'tests/convergence-a34.mjs'
       - 'assembly-park-demo/**'
       - 'scenarios/**'
@@ -28,20 +32,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: R2D3
-      - uses: actions/checkout@v4
-        with:
-          repository: chaoli22000bzh/C2-Lab
-          ref: e5609d38cf4ad14ae3b7b92ceaaea8af3096c115
-          path: identity-source
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Vérifier la distribution native épinglée
-        working-directory: R2D3
-        run: node tests/convergence-a34.mjs native ../identity-source
-      - name: Run real integration against pinned Identity Access Core
-        working-directory: R2D3
-        env:
-          IDENTITY_ACCESS_SOURCE_ROOT: ../identity-source/identity-access-v1
+      - name: Vérifier la provenance, la distribution et les témoins négatifs
+        run: node tests/convergence-a34.mjs native
+      - name: Tests canoniques Identity
+        run: npm --prefix identity-access-v1 test
+      - name: Vérifier la génération déterministe de la démo
+        run: |
+          npm --prefix identity-access-v1 run build:demo
+          git diff --exit-code -- identity-access-v1/demo/cybernet-scenario.js
+          node scripts/sync-identity-v1.mjs --check
+      - name: Intégrations réelles inverses
+        run: node --test identity-access-v1/tests/integration-real.mjs identity-access-v1/tests/r2d3-real-integration.test.mjs
+      - name: Intégration réelle R2D3
         run: node --test tests-integration/identity-access.test.mjs

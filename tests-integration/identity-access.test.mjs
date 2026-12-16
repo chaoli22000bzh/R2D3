@@ -3,13 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {fileURLToPath,pathToFileURL} from "node:url";
 import {createAssetRegistry,restoreAssetRegistry,installColorMfcProfile} from "../src/asset-profiles.js";
 import {createEngine,restoreEngine} from "../src/r2d3-core.js";
 import {createR2D3IdentityIntegration} from "../src/identity-access-host.js";
 import {createScanProgress} from "../src/scan-progress-ui-v1.js";
-// Dépendance GitHub distincte et figée, jamais une copie du moteur d'identités.
-const identityRoot=resolve(process.env.IDENTITY_ACCESS_SOURCE_ROOT||"../identity-source/identity-access-v1");
+// Source canonique locale, indépendante du répertoire de lancement.
+const identityRoot=fileURLToPath(new URL("../identity-access-v1/",import.meta.url));
 const identityModule=await import(pathToFileURL(resolve(identityRoot,"src/identity-access-core.js")).href);
 const identityTemplate=JSON.parse(readFileSync(resolve(identityRoot,"scenarios/cybernet.json"),"utf8"));
 const networkTemplate=JSON.parse(readFileSync(new URL("../scenarios/atelier-2pc-imprimante-exp.json",import.meta.url),"utf8"));

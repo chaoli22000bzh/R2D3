@@ -1,0 +1,175 @@
+{
+  "schema": "r2d3-identity-provenance-v1",
+  "origin": {
+    "repository": "chaoli22000bzh/C2-Lab",
+    "ref": "e5609d38cf4ad14ae3b7b92ceaaea8af3096c115",
+    "path": "identity-access-v1"
+  },
+  "baseR2D3": "527e934142b379ccbf8578fdf258b527676b2cf3",
+  "license": {
+    "spdx": "MIT",
+    "path": "LICENSE",
+    "gitBlob": "0727e438a7180a9ad99a9334cd7f8acc44f3ae08"
+  },
+  "files": [
+    {
+      "path": "LICENSE",
+      "originBlob": "0727e438a7180a9ad99a9334cd7f8acc44f3ae08",
+      "localBlob": "0727e438a7180a9ad99a9334cd7f8acc44f3ae08"
+    },
+    {
+      "path": "README.md",
+      "originBlob": "e599faef57375395926e18a79581e9391a3fafe7",
+      "localBlob": "e599faef57375395926e18a79581e9391a3fafe7"
+    },
+    {
+      "path": "adapters/r2d3-adapter.js",
+      "originBlob": "ff8caf65c1fc53d5a0ecf4f83bcb1d8202c52693",
+      "localBlob": "ff8caf65c1fc53d5a0ecf4f83bcb1d8202c52693"
+    },
+    {
+      "path": "demo/app.js",
+      "originBlob": "c9c823c93035ba92390ef230fb447d607ed9b079",
+      "localBlob": "c9c823c93035ba92390ef230fb447d607ed9b079"
+    },
+    {
+      "path": "demo/cybernet-node.mjs",
+      "originBlob": "edd9f02d2c1a9c57448d99bb36a43eb3aec962d7",
+      "localBlob": "edd9f02d2c1a9c57448d99bb36a43eb3aec962d7"
+    },
+    {
+      "path": "demo/cybernet-scenario.js",
+      "originBlob": "868def30b0b6b12019a28dc582bfffffbe6b4c8b",
+      "localBlob": "868def30b0b6b12019a28dc582bfffffbe6b4c8b"
+    },
+    {
+      "path": "demo/index.html",
+      "originBlob": "68022d3bdf7925721c58a33522a328cbaaa11079",
+      "localBlob": "68022d3bdf7925721c58a33522a328cbaaa11079"
+    },
+    {
+      "path": "demo/login-v1.html",
+      "originBlob": "42123fc27ce3d66029050c0f3db8223e74de793c",
+      "localBlob": "42123fc27ce3d66029050c0f3db8223e74de793c"
+    },
+    {
+      "path": "demo/login-v1.js",
+      "originBlob": "c9ba91e173c27f2a0435a2dc462a8e74f0884c2a",
+      "localBlob": "c9ba91e173c27f2a0435a2dc462a8e74f0884c2a"
+    },
+    {
+      "path": "demo/style.css",
+      "originBlob": "c680cb0fadbcd8b1c1294a6cb99982184b62e1e8",
+      "localBlob": "c680cb0fadbcd8b1c1294a6cb99982184b62e1e8"
+    },
+    {
+      "path": "docs/API.md",
+      "originBlob": "4c9ba9151789ed214e91ef80e1c2a4468db49ca7",
+      "localBlob": "4c9ba9151789ed214e91ef80e1c2a4468db49ca7"
+    },
+    {
+      "path": "docs/HOST-CONTRACT.md",
+      "originBlob": "b1a8d9252e74b304536c5a970c3815e0a9aa749a",
+      "localBlob": "b1a8d9252e74b304536c5a970c3815e0a9aa749a"
+    },
+    {
+      "path": "docs/RECETTE-R1.md",
+      "originBlob": "1d845543f86dfda1e1ce41ba3df9de7bbc570478",
+      "localBlob": "1d845543f86dfda1e1ce41ba3df9de7bbc570478"
+    },
+    {
+      "path": "docs/RECETTE.md",
+      "originBlob": "922993c5ed6eb56da221658e85f43cca779b4941",
+      "localBlob": "922993c5ed6eb56da221658e85f43cca779b4941"
+    },
+    {
+      "path": "docs/TRANSMISSION-R2D3.md",
+      "originBlob": "e4d89edfddd68ca09e56f8f6c9e73772dd76d88c",
+      "localBlob": "e4d89edfddd68ca09e56f8f6c9e73772dd76d88c"
+    },
+    {
+      "path": "package.json",
+      "originBlob": "929d179844ac52264b01e1cd5ea0e45038b33a47",
+      "localBlob": "929d179844ac52264b01e1cd5ea0e45038b33a47"
+    },
+    {
+      "path": "scenarios/cybernet.json",
+      "originBlob": "e6984be988f6c1af24e64b2621112ed26745f197",
+      "localBlob": "e6984be988f6c1af24e64b2621112ed26745f197"
+    },
+    {
+      "path": "scripts/build-demo.mjs",
+      "originBlob": "c59f929f9007d9b436a5cd0f4b3f7c41462b6907",
+      "localBlob": "c59f929f9007d9b436a5cd0f4b3f7c41462b6907"
+    },
+    {
+      "path": "src/identity-access-core.js",
+      "originBlob": "ad55d72e02b2ec3258e55543314fc77a853c9dc1",
+      "localBlob": "ad55d72e02b2ec3258e55543314fc77a853c9dc1"
+    },
+    {
+      "path": "src/identity-login-ui-v1.css",
+      "originBlob": "3fd5279d27b46dbf332243557f2f2c18fe4d91d3",
+      "localBlob": "3fd5279d27b46dbf332243557f2f2c18fe4d91d3"
+    },
+    {
+      "path": "src/identity-login-ui-v1.js",
+      "originBlob": "ff6af844d530715782684306450b6515eac5b056",
+      "localBlob": "ff6af844d530715782684306450b6515eac5b056"
+    },
+    {
+      "path": "tests/adapter.test.mjs",
+      "originBlob": "4e77f5416e1f8f717b195305b6c7f75ea3191670",
+      "localBlob": "4e77f5416e1f8f717b195305b6c7f75ea3191670"
+    },
+    {
+      "path": "tests/core.test.mjs",
+      "originBlob": "1afdb1979fe1b85e63f53355d86d932f884cffe4",
+      "localBlob": "1afdb1979fe1b85e63f53355d86d932f884cffe4"
+    },
+    {
+      "path": "tests/fixture.mjs",
+      "originBlob": "435849608c8417b52be62708a14e114f90a84cbc",
+      "localBlob": "435849608c8417b52be62708a14e114f90a84cbc"
+    },
+    {
+      "path": "tests/integration-real.mjs",
+      "originBlob": "23ee8fb1220bc40d7939c3a45ba72b449184413e",
+      "localBlob": "333dd74c06859a24046299639708e53bb1925efd",
+      "adaptation": "Résolution des chemins vers la racine R2D3 locale ; assertions inchangées."
+    },
+    {
+      "path": "tests/login-ui.test.mjs",
+      "originBlob": "045e579116ddbb3676c39588844558a5f622423a",
+      "localBlob": "045e579116ddbb3676c39588844558a5f622423a"
+    },
+    {
+      "path": "tests/r2d3-real-integration.test.mjs",
+      "originBlob": "fdf5114c29a238e971fececab16c28687f16c22b",
+      "localBlob": "5272c2bc03bf64b02423c7805d2a8ba852639deb",
+      "adaptation": "Résolution des chemins vers la racine R2D3 locale ; assertions inchangées."
+    }
+  ],
+  "distribution": [
+    {
+      "source": "src/identity-access-core.js",
+      "target": "identity-access-core.js",
+      "gitBlob": "ad55d72e02b2ec3258e55543314fc77a853c9dc1"
+    },
+    {
+      "source": "scenarios/cybernet.json",
+      "target": "cybernet.json",
+      "gitBlob": "e6984be988f6c1af24e64b2621112ed26745f197"
+    },
+    {
+      "source": "src/identity-login-ui-v1.js",
+      "target": "identity-login-ui-v1.js",
+      "gitBlob": "ff6af844d530715782684306450b6515eac5b056"
+    },
+    {
+      "source": "src/identity-login-ui-v1.css",
+      "target": "identity-login-ui-v1.css",
+      "gitBlob": "3fd5279d27b46dbf332243557f2f2c18fe4d91d3"
+    }
+  ]
+}

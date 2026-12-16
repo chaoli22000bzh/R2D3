@@ -1,0 +1,22 @@
+{
+  "name": "identity-access-core",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "Moteur pédagogique autonome d'identités, AD simulé, AGDLP, NTFS et SMB",
+  "exports": {
+    ".": "./src/identity-access-core.js",
+    "./r2d3-adapter": "./adapters/r2d3-adapter.js",
+    "./login-ui": "./src/identity-login-ui-v1.js"
+  },
+  "scripts": {
+    "test": "node --test tests/core.test.mjs tests/adapter.test.mjs tests/login-ui.test.mjs",
+    "demo": "node demo/cybernet-node.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "test:r2d3": "node --test tests/r2d3-real-integration.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
