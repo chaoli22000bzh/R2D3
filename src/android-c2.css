@@ -27,7 +27,7 @@
 .c2android-phone.landscape .c2android-photos.landscape .photo{width:72%!important;height:76%!important}
 
 /* Photo portrait de Sophie — même visuel que la pièce jointe Mission 1 */
-.c2android-photos .photo{background:#111 url("../../tps/D3-01/images/sophie-tour-eiffel.svg") center/contain no-repeat!important}
+.c2android-photos .photo{background:#111 url("./assets/sophie-tour-eiffel.svg") center/contain no-repeat!important}
 .c2android-photos .photo>.sky,.c2android-photos .photo>.mountain,.c2android-photos .photo>.lake{display:none!important}
 .c2android-photos.portrait .photo{aspect-ratio:3/5!important;height:min(72%,430px)!important;width:auto!important}
 .c2android-phone.landscape .c2android-photos.portrait .photo{width:114px!important;height:190px!important;background-size:contain!important}
