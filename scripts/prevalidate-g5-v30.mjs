@@ -10,7 +10,7 @@ import {fileURLToPath} from "node:url";
 
 const root=realpathSync(fileURLToPath(new URL("../",import.meta.url)));
 const spec=JSON.parse(readFileSync(join(root,"tests/recette-v30/matrice-g5-paires.json"),"utf8"));
-const reportDir=mkdtempSync(join(tmpdir(),"r2d3-g5-"));
+const reportDir=process.env.G7_STEP_REPORT_DIR||mkdtempSync(join(tmpdir(),"r2d3-g5-"));
 const git=(...args)=>{
  const r=spawnSync("git",args,{cwd:root,encoding:"utf8",maxBuffer:64*1024*1024});
  if(r.error)throw r.error;
@@ -131,6 +131,11 @@ try{
  assert.equal(git("cat-file","-t",spec.sourceSha),"commit","Full source history required");
  const playwright=JSON.parse(readFileSync(join(root,"node_modules/playwright/package.json"),"utf8"));
  assert.equal(playwright.version,"1.58.2","Playwright 1.58.2 required");
+ const mode=process.argv[2]??"all";
+ assert.ok(process.argv.length<=3&&["all","--g7-audit","--g7-pairs"].includes(mode),"Unknown G5 mode");
+ if(mode==="--g7-pairs"){checkPairs();}
+ else if(mode==="--g7-audit"){audit();}
+ else {
  audit();
  // M01: same canonical commands as the dedicated workflow.
  await run(["tests/convergence-a34.mjs","native"]);
@@ -163,5 +168,6 @@ try{
  await run([v30+"browser-portals-distribution-v30.mjs"]);
  clean();
  console.log("PASS G5: all targeted autonomous commands passed; coordinator decision remains required. Reports:",reportDir);
+ }
 }catch(error){console.error(error);process.exitCode=1;}
 finally{await close(b);await close(a);}
