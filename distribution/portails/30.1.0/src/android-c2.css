@@ -1,0 +1,62 @@
+/* Source historique C2 assets/android-c2/android-c2.css @ f5a1135348bb095156d8302eaf0328dd9555f8da */
+/* Android C² — moteur commun */
+.c2android-wrap{display:grid;justify-items:center;gap:12px;padding:12px}.c2android-phone{background:#151719;border:7px solid #151719;border-radius:34px;box-shadow:0 12px 35px #0005;transition:.25s;width:330px;height:650px}.c2android-phone.landscape{width:650px;height:330px}.c2android-screen{height:100%;border-radius:26px;overflow:hidden;background:#eef2f5;position:relative;display:grid;grid-template-rows:30px 1fr 34px;color:#182027}.c2android-status{display:flex;justify-content:space-between;padding:7px 15px;font:12px Arial;background:#f7f9fa}.c2android-shade{position:absolute;top:29px;left:50%;z-index:4;transform:translateX(-50%);border:0;background:#fff9;border-radius:0 0 10px 10px;padding:1px 20px}.c2android-view{overflow:hidden}.c2android-screen nav{display:flex;justify-content:center;gap:50px;align-items:center;background:#f7f9fa}.c2android-screen nav button{border:0;background:transparent;font-size:22px}.c2android-home{height:100%;padding:42px 22px;background:linear-gradient(145deg,#d9eef4,#f4e8df)}.c2android-home .clock{font-size:42px}.c2android-home .clock small{display:block;font-size:13px}.c2android-home .apps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:90px}.c2android-home .apps button{border:0;background:transparent;font-size:11px}.c2android-home .apps span{display:block;font-size:32px;margin-bottom:5px}.c2android-quick{height:100%;background:#e7edf1;padding:28px 16px}.c2android-quick h3{margin:0 0 18px}.c2android-quick .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.c2android-quick button{border:0;border-radius:20px;padding:13px;background:#cbd4da;text-align:left}.c2android-quick button.on{background:#9fc8e5}.c2android-photos{height:100%;background:#111;color:white;padding:14px;box-sizing:border-box}.c2android-photos header{font-weight:700;margin-bottom:12px}.c2android-photos .photo{margin:auto;background:#86bdd7;height:72%;max-width:92%;position:relative;overflow:hidden}.c2android-photos.portrait .photo{width:76%;}.c2android-photos.landscape .photo{width:92%;height:76%}.c2android-photos .sky{height:50%;background:linear-gradient(#7ec7ef,#d8eff9)}.c2android-photos .mountain{height:25%;background:#56725a;color:#344c3a;font-size:40px;text-align:center}.c2android-photos .lake{height:25%;background:#4c9bb6;text-align:center;padding-top:18px}.c2android-photos>small{display:block;text-align:center;margin-top:7px}.c2android-rotate{border:1px solid #7d909c;background:white;border-radius:8px;padding:9px 14px;font-weight:700}
+
+/* DiagTree / D3-01 — bureau Android lisible dans les deux orientations */
+.c2android-home .apps button{display:flex;flex-direction:column;align-items:center;gap:5px}
+.c2android-appicon{display:block!important;width:38px;height:38px;margin:0 0 2px!important;flex:0 0 38px}
+.c2android-appicon.chrome{border-radius:50%;background:radial-gradient(circle,#fff 0 15%,#4285f4 16% 30%,transparent 31%),conic-gradient(#db4437 0 33%,#f4b400 0 66%,#0f9d58 0);box-shadow:0 0 0 1px #0002}
+.c2android-appicon.photos{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23ea4335' d='M50 50V10c0-5 4-9 9-9 22 0 40 18 40 40 0 5-4 9-9 9H50z'/%3E%3Cpath fill='%234285f4' d='M50 50h40c5 0 9 4 9 9 0 22-18 40-40 40-5 0-9-4-9-9V50z'/%3E%3Cpath fill='%2334a853' d='M50 50v40c0 5-4 9-9 9C19 99 1 81 1 59c0-5 4-9 9-9h40z'/%3E%3Cpath fill='%23fbbc04' d='M50 50H10c-5 0-9-4-9-9C1 19 19 1 41 1c5 0 9 4 9 9v40z'/%3E%3C/svg%3E")}
+.c2android-appicon.gmail{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 76'%3E%3Cpath fill='%23fff' d='M7 7h86v62H7z'/%3E%3Cpath fill='%23ea4335' d='M7 8c0-5 6-8 10-5l33 25L83 3c4-3 10 0 10 5v9L50 50 7 17z'/%3E%3Cpath fill='%234285f4' d='M7 17l14 11v41H7z'/%3E%3Cpath fill='%2334a853' d='M93 17L79 28v41h14z'/%3E%3Cpath fill='%23fbbc04' d='M7 69h14V28L7 17z'/%3E%3Cpath fill='%23c5221f' d='M93 69H79V28l14-11z'/%3E%3C/svg%3E")}
+.c2android-appicon.settings{display:grid!important;place-items:center;border-radius:10px;background:#eef1f3;color:#66727b;font-size:29px;line-height:1}
+.c2android-phone.landscape .c2android-home{padding:24px 34px}
+.c2android-phone.landscape .c2android-home .clock{font-size:31px}
+.c2android-phone.landscape .c2android-home .apps{margin-top:30px;grid-template-columns:repeat(4,92px);justify-content:center;gap:20px}
+
+/* V4.6.201 — paysage : bureau non tronqué et panne de rotation visible */
+.c2android-phone.landscape .c2android-home{padding:14px 28px!important;box-sizing:border-box}
+.c2android-phone.landscape .c2android-home .clock{font-size:28px!important}
+.c2android-phone.landscape .c2android-home .clock small{font-size:11px!important}
+.c2android-phone.landscape .c2android-home .apps{margin-top:18px!important;grid-template-columns:repeat(4,86px)!important;justify-content:center!important;gap:16px!important}
+.c2android-phone.landscape .c2android-home .apps button{font-size:10px!important}
+.c2android-phone.landscape .c2android-appicon{width:34px!important;height:34px!important;flex-basis:34px!important}
+.c2android-phone.landscape .c2android-photos.portrait{display:grid;grid-template-rows:auto 1fr auto;justify-items:center;padding:10px 14px!important}
+.c2android-phone.landscape .c2android-photos.portrait header{justify-self:start;width:100%;margin-bottom:4px!important}
+.c2android-phone.landscape .c2android-photos.portrait .photo{width:150px!important;height:190px!important;max-width:none!important;margin:0 auto!important}
+.c2android-phone.landscape .c2android-photos.portrait>small{margin-top:3px!important}
+.c2android-phone.landscape .c2android-photos.landscape .photo{width:72%!important;height:76%!important}
+
+/* Photo portrait de Sophie — même visuel que la pièce jointe Mission 1 */
+.c2android-photos .photo{background:#111 url("./assets/sophie-tour-eiffel.svg") center/contain no-repeat!important}
+.c2android-photos .photo>.sky,.c2android-photos .photo>.mountain,.c2android-photos .photo>.lake{display:none!important}
+.c2android-photos.portrait .photo{aspect-ratio:3/5!important;height:min(72%,430px)!important;width:auto!important}
+.c2android-phone.landscape .c2android-photos.portrait .photo{width:114px!important;height:190px!important;background-size:contain!important}
+.c2android-phone.landscape .c2android-photos.landscape .photo{width:114px!important;height:190px!important;background-size:contain!important}
+
+.c2android-phone.landscape.display-portrait{position:relative!important;overflow:hidden!important}
+.c2android-phone.landscape.display-portrait .c2android-screen{position:absolute!important;width:316px!important;height:636px!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%) rotate(-90deg)!important;transform-origin:center center!important;border-radius:26px!important}
+.c2android-phone.landscape.display-portrait .c2android-home{padding:42px 22px!important}
+.c2android-phone.landscape.display-portrait .c2android-home .clock{font-size:42px!important}
+.c2android-phone.landscape.display-portrait .c2android-home .clock small{font-size:13px!important}
+.c2android-phone.landscape.display-portrait .c2android-home .apps{grid-template-columns:repeat(4,1fr)!important;gap:18px!important;margin-top:90px!important}
+.c2android-phone.landscape.display-portrait .c2android-home .apps button{font-size:11px!important}
+.c2android-phone.landscape.display-portrait .c2android-appicon{width:38px!important;height:38px!important;flex-basis:38px!important}
+.c2android-phone.landscape.display-portrait .c2android-photos.portrait{display:block!important;padding:14px!important}
+.c2android-phone.landscape.display-portrait .c2android-photos.portrait header{margin-bottom:12px!important}
+.c2android-phone.landscape.display-portrait .c2android-photos.portrait .photo{height:min(72%,430px)!important;width:auto!important;margin:auto!important}
+.c2android-phone.landscape.display-portrait .c2android-photos.portrait>small{margin-top:7px!important}
+
+/* Raccordement R2D3 : surface hôte responsive et contrastes hérités. */
+.c2android-host .c2android-wrap{max-width:100%;padding:8px;box-sizing:border-box}
+.c2android-host .c2android-phone{max-width:100%;box-sizing:border-box}
+.c2android-host .c2android-phone.c2android-tablet{width:640px;height:520px}
+.c2android-host .c2android-phone.c2android-tablet.landscape{width:760px;height:430px}
+.c2android-host .c2android-view{overflow:auto;min-width:0}
+.c2android-host .c2android-host-app{padding:10px;overflow-wrap:anywhere;box-sizing:border-box;color:var(--text-color,inherit)}
+.c2android-host .c2android-host-app input,.c2android-host .c2android-host-app select{max-width:100%;box-sizing:border-box}
+.c2android-host .c2android-host-name{font-size:clamp(18px,4vw,27px);overflow-wrap:anywhere}
+.c2android-host .c2android-home .apps{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:42px}
+.c2android-host .c2android-status span{max-width:72%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-ctp-theme="dark"] .c2android-host .c2android-screen,:root[data-ctp-theme="dark"] .c2android-host .c2android-status,:root[data-ctp-theme="dark"] .c2android-host .c2android-quick,:root[data-ctp-theme="dark"] .c2android-host .c2android-screen nav{background:#20242a;color:#ecedf0}
+:root[data-ctp-theme="dark"] .c2android-host .c2android-home{background:linear-gradient(145deg,#29333f,#36323b);color:#ecedf0}
+:root[data-ctp-theme="dark"] .c2android-host .c2android-screen button,:root[data-ctp-theme="dark"] .c2android-host .c2android-rotate{color:#ecedf0;background:#303842}
