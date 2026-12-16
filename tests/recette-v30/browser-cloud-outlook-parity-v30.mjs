@@ -26,7 +26,6 @@ function fixture(){
   const disk=send("component.add",pc,{kind:"disk",info:{type:"SSD NVMe",interface:"NVMe",capaciteGo:1000,numeroSerie:"M04-LAB13"}}).component.id;
   const volume=send("storage.volume.layout",pc,{action:"create",info:{supportId:disk,startMB:0,name:"Documents",capacity:100,unit:"Go"}}).volume;
   send("storage.volume.setReader",pc,{volumeId:volume.id,letter:"D"});
-  send("storage.file.write",pc,{letter:"D:",file:"rapport.pdf"});
   const spaceId="usb-1",mount=a=>send("storage.usb.mount",a,{spaceId,portId:a.ports.find(p=>p.type==="usb-a").id});
   mount(mfc);send("scan.submit",mfc,{destination:"usb_key",document:"scan.pdf",spaceId});send("storage.usb.remove",mfc,{spaceId});mount(pc);
   assert.deepEqual(h.query("storage.files",pc,{letter:"E:"}).files,["scan.pdf"]);
@@ -75,12 +74,14 @@ async function run(colorScheme,viewport){
   const list=root.locator(":scope > ul > li");
   assert.deepEqual((await list.allTextContents()).sort(),[...expected].sort());
  };
- const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Pas de débordement horizontal Cloud");
+ const fit=async()=>{const observed=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,theme:document.documentElement.dataset.ctpTheme,scheme:getComputedStyle(document.documentElement).colorScheme}));assert.equal(observed.fits,true,"Pas de débordement horizontal Cloud");assert.equal(observed.theme,colorScheme==="dark"?"dark":"pure");assert.equal(observed.scheme,colorScheme);};
  try{
   assert.equal((await page.goto(base)).status(),200);await restore(source.raw);
   // LAB-13 : appeler la vraie liste Outlook, jamais reconstituer son filtre en test.
+  await choices(["E: scan.pdf"]);
+  let panel=await storagePanel();await button(panel,"Documents (D:)").click();await panel.getByLabel("Nom du fichier",{exact:true}).fill("rapport.pdf");await button(panel,"Créer le fichier").click();await panel.getByText("rapport.pdf",{exact:true}).waitFor();
   await choices(["D: rapport.pdf","E: scan.pdf"],true);
-  let panel=await storagePanel();await panel.locator('[name="usb-space"]').selectOption(source.spaceId);await button(panel,"Retirer la clé USB").click();
+  panel=await storagePanel();await panel.locator('[name="usb-space"]').selectOption(source.spaceId);await button(panel,"Retirer la clé USB").click();
   await choices(["D: rapport.pdf"]);
   panel=await storagePanel();const row=panel.locator('[data-storage-id="disks"] tr').filter({hasText:"M04-LAB13"});await row.waitFor();await button(row,"Retirer").click();
   await choices([]);

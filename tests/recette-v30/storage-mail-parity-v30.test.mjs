@@ -28,7 +28,8 @@ test("M04 : fichier USB joint, coupure sans envoi, reprise et restauration",()=>
   const params={sessionId,account,operation:"send",data:{to:"scan@agence.test",subject:"M04 TRANS-06",body:"Document numérisé",attachments}};
   const mailState=()=>bank.exportState().assembly.modules.mail[srv.id];
   send("cable.detach",cables[4],{end:0});
-  const before=structuredClone(mailState()),refusal=dispatch("outlook.operation",pc,params);
+  const before=structuredClone(mailState());assert.equal(before.messages.length,0);
+  const refusal=dispatch("outlook.operation",pc,params);
   assert.ok(refusal.status!=="applied"||refusal.result?.success===false,JSON.stringify(refusal));
   assert.deepEqual(mailState(),before);
   send("cable.attach",cables[4],{end:0,portId:eth(pc)});
@@ -37,18 +38,19 @@ test("M04 : fichier USB joint, coupure sans envoi, reprise et restauration",()=>
    const received=state.assembly.modules.mail[srv.id].messages.filter(m=>m.from===email&&m.accountEmail==="scan@agence.test"&&m.subject==="M04 TRANS-06");
    assert.equal(received.length,1);assert.deepEqual(received[0].attachments,attachments);
   };
-  checkMail(bank.exportState());
+  const checkOutlook=q=>{const r=q("outlook.messages",pc,{sessionId,email});assert.equal(r.success,true,JSON.stringify(r));const sent=r.messages.filter(x=>x.from===email&&x.subject==="M04 TRANS-06");assert.equal(sent.length,1);assert.deepEqual(sent[0].attachments,attachments);};
+  checkMail(bank.exportState());checkOutlook(query);
   send("storage.usb.remove",pc,{spaceId});
   assert.equal(query("storage.files",pc,{letter:"E:"}).success,false);
   assert.deepEqual(query("storage.files",pc,{letter:"D:"}).files,["rapport.pdf"]);
   const saved=JSON.parse(JSON.stringify(bank.exportState()));
   restored=openAgency(saved);assert.deepEqual(restored.bank.exportState(),saved);
-  checkMail(restored.bank.exportState());
+  checkMail(restored.bank.exportState());checkOutlook(restored.query);
   assert.equal(restored.query("storage.files",pc,{letter:"E:"}).success,false);
   restored.send("storage.usb.mount",pc,{spaceId,portId:pc.ports.find(p=>p.type==="usb-a").id});
   assert.deepEqual(restored.query("storage.files",pc,{letter:"E:"}).files,["scan.pdf"]);
   const attempts=restored.bank.exportState().assembly.modules.scan[mfc.id].attempts;
-  assert.equal(attempts.filter(x=>x.document==="scan.pdf"&&x.code==="scan_completed").length,1);
+  assert.equal(attempts.length,1);assert.equal(attempts[0].document,"scan.pdf");assert.equal(attempts[0].code,"scan_completed");
  }finally{restored?.bank.destroy();bank.destroy();}
 });
 

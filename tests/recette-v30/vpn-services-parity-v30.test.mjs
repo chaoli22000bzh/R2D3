@@ -118,7 +118,7 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
  const browse=(shareId="share-1")=>q({type:"smb.folderBrowse",sessionId:session.id,shareId,folderId:"folder-2"});
  const read=()=>q({type:"smb.fileRead",sessionId:session.id,shareId:"share-1",fileId:"file-1"});
  const assertBudget=()=>{assert.equal(ok(access()).data.effectiveLevel,"write");assert.ok(ok(browse()).data.files.some(f=>f.name==="Budget.txt"));assert.equal(ok(read()).data.file.content,"Budget fictif CyberNet");};
- assert.equal(browse("partage-inexistant").code,"share_not_found");assertBudget();
+ assert.equal(browse("partage-inexistant").code,"share_not_found");assertBudget();assert.deepEqual(ok(browse()).data.files.map(f=>f.name),["Budget.txt"]);
  ok(result(print("premier.pdf")));assert.equal(jobs(mfcB).length,1);const other=structuredClone(jobs(mfcA));
  const scannerStatus=()=>h.query({type:"scan.smb.status",targetId:mfcA.id});
  const scan=doc=>dispatch("scan.submit",mfcA.id,{destination:"smb",path:unc,document:doc});
