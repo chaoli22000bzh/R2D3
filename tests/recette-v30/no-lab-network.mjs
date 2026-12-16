@@ -47,8 +47,8 @@ export async function newNoLabContext(browser,{allowedOrigins,...options}={}) {
  async function blockIfForbidden(route){
   const entry=observe(route.request());
   if(!entry)return false;
-  await route.abort("blockedbyclient");
   entry.blocked=true;
+  await route.abort("blockedbyclient");
   return true;
  }
  try {
