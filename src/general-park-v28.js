@@ -37,7 +37,12 @@ export function preparePark({mode,raw,identityModule,storageV29=false},reference
 // Extension de l'enveloppe v2, réservée à l'ouverture d'un fichier autonome.
 // Le registre et les services restent dans leurs emplacements natifs.
 export function exportAutonomousPark(bank,scenario){
- const state=bank.exportState();
+ return withAutonomousParkDefinition(bank.exportState(),scenario);
+}
+
+// Assemblage pur de la définition autonome à partir d’un état déjà autorisé.
+// Ne donne aucun droit de lire ou d’exporter le moteur.
+export function withAutonomousParkDefinition(state,scenario){
  const {format,schemaVersion,scenarioId,scenarioVersion,storage,internetServices,diagnosticDefinitions}=scenario;
  const definition={format,schemaVersion,scenarioId,scenarioVersion};
  const currentStorage=state.assembly.modules.storage;

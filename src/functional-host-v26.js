@@ -19,7 +19,7 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, initialAssembly, storageV29=false, canUseUsb=()=>false, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp, diagnosticOptions = {}
+ identityModule, resolveSmbCredential, initialAssembly, storageV29=false, canUseUsb=()=>false, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp, diagnosticOptions = {}, pedagogicalDeposit
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
@@ -286,13 +286,44 @@ export function createFunctionalHost({
   return value.radio.plans.length||value.radio.positions.length||value.requests.length?{wifiRadio:value}:{};
  }
  function traceSave(candidate=current){return candidate.trace.hasEntries()?{pedagogicalTrace:candidate.trace.exportState()}:{};}
- function exportState() {
-  if (!permits("save.export", null)) throw Error("Export non autorisé.");
+ // Sérialiseur commun privé : aucune nouvelle permission d’export administratif.
+ function serializeState() {
   const diagnostic=current.diagnostic.exportState();
   return {format, version:authoring?2:1, scope:copy(instanceScope),
    ...(authoring?{serviceDefinitions:serviceDefinitions(definition)}:{}),
    assembly:current.native.exportState(), users:current.users.exportState(), d3:current.tickets.export(),
    ...radioSave(), ...traceSave(), ...(diagnostic.sessions.length?{diagnostic}:{})};
+ }
+ function exportState() {
+  if (!permits("save.export", null)) throw Error("Export non autorisé.");
+  return serializeState();
+ }
+ // Raccordement candidat C2 : le transport appartient exclusivement à l’hôte.
+ // Désactivé sans transport injecté ; aucun accès au JSON dans le retour élève.
+ let submitting=false, destroyed=false;
+ async function submitPedagogicalWork() {
+  const fail=(code,message)=>({ok:false,code,message});
+  if(destroyed||!authoring||typeof pedagogicalDeposit!=="function")
+   return fail("UNAVAILABLE","Remise pédagogique indisponible.");
+  const ctx=context(),actor=current.tickets.getActor(ctx.actorId);
+  if(!actor?.active||![1,2].includes(actor.supportLevel)||!permits("pedagogical.submit",null))
+   return fail("UNAUTHORIZED","Remise pédagogique non autorisée.");
+  if(submitting)return fail("CONFLICT","Une remise est déjà en cours.");
+  submitting=true;
+  try{
+   // L’export des traces refuse une opération encore en cours ; ne pas la tronquer.
+   const state=serializeState();
+   const result=await pedagogicalDeposit({state,actorId:ctx.actorId});
+   // L’hôte doit relayer un acquittement de dépôt durable, jamais le simple envoi.
+   if(result?.ok===true&&typeof result.depositId==="string"&&result.depositId.trim()&&
+      Number.isSafeInteger(result.revision)&&result.revision>=0)
+    return {ok:true,depositId:result.depositId,revision:result.revision};
+   if(result?.ok===false&&["UNAVAILABLE","UNAUTHORIZED","INVALID","CONFLICT","TOO_LARGE","FAILED"].includes(result.code))
+    return fail(result.code,"Remise non confirmée. Réessayer si autorisé.");
+   return fail("FAILED","Le dépôt n’a pas été confirmé.");
+  }catch{
+   return fail("FAILED","Remise impossible : vérifier les actions en cours et la connexion.");
+  }finally{submitting=false;}
  }
  function replace(candidate,candidateDefinition=definition) {
   const previous=current;
@@ -360,8 +391,8 @@ export function createFunctionalHost({
    get users() { return current.adapters.d3.users; },
    get assets() { return current.adapters.d3.assets; }
   },
-  permits, context, exportState, restore,
-  destroy(){stopStorageClock();current.dispose();listeners.clear();},
+  permits, context, exportState, restore, submitPedagogicalWork,
+  destroy(){destroyed=true;stopStorageClock();current.dispose();listeners.clear();},
   ...(authoring?{configureServices(operation){
    const source=current, spec={source:"services",action:operation?.type??"services.invalid",targetId:operation?.assetId,request:{assetId:operation?.assetId,portId:operation?.portId}};
    let candidate;
