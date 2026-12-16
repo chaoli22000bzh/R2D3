@@ -47,6 +47,7 @@ function classify(path,line){
  if(Object.hasOwn(pinnedComments,path)&&line.trim()===pinnedComments[path])return "reviewed provenance comment";
  if(Object.hasOwn(historicalTLS,path)&&line.trim()===historicalTLS[path])return "historical optional TLS; forbidden by G5 environment";
  if(path==="scripts/prevalidate-g5-v30.mjs")return "audit rules";
+ if(path==="scripts/recette-g7/preflight.mjs"&&line.trim()==="for(const key of [\"C2_LAB_ROOT\",\"IDENTITY_ACCESS_SOURCE_ROOT\",\"R2D3_SOURCE_ROOT\",\"CLOUD_TEST_TLS\"])assert.ok(!process.env[key],\"Forbidden override: \"+key);")return "G7 rejects forbidden environment overrides";
  if(path==="identity-access-v1/PROVENANCE.json"&&line.includes('"repository"'))return "pinned provenance";
  if(path==="scripts/portals-distribution-v30.json"&&line.includes('"legacyBase"'))return "historical URL mapping";
  if(path==="tests/recette-v30/browser-network-local-v30.mjs"&&line.trim().startsWith("// Tester leurs styles"))return "comment";
