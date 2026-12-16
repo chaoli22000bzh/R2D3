@@ -19,13 +19,23 @@ const forbidden = () => reject("forbidden", "Action non autorisée.");
 
 export function createFunctionalHost({
  scenario, scope, getContext, clock, can = () => false, commandId = () => crypto.randomUUID(),
- identityModule, resolveSmbCredential, initialAssembly, storageV29=false, canUseUsb=()=>false, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp, diagnosticOptions = {}, pedagogicalDeposit
+ identityModule, resolveSmbCredential, initialAssembly, storageV29=false, canUseUsb=()=>false, authoring=false, usersInitial, initialUsers = usersInitial, d3Options = {}, d3 = d3Options, openAgdlp, diagnosticOptions = {}, pedagogicalDeposit, pedagogicalLaunch
 } = {}) {
  if (![scope?.studentId, scope?.tpId].every(id => typeof id === "string" && id.trim())) {
   throw Error("Le contexte élève et TP est obligatoire.");
  }
  if (typeof getContext !== "function" || typeof clock !== "function") throw Error("Contexte et horloge hôte requis.");
  const instanceScope = {studentId:scope.studentId, tpId:scope.tpId};
+ const lockedActor=pedagogicalLaunch===undefined?null:{
+  id:pedagogicalLaunch?.actorId,level:pedagogicalLaunch?.supportLevel
+ };
+ if(lockedActor&&(!authoring||typeof lockedActor.id!=="string"||!lockedActor.id.trim()||
+  lockedActor.id==="system-admin"||![1,2].includes(lockedActor.level)||
+  pedagogicalLaunch?.state?.format!=="r2d3-functional-state"||pedagogicalLaunch.state.version!==2||
+  !pedagogicalLaunch.state.users||!pedagogicalLaunch.state.d3))
+  throw Error("Contexte de lancement pédagogique invalide.");
+ const actorAllowed=(tickets,ctx)=>!lockedActor||ctx.actorId===lockedActor.id&&
+  tickets?.getActor(lockedActor.id)?.active===true&&tickets.getActor(lockedActor.id).supportLevel===lockedActor.level;
  let definition = copy(scenario);
  const initialDefinition=copy(scenario);
  const people = copy(initialUsers);
@@ -48,7 +58,7 @@ export function createFunctionalHost({
  let current=null, publishingNative=false;
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
  const usbAction=action=>action==="storage.usb.mount"||action==="storage.usb.remove";
- const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
+ const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(!lockedActor||current&&actorAllowed(current.tickets,ctx)&&!action.startsWith("save.")&&!action.startsWith("users.")&&action!=="identity.agdlp")&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
 
  function build(saved, seed, candidateDefinition=definition) {
   const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});
@@ -121,7 +131,7 @@ export function createFunctionalHost({
   function canDiagnostic(request){
    const ctx=context(),{action,scenarioId,scenarioVersion,ticketId=null,assetId}=request;
    const k={scenarioId,scenarioVersion,ticketId};
-   if(!tickets.getActor(ctx.actorId)?.active||!resolveDefinition(k))return false;
+   if(!tickets.getActor(ctx.actorId)?.active||!actorAllowed(tickets,ctx)||!resolveDefinition(k))return false;
    if(ticketId!==null){
     const t=ticketFor(ticketId),currentActor=t?.escalation?.n2??t?.assignee;
     if(!t||currentActor!==ctx.actorId||!["En cours","Résolu"].includes(t.status))return false;
@@ -336,6 +346,10 @@ export function createFunctionalHost({
  }
  function restore(raw) {
   if (!permits("save.restore", null)) throw Error("Restauration non autorisée.");
+  return restoreState(raw);
+ }
+ // Initialisation privée, appelée uniquement par le constructeur pédagogique.
+ function restoreState(raw) {
   if (raw?.format === "r2d3-assembly-state") {
    replace(build({...initial, assembly:raw}, false));
    return;
@@ -385,6 +399,12 @@ export function createFunctionalHost({
   refreshContext(){current.diagnostic.refreshContext();},
   destroy(){current.destroyDiagnostic();}
  };
+ if(lockedActor){
+  try{
+   restoreState(pedagogicalLaunch.state);
+   if(!actorAllowed(current.tickets,context()))throw Error("Technicien N1/N2 actif attendu.");
+  }catch(error){stopStorageClock();current.dispose();listeners.clear();throw error;}
+ }
  return {
   assembly, parc, users, tickets,radio,diagnostic,
   adapters: {
