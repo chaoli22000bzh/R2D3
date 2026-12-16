@@ -107,11 +107,26 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
  const jobs=target=>h.query({type:"print.jobs",targetId:target.id}).jobs;
  const cut=()=>apply("cable.detach",cutCable.id,{end:1});
  const repair=()=>apply("cable.attach",cutCable.id,{end:1,portId:wb.id});
+ const vpnStatus=()=>h.query({type:"network.vpn.remote.status",clientId:pc.id});
+ const smbService=()=>h.query({type:"network.applicationService",targetId:srv.id,portId:port(srv).id,service:"smb"});
+ const smbNetwork=()=>h.query({type:"network.applicationReachability",sourceId:pc.id,sourcePortId:port(pc).id,targetId:srv.id,targetPortId:port(srv).id,service:"smb"});
+ const noVpnAccess=request=>{
+  const before=structuredClone(h.exportState());
+  const vpn=vpnStatus();assert.equal(vpn.connected,false);assert.equal(vpn.code,"disconnected");
+  assert.equal(smbService().status,"available");
+  // Hors session nomade, le trajet WAN vers un LAN privé n’est pas démontré
+  // par le routage direct (status unavailable -> application unknown).
+  assert.equal(smbNetwork().status,"unknown");
+  const refused=q(request);assert.equal(refused.success,false);assert.equal(refused.code,"network_status_unknown");
+  assert.deepEqual(h.exportState(),before);
+ };
  // Session de référence réelle préexistante ; accès avant le VPN refusé.
  if(nomade){
-  assert.equal(q({type:"smb.folderBrowse",sessionId:"session-1",shareId:"share-1",folderId:"folder-2"}).code,"server_unreachable");
+  noVpnAccess({type:"smb.folderBrowse",sessionId:"session-1",shareId:"share-1",folderId:"folder-2"});
   assert.equal(result(print("avant-vpn.pdf")).code,"ipv4_unreachable");assert.equal(jobs(mfcB).length,0);
-  assert.equal(result(join("incorrect")).code,"wrong_credentials");ok(result(join("demo")));
+  assert.equal(result(join("incorrect")).code,"wrong_credentials");
+  noVpnAccess({type:"smb.folderBrowse",sessionId:"session-1",shareId:"share-1",folderId:"folder-2"});
+  ok(result(join("demo")));assert.equal(vpnStatus().connected,true);assert.equal(smbNetwork().status,"reachable");
  }
  const session=apply("identity.command","identity",{request:{type:"session.open",params:{machineId:pc.id,accountId:"account-2",credentialRevision:0}}}).data.session;
  const access=()=>q({type:"access.evaluateSmb",sessionId:session.id,shareId:"share-1",operation:"write"});
@@ -129,6 +144,8 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
   assert.deepEqual(ok(browse()).data.files.map(f=>f.name).sort(),["Budget.txt","scan001.pdf"]);
  }
  cut();
+ assert.equal(smbService().status,"available");assert.equal(smbNetwork().status,"unreachable");
+ // Le tunnel déclaré est en panne : conserver server_unreachable exact.
  assert.equal(access().code,"server_unreachable");assert.equal(browse().code,"server_unreachable");assert.equal(read().code,"server_unreachable");
  assert.equal(result(print("interdit.pdf")).code,"ipv4_unreachable");assert.equal(jobs(mfcB).length,1);
  assert.equal(apply("print.advance",mfcB.id,{}).code,"job_processing");
@@ -139,7 +156,7 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
   assert.equal(result(scan("scan002.pdf")).code,"smb_server_unreachable");assert.deepEqual(scannerStatus().paths,[]);assert.equal(scannerStatus().incident.code,"server_unreachable");
   assert.deepEqual(h.exportState().modules.identity.files,before);
  }
- repair();assertBudget();ok(result(print("second.pdf")));assert.equal(jobs(mfcB).length,2);assert.deepEqual(jobs(mfcA),other);
+ repair();assert.equal(smbNetwork().status,"reachable");assertBudget();ok(result(print("second.pdf")));assert.equal(jobs(mfcB).length,2);assert.deepEqual(jobs(mfcA),other);
  if(!nomade){
   assert.deepEqual(scannerStatus().paths,[unc]);
   assert.deepEqual(ok(browse()).data.files.map(f=>f.name).sort(),["Budget.txt","scan001.pdf"]);
@@ -147,7 +164,7 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
   assert.deepEqual(ok(browse()).data.files.map(f=>f.name).sort(),["Budget.txt","scan001.pdf","scan002.pdf"]);
   assert.deepEqual(h.query({type:"scan.attempts",targetId:mfcA.id}).attempts.map(x=>[x.document,x.status]),[["scan001.pdf","termine"],["scan002.pdf","erreur"],["scan002.pdf","termine"]]);
  }
- if(nomade){apply("network.vpn.remote.disconnect",pc.id,{});assert.equal(read().code,"server_unreachable");ok(result(join("demo")));}
+ if(nomade){apply("network.vpn.remote.disconnect",pc.id,{});noVpnAccess({type:"smb.fileRead",sessionId:session.id,shareId:"share-1",fileId:"file-1"});ok(result(join("demo")));assert.equal(vpnStatus().connected,true);assertBudget();}
  const saved=h.exportState();h=build(JSON.parse(JSON.stringify(saved)));assert.deepEqual(h.exportState(),saved);
  if(nomade)ok(result(join("demo")));
  assertBudget();assert.equal(jobs(mfcB).length,2);assert.deepEqual(jobs(mfcA),other);

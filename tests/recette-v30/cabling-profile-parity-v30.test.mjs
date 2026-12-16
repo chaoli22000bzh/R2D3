@@ -10,6 +10,13 @@ import {buildCablingViewModel} from "../../assembly-park-demo/shared/cabling-vis
 import {arrangePorts,buildFrontpanelSnapshot} from "../../assembly-park-demo/shared/cabling-frontpanel.js";
 import {connectNewCable,attachExistingCable,detachExistingCable,connectorsForPoints} from "../../assembly-park-demo/shared/cabling-actions.js";
 
+// Le helper graphique attend la façade à deux arguments ; le registre natif
+// exige les deux connecteurs. Même déduction canonique que celle de
+// cable.connect dans assembly-v1, puis commande atomique réelle du registre.
+// Aucune simulation de câblage, aucun masquage des échecs du registre.
+function graphicalRegistry(registry){
+ return {...registry,connectNewCable:(from,to)=>registry.connectNewCable(from,to,connectorsForPoints(registry,from,to))};
+}
 // LAB-07: tests/cabling-frontpanel.test.mjs
 {
 function fixture(){
@@ -19,7 +26,7 @@ function fixture(){
  const swProfile=registry.createProfile("Switch").profile;
  assert.equal(registry.addPortGroup(swProfile.id,{type:"ethernet-rj45",prefix:"LAN",start:1,count:24,digits:2}).success,true);
  const sw=registry.createAsset(swProfile.id,{name:"SW01"}).asset;
- return {registry,panel,sw};
+ return {registry:graphicalRegistry(registry),panel,sw};
 }
 test("projette la façade RJ45 à partir du registre sans modification",()=>{
  const {registry}=fixture(),before=JSON.stringify(registry.exportState());
@@ -91,7 +98,7 @@ function fixture(){
  const a=points.find(x=>x.infrastructureId===panel.id&&x.side==="front");
  const b=points.find(x=>x.infrastructureId===remotePanel.id&&x.side==="front");
  const back=points.find(x=>x.infrastructureId===panel.id&&x.side==="back");
- return {engine,place,remote,a,b,back};
+ return {engine:graphicalRegistry(engine),place,remote,a,b,back};
 }
 
 test("crée un câble raccordé aux deux ports depuis l'interface graphique",()=>{
@@ -202,7 +209,9 @@ function fixture() {
 
 test("restitue les panneaux, équipements et ports occupés du lieu",()=>{
   const {engine,place,panel,asset}=fixture();
-  const model=buildCablingViewModel(engine,place.id);
+  const model=buildCablingViewModel(engine,place.id,{includeInternet:false,includeDescendants:true,siteInternetOnly:true});
+  const withInternet=buildCablingViewModel(engine,place.id,{includeInternet:true,includeDescendants:true,siteInternetOnly:true});
+  assert.deepEqual(new Set(withInternet.devices.map(d=>d.id)),new Set([panel.id,asset.id,engine.getInternet().id]));
   assert.deepEqual(new Set(model.devices.map(d=>d.id)),new Set([panel.id,asset.id]));
   assert.equal(model.devices.flatMap(d=>d.ports).filter(p=>p.cableId).length,2);
   assert.equal(model.connections.length,1);
@@ -226,7 +235,10 @@ test("après débranchement, distingue câble à bout libre et port libéré",()
 
 test("filtre par lieu sans inventer de connexions",()=>{
   const {engine,other}=fixture();
-  const model=buildCablingViewModel(engine,other.id);
+  const model=buildCablingViewModel(engine,other.id,{includeInternet:false,includeDescendants:true,siteInternetOnly:true});
+  const withInternet=buildCablingViewModel(engine,other.id,{includeInternet:true,includeDescendants:true,siteInternetOnly:true});
+  assert.deepEqual(withInternet.devices.map(d=>d.id),[engine.getInternet().id]);
+  assert.equal(withInternet.connections.length,0);
   assert.equal(model.devices.length,0);
   assert.equal(model.connections.length,0);
 });

@@ -33,8 +33,11 @@ function fixture(){
  }finally{bank.destroy();}
 }
 const source=fixture();
+const selectedCase=process.env.M04_BROWSER_CASE??"all",selectedTheme=process.env.M04_BROWSER_THEME??"both";
+assert.ok(["all","LAB-12","LAB-13"].includes(selectedCase),"M04_BROWSER_CASE : all, LAB-12 ou LAB-13");
+assert.ok(["both","light","dark"].includes(selectedTheme),"M04_BROWSER_THEME : both, light ou dark");
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
-async function run(colorScheme,viewport){
+async function run(colorScheme,viewport,lab){
  const context=await browser.newContext({colorScheme,viewport,acceptDownloads:true});
  const page=await context.newPage(),errors=[],forbidden=[];
  const allowed=url=>{const u=new URL(url);return ["blob:","data:"].includes(u.protocol)||(u.origin===origin&&!/c2[-_]?lab/i.test(u.pathname));};
@@ -55,6 +58,9 @@ async function run(colorScheme,viewport){
   await active.selectOption(source.sessionId);await desktop.getByText(/^Profil : /).waitFor();
   await desktop.locator('.c2win-icons [data-app="outlook"]:visible').click();const outlook=desktop.locator(".ou-app:visible");await outlook.waitFor();
   assert.equal(await outlook.locator(".ou-mail-account-name[title="+JSON.stringify(email)+"]").count(),1);
+  // La projection Outlook conserve compose.open lors de la fermeture du bureau.
+  // Le nouveau message doit partir d’une fenêtre de composition réellement fermée.
+  await outlook.locator(".ou-compose").waitFor({state:"detached"});
   if(!await outlook.locator('[data-action="compose"]:visible').count())await outlook.locator('[data-action="mobile-folders"]:visible').click();
   await outlook.locator('[data-action="compose"]:visible').click();const form=outlook.locator("#ou-compose-form");await form.waitFor();
   await form.locator('[data-action="choose-attachment"]').click();
@@ -62,6 +68,10 @@ async function run(colorScheme,viewport){
   assert.deepEqual((await select.locator("option").allTextContents()).sort(),[...expected].sort());
   if(attach){await select.selectOption({label:"E: scan.pdf"});await button(form,"Joindre").click();await form.locator('[data-action="preview-draft-attachment"]').filter({hasText:"scan.pdf"}).waitFor();}
   else {if(!expected.length){await form.getByText("Aucun fichier accessible.",{exact:true}).waitFor();assert.equal(await button(form,"Joindre").isDisabled(),true);}await button(form,"Annuler").click();}
+  // Fermer par l’action utilisateur prévue, qui conserve le brouillon si rempli.
+  // « Annuler » ci-dessus ne ferme que le sélecteur de pièces jointes.
+  await outlook.locator('.ou-compose [data-action="close-compose"]').click();
+  await outlook.locator(".ou-compose").waitFor({state:"detached"});
   await closeAdmin();
  };
  const connect=async(root,login,secret)=>{await root.locator("input[type=url]:visible").fill(url);await root.locator('[name="login"]:visible').fill(login);await root.locator('[name="password"]:visible').fill(secret);await button(root,"Se connecter").click();await button(root,"Se déconnecter").waitFor();};
@@ -77,6 +87,7 @@ async function run(colorScheme,viewport){
  const fit=async()=>{const observed=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,theme:document.documentElement.dataset.ctpTheme,scheme:getComputedStyle(document.documentElement).colorScheme}));assert.equal(observed.fits,true,"Pas de débordement horizontal Cloud");assert.equal(observed.theme,colorScheme==="dark"?"dark":"pure");assert.equal(observed.scheme,colorScheme);};
  try{
   assert.equal((await page.goto(base)).status(),200);await restore(source.raw);
+  if(lab==="LAB-13"){
   // LAB-13 : appeler la vraie liste Outlook, jamais reconstituer son filtre en test.
   await choices(["E: scan.pdf"]);
   let panel=await storagePanel();await button(panel,"Documents (D:)").click();await panel.getByLabel("Nom du fichier",{exact:true}).fill("rapport.pdf");await button(panel,"Créer le fichier").click();await panel.getByText("rapport.pdf",{exact:true}).waitFor();
@@ -88,7 +99,10 @@ async function run(colorScheme,viewport){
   const afterStorage=await save();
   assert.equal(state(afterStorage).registry.assets.find(a=>a.name===pc).disks.some(d=>d.id===source.disk),false);
   assert.equal(state(afterStorage).storage.mounts.some(m=>m.spaceId===source.spaceId),false);
+  assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);
   console.log("LAB-13 liste Outlook PASS",colorScheme);
+  }
+  if(lab==="LAB-12"){
   // LAB-12 : premier dépôt, DNS réellement débranché, refus de nouvelle opération
   // (l'UI désactive le bouton quand aucun dossier n'est accessible), reprise.
   let s=await cloudScanner();await connect(s.login,"lea",password);await scan(s,"scan001.pdf");await closeAdmin();
@@ -116,6 +130,19 @@ async function run(colorScheme,viewport){
   const final=await save();assert.deepEqual(state(final).cloud,state(saved).cloud);
   assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);
   console.log("LAB-12 Cloud DNS PASS",colorScheme);
+  }
  }finally{await context.close();}
 }
-try{await run("light",{width:1440,height:900});await run("dark",{width:390,height:844});}finally{await browser.close();}
+// Un contexte et un import frais par sous-parcours ; un échec Outlook ne
+// doit plus empêcher le Cloud de s’exécuter ni masquer son résultat.
+const failures=[];
+try{
+ for(const [theme,viewport] of [["light",{width:1440,height:900}],["dark",{width:390,height:844}]]){
+  if(selectedTheme!=="both"&&selectedTheme!==theme)continue;
+  for(const lab of ["LAB-13","LAB-12"]){
+   if(selectedCase!=="all"&&selectedCase!==lab)continue;
+   try{await run(theme,viewport,lab);}catch(error){failures.push(new Error(lab+" "+theme,{cause:error}));console.error("FAIL",lab,theme,error);}
+  }
+ }
+}finally{await browser.close();}
+if(failures.length)throw new AggregateError(failures,"Échec des parcours M04");
