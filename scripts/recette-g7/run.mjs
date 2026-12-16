@@ -163,6 +163,7 @@ try{
      assert.deepEqual(hashes,state.attempts.find(x=>x.id==="H-BK-MIGRATION"&&x.status==="PASS").migrationHashes);
     }
     resetOutput(job);
+    for(const artifact of job.artifacts??[])if(existsSync(artifact))renameSync(artifact,artifact+".previous-"+Date.now());
     const env={...process.env,...job.env,ARCHIR_SCREENSHOTS:join(step,"archir"),RECETTE_PREUVES:join(step,"preuves"),G7_STEP_REPORT_DIR:step};
     delete env.G7_GUARD_REPORT;
     delete env.ARCHIR_SCENARIO;delete env.ARCHIR_AUTO_ONLY;
@@ -172,7 +173,11 @@ try{
     let file=process.execPath,args=job.browser==="preload"?[...guardArg,...job.args]:job.args;
     if(job.npm){file=npmCmd;args=process.platform==="win32"?["/d","/s","/c","npm test"]:["test"];}
     result.command=[file,...args];result.cwd=job.cwd;
-    const run=await native(file,args,job.cwd,env,log);result.code=run.code;result.signal=run.signal;
+    const heartbeat=setInterval(()=>console.log("  En cours - "+Math.round((Date.now()-started)/1000)+" s - "+log),60000);
+    heartbeat.unref();
+    let run;
+    try{run=await native(file,args,job.cwd,env,log);}finally{clearInterval(heartbeat);}
+    result.code=run.code;result.signal=run.signal;
     assert.equal(run.code,0,"Suite en echec : "+job.id);
     assert.equal(run.signal,null);
     if(job.tap)result.tap=tap(log);
