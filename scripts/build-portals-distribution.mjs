@@ -26,6 +26,19 @@ export function resolveDependency(from,reference,{bare=false,document=false}={})
  check(clean&&!clean.includes("%"),"Unsupported dependency path: "+raw);
  return safePath(posix.normalize(posix.join(document?"":posix.dirname(from),clean)));
 }
+// A member call (including optional chaining) is not an ESM import.
+// Inspect the accessor before the keyword, not its argument or receiver name.
+function isMemberImport(source,index){
+ const prefix=source.slice(0,index);
+ const accessor=/(?<!\.\.)\.(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*$/.exec(prefix);
+ if(!accessor)return false;
+ const line=prefix.slice(Math.max(prefix.lastIndexOf("\n",accessor.index-1),prefix.lastIndexOf("\r",accessor.index-1))+1,accessor.index);
+ // A dot in a preceding line comment or a decimal literal followed by
+ // an ASI boundary is not a property accessor. Stay conservative.
+ if(/[\r\n]/.test(accessor[0])&&line.includes("//"))return false;
+ if(/[\r\n]/.test(accessor[0])&&/(?:^|[^\w$.])\d[\d_]*$/.test(line))return false;
+ return true;
+}
 export function references(path,source){
  const refs=[];
  const add=(value,options)=>{if(value)refs.push([value,options]);};
@@ -34,13 +47,13 @@ export function references(path,source){
   // Static ESM declarations, literal dynamic imports and module-relative resources.
   for(const m of source.matchAll(/(?:^|[\n;])\s*import\s+(?:(?:[\w$*,{}\s]+?)\s+from\s*)?(['"])([^'"\r\n]+)\1/gm))add(m[2]);
   for(const m of source.matchAll(/(?:^|[\n;])\s*export\s+(?:\*\s*(?:as\s+\w+\s*)?|\{[^}]*\})\s+from\s*(['"])([^'"\r\n]+)\1/gm))add(m[2]);
-  for(const m of source.matchAll(/\bimport\s*\(\s*(['"])([^'"\r\n]+)\1\s*\)/g))add(m[2]);
+  for(const m of source.matchAll(/\bimport\s*\(\s*(['"])([^'"\r\n]+)\1\s*\)/g))if(!isMemberImport(source,m.index))add(m[2]);
   for(const m of source.matchAll(/\bnew\s+URL\s*\(\s*(['"])([^'"\r\n]+)\1\s*,\s*import\.meta\.url\s*\)/g))add(m[2],{bare:true});
   // Classic worker or fetch with a literal document-relative URL.
   // Browser actions using simulated user-entered network names are not imports.
   for(const m of source.matchAll(/\b(?:fetch|Worker|SharedWorker|importScripts)\s*\(\s*(['"])([^'"\r\n]+)\1/g))add(m[2],{bare:true,document:true});
   // No hidden dynamic ESM graph: require a literal specifier.
-  for(const m of source.matchAll(/\bimport\s*\(\s*([^'"\s][^\r\n)]*)/g))throw Error("Non-literal dynamic import in "+path+": "+m[1]);
+  for(const m of source.matchAll(/\bimport\s*\(\s*([^'"\s][^\r\n)]*)/g))if(!isMemberImport(source,m.index))throw Error("Non-literal dynamic import in "+path+": "+m[1]);
  }
  if(html){
   for(const m of source.matchAll(/<(script|link|iframe|img|source|video|audio)\b[^>]*?\b(?:src|href)\s*=\s*(['"])([^'"]+)\2/gi))add(m[3],{bare:true});
