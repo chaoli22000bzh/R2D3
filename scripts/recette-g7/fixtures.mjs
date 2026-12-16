@@ -105,3 +105,38 @@ export function verifyFixtures(out){
  }
  assert.equal(git(["rev-parse","HEAD"],p.reference).toString().trim(),reference);
 }
+
+export async function verifyMigration(out,migration){
+ verifyFixtures(out);
+ const before=JSON.parse(readFileSync(join(fixturePaths(out).accepted,"R2-10-BurgerKing-Avant.json"),"utf8"));
+ const {verifyMigration:oracleCheck}=await import(pathToFileURL(join(root,independent,"non-regression/reference.mjs")).href);
+ const cases=JSON.parse(readFileSync(join(migration,"recette-nr-migration.json"),"utf8"));
+ assert.equal(cases.length,2);
+ const expected=["M1-AVANT","M3-WEB-PREPARATION","M3-BASCULE-Saint-Gregoire","M3-BASCULE-Cesson","M3-BASCULE-Republique","M3-MAIL-SERVEUR","M3-VPN-SITES","M3-DHCP-RELAYS","M3-DNS","M3-OUTLOOK-SMTP","M3-PRINT","M3-NOMADE","M3-EXPORT","M3-RESTAURATION"];
+ const records={};
+ for(const theme of ["light","dark"]){
+  const c=cases.find(x=>x.theme===theme);
+  assert.equal(c?.id,"MIGRATION-GRAPHIQUE-INTEGRALE");
+  assert.equal(c.status,"OK");
+  assert.deepEqual(c.evidence.stages,expected);
+  for(const name of ["migration-finale","migration-restauree"]){
+   const path=join(migration,theme+"-"+name+".json"),bytes=readFileSync(path),raw=JSON.parse(bytes);
+   oracleCheck(raw,before);
+   const reg=raw.assembly.modules.registry,pc=reg.assets.find(a=>a.name==="BK-PC-Republique");
+   assert.ok(pc&&reg.assets.some(a=>a.name==="BK-MFC-Republique"));
+   assert.ok(raw.assembly.modules.outlook&&raw.serviceDefinitions.mail);
+   assert.ok(raw.serviceDefinitions.mail.outlookClients.some(c=>c.assetId===pc.id),"Outlook client for PC required");
+   assert.ok(JSON.stringify(raw.assembly.modules.outlook).includes("republique@bk.test"),"Configured Outlook mailbox required");
+   records[theme+"-"+name+".json"]=digest(bytes);
+  }
+ }
+ return records;
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+ const [mode,out,migration]=process.argv.slice(2);
+ if(mode==="check"){console.log("PASS fixture inputs",checkFixtureInputs().length);}
+ else if(mode==="prepare"){assert.ok(out);await prepareFixtures(resolve(out));console.log("PASS historical fixtures prepared");}
+ else if(mode==="verify"){verifyFixtures(resolve(out));console.log("PASS fixture integrity");}
+ else if(mode==="migration"){console.log(JSON.stringify(await verifyMigration(resolve(out),resolve(migration)),null,2));}
+ else throw Error("Unknown fixture command");
+}
