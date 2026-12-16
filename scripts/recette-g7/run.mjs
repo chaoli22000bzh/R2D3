@@ -42,7 +42,13 @@ function verifyGuard(path,negative=false){
  const records=JSON.parse(readFileSync(path,"utf8"));
  assert.ok(Array.isArray(records)&&records.length>0,"No guarded context recorded");
  if(negative){
-  assert.ok(records.some(r=>r.attempts.some(a=>a.url==="https://example.invalid/g7-probe"&&a.blocked)));
+  const attempts=records.flatMap(r=>r.attempts);
+  assert.deepEqual(attempts.map(a=>a.url).sort(),[
+   "https://example.invalid/g7-context-override",
+   "https://example.invalid/g7-page-override",
+   "https://example.invalid/g7-probe"
+  ]);
+  assert.ok(attempts.every(a=>a.blocked),"Every synthetic request must be blocked");
   assert.ok(records.every(r=>r.errors.length===0));
  }else for(const r of records){assert.deepEqual(r.attempts,[]);assert.deepEqual(r.errors,[]);}
  return records.length;
