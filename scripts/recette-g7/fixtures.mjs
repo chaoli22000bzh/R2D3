@@ -57,3 +57,51 @@ export function fixturePaths(out){
 function node(script,args,cwd){
  execFileSync(process.execPath,[script,...args],{cwd,stdio:"inherit"});
 }
+
+function generatedPaths(p){
+ return [...Object.keys(accepted).map(n=>join(p.accepted,n)),...["general-v27","convergence-v26","parc-v26","remote-v27"].map(n=>join(p.legacy,n+".json")),join(p.complementary,"05-Wifi-NetCam.json"),p.r210];
+}
+export async function prepareFixtures(out){
+ const paths=fixturePaths(out);
+ checkFixtureInputs();
+ for(const [name,sha] of Object.entries(accepted)){
+  const bytes=read("HEAD","tests/fixtures/v28/"+name);assert.equal(digest(bytes),sha);
+  exactWrite(join(paths.accepted,name),bytes);
+ }
+ const copies=candidateCopies();
+ for(const [path,bytes] of copies)exactWrite(join(root,path),bytes);
+ if(!existsSync(paths.reference))git(["worktree","add","--detach",paths.reference,reference]);
+ assert.equal(git(["rev-parse","HEAD"],paths.reference).toString().trim(),reference);
+ assert.equal(git(["config","--get","core.autocrlf"],paths.reference).toString().trim(),"false");
+ assert.equal(git(["status","--porcelain","--untracked-files=no"],paths.reference).toString().trim(),"");
+ const historicalNetcam="recette-convergence-generale-v27/prepare-netcam-fixture.mjs";
+ const historicalLegacy="tests/generate-legacy-v28.mjs";
+ exactWrite(join(paths.reference,historicalNetcam),read(oracle,bk+"non-regression/prepare-netcam-fixture.mjs"));
+ exactWrite(join(paths.reference,historicalLegacy),read("HEAD",adaptations+"generate-legacy.mjs"));
+ node(join(paths.reference,historicalNetcam),[paths.complementary],paths.reference);
+ node(join(paths.reference,historicalLegacy),[paths.legacy],paths.reference);
+ const {makeScenario}=await import(pathToFileURL(join(root,"recette-r2-10-burger-king/scenario.js")).href);
+ const {createAssembly}=await import(pathToFileURL(join(root,"recette-bibliotheque-profils-v27/v1.0.4/src/assembly-v1.js")).href);
+ writeFileSync(paths.r210,JSON.stringify(createAssembly({scenario:makeScenario()}).exportState()));
+ const assets=JSON.parse(readFileSync(join(paths.complementary,"05-Wifi-NetCam.json"),"utf8")).assembly.modules.registry.assets;
+ assert.ok(assets.some(a=>a.name==="CAM01")&&assets.some(a=>a.name==="CAM02"));
+ const evidence={oracle,reference,candidate:git(["rev-parse","HEAD"]).toString().trim(),
+  generated:Object.fromEntries(generatedPaths(paths).map(p=>[relative(out,p),digest(readFileSync(p))])),
+  staged:Object.fromEntries([...copies].map(([p,b])=>[p,digest(b)]))};
+ writeFileSync(paths.provenance,JSON.stringify(evidence,null,2));
+ verifyFixtures(out);
+}
+export function verifyFixtures(out){
+ const p=fixturePaths(out),e=JSON.parse(readFileSync(p.provenance,"utf8"));
+ assert.equal(e.oracle,oracle);assert.equal(e.reference,reference);assert.equal(e.candidate,git(["rev-parse","HEAD"]).toString().trim());
+ assert.deepEqual(Object.keys(e.generated).sort(),generatedPaths(p).map(path=>relative(out,path)).sort());
+ for(const [path,sha] of Object.entries(e.generated))assert.equal(digest(readFileSync(join(out,path))),sha,path);
+ for(const [name,sha] of Object.entries(accepted))assert.equal(digest(readFileSync(join(p.accepted,name))),sha,name);
+ const copies=candidateCopies();
+ assert.deepEqual(Object.keys(e.staged).sort(),[...copies.keys()].sort());
+ for(const [path,bytes] of copies){
+  assert.equal(e.staged[path],digest(bytes));
+  assert.ok(readFileSync(join(root,path)).equals(bytes),"Witness changed: "+path);
+ }
+ assert.equal(git(["rev-parse","HEAD"],p.reference).toString().trim(),reference);
+}
