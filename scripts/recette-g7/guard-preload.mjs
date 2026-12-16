@@ -15,6 +15,17 @@ chromium.launch=async (...args)=>{
  browser.newContext=async (options={})=>{
   assert.notEqual(options.ignoreHTTPSErrors,true,"Permissive TLS forbidden");
   const guard=await newNoLabContext({newContext:original},{...options,allowedOrigins:origins});
+  // Playwright gives subsequent context routes and page routes precedence.
+  // Keep the original witnesses for allowed requests; never let a later
+  // handler forward a forbidden request before the M02 guard sees it.
+  function protectRoutes(target){
+   const route=target.route.bind(target);
+   target.route=(url,handler,options)=>route(url,async (r,request)=>{
+    if(!await guard.blockIfForbidden(r))await handler(r,request);
+   },options);
+  }
+  protectRoutes(guard.context);
+  guard.context.on("page",protectRoutes);
   contexts.add(guard.context);
   return guard.context;
  };
