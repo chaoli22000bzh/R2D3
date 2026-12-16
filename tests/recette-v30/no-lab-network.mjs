@@ -1,6 +1,18 @@
 // V30 M02 - garde de recette réutilisable, pas un composant du produit.
 // Un contexte neuf couvre les requêtes des pages, iframes et popups.
 import assert from "node:assert/strict";
+import {writeFileSync} from "node:fs";
+
+// Optional G7 evidence, inactive in all existing runs.
+const evidence=[];
+if(process.env.G7_GUARD_REPORT)process.on("exit",()=>{
+ try{
+  const records=evidence.map(g=>({requests:g.requests,attempts:g.attempts,errors:g.errors}));
+  writeFileSync(process.env.G7_GUARD_REPORT,JSON.stringify(records,null,2));
+  assert.ok(records.length,"No guarded browser context");
+  for(const g of evidence)g.assertClean();
+ }catch(error){console.error(error);process.exitCode=1;}
+});
 
 export function isLabURL(value) {
  const u=new URL(value);
@@ -45,7 +57,9 @@ export async function newNoLabContext(browser,{allowedOrigins,...options}={}) {
    else socket.connectToServer();
   });
  }catch(error){await context.close();throw error;}
- return {context,attempts,requests,errors,
+ const result={context,attempts,requests,errors,
   assertClean(){assert.deepEqual(attempts,[],"Tentatives réseau interdites");assert.deepEqual(errors,[],"Erreurs JavaScript");}
  };
+ if(process.env.G7_GUARD_REPORT)evidence.push(result);
+ return result;
 }
