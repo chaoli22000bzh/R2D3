@@ -166,7 +166,7 @@ function initDhcp(){
 }
 function initStaticPair(){
  const arp=mode==="arp";
- mount(section(output("feedback")+select("console-pc",two,"Poste")+output("ip-pc-dhcp-02")+input("new-address","Adresse PC2","192.168.10.21")+button("save-address","Appliquer"))
+ mount(section("<p>PC1 / PC2</p>"+output("feedback")+select("console-pc",two,"Poste")+output("ip-pc-dhcp-02")+input("new-address","Adresse PC2","192.168.10.21")+button("save-address","Appliquer"))
  +section(consoleButtons()+(arp?button("arp-a","arp -a")+button("arp-d","arp -d *"):"")+pre("console"))
  +section(button(arp?"ping-printer":"ping","Ping imprimante")+button("ping-peer","Ping autre PC")+pre("ping-console")));
  const anim=createPingAnimator($("ping-console"));

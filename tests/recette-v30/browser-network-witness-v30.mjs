@@ -295,7 +295,6 @@ try{
   console.log("PASS DHCP-3 : panne physique, APIPA puis nouveau bail");passed++;
   await dhcpPage.close();
 
-  );
   const multi=await localPage({viewport:{width:390,height:844}});
   const multiErrors=[];multi.on("pageerror",e=>multiErrors.push(e.message));
   const multiRes=await multi.goto("http://127.0.0.1:8766/recette-autonomie-v30/network.html?mode=multi",{waitUntil:"networkidle"});
@@ -361,7 +360,6 @@ try{
   assert.deepEqual(multiErrors,[]);
   console.log("PASS MULTI-03 : reconnexion, réattribution sans doublon, aucun problème JS");passed++;
   await multi.close();
-  );
   const admin=await localPage({viewport:{width:390,height:844}});
   const adminErrors=[];admin.on("pageerror",e=>adminErrors.push(e.message));
   const adminResp=await admin.goto("http://127.0.0.1:8766/recette-autonomie-v30/network.html?mode=admin",{waitUntil:"networkidle"});
@@ -436,7 +434,6 @@ try{
   assert.equal(await admin.locator("#lease-hours").inputValue(),"24");
   console.log("PASS ADMIN-DUREE : réglage du bail, anciens baux inchangés, renouvellement et réinitialisation");passed++;
   await admin.close();
-  );
   const conflictPage=await localPage({viewport:{width:390,height:844}});
   const conflictErrors=[];
   conflictPage.on("pageerror",e=>conflictErrors.push(e.message));
@@ -540,6 +537,7 @@ try{
   await cataloguePage.close();
   console.log("PASS BANC-COMPOSANTS : 3 composants partagés testés sans catalogue documentaire local");passed++;
 
+  const typedDnsPage=await localPage({viewport:{width:1100,height:850}});
   const typedDnsErrors=[];typedDnsPage.on("pageerror",err=>typedDnsErrors.push(err.message));
   const typedDnsResponse=await typedDnsPage.goto("http://127.0.0.1:8766/recette-autonomie-v30/network.html?mode=dns",{waitUntil:"networkidle"});
   assert.equal(typedDnsResponse.status(),200);
