@@ -44,11 +44,16 @@ export async function newNoLabContext(browser,{allowedOrigins,...options}={}) {
  };
  context.on("request",observe);
  context.on("page",page=>page.on("pageerror",error=>errors.push(error.message)));
+ async function blockIfForbidden(route){
+  const entry=observe(route.request());
+  if(!entry)return false;
+  await route.abort("blockedbyclient");
+  entry.blocked=true;
+  return true;
+ }
  try {
   await context.route("**/*",async route=>{
-   const entry=observe(route.request());
-   if(entry){entry.blocked=true;await route.abort("blockedbyclient");}
-   else await route.continue();
+   if(!await blockIfForbidden(route))await route.continue();
   });
   await context.routeWebSocket("**/*",socket=>{
    const url=socket.url();
@@ -57,7 +62,7 @@ export async function newNoLabContext(browser,{allowedOrigins,...options}={}) {
    else socket.connectToServer();
   });
  }catch(error){await context.close();throw error;}
- const result={context,attempts,requests,errors,
+ const result={context,attempts,requests,errors,blockIfForbidden,
   assertClean(){assert.deepEqual(attempts,[],"Tentatives réseau interdites");assert.deepEqual(errors,[],"Erreurs JavaScript");}
  };
  if(process.env.G7_GUARD_REPORT)evidence.push(result);
