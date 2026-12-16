@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {agency,directory,eth,email,openAgency} from "../agency-v27.mjs";
+import {agency,directory,eth,email,openAgency,password,url} from "../agency-v27.mjs";
 
 // LAB-13 / TRANS-06 : dépôt USB réel puis envoi Outlook réel.
 // Réutilisation du banc agence, des sessions Identity et des commandes publiques.
@@ -49,5 +49,44 @@ test("M04 : fichier USB joint, coupure sans envoi, reprise et restauration",()=>
   assert.deepEqual(restored.query("storage.files",pc,{letter:"E:"}).files,["scan.pdf"]);
   const attempts=restored.bank.exportState().assembly.modules.scan[mfc.id].attempts;
   assert.equal(attempts.filter(x=>x.document==="scan.pdf"&&x.code==="scan_completed").length,1);
+ }finally{restored?.bank.destroy();bank.destroy();}
+});
+
+// LAB-12 : demande réellement soumise pendant la panne (l'UI la prévient).
+test("M04 : Cloud, DNS réellement coupé, dépôt refusé et restauration sans session",()=>{
+ const h=agency(),{bank,context,pc,mfc,srv,send,dispatch,query,cables}=h;
+ let restored;
+ try{
+  context.actorId="user-7";
+  bank.configureServices({type:"cloud.account.add",assetId:srv.id,portId:eth(srv),url,login:"pierre",password:"demo-pierre",path:"/Personnel"});
+  context.actorId="user-4";
+  const login={url,login:"lea",password},folderId="folder-1";
+  for(const a of [pc,mfc])send("cloud.authenticate",a,login);
+  const params=doc=>({destination:"cloud",document:doc,folderId});
+  const files=(q)=>q("cloud.files",pc,{folderId});
+  send("scan.submit",mfc,params("scan001.pdf"));assert.deepEqual(files(query).files,["scan001.pdf"]);
+  const dns=query("asset.list").assets.find(a=>a.name==="DNS");
+  const cable=bank.exportState().assembly.modules.registry.cables.find(c=>c.id===cables[0].id);
+  assert.equal(cable.ends[0]?.portId,eth(dns));
+  send("cable.detach",cable,{end:0});
+  const before=structuredClone(bank.exportState().assembly.modules.cloud);
+  const refused=dispatch("scan.submit",mfc,params("scan002.pdf"));
+  assert.equal(refused.status,"applied");assert.equal(refused.result.success,false);assert.equal(refused.result.code,"cloud_dns_failed");
+  assert.deepEqual(bank.exportState().assembly.modules.cloud,before);
+  assert.equal(query("cloud.folders",mfc).networkCode,"dns_failed");
+  send("cable.attach",cable,{end:0,portId:eth(dns)});
+  assert.deepEqual(files(query).files,["scan001.pdf"]);
+  send("scan.submit",mfc,params("scan002.pdf"));
+  assert.deepEqual(files(query).files,["scan001.pdf","scan002.pdf"]);
+  send("cloud.disconnect",pc,{});send("cloud.authenticate",pc,{url,login:"pierre",password:"demo-pierre"});
+  assert.deepEqual(files(query).files,[]);
+  const saved=JSON.parse(JSON.stringify(bank.exportState()));
+  restored=openAgency(saved);assert.deepEqual(restored.bank.exportState(),saved);
+  assert.equal(files(restored.query).code,"session_invalid");
+  restored.send("cloud.authenticate",pc,login);
+  assert.deepEqual(files(restored.query).files,["scan001.pdf","scan002.pdf"]);
+  const attempts=restored.query("scan.attempts",mfc).attempts;
+  assert.deepEqual(attempts.map(x=>[x.document,x.status,x.code]),[["scan001.pdf","termine","scan_completed"],["scan002.pdf","erreur","cloud_dns_failed"],["scan002.pdf","termine","scan_completed"]]);
+  assert.ok(attempts.every(x=>x.author?.accountId==="account-1"));
  }finally{restored?.bank.destroy();bank.destroy();}
 });

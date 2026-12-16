@@ -99,7 +99,6 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
  const dispatch=(type,targetId,params)=>h.dispatch({commandVersion:1,id:"m04-vpn-"+(++seq),type,targetId,params});
  const apply=(...args)=>{const r=dispatch(...args);assert.equal(r.status,"applied",JSON.stringify(r));return ok(r.result);};
  const result=r=>r.result??r;
- const reject=r=>assert.equal(result(r).success===true,false,JSON.stringify(r));
  const q=request=>h.query({type:"identity.query",request});
  const service=(x,service)=>apply("network.setApplicationService",x.id,{portId:port(x).id,service,enabled:true});
  service(srv,"smb");service(assets[3],"ad-ds");service(assets[4],"ad-ds");
@@ -111,8 +110,8 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
  // Session de référence réelle préexistante ; accès avant le VPN refusé.
  if(nomade){
   assert.equal(q({type:"smb.folderBrowse",sessionId:"session-1",shareId:"share-1",folderId:"folder-2"}).code,"server_unreachable");
-  reject(print("avant-vpn.pdf"));assert.equal(jobs(mfcB).length,0);
-  reject(join("incorrect"));ok(result(join("demo")));
+  assert.equal(result(print("avant-vpn.pdf")).code,"ipv4_unreachable");assert.equal(jobs(mfcB).length,0);
+  assert.equal(result(join("incorrect")).code,"wrong_credentials");ok(result(join("demo")));
  }
  const session=apply("identity.command","identity",{request:{type:"session.open",params:{machineId:pc.id,accountId:"account-2",credentialRevision:0}}}).data.session;
  const access=()=>q({type:"access.evaluateSmb",sessionId:session.id,shareId:"share-1",operation:"write"});
@@ -125,19 +124,19 @@ for(const mode of ["site","remote"])test("LAB-16 : SMB et impression, coupure WA
  const scan=doc=>dispatch("scan.submit",mfcA.id,{destination:"smb",path:unc,document:doc});
  if(!nomade){
   const login=password=>dispatch("scan.smb.authenticate",mfcA.id,{server:"SRV-FICHIERS",login:"CYBERNET"+slash+"julie",password});
-  reject(login("incorrect"));ok(result(login("demo-julie")));
+  assert.equal(result(login("incorrect")).code,"credential_rejected");ok(result(login("demo-julie")));
   assert.deepEqual(scannerStatus().paths,[unc]);ok(result(scan("scan001.pdf")));
   assert.deepEqual(ok(browse()).data.files.map(f=>f.name).sort(),["Budget.txt","scan001.pdf"]);
  }
  cut();
  assert.equal(access().code,"server_unreachable");assert.equal(browse().code,"server_unreachable");assert.equal(read().code,"server_unreachable");
- reject(print("interdit.pdf"));assert.equal(jobs(mfcB).length,1);
+ assert.equal(result(print("interdit.pdf")).code,"ipv4_unreachable");assert.equal(jobs(mfcB).length,1);
  assert.equal(apply("print.advance",mfcB.id,{}).code,"job_processing");
  assert.equal(apply("print.advance",mfcB.id,{}).code,"job_printed");
  assert.equal(jobs(mfcB)[0].status,"imprime");assert.deepEqual(jobs(mfcA),other);
  if(!nomade){
   const before=structuredClone(h.exportState().modules.identity.files);
-  reject(scan("scan002.pdf"));assert.deepEqual(scannerStatus().paths,[]);assert.equal(scannerStatus().incident.code,"server_unreachable");
+  assert.equal(result(scan("scan002.pdf")).code,"smb_server_unreachable");assert.deepEqual(scannerStatus().paths,[]);assert.equal(scannerStatus().incident.code,"server_unreachable");
   assert.deepEqual(h.exportState().modules.identity.files,before);
  }
  repair();assertBudget();ok(result(print("second.pdf")));assert.equal(jobs(mfcB).length,2);assert.deepEqual(jobs(mfcA),other);

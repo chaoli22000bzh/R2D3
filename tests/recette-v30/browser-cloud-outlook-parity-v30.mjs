@@ -98,7 +98,7 @@ async function run(colorScheme,viewport){
   const cableView=async()=>{await nav("Câblage");const visual=page.locator("#cabling-visual");if(!await visual.isVisible())await page.getByText("Gestion des cordons et raccordements détaillés",{exact:true}).click();await visual.waitFor();await button(visual,cable.id).click();return visual;};
   let visual=await cableView();await button(visual,"Débrancher "+letter).click();
   const cut=await save();assert.equal(state(cut).registry.cables.find(c=>c.id===cable.id).ends[end],null);
-  s=await cloudScanner();await s.d.locator("[data-cloud-availability]").getByText("Résolution DNS impossible.",{exact:true}).waitFor();
+  s=await cloudScanner();const availability=s.d.locator("[data-cloud-availability]");await availability.waitFor({state:"visible"});assert.equal(await availability.innerText(),"Résolution DNS impossible.");
   await s.form.locator('[name="document"]').fill("scan002.pdf");
   assert.equal(await button(s.form,"Numériser").isDisabled(),true);await closeAdmin();
   const failed=await save();assert.deepEqual(state(failed).cloud,state(before).cloud);
