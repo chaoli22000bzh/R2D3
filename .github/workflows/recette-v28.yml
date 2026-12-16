@@ -1,5 +1,6 @@
-name: R2D3 V28 - recette globale indépendante
+name: Historique V28 - recette globale indépendante (non obligatoire V30)
 
+# ARCHIVE : campagne manuelle historique, hors recette obligatoire V30 ; ne pas utiliser pour G5/M07.
 # Recette indépendante manuelle. Référence historique e2eae893, rapport C² §26.
 on:
   workflow_dispatch:

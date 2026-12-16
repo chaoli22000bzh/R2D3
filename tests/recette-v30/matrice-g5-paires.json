@@ -1,0 +1,328 @@
+{
+  "schema": "r2d3-v30-g5-pairs-v1",
+  "baseline": "527e934142b379ccbf8578fdf258b527676b2cf3",
+  "g6Candidate": "d29f3d666f5dbf2c487d055acb0b99193cfe39a8",
+  "sourceSha": "686addde327f92bbcd7418b1ae0fe940b7c3b04d",
+  "manifestSha256": "aa069630b3cb6d74086fc7aa5c68f5b648892b27386074f7ea11dd235b5d34c1",
+  "pairs": [
+    {
+      "id": "PAIR-01",
+      "path": "src/asset-profiles.js",
+      "blob": "f69ab3f4f8b012773d1711308335e076c0ed45a4",
+      "contracts": [
+        "A3.4",
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/asset-profiles.test.mjs",
+        "tests/profiles-v28.test.mjs",
+        "tests/assembly-storage-v29.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-02",
+      "path": "src/scan-service-v1.js",
+      "blob": "ee1691f462bb4647e5048555b88e4ce6319f7c29",
+      "contracts": [
+        "A3.4",
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/scan-service-v1.test.mjs",
+        "tests/storage-integration-v2.test.mjs",
+        "tests-integration/identity-access.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-03",
+      "path": "src/mfc-admin-ui-v1.js",
+      "blob": "d3dff9614e99647ec5d7c9f3ef3709545ff6b813",
+      "contracts": [
+        "A3.4",
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/browser-assembly-park.mjs",
+        "tests/browser-storage-v29.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-04",
+      "path": "src/storage-explorer-adapter-v2.js",
+      "blob": "19d06e2c6e952d476d8359e0c7717126f16985c1",
+      "contracts": [
+        "A3.4",
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/storage-layout-v2.test.mjs",
+        "tests/storage-integration-v2.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-05",
+      "path": "src/storage-core-v1.js",
+      "blob": "0e45863d5fc5146d29aaf76baade50c756c49b8e",
+      "contracts": [
+        "A3.4",
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/storage-core-v1.test.mjs",
+        "tests/storage-usb-reserve-v29.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-06",
+      "path": "src/identity-access-host.js",
+      "blob": "eba92c29985d42efb5fe1b0183c4e38fa1fb54db",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests-integration/identity-access.test.mjs",
+        "tests/identity-services.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-07",
+      "path": "src/smb-scan-client-v1.js",
+      "blob": "701f3c5300c12cfe71dbed1d25d8027274e65264",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/smb-scan-client-v1.test.mjs",
+        "tests-integration/identity-access.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-08",
+      "path": "src/scan-progress-ui-v1.js",
+      "blob": "df7958340823c989ed219a8f848566b769c7740a",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/scan-progress-ui-v1.test.mjs",
+        "tests/browser-assembly-park.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-09",
+      "path": "src/mfc-admin-ui-v1.css",
+      "blob": "45effd1b1b9e6b7c21e1131202578802faabc878",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/browser-assembly-park.mjs",
+        "tests/browser-storage-v29.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-10",
+      "path": "src/device-journal-v1.js",
+      "blob": "5be893dad11a28de21c52ed7aaaab7eeba311f6b",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/device-journal-v1.test.mjs",
+        "tests/assembly-storage-v29.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-11",
+      "path": "src/r2d3-core.js",
+      "blob": "d555887e26761836deabd91def8a44c549fd21c5",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/core.test.mjs",
+        "tests/dhcp.test.mjs",
+        "tests/dns-record-types.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-12",
+      "path": "src/mac-address-v1.js",
+      "blob": "e8ba6a81766a8e67182e474316d11d93210214cc",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/asset-mac-v1.test.mjs",
+        "tests/scenario-mac-v1.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-13",
+      "path": "src/mac-oui-registry-v1.js",
+      "blob": "41c5ce6b7a5a0a7fa8f4a49286b9da8fa3029e31",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/mac-oui-registry-v1.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-14",
+      "path": "src/cloud-scan-client-v1.js",
+      "blob": "36fe382bf8a6cb7d9d564eccb2ef413202e7dca8",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/cloud-scan-client-v1.test.mjs",
+        "tests/assembly-cloud-v1.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-15",
+      "path": "src/cloud-core-v1.js",
+      "blob": "7591f9e403e61d12432bb67145ec0a483d29a113",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/cloud-core-v1.test.mjs",
+        "tests/assembly-cloud-v1.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-16",
+      "path": "src/storage-layout-v2.js",
+      "blob": "e50923dbf5cc11de66e7d2caf5bf30b35e7758a8",
+      "contracts": [
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/storage-layout-v2.test.mjs",
+        "tests/assembly-storage-v29.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-17",
+      "path": "src/storage-explorer-ui-v1.js",
+      "blob": "6d4a1e0a062a3a3ee5130a0164a00f2b85ccdd66",
+      "contracts": [
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/storage-explorer-ui-v1.test.mjs",
+        "tests/browser-storage-v29.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-18",
+      "path": "src/raid-core.js",
+      "blob": "7ef6feacee8511b2b20d8956c807662d705f0023",
+      "contracts": [
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/raid-core.test.mjs",
+        "tests/storage-raid-clock-v29.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-19",
+      "path": "src/raid-r2d3-adapter.js",
+      "blob": "7c3c6338eedbef1a3fcba8c35e1dcc794a79361a",
+      "contracts": [
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/raid-adapter.test.mjs",
+        "tests/storage-assembly-adapter-v29.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-20",
+      "path": "src/mail-core.js",
+      "blob": "36d1916d2a1643134ffa95d768e3c40ff13af8b7",
+      "contracts": [
+        "Storage V2"
+      ],
+      "identitySource": null,
+      "witnesses": [
+        "tests/mail-core.test.mjs",
+        "tests/mail-server-admin.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-21",
+      "path": "vendor/identity-access-v1/identity-access-core.js",
+      "blob": "ad55d72e02b2ec3258e55543314fc77a853c9dc1",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": "identity-access-v1/src/identity-access-core.js",
+      "witnesses": [
+        "identity-access-v1/tests",
+        "tests-integration/identity-access.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-22",
+      "path": "vendor/identity-access-v1/cybernet.json",
+      "blob": "e6984be988f6c1af24e64b2621112ed26745f197",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": "identity-access-v1/scenarios/cybernet.json",
+      "witnesses": [
+        "identity-access-v1/tests",
+        "tests-integration/identity-access.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-23",
+      "path": "vendor/identity-access-v1/identity-login-ui-v1.js",
+      "blob": "ff6af844d530715782684306450b6515eac5b056",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": "identity-access-v1/src/identity-login-ui-v1.js",
+      "witnesses": [
+        "identity-access-v1/tests",
+        "tests-integration/identity-access.test.mjs"
+      ]
+    },
+    {
+      "id": "PAIR-24",
+      "path": "vendor/identity-access-v1/identity-login-ui-v1.css",
+      "blob": "3fd5279d27b46dbf332243557f2f2c18fe4d91d3",
+      "contracts": [
+        "A3.4"
+      ],
+      "identitySource": "identity-access-v1/src/identity-login-ui-v1.css",
+      "witnesses": [
+        "identity-access-v1/tests",
+        "tests-integration/identity-access.test.mjs"
+      ]
+    }
+  ]
+}
