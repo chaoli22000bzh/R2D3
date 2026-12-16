@@ -91,7 +91,7 @@ function sourceReader(sourceSha){
 export function expectedDistribution(){
  check(versionOK(spec.version),"Invalid distribution version");
  const read=sourceReader(spec.sourceSha);
- const roots=[...Object.values(spec.entrypoints).map(x=>x.path),...Object.keys(spec.api),...spec.resources,...Object.values(spec.mapping)];
+ const roots=[...Object.values(spec.entrypoints).map(x=>x.path),...Object.keys(spec.api),...spec.resources,...Object.values(spec.mapping),...Object.values(spec.mappingR2D3??{})];
  const {bytes,edges}=collectGraph(roots,read);
  const result=new Map(),files=[];
  for(const path of sorted(bytes.keys())){
@@ -105,7 +105,7 @@ export function expectedDistribution(){
  const manifest=serial({schema:spec.schema,version:spec.version,sourceSha:spec.sourceSha,
   sourceDate:git("show","-s","--format=%cI",spec.sourceSha).toString().trim(),
   entrypoints:spec.entrypoints,api:spec.api,resources:spec.resources,licenses:spec.licenses,
-  compatibility:spec.compatibility,legacyBase:spec.legacyBase,proposedBase:spec.proposedBase,mapping:spec.mapping,files,imports:edges});
+  compatibility:spec.compatibility,legacyBase:spec.legacyBase,proposedBase:spec.proposedBase,mapping:spec.mapping,legacyR2D3Base:spec.legacyR2D3Base,mappingR2D3:spec.mappingR2D3,files,imports:edges});
  result.set("manifest.json",manifest);
  return result;
 }

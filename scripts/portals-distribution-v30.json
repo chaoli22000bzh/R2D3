@@ -118,6 +118,42 @@
     "src/assembly-cabling-ui-v1.js": [
       "createCablingAdapter",
       "mountAssemblyCabling"
+    ],
+    "assembly-park-demo/shared/cabling-frontpanel.js": [
+      "mountCablingFrontpanel",
+      "buildFrontpanelSnapshot",
+      "arrangePorts"
+    ],
+    "src/assembly-windows-network-v1.js": [
+      "mountAssemblyWindowsNetwork",
+      "executeWindowsNetworkCommand"
+    ],
+    "src/assembly-network-admin-v1.js": [
+      "createAssemblyAdminRegistry"
+    ],
+    "src/switch-admin-ui-v1.js": [
+      "mountSwitchAdmin"
+    ],
+    "src/assembly-network-ui-v1.js": [
+      "mountAssemblyNetwork"
+    ],
+    "src/vlan-v1.js": [
+      "addSwitchVlan",
+      "setSwitchAccessPort",
+      "setSwitchTrunkPort"
+    ],
+    "src/inter-vlan-routing-v1.js": [
+      "setSwitchInterVlanRouting",
+      "setSwitchVlanInterface"
+    ],
+    "src/switch-dhcp-service-v1.js": [
+      "configureSwitchDhcp"
+    ],
+    "src/archir-ethernet-v1.js": [
+      "projectVlans"
+    ],
+    "src/archir-vlan-view-v1.js": [
+      "renderVlans"
     ]
   },
   "resources": [
@@ -134,7 +170,9 @@
     "scenarios/atelier-mail-admin-v1.json",
     "identity-access-v1/LICENSE",
     "vendor/quill/LICENSE",
-    "src/shared-ui/v1/button-feedback.js"
+    "src/shared-ui/v1/button-feedback.js",
+    "src/windows-c2.css",
+    "src/switch-admin-ui-v1.css"
   ],
   "licenses": [
     "identity-access-v1/LICENSE",
@@ -169,5 +207,24 @@
     "shared-ui/v1/cabling-visual.js": "assembly-park-demo/shared/cabling-visual.js",
     "shared-ui/v1/outlook.js": "src/outlook.js",
     "shared-ui/v1/outlook.css": "src/outlook.css"
+  },
+  "legacyR2D3Base": "https://chaoli22000bzh.github.io/R2D3/",
+  "mappingR2D3": {
+    "src/asset-profiles.js": "src/asset-profiles.js",
+    "src/assembly-v1.js": "src/assembly-v1.js",
+    "src/assembly-cabling-ui-v1.js": "src/assembly-cabling-ui-v1.js",
+    "assembly-park-demo/shared/cabling-frontpanel.js": "assembly-park-demo/shared/cabling-frontpanel.js",
+    "src/assembly-windows-network-v1.js": "src/assembly-windows-network-v1.js",
+    "src/assembly-network-admin-v1.js": "src/assembly-network-admin-v1.js",
+    "src/switch-admin-ui-v1.js": "src/switch-admin-ui-v1.js",
+    "src/assembly-network-ui-v1.js": "src/assembly-network-ui-v1.js",
+    "src/vlan-v1.js": "src/vlan-v1.js",
+    "src/inter-vlan-routing-v1.js": "src/inter-vlan-routing-v1.js",
+    "src/switch-dhcp-service-v1.js": "src/switch-dhcp-service-v1.js",
+    "src/archir-ethernet-v1.js": "src/archir-ethernet-v1.js",
+    "src/archir-vlan-view-v1.js": "src/archir-vlan-view-v1.js",
+    "assembly-park-demo/shared/cabling-frontpanel.css": "assembly-park-demo/shared/cabling-frontpanel.css",
+    "src/windows-c2.css": "src/windows-c2.css",
+    "src/switch-admin-ui-v1.css": "src/switch-admin-ui-v1.css"
   }
 }
