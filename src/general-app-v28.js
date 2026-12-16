@@ -2,7 +2,7 @@ import {floatingView} from "./detachable-v29.js";
 import {createAgdlpSessions} from "./agdlp-session-v28.js?v=28.2";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
-import {preparePark,resolveSmbCredential,autonomousDefinition,exportAutonomousPark} from "./general-park-v28.js?v=28.3";
+import {preparePark,resolveSmbCredential,autonomousDefinition,exportAutonomousPark,withAutonomousParkDefinition} from "./general-park-v28.js?v=28.3";
 import {emptyGeneralScenario} from "./general-profiles-v27.js";
 import {createNetworkLibrary,createLibraryParc,captureNetworkProfile} from "./network-library-v1.js";
 import {mountNetworkLibrary} from "./network-library-ui-v1.js";
@@ -36,6 +36,7 @@ import {mountAssemblyOutlook} from "./assembly-outlook-ui-v1.js";
 import {mountAssemblyIdentityAdmin} from "./assembly-identity-admin-ui-v1.js";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
+import {acceptPedagogicalLaunch} from "./pedagogical-bridge-v30-1.js";
 
 const get = id => document.getElementById(id);
 const element = (tag,text) => {
@@ -88,7 +89,9 @@ function genericContext(d3,getTickets){
 let active, identityTemplate;
 const commandId=()=>crypto.randomUUID();
 const library=createNetworkLibrary({storage:localStorage,key:"r2d3-v27-teacher-library"});
-async function start(mode,raw,stillAllowed=()=>true){
+async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
+ if(pedagogical&&(demo||mode!=="import"||raw?.format!=="r2d3-functional-state"||raw.version!==2||!raw.users||!raw.d3))
+  throw Error("Parc pédagogique fonctionnel V2 requis.");
  const previousRoot=get("parc");
  const saved=raw?.format==="r2d3-functional-state"?raw.assembly:raw;
  const standalone=!demo&&mode==="import"?autonomousDefinition(raw):null;
@@ -121,10 +124,12 @@ async function start(mode,raw,stillAllowed=()=>true){
  const {scenario,native,initialAssembly,sessions}=legacy?preparePark(optionsPark,legacy):prepare(optionsPark);
  const d3={prioritySort:true,allowImpossible:true};
  let bank,windows;
- const {administratorId,actorIds:historicalActorIds,canOperate,...hostOptions}=demo
+ const {administratorId,actorIds:historicalActorIds,canOperate:historicalCanOperate,...hostOptions}=demo
   ?fixtures.demoContext({native,initialAssembly,raw,d3})
   :genericContext(d3,()=>bank?.tickets);
- let actorId=administratorId;
+ let actorId=pedagogical?.actorId??administratorId;
+ const canOperate=id=>pedagogical?id===pedagogical.actorId&&
+  bank?.tickets.getActor(id)?.active===true&&bank.tickets.getActor(id).supportLevel===pedagogical.supportLevel:historicalCanOperate(id);
  // Les utilisateurs ordinaires sont sélectionnables pour leurs usages USB,
  // sans leur attribuer les droits techniques ou d'administration.
  // Une rétrogradation retire le rôle technique. Le parcours ordinaire
@@ -132,6 +137,7 @@ async function start(mode,raw,stillAllowed=()=>true){
  const usbTarget=(user,asset,type)=>asset?.ports.some(p=>p.type==="usb-a")&&
   (type==="Photocopieur multifonction laser couleur"||type==="Ordinateur"&&user.assetIds?.includes(asset.id));
  const actorIds=tickets=>{
+  if(pedagogical)return canOperate(pedagogical.actorId)?[pedagogical.actorId]:[];
   const ids=historicalActorIds(tickets);
   const ordinary=bank.users.listUsers({status:"active"}).filter(u=>u.supportLevel===0);
   if(!ordinary.length)return ids;
@@ -141,6 +147,7 @@ async function start(mode,raw,stillAllowed=()=>true){
   return [...new Set([...ids,...eligible.map(u=>u.id)])];
  };
  const canUseUsb=(action,target,ctx,native)=>{
+  if(pedagogical&&!canOperate(ctx.actorId))return false;
   if(!native||!["storage.usb.mount","storage.usb.remove"].includes(action))return false;
   let user;try{user=bank?.users.getUser(ctx.actorId);}catch{return false;}
   if(!user?.active)return false;
@@ -159,7 +166,14 @@ async function start(mode,raw,stillAllowed=()=>true){
   clock:()=>new Date().toISOString(),
   getContext:()=>({actorId,provenance:"student",identitySessionId:windows?.id??null}),
   ...hostOptions,
+  ...(pedagogical?{
+   pedagogicalLaunch:{state:raw,actorId:pedagogical.actorId,supportLevel:pedagogical.supportLevel},
+   pedagogicalDeposit:({state,actorId})=>pedagogical.deposit({state:withAutonomousParkDefinition(state,scenario),actorId})
+  }:{}),
   can:(action,target,ctx)=>{
+   if(action==="pedagogical.submit")return !!pedagogical&&canOperate(ctx.actorId);
+   if(pedagogical)return ctx.actorId===pedagogical.actorId&&(!bank||canOperate(ctx.actorId))&&
+    !action.startsWith("save.")&&!action.startsWith("users.")&&action!=="identity.agdlp"&&action!=="radio.plan.set";
    // Le plan relève de la préparation du parc. Les autres actions
    // héritent des permissions existantes, sans ouvrir de nouveau rôle.
    if(action==="radio.plan.set")return ctx.actorId===administratorId&&hostOptions.can("place.create","registry",ctx);
@@ -169,12 +183,12 @@ async function start(mode,raw,stillAllowed=()=>true){
   }
  });
  try{
- if(raw?.format==="r2d3-functional-state")bank.restore(raw);
+ if(!pedagogical&&raw?.format==="r2d3-functional-state")bank.restore(raw);
  // Les sessions VPN sont volatiles ; rétablir uniquement celles du parc de référence BK.
  for(const session of sessions){const r=bank.assembly.traceOperation({source:"system",action:"network.vpn.reference.restore",provenance:"system",ticketId:null},()=>bank.assembly.dispatch({commandVersion:1,id:commandId(),type:"network.vpn.remote.connect",...session}));if(r.status!=="applied")throw Error(r.message??r.code);}
  const {assembly,users,tickets,adapters,permits,radio,diagnostic} = bank;
  const exportPark=()=>demo?bank.exportState():exportAutonomousPark(bank,scenario);
- const initialPark=demo?null:exportPark();
+ const initialPark=demo||pedagogical?null:exportPark();
  const parc=createLibraryParc({parc:bank.parc,assembly,library,commandId,enforceModelPolicy:true,singleLibrary:true});
  const options=root=>({root,assembly,commandId});
  const canLibrary=()=>permits("asset.library.create","registry");
@@ -460,6 +474,8 @@ async function start(mode,raw,stillAllowed=()=>true){
    const a=tickets.getActor(id),option=element("option",a.label+(id===administratorId?" (Administrateur)":""));option.value=id;return option;
   }));
   role.value=actorId;
+  role.disabled=!!pedagogical;
+  if(pedagogical&&!canOperate(actorId))get("actor-role").textContent="Technicien indisponible";
  }
  function refreshDiagnosticContext(){
   diagnostic.refreshContext();
@@ -475,7 +491,7 @@ async function start(mode,raw,stillAllowed=()=>true){
   }
  }
  const unsubscribeActor=tickets.subscribe(()=>{
-  if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){floating?.destroy();disposeDiagnosticAccess();windows.clear();actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
+  if(!actorIds(tickets).includes(actorId)||!tickets.getActor(actorId)?.active){floating?.destroy();disposeDiagnosticAccess();windows.clear();if(!pedagogical)actorId=administratorId;queueMicrotask(()=>mount("Parc"));}
   refreshDiagnosticContext();refreshActor();
  });
  const unsubscribeDiagnosticRestore=assembly.subscribe(e=>{
@@ -542,9 +558,10 @@ async function start(mode,raw,stillAllowed=()=>true){
  try{mount();}catch(error){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();bank.destroy();active?.refreshActor();throw error;}
  active?.destroy();
  previousRoot.replaceWith(root);
- active={refreshActor,destroy(){floating?.destroy();windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();view?.destroy();disposeDiagnosticAccess();bank.destroy();}};
+ active={refreshActor,...(pedagogical?{submit:()=>bank.submitPedagogicalWork()}:{}),destroy(){floating?.destroy();windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();view?.destroy();disposeDiagnosticAccess();bank.destroy();}};
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
  role.onchange=async()=>{
+  if(pedagogical){role.value=actorId;return;}
   const next=role.value;
   if(!actorIds(tickets).includes(next)||!tickets.getActor(next)?.active){role.value=actorId;return;}
   const initial=diagnosticKey?.ticketId!=null?"Tickets":root.querySelector("[aria-current=page]")?.textContent.trim() || "Parc";
@@ -555,10 +572,19 @@ async function start(mode,raw,stillAllowed=()=>true){
   mount(available(initial)?initial:"Parc");
  };
  get("startup-status").hidden=true;
+ return active;
  }catch(error){bank.destroy();throw error;}
 }
 
-start(demo?(new URLSearchParams(location.search).get("parc")??"reference"):"empty").catch(error=>{
+const query=new URLSearchParams(location.search);
+const launch=query.get("mode")==="pedagogical"
+ ?acceptPedagogicalLaunch(async({park,actorId,supportLevel,deposit})=>{
+   const launched=await start("import",park,()=>true,{actorId,supportLevel,deposit});
+   if(!launched?.submit)throw Error("Le parc pédagogique n'a pas démarré.");
+   return launched.submit;
+  })
+ :start(demo?(query.get("parc")??"reference"):"empty");
+launch.catch(error=>{
  get("startup-status").textContent="Le parc n’a pas pu démarrer. "+error.message;
  console.error(error);
 });
