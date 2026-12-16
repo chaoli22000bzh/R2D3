@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {existsSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {existsSync,mkdirSync,readFileSync,writeFileSync,lstatSync,readlinkSync} from "node:fs";
 import {dirname,join,resolve,relative} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 const root=fileURLToPath(new URL("../../",import.meta.url));
@@ -59,6 +59,20 @@ function node(script,args,cwd){
  execFileSync(process.execPath,[script,...args],{cwd,stdio:"inherit"});
 }
 
+function verifyReferenceBytes(path){
+ const entries=git(["ls-files","--stage","-z"],path).toString("utf8").split("\0").filter(Boolean);
+ for(const entry of entries){
+  const m=/^(\d+) ([0-9a-f]{40}) 0\t([\s\S]+)$/.exec(entry);
+  assert.ok(m,"Invalid pinned reference index entry");
+  const [,mode,sha,name]=m,full=join(path,name);
+  assert.ok(["100644","100755","120000"].includes(mode));
+  const st=lstatSync(full);
+  assert.ok(mode==="120000"?st.isSymbolicLink():st.isFile(),name);
+  const bytes=mode==="120000"?Buffer.from(readlinkSync(full)):readFileSync(full);
+  assert.equal(createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex"),sha,"Pinned reference bytes: "+name);
+ }
+ return entries.length;
+}
 function generatedPaths(p){
  return [...Object.keys(accepted).map(n=>join(p.accepted,n)),...["general-v27","convergence-v26","parc-v26","remote-v27"].map(n=>join(p.legacy,n+".json")),join(p.complementary,"05-Wifi-NetCam.json"),p.r210];
 }
@@ -75,6 +89,7 @@ export async function prepareFixtures(out){
  assert.equal(git(["rev-parse","HEAD"],paths.reference).toString().trim(),reference);
  assert.equal(git(["config","--get","core.autocrlf"],paths.reference).toString().trim(),"false");
  assert.equal(git(["status","--porcelain","--untracked-files=no"],paths.reference).toString().trim(),"");
+ const referenceFiles=verifyReferenceBytes(paths.reference);console.log("Pinned historical files verified:",referenceFiles);
  const historicalNetcam="recette-convergence-generale-v27/prepare-netcam-fixture.mjs";
  const historicalLegacy="tests/generate-legacy-v28.mjs";
  exactWrite(join(paths.reference,historicalNetcam),read(oracle,bk+"non-regression/prepare-netcam-fixture.mjs"));
@@ -86,7 +101,7 @@ export async function prepareFixtures(out){
  writeFileSync(paths.r210,JSON.stringify(createAssembly({scenario:makeScenario()}).exportState()));
  const assets=JSON.parse(readFileSync(join(paths.complementary,"05-Wifi-NetCam.json"),"utf8")).assembly.modules.registry.assets;
  assert.ok(assets.some(a=>a.name==="CAM01")&&assets.some(a=>a.name==="CAM02"));
- const evidence={oracle,reference,candidate:git(["rev-parse","HEAD"]).toString().trim(),
+ const evidence={oracle,reference,referenceFiles,candidate:git(["rev-parse","HEAD"]).toString().trim(),
   generated:Object.fromEntries(generatedPaths(paths).map(p=>[relative(out,p),digest(readFileSync(p))])),
   staged:Object.fromEntries([...copies].map(([p,b])=>[p,digest(b)]))};
  writeFileSync(paths.provenance,JSON.stringify(evidence,null,2));
