@@ -1,0 +1,237 @@
+{
+  "schema": "r2d3-portals-distribution-v1",
+  "version": "30.1.0",
+  "sourceSha": "9fbfed62134aad9039ed278c634ef48871eaab75",
+  "publication": "candidate",
+  "entrypoints": {
+    "application": {
+      "kind": "document",
+      "path": "index.html"
+    },
+    "assembly": {
+      "kind": "module",
+      "path": "src/assembly-v1.js"
+    },
+    "functionalHost": {
+      "kind": "module",
+      "path": "src/functional-host-v26.js"
+    },
+    "park": {
+      "kind": "module",
+      "path": "src/general-park-v28.js"
+    },
+    "pedagogicalHost": {
+      "kind": "module",
+      "path": "src/pedagogical-bridge-v30-1.js"
+    }
+  },
+  "api": {
+    "src/r2d3-core.js": [
+      "createEngine",
+      "restoreEngine",
+      "ipv4ToInt",
+      "selectApipaAddress"
+    ],
+    "src/mac-address-v1.js": [
+      "allocateInterfaceMac",
+      "normalizeInterfaceMac"
+    ],
+    "src/asset-profiles.js": [
+      "createAssetRegistry",
+      "restoreAssetRegistry"
+    ],
+    "src/ping-animation-v29.js": [
+      "createPingAnimator"
+    ],
+    "src/shared-ui/v1/ipconfig.js": [
+      "formatIpconfig"
+    ],
+    "src/shared-ui/v1/ipconfig-all.js": [
+      "formatIpconfigAll"
+    ],
+    "src/shared-ui/v1/dhcp-commands.js": [
+      "formatIpconfigRelease",
+      "formatIpconfigRenew"
+    ],
+    "src/shared-ui/v1/arp.js": [
+      "formatArpTable",
+      "formatArpClear"
+    ],
+    "src/shared-ui/v1/nslookup.js": [
+      "formatNslookup",
+      "formatTypedNslookup"
+    ],
+    "src/shared-ui/v1/dns-cache-commands.js": [
+      "formatDisplayDns",
+      "formatFlushDns"
+    ],
+    "adapters/portals-cabling-adapter.js": [
+      "mountCablingFrontpanel",
+      "buildFrontpanelSnapshot",
+      "arrangePorts",
+      "connectNewCable",
+      "attachExistingCable",
+      "detachExistingCable",
+      "connectorsForPoints"
+    ],
+    "assembly-park-demo/shared/cabling-visual.js": [
+      "buildCablingViewModel",
+      "renderCablingVisual"
+    ],
+    "assembly-park-demo/shared/cabling-actions.js": [
+      "connectorsForPoints",
+      "connectNewCable",
+      "attachExistingCable",
+      "detachExistingCable"
+    ],
+    "src/mail-core.js": [
+      "createMailEngine",
+      "restoreMailEngine"
+    ],
+    "src/mail-network-client-v1.js": [
+      "createMailNetworkClient"
+    ],
+    "adapters/mail-outlook-adapter.js": [
+      "connectMailOutlook"
+    ],
+    "src/outlook.js": [
+      "mountOutlook"
+    ],
+    "src/assembly-v1.js": [
+      "createAssembly"
+    ],
+    "src/functional-host-v26.js": [
+      "createFunctionalHost",
+      "createConvergence"
+    ],
+    "src/general-park-v28.js": [
+      "preparePark",
+      "autonomousDefinition",
+      "exportAutonomousPark"
+    ],
+    "src/general-profiles-v27.js": [
+      "emptyGeneralScenario"
+    ],
+    "vendor/identity-access-v1/identity-access-core.js": [
+      "FORMAT",
+      "SCHEMA_VERSION",
+      "PERMISSIONS",
+      "createIdentityAccessEngine",
+      "restoreIdentityAccessEngine"
+    ],
+    "src/assembly-cabling-ui-v1.js": [
+      "createCablingAdapter",
+      "mountAssemblyCabling"
+    ],
+    "assembly-park-demo/shared/cabling-frontpanel.js": [
+      "mountCablingFrontpanel",
+      "buildFrontpanelSnapshot",
+      "arrangePorts"
+    ],
+    "src/assembly-windows-network-v1.js": [
+      "mountAssemblyWindowsNetwork",
+      "executeWindowsNetworkCommand"
+    ],
+    "src/assembly-network-admin-v1.js": [
+      "createAssemblyAdminRegistry"
+    ],
+    "src/switch-admin-ui-v1.js": [
+      "mountSwitchAdmin"
+    ],
+    "src/assembly-network-ui-v1.js": [
+      "mountAssemblyNetwork"
+    ],
+    "src/vlan-v1.js": [
+      "addSwitchVlan",
+      "setSwitchAccessPort",
+      "setSwitchTrunkPort"
+    ],
+    "src/inter-vlan-routing-v1.js": [
+      "setSwitchInterVlanRouting",
+      "setSwitchVlanInterface"
+    ],
+    "src/switch-dhcp-service-v1.js": [
+      "configureSwitchDhcp"
+    ],
+    "src/archir-ethernet-v1.js": [
+      "projectVlans"
+    ],
+    "src/archir-vlan-view-v1.js": [
+      "renderVlans"
+    ],
+    "src/pedagogical-bridge-v30-1.js": [
+      "mountPedagogicalPark"
+    ]
+  },
+  "resources": [
+    "assembly-park-demo/shared/cabling-frontpanel.css",
+    "src/outlook.css",
+    "src/shared-ui/v1/buttons.css",
+    "src/assets/pepette.webp",
+    "src/floating-view.html",
+    "src/netcam-live-jour-optimise.webp",
+    "src/netcam-live-scene-v1.svg",
+    "vendor/teamviewer-v1/teamviewer.html",
+    "vendor/identity-access-v1/cybernet.json",
+    "scenarios/atelier-mail-v1.json",
+    "scenarios/atelier-mail-admin-v1.json",
+    "identity-access-v1/LICENSE",
+    "vendor/quill/LICENSE",
+    "src/shared-ui/v1/button-feedback.js",
+    "src/windows-c2.css",
+    "src/switch-admin-ui-v1.css"
+  ],
+  "licenses": [
+    "identity-access-v1/LICENSE",
+    "vendor/quill/LICENSE"
+  ],
+  "compatibility": {
+    "node": "22 (ESM, tests G6)",
+    "browser": "ES modules + import maps; Chromium G6; HTTP(S), no file://"
+  },
+  "legacyBase": "https://chaoli22000bzh.github.io/C2-Lab/",
+  "proposedBase": "https://chaoli22000bzh.github.io/R2D3/distribution/portails/30.1.0/",
+  "mapping": {
+    "r2d3-v1/r2d3-core.js": "src/r2d3-core.js",
+    "r2d3-v1/mac-address-v1.js": "src/mac-address-v1.js",
+    "r2d3-v1/asset-profiles.js": "src/asset-profiles.js",
+    "r2d3-v1/mail-core.js": "src/mail-core.js",
+    "r2d3-v1/mail-network-client-v1.js": "src/mail-network-client-v1.js",
+    "r2d3-v1/mail-outlook-adapter.js": "adapters/mail-outlook-adapter.js",
+    "r2d3-v1/mail-server-scenario.json": "scenarios/atelier-mail-admin-v1.json",
+    "shared-ui/v1/ping-animation.js": "src/ping-animation-v29.js",
+    "shared-ui/v1/ipconfig.js": "src/shared-ui/v1/ipconfig.js",
+    "shared-ui/v1/ipconfig-all.js": "src/shared-ui/v1/ipconfig-all.js",
+    "shared-ui/v1/dhcp-commands.js": "src/shared-ui/v1/dhcp-commands.js",
+    "shared-ui/v1/arp.js": "src/shared-ui/v1/arp.js",
+    "shared-ui/v1/nslookup.js": "src/shared-ui/v1/nslookup.js",
+    "shared-ui/v1/dns-cache-commands.js": "src/shared-ui/v1/dns-cache-commands.js",
+    "shared-ui/v1/buttons.css": "src/shared-ui/v1/buttons.css",
+    "shared-ui/v1/button-feedback.js": "src/shared-ui/v1/button-feedback.js",
+    "shared-ui/v1/cabling-frontpanel.js": "adapters/portals-cabling-adapter.js",
+    "shared-ui/v1/cabling-frontpanel.css": "assembly-park-demo/shared/cabling-frontpanel.css",
+    "shared-ui/v1/cabling-actions.js": "adapters/portals-cabling-adapter.js",
+    "shared-ui/v1/cabling-visual.js": "assembly-park-demo/shared/cabling-visual.js",
+    "shared-ui/v1/outlook.js": "src/outlook.js",
+    "shared-ui/v1/outlook.css": "src/outlook.css"
+  },
+  "legacyR2D3Base": "https://chaoli22000bzh.github.io/R2D3/",
+  "mappingR2D3": {
+    "src/asset-profiles.js": "src/asset-profiles.js",
+    "src/assembly-v1.js": "src/assembly-v1.js",
+    "src/assembly-cabling-ui-v1.js": "src/assembly-cabling-ui-v1.js",
+    "assembly-park-demo/shared/cabling-frontpanel.js": "assembly-park-demo/shared/cabling-frontpanel.js",
+    "src/assembly-windows-network-v1.js": "src/assembly-windows-network-v1.js",
+    "src/assembly-network-admin-v1.js": "src/assembly-network-admin-v1.js",
+    "src/switch-admin-ui-v1.js": "src/switch-admin-ui-v1.js",
+    "src/assembly-network-ui-v1.js": "src/assembly-network-ui-v1.js",
+    "src/vlan-v1.js": "src/vlan-v1.js",
+    "src/inter-vlan-routing-v1.js": "src/inter-vlan-routing-v1.js",
+    "src/switch-dhcp-service-v1.js": "src/switch-dhcp-service-v1.js",
+    "src/archir-ethernet-v1.js": "src/archir-ethernet-v1.js",
+    "src/archir-vlan-view-v1.js": "src/archir-vlan-view-v1.js",
+    "assembly-park-demo/shared/cabling-frontpanel.css": "assembly-park-demo/shared/cabling-frontpanel.css",
+    "src/windows-c2.css": "src/windows-c2.css",
+    "src/switch-admin-ui-v1.css": "src/switch-admin-ui-v1.css"
+  }
+}

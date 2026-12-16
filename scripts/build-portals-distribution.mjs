@@ -6,7 +6,8 @@ import {existsSync,readFileSync,readdirSync,lstatSync,mkdirSync,writeFileSync,mk
 import {resolve,dirname,join,posix} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 const root=fileURLToPath(new URL("../",import.meta.url));
-export const spec=JSON.parse(readFileSync(new URL("./portals-distribution-v30.json",import.meta.url),"utf8"));
+const specPath=process.env.R2D3_DISTRIBUTION_SPEC;
+export const spec=JSON.parse(readFileSync(specPath?resolve(root,specPath):new URL("./portals-distribution-v30.json",import.meta.url),"utf8"));
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const git=(...args)=>execFileSync("git",args,{cwd:root,maxBuffer:64*1024*1024});
 const sorted=a=>[...a].sort((a,b)=>a<b?-1:a>b?1:0);
