@@ -37,7 +37,7 @@ try{
  const ids=await p.evaluate(async()=>{
   const base=new URL("/dist/",location.href),load=path=>import(new URL(path,base));
   const manifest=await(await fetch(new URL("manifest.json",base))).json();
-  if(manifest.version!=="30.0.0"||manifest.sourceSha!=="a45b52e21693a841340e03c064fb489c01cde85f")throw Error("version");
+  if(manifest.version!=="30.0.0"||manifest.sourceSha!=="686addde327f92bbcd7418b1ae0fe940b7c3b04d")throw Error("version");
   for(const [path,names] of Object.entries(manifest.api)){
    const ns=await load(path);for(const n of names)if(!Object.hasOwn(ns,n))throw Error(path+" "+n);
   }
