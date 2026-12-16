@@ -61,7 +61,6 @@
       "formatDisplayDns",
       "formatFlushDns"
     ],
-    "src/shared-ui/v1/button-feedback.js": [],
     "adapters/portals-cabling-adapter.js": [
       "mountCablingFrontpanel",
       "buildFrontpanelSnapshot",
@@ -115,6 +114,10 @@
       "PERMISSIONS",
       "createIdentityAccessEngine",
       "restoreIdentityAccessEngine"
+    ],
+    "src/assembly-cabling-ui-v1.js": [
+      "createCablingAdapter",
+      "mountAssemblyCabling"
     ]
   },
   "resources": [
@@ -130,7 +133,8 @@
     "scenarios/atelier-mail-v1.json",
     "scenarios/atelier-mail-admin-v1.json",
     "identity-access-v1/LICENSE",
-    "vendor/quill/LICENSE"
+    "vendor/quill/LICENSE",
+    "src/shared-ui/v1/button-feedback.js"
   ],
   "licenses": [
     "identity-access-v1/LICENSE",

@@ -1,0 +1,36 @@
+{
+  "repository": "chaoli22000bzh/portails-pedagogiques",
+  "sha": "63a2622ecba877b6b005821b581d14817ab6f773",
+  "fixtures": [
+    {
+      "source": "ressources/dhcp/exercices/apipa/scenario.json",
+      "blob": "d4a1fec7f062ea0b58da82e503bccddb19dec264",
+      "destination": "tests/fixtures/portals-v30/ressources/dhcp/exercices/apipa/scenario.json",
+      "transformation": "none"
+    },
+    {
+      "source": "ressources/dhcp/exercices/box-ch1/scenario.json",
+      "blob": "19ba81fe79f04893f63029d00d7577fec2c03aca",
+      "destination": "tests/fixtures/portals-v30/ressources/dhcp/exercices/box-ch1/scenario.json",
+      "transformation": "none"
+    },
+    {
+      "source": "ressources/dns/exercices/zone-r2d3/scenarios.json",
+      "blob": "2947023f247dd90424d20be0f002d000392cc490",
+      "destination": "tests/fixtures/portals-v30/ressources/dns/exercices/zone-r2d3/scenarios.json",
+      "transformation": "none"
+    },
+    {
+      "source": "ressources/dhcp/exercices/chapitre3.js",
+      "blob": "42a19bca62e18b13cb5f88e2ad0366603aea2462",
+      "destination": "tests/fixtures/portals-v30/chapitre3-fixture.txt",
+      "transformation": "original test's exact slice: const ROOT= through before function mount("
+    },
+    {
+      "source": "tests/mac-oui-portails.test.mjs",
+      "blob": "a845d2beb45848349d8103deabe49fa5fa0bbda4",
+      "destination": "tests/recette-v30/portals-distribution-v30.test.mjs",
+      "transformation": "imports resolved to generated version; same assertions; supplements G6"
+    }
+  ]
+}

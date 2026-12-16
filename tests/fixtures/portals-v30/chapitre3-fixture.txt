@@ -1,0 +1,86 @@
+const ROOT='192.168.10.';
+const byId=id=>document.getElementById(id);
+function makeScenario(kind){
+ const exclusion=kind==='exclusion';
+ const pcCount=exclusion?6:2;
+ const objects=[{
+  id:'srv',kind:'dhcp-server',name:'Serveur DHCP',
+  ports:[{id:'eth0',type:'rj45'}],
+  config:{ipv4:{interfaceId:'eth0',mode:'static',address:ROOT+'2',prefix:24},
+   dhcpEnabled:true,dhcpPool:{start:ROOT+'100',end:ROOT+'150',prefix:24,
+    gateway:ROOT+'1',dns:[ROOT+'2'],leaseSeconds:86400,exclusions:[],reservations:[]}},runtime:{}
+ },{
+  id:'switch',kind:'ethernet-switch',name:'Switch',
+  ports:Array.from({length:10},(_,i)=>({id:String(i),type:'rj45'})),
+  config:{},runtime:{}
+ }];
+ const links=[{id:'link-server',kind:'ethernet-cable',
+   endpoints:[{objectId:'srv',portId:'eth0'},{objectId:'switch',portId:'0'}],connected:true}];
+ if(exclusion)objects.push({
+  id:'robot',kind:'industrial-equipment',name:'Robot industriel',
+  ports:[{id:'eth0',type:'rj45'}],
+  config:{ipv4:{interfaceId:'eth0',mode:'static',address:ROOT+'105',prefix:24}},runtime:{}
+ });
+ if(exclusion)links.push({id:'link-robot',kind:'ethernet-cable',
+  endpoints:[{objectId:'robot',portId:'eth0'},{objectId:'switch',portId:'9'}],connected:true});
+ for(let i=1;i<=pcCount;i++){
+  const id='pc-'+i;
+  objects.push({id,kind:'pc-windows',name:'PC '+i,
+   ports:[{id:'eth0',type:'rj45'}],
+   config:{ipv4:{interfaceId:'eth0',mode:'dhcp',address:null,prefix:null,lease:null},
+    networkOptions:{gateway:null,dns:[]}},runtime:{}});
+  links.push({id:'link-'+id,kind:'ethernet-cable',
+   endpoints:[{objectId:id,portId:'eth0'},{objectId:'switch',portId:String(i)}],connected:true});
+ }
+ if(!exclusion){
+  objects.push({id:'tpe',kind:'payment-terminal',name:'Terminal de paiement',
+   ports:[{id:'wifi0',type:'rj45'}],
+   config:{ipv4:{interfaceId:'wifi0',mode:'dhcp',address:null,prefix:null,lease:null},
+    networkOptions:{gateway:null,dns:[]}},runtime:{}});
+  // Lien logique simplifié : R2D3 ne simule pas de protocole radio Wi-Fi.
+  links.push({id:'link-tpe',kind:'ethernet-cable',
+   endpoints:[{objectId:'tpe',portId:'wifi0'},{objectId:'switch',portId:'8'}],connected:false});
+ }
+ const occupied=new Set();
+ for(const o of objects){
+  if(!o.config?.ipv4)continue;
+  const mac=allocateInterfaceMac({manufacturer:o.manufacturer,assetId:o.id,interfaceId:o.config.ipv4.interfaceId,occupied});
+  o.config.macAddress=mac;occupied.add(mac);
+ }
+ return {format:'r2d3-scenario',schemaVersion:1,scenarioId:'cours-dhcp-'+kind,
+  scenarioVersion:'1.0.0',capabilities:{network:true},objects,links};
+}
+function html(kind,scenario){
+ const exclusion=kind==='exclusion';
+ const tpeMac=scenario.objects.find(o=>o.id==='tpe')?.config.macAddress;
+ const title=exclusion?'Exercice 1 : le robot industriel':'Exercice 2 : le terminal de paiement';
+ const situation=exclusion
+  ? 'Dans une usine automobile, un robot fonctionne avec une adresse IP fixe. Modifier son adressage obligerait à interrompre la production. Ton rôle : éviter qu’un PC reçoive cette adresse par DHCP.'
+  : 'Un commerçant rapporte son terminal de paiement au bureau pour la télécollecte. Le pare-feu autorise les échanges nécessaires depuis une adresse IP précise. Ton rôle : permettre au TPE de retrouver cette adresse à chaque retour.';
+ return '<section class="dhcp-admin-case dhcp-admin-case--'+kind+'" aria-label="'+title+'">'+
+  '<div class="dhcp-admin-head"><span class="dhcp-admin-icon" aria-hidden="true"></span><h4>'+title+'</h4></div><p>'+situation+'</p>'+
+  '<div class="dhcp-admin-facts">'+
+  (exclusion?'<p><strong>Robot :</strong> IP fixe <code>192.168.10.105</code>. Sa configuration ne doit pas être modifiée.</p>':
+   '<p><strong>Adresse attendue par le pare-feu :</strong> <code>192.168.10.120</code>.</p>'+
+   '<details><summary>Fiche technique du TPE</summary><p>Mode IPv4 : DHCP</p><p>Adresse MAC de l’interface utilisée au bureau : <code>'+tpeMac+'</code>.</p></details>')+
+  '<p><strong>Serveur DHCP :</strong> réseau <code>192.168.10.0/24</code>, plage <code>192.168.10.100</code> à <code>192.168.10.150</code>.</p></div>'+
+  '<div class="dhcp-admin-work"><h5>1. Configurer le serveur DHCP</h5>'+
+  '<form class="dhcp-admin-form">'+
+  '<fieldset class="dhcp-admin-fieldset dhcp-admin-fieldset--exclusion"><legend>Exclusion DHCP</legend>'+
+  '<label>Adresses à exclure <input name="exclusions" placeholder="Adresse(s) IPv4 séparée(s) par une virgule" spellcheck="false"></label></fieldset>'+
+  '<fieldset class="dhcp-admin-fieldset dhcp-admin-fieldset--reservation"><legend>Réservation DHCP</legend>'+
+  '<div class="dhcp-admin-reservation-fields">'+
+  '<label>Adresse MAC à réserver <input name="mac" placeholder="Ex. : 02-00-00-00-00-01" spellcheck="false"></label>'+
+  '<label>Adresse IPv4 réservée <input name="reserved" placeholder="Ex. : 192.168.10.120" spellcheck="false"></label>'+
+  '</div></fieldset>'+
+  '<button type="submit">Enregistrer la configuration</button></form>'+
+  '<p class="dhcp-admin-save" role="status" aria-live="polite"></p>'+
+  '<div class="dhcp-admin-pool"></div>'+
+  '<h5>2. Effectuer les demandes DHCP</h5><div class="dhcp-admin-actions"></div>'+
+  '<h5>3. Consulter les attributions</h5><div class="dhcp-admin-leases"></div>'+(exclusion?'<p class="dhcp-admin-conflicts" aria-live="polite"></p>':'')+
+  '<div class="dhcp-admin-last" role="status" aria-live="polite"></div>'+
+  '<div class="dhcp-admin-finish"><button type="button" class="dhcp-admin-check">Vérifier mon travail</button>'+
+  '<button type="button" class="dhcp-admin-reset">Recommencer cet exercice</button></div>'+
+  '<p class="dhcp-admin-feedback" role="status" aria-live="polite"></p>'+
+  '</div></section>';
+}
