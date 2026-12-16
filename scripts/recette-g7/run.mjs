@@ -33,8 +33,9 @@ function native(file,args,cwd,env,log){
   let child;
   try{child=spawn(file,args,{cwd,env,stdio:["ignore",fd,fd],windowsHide:true});}
   catch(error){closeSync(fd);fail(error);return;}
-  child.once("error",error=>{closeSync(fd);fail(error);});
-  child.once("close",(code,signal)=>{try{closeSync(fd);}catch{}ok({code,signal});});
+  let settled=false;
+  child.once("error",error=>{if(!settled){settled=true;closeSync(fd);fail(error);}});
+  child.once("close",(code,signal)=>{if(!settled){settled=true;closeSync(fd);ok({code,signal});}});
  });
 }
 function verifyGuard(path,negative=false){
@@ -120,9 +121,11 @@ try{
  const npmArgs=process.platform==="win32"?["/d","/s","/c","npm --version"]:["--version"];
  const npmProbe=await native(npmCmd,npmArgs,root,process.env,join(pre,"npm.log"));
  assert.equal(npmProbe.code,0,"npm unavailable");tools.npm=readFileSync(join(pre,"npm.log"),"utf8").trim();
- const auditLog=join(pre,"audit.log");
- const audit=await native(process.execPath,["scripts/prevalidate-g5-v30.mjs","--g7-audit"],root,{...process.env,G7_STEP_REPORT_DIR:pre},auditLog);
- assert.equal(audit.code,0,"Static G5 audit failed: "+auditLog);
+ if(mode!=="Run"){
+  const auditLog=join(pre,"audit.log");
+  const audit=await native(process.execPath,["scripts/prevalidate-g5-v30.mjs","--g7-audit"],root,{...process.env,G7_STEP_REPORT_DIR:pre},auditLog);
+  assert.equal(audit.code,0,"Static G5 audit failed: "+auditLog);
+ }
  atomicJson(join(pre,"prevalidation.json"),{head:expected,tools,trackedFiles:envInfo.files,checkedCommands:checked,planHash,jobs:jobs.map(j=>({id:j.id,label:j.label,args:j.args,cwd:j.cwd})),status:"PASS"});
  console.log("PASS prevalidation : "+checked+" fichiers de commandes ; "+envInfo.files+" fichiers Git ; "+jobs.length+" etapes.");
  console.log("Dossier : "+out);
@@ -177,6 +180,15 @@ try{
     if(job.clean)trackedClean(root);
     if(job.id==="D-BUILD"||job.id==="D-CHECK"||job.id==="D-FINAL"||job.id==="G5-PAIRS")result.manifestSha256=distributionIntegrity(root);
     if(job.fixtures)verifyFixtures(out);
+    if(job.id==="H-ARCHIR-LAYOUT"){
+     const metrics=JSON.parse(readFileSync(join(env.ARCHIR_SCREENSHOTS,"candidate.json"),"utf8"));
+     assert.equal(metrics.length,90,"V29: 90 placement measures");
+     assert.equal(new Set(metrics.map(m=>[m.key,m.level,m.strategy].join("|"))).size,90);
+     assert.deepEqual([...new Set(metrics.map(m=>m.key))].sort(),["parc-c","petite-entreprise","pme","multisite","lycee","infrastructure"].sort());
+     assert.equal(new Set(metrics.map(m=>m.level)).size,3);
+     assert.deepEqual([...new Set(metrics.map(m=>m.strategy))].sort(),["hierarchical","cloud-top","cloud-center","radial","auto"].sort());
+     result.placementMeasures=90;
+    }
     if(job.migration)result.migrationHashes=await verifyMigration(out,job.output);
     if(job.id==="N-BK"||job.id==="N-BK-C"){
      const name=job.id==="N-BK"?"recette-native.json":"recette-nr-native.json";
