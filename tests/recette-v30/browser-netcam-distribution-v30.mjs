@@ -22,7 +22,11 @@ assert.ok(paths.has("src/netcam-live-jour-optimise.webp")&&paths.has("src/netcam
 const fixture=process.env.G7_NETCAM_FIXTURE;
 assert.ok(fixture,"Historical 05-Wifi-NetCam fixture required");
 const raw=JSON.parse(readFileSync(fixture,"utf8"));
-assert.ok(raw.assembly.modules.registry.assets.some(a=>a.name==="CAM01"));
+const cam=raw.assembly.modules.registry.assets.find(a=>a.name==="CAM01");
+assert.ok(cam,"CAM01 required");
+assert.equal(cam.status,"En service");
+const ethernet=cam.ports.find(p=>p.name==="LAN1"&&p.type==="ethernet-rj45");
+assert.ok(ethernet&&cam.interfaceIpv4?.[ethernet.id]?.address,"CAM01 Ethernet lease required");
 const mime={".html":"text/html",".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".ico":"image/x-icon",".woff":"font/woff",".woff2":"font/woff2",".txt":"text/plain"};
 const server=createServer((req,res)=>{
  try{
@@ -44,8 +48,9 @@ try{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}])for(const colorScheme of ["light","dark"])for(const broken of [false,true]){
   const g=await newNoLabContext(browser,{allowedOrigins:[origin],viewport,colorScheme,acceptDownloads:true});
   const page=await g.context.newPage();
-  const responses=[],bad=[],synthetic=[];
-  page.on("response",r=>{responses.push({url:r.url(),status:r.status(),mime:r.headers()["content-type"]});if(r.status()>=400)bad.push(r.url());});
+  const responses=[],bad=[],synthetic=[],failed=[];
+  page.on("response",r=>{responses.push({url:r.url(),method:r.request().method(),status:r.status(),mime:r.headers()["content-type"]});if(r.status()>=400)bad.push(r.url());});
+  page.on("requestfailed",r=>failed.push({url:r.url(),error:r.failure()?.errorText}));
   try{
    if(broken)await page.route(origin+primary,async route=>{synthetic.push(route.request().url());await route.abort("failed");});
    assert.equal((await page.goto(origin+prefix+"index.html")).status(),200);
@@ -64,6 +69,7 @@ try{
    await panel.getByRole("button",{name:"Live",exact:true}).click();
    const r=await response;
    assert.equal(r.status(),200);
+   assert.equal(r.request().method(),"GET");
    assert.equal(r.headers()["content-type"],broken?"image/svg+xml":"image/webp");
    const img=panel.locator("img.nc-live-scene");
    await img.waitFor();
@@ -71,10 +77,12 @@ try{
    const dimensions=await img.evaluate(async el=>{await el.decode();return [el.naturalWidth,el.naturalHeight];});
    assert.ok(dimensions.every(n=>n>0));
    assert.deepEqual(synthetic,broken?[origin+primary]:[]);
+   assert.deepEqual(failed.map(x=>x.url),broken?[origin+primary]:[],"Unexpected failed request");
+   assert.equal(g.requests.includes(origin+fallback),broken,"SVG must only be requested on fallback");
    assert.deepEqual(bad,[]);
    for(const url of g.requests)if(/^https?:/.test(url))assert.ok(url.startsWith(origin+prefix),"Request outside versioned prefix: "+url);
    g.assertClean();
-   records.push({viewport,colorScheme,broken,expected,dimensions,responses,synthetic,status:"OK"});
+   records.push({viewport,colorScheme,broken,expected,dimensions,responses,synthetic,failed,status:"OK"});
    console.log("PASS NetCam distribue",viewport.width,colorScheme,broken?"SVG":"WebP");
   }finally{await g.context.close();}
  }
