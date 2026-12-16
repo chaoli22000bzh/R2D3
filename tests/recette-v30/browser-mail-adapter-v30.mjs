@@ -9,6 +9,7 @@ try{
  guard=await newNoLabContext(browser,{allowedOrigins:[origin],viewport:{width:1200,height:850}});
  const page=await guard.context.newPage();
  assert.equal((await page.goto(origin+"/recette-autonomie-v30/mail-outlook.html")).status(),200);
+ await page.waitForFunction(()=>typeof window.__mailLab?.getSnapshot==="function");
  await page.evaluate(async()=>{
   const [{connectMailOutlook},{createMailEngine},scenario]=await Promise.all([
    import("/adapters/mail-outlook-adapter.js"),import("/src/mail-core.js"),
