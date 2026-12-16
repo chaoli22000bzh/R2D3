@@ -157,3 +157,6 @@ assert.equal((html.match(/src\/shared-ui\/v1\/button-feedback\.js/g)??[]).length
 const historicalBytes=readFileSync(new URL("tests/browser-smoke.mjs",root));
 assert.equal(createHash("sha1").update("blob "+historicalBytes.length+"\0").update(historicalBytes).digest("hex"),"0c642cfb864a06a54b75f064baa53a40df06a311","Smoke historique intact jusqu'à M05");
 console.log("PASS SM-PRE : imports/appels canoniques et smoke historique intact.");
+
+// SM-PRE : pas de calcul APIPA concurrent dans le témoin.
+assert.doesNotMatch(ui, /const\s+apipa\s*=/);
