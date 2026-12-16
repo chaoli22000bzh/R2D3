@@ -1,0 +1,4850 @@
+{
+  "schema": "r2d3-portals-distribution-v1",
+  "version": "30.0.0",
+  "sourceSha": "686addde327f92bbcd7418b1ae0fe940b7c3b04d",
+  "sourceDate": "2026-12-16T14:27:46+01:00",
+  "entrypoints": {
+    "application": {
+      "kind": "document",
+      "path": "index.html"
+    },
+    "assembly": {
+      "kind": "module",
+      "path": "src/assembly-v1.js"
+    },
+    "functionalHost": {
+      "kind": "module",
+      "path": "src/functional-host-v26.js"
+    },
+    "park": {
+      "kind": "module",
+      "path": "src/general-park-v28.js"
+    }
+  },
+  "api": {
+    "src/r2d3-core.js": [
+      "createEngine",
+      "restoreEngine",
+      "ipv4ToInt",
+      "selectApipaAddress"
+    ],
+    "src/mac-address-v1.js": [
+      "allocateInterfaceMac",
+      "normalizeInterfaceMac"
+    ],
+    "src/asset-profiles.js": [
+      "createAssetRegistry",
+      "restoreAssetRegistry"
+    ],
+    "src/ping-animation-v29.js": [
+      "createPingAnimator"
+    ],
+    "src/shared-ui/v1/ipconfig.js": [
+      "formatIpconfig"
+    ],
+    "src/shared-ui/v1/ipconfig-all.js": [
+      "formatIpconfigAll"
+    ],
+    "src/shared-ui/v1/dhcp-commands.js": [
+      "formatIpconfigRelease",
+      "formatIpconfigRenew"
+    ],
+    "src/shared-ui/v1/arp.js": [
+      "formatArpTable",
+      "formatArpClear"
+    ],
+    "src/shared-ui/v1/nslookup.js": [
+      "formatNslookup",
+      "formatTypedNslookup"
+    ],
+    "src/shared-ui/v1/dns-cache-commands.js": [
+      "formatDisplayDns",
+      "formatFlushDns"
+    ],
+    "adapters/portals-cabling-adapter.js": [
+      "mountCablingFrontpanel",
+      "buildFrontpanelSnapshot",
+      "arrangePorts",
+      "connectNewCable",
+      "attachExistingCable",
+      "detachExistingCable",
+      "connectorsForPoints"
+    ],
+    "assembly-park-demo/shared/cabling-visual.js": [
+      "buildCablingViewModel",
+      "renderCablingVisual"
+    ],
+    "assembly-park-demo/shared/cabling-actions.js": [
+      "connectorsForPoints",
+      "connectNewCable",
+      "attachExistingCable",
+      "detachExistingCable"
+    ],
+    "src/mail-core.js": [
+      "createMailEngine",
+      "restoreMailEngine"
+    ],
+    "src/mail-network-client-v1.js": [
+      "createMailNetworkClient"
+    ],
+    "adapters/mail-outlook-adapter.js": [
+      "connectMailOutlook"
+    ],
+    "src/outlook.js": [
+      "mountOutlook"
+    ],
+    "src/assembly-v1.js": [
+      "createAssembly"
+    ],
+    "src/functional-host-v26.js": [
+      "createFunctionalHost",
+      "createConvergence"
+    ],
+    "src/general-park-v28.js": [
+      "preparePark",
+      "autonomousDefinition",
+      "exportAutonomousPark"
+    ],
+    "src/general-profiles-v27.js": [
+      "emptyGeneralScenario"
+    ],
+    "vendor/identity-access-v1/identity-access-core.js": [
+      "FORMAT",
+      "SCHEMA_VERSION",
+      "PERMISSIONS",
+      "createIdentityAccessEngine",
+      "restoreIdentityAccessEngine"
+    ],
+    "src/assembly-cabling-ui-v1.js": [
+      "createCablingAdapter",
+      "mountAssemblyCabling"
+    ],
+    "assembly-park-demo/shared/cabling-frontpanel.js": [
+      "mountCablingFrontpanel",
+      "buildFrontpanelSnapshot",
+      "arrangePorts"
+    ],
+    "src/assembly-windows-network-v1.js": [
+      "mountAssemblyWindowsNetwork",
+      "executeWindowsNetworkCommand"
+    ],
+    "src/assembly-network-admin-v1.js": [
+      "createAssemblyAdminRegistry"
+    ],
+    "src/switch-admin-ui-v1.js": [
+      "mountSwitchAdmin"
+    ],
+    "src/assembly-network-ui-v1.js": [
+      "mountAssemblyNetwork"
+    ],
+    "src/vlan-v1.js": [
+      "addSwitchVlan",
+      "setSwitchAccessPort",
+      "setSwitchTrunkPort"
+    ],
+    "src/inter-vlan-routing-v1.js": [
+      "setSwitchInterVlanRouting",
+      "setSwitchVlanInterface"
+    ],
+    "src/switch-dhcp-service-v1.js": [
+      "configureSwitchDhcp"
+    ],
+    "src/archir-ethernet-v1.js": [
+      "projectVlans"
+    ],
+    "src/archir-vlan-view-v1.js": [
+      "renderVlans"
+    ]
+  },
+  "resources": [
+    "assembly-park-demo/shared/cabling-frontpanel.css",
+    "src/outlook.css",
+    "src/shared-ui/v1/buttons.css",
+    "src/assets/pepette.webp",
+    "src/floating-view.html",
+    "src/netcam-live-jour-optimise.webp",
+    "src/netcam-live-scene-v1.svg",
+    "vendor/teamviewer-v1/teamviewer.html",
+    "vendor/identity-access-v1/cybernet.json",
+    "scenarios/atelier-mail-v1.json",
+    "scenarios/atelier-mail-admin-v1.json",
+    "identity-access-v1/LICENSE",
+    "vendor/quill/LICENSE",
+    "src/shared-ui/v1/button-feedback.js",
+    "src/windows-c2.css",
+    "src/switch-admin-ui-v1.css"
+  ],
+  "licenses": [
+    "identity-access-v1/LICENSE",
+    "vendor/quill/LICENSE"
+  ],
+  "compatibility": {
+    "node": "22 (ESM, tests G6)",
+    "browser": "ES modules + import maps; Chromium G6; HTTP(S), no file://"
+  },
+  "legacyBase": "https://chaoli22000bzh.github.io/C2-Lab/",
+  "proposedBase": "https://chaoli22000bzh.github.io/R2D3/distribution/portails/30.0.0/",
+  "mapping": {
+    "r2d3-v1/r2d3-core.js": "src/r2d3-core.js",
+    "r2d3-v1/mac-address-v1.js": "src/mac-address-v1.js",
+    "r2d3-v1/asset-profiles.js": "src/asset-profiles.js",
+    "r2d3-v1/mail-core.js": "src/mail-core.js",
+    "r2d3-v1/mail-network-client-v1.js": "src/mail-network-client-v1.js",
+    "r2d3-v1/mail-outlook-adapter.js": "adapters/mail-outlook-adapter.js",
+    "r2d3-v1/mail-server-scenario.json": "scenarios/atelier-mail-admin-v1.json",
+    "shared-ui/v1/ping-animation.js": "src/ping-animation-v29.js",
+    "shared-ui/v1/ipconfig.js": "src/shared-ui/v1/ipconfig.js",
+    "shared-ui/v1/ipconfig-all.js": "src/shared-ui/v1/ipconfig-all.js",
+    "shared-ui/v1/dhcp-commands.js": "src/shared-ui/v1/dhcp-commands.js",
+    "shared-ui/v1/arp.js": "src/shared-ui/v1/arp.js",
+    "shared-ui/v1/nslookup.js": "src/shared-ui/v1/nslookup.js",
+    "shared-ui/v1/dns-cache-commands.js": "src/shared-ui/v1/dns-cache-commands.js",
+    "shared-ui/v1/buttons.css": "src/shared-ui/v1/buttons.css",
+    "shared-ui/v1/button-feedback.js": "src/shared-ui/v1/button-feedback.js",
+    "shared-ui/v1/cabling-frontpanel.js": "adapters/portals-cabling-adapter.js",
+    "shared-ui/v1/cabling-frontpanel.css": "assembly-park-demo/shared/cabling-frontpanel.css",
+    "shared-ui/v1/cabling-actions.js": "adapters/portals-cabling-adapter.js",
+    "shared-ui/v1/cabling-visual.js": "assembly-park-demo/shared/cabling-visual.js",
+    "shared-ui/v1/outlook.js": "src/outlook.js",
+    "shared-ui/v1/outlook.css": "src/outlook.css"
+  },
+  "legacyR2D3Base": "https://chaoli22000bzh.github.io/R2D3/",
+  "mappingR2D3": {
+    "src/asset-profiles.js": "src/asset-profiles.js",
+    "src/assembly-v1.js": "src/assembly-v1.js",
+    "src/assembly-cabling-ui-v1.js": "src/assembly-cabling-ui-v1.js",
+    "assembly-park-demo/shared/cabling-frontpanel.js": "assembly-park-demo/shared/cabling-frontpanel.js",
+    "src/assembly-windows-network-v1.js": "src/assembly-windows-network-v1.js",
+    "src/assembly-network-admin-v1.js": "src/assembly-network-admin-v1.js",
+    "src/switch-admin-ui-v1.js": "src/switch-admin-ui-v1.js",
+    "src/assembly-network-ui-v1.js": "src/assembly-network-ui-v1.js",
+    "src/vlan-v1.js": "src/vlan-v1.js",
+    "src/inter-vlan-routing-v1.js": "src/inter-vlan-routing-v1.js",
+    "src/switch-dhcp-service-v1.js": "src/switch-dhcp-service-v1.js",
+    "src/archir-ethernet-v1.js": "src/archir-ethernet-v1.js",
+    "src/archir-vlan-view-v1.js": "src/archir-vlan-view-v1.js",
+    "assembly-park-demo/shared/cabling-frontpanel.css": "assembly-park-demo/shared/cabling-frontpanel.css",
+    "src/windows-c2.css": "src/windows-c2.css",
+    "src/switch-admin-ui-v1.css": "src/switch-admin-ui-v1.css"
+  },
+  "files": [
+    {
+      "path": "adapters/mail-outlook-adapter.js",
+      "sourcePath": "adapters/mail-outlook-adapter.js",
+      "sourceBlob": "477b334b338c76ed7868034c491252031ee1cc2b",
+      "sha256": "2ce21ba119c7695895492acfde804960feeebd53635292c928dc3a5eb9138e18",
+      "size": 5196
+    },
+    {
+      "path": "adapters/portals-cabling-adapter.js",
+      "sourcePath": "adapters/portals-cabling-adapter.js",
+      "sourceBlob": "704a3fd46bd946a802fc68dcdf7e0cc9a6dfeb09",
+      "sha256": "4b8752ac329dfe27dea9510fab52c9396ab32079591018eb74488a9f95f7d2c9",
+      "size": 959
+    },
+    {
+      "path": "assembly-park-demo/shared/cabling-actions.js",
+      "sourcePath": "assembly-park-demo/shared/cabling-actions.js",
+      "sourceBlob": "240d9f4311e18562e61e491d4ea783f06c215ec0",
+      "sha256": "4057b5def0717fef4fac9283fc3e76f54c0e7b01cbc13b82bff03969434f73ec",
+      "size": 2416
+    },
+    {
+      "path": "assembly-park-demo/shared/cabling-frontpanel.css",
+      "sourcePath": "assembly-park-demo/shared/cabling-frontpanel.css",
+      "sourceBlob": "acc3bd200cdada10c59ba5c9c3ffb0f510668275",
+      "sha256": "ed55f52812a2bc45d514c557c223b5252ba002b181f4825879312aee8e02db61",
+      "size": 5875
+    },
+    {
+      "path": "assembly-park-demo/shared/cabling-frontpanel.js",
+      "sourcePath": "assembly-park-demo/shared/cabling-frontpanel.js",
+      "sourceBlob": "89251e0d49c8a0a14ad3bef365100b9f4b58592c",
+      "sha256": "caf9ac7f6b243289b0f34958be8ccd055a0fc580f7a6070e821d9d5061941faa",
+      "size": 13619
+    },
+    {
+      "path": "assembly-park-demo/shared/cabling-visual.js",
+      "sourcePath": "assembly-park-demo/shared/cabling-visual.js",
+      "sourceBlob": "3f36b91c5782582b611a2867b3eefb6e71770a72",
+      "sha256": "fef7f743cdc91ae37ee2dfdfa5c55ccd5ac73ca8967f9226fc3ef7c53a3c1dc9",
+      "size": 8079
+    },
+    {
+      "path": "identity-access-v1/LICENSE",
+      "sourcePath": "identity-access-v1/LICENSE",
+      "sourceBlob": "0727e438a7180a9ad99a9334cd7f8acc44f3ae08",
+      "sha256": "cf0aaff9edfd0ec1cc3a644c42ed8ac88db0546ea1f6b610f6677ad180cb75c8",
+      "size": 1092
+    },
+    {
+      "path": "index.html",
+      "sourcePath": "index.html",
+      "sourceBlob": "4b31243e80d5a96a70ed8893ffe38639311fe542",
+      "sha256": "c56e31dc71521c589693397b62653b8863457414239447aa49a4413bdcc85017",
+      "size": 10264
+    },
+    {
+      "path": "package.json",
+      "generated": true,
+      "sha256": "2fe7cf4f640ee2e58d24ebe39b8ea53df669c9e84125b3293fbb5a376fc47c30",
+      "size": 104
+    },
+    {
+      "path": "recette-acces-distant-v27/scenario.js",
+      "sourcePath": "recette-acces-distant-v27/scenario.js",
+      "sourceBlob": "f7bbb0a8fd72845103cf5452fce1ad20a1ad93a0",
+      "sha256": "9f424535cc0005095cc232207614d79f51d25988af5e5375d772fcd4565fd05c",
+      "size": 4992
+    },
+    {
+      "path": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "sourcePath": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "sourceBlob": "ee2b6fba3e19173ec55df3741fb30392372f82a2",
+      "sha256": "7281bc5b9fbafeac5ceb284c248c46424e20fcb954eb8e4740229c5426128622",
+      "size": 9327
+    },
+    {
+      "path": "recette-bibliotheque-profils-v27/bk-original.js",
+      "sourcePath": "recette-bibliotheque-profils-v27/bk-original.js",
+      "sourceBlob": "e584b4a731508f74e793ff165642f44921681a65",
+      "sha256": "48473ecf47116ceefd698479116e0d72d57cf6a52f5bfb0b5736f1a6295c5bf9",
+      "size": 2912
+    },
+    {
+      "path": "recette-bibliotheque-profils-v27/park-restore.js",
+      "sourcePath": "recette-bibliotheque-profils-v27/park-restore.js",
+      "sourceBlob": "5e6dd8a9e6d857228b7f7b72c70b3a71c5e10e82",
+      "sha256": "6d9fff3cb1b54c408443538197c61fa3256ec244aee3ab6235b8f2ddfa959dd5",
+      "size": 1416
+    },
+    {
+      "path": "recette-convergence-fonctionnelle-v26/scenario.js",
+      "sourcePath": "recette-convergence-fonctionnelle-v26/scenario.js",
+      "sourceBlob": "68c2dade724ad207ce22f8d6e3c53fdb6b8cd983",
+      "sha256": "e183f5e898f9f494a280503e95da64efc1eb0e6fcac0017c7a66fda80e422a5b",
+      "size": 4140
+    },
+    {
+      "path": "recette-convergence-generale-v27/banc.css",
+      "sourcePath": "recette-convergence-generale-v27/banc.css",
+      "sourceBlob": "5b2d0189fd68bc0552815588a44d8591748b2aa9",
+      "sha256": "262966b8de1017877319fa18a7171e55a8516bf12944accbf61ab94bc2d7606b",
+      "size": 1727
+    },
+    {
+      "path": "recette-convergence-generale-v27/scenario.js",
+      "sourcePath": "recette-convergence-generale-v27/scenario.js",
+      "sourceBlob": "237ef1d103cdec1959e3de788fffaa0451846af1",
+      "sha256": "27de8d091dd64dfe64edafdb2eee75be3d3cb0a82b90f8cf9028fb6e9c143067",
+      "size": 18240
+    },
+    {
+      "path": "scenarios/atelier-mail-admin-v1.json",
+      "sourcePath": "scenarios/atelier-mail-admin-v1.json",
+      "sourceBlob": "e2b0ad7ec43bca94db9deca2789428cd2d202a26",
+      "sha256": "5b8298c60c6001d9772b7ca2fc516a33fc301ef21fca0adab18e8c4d0f4e1ab1",
+      "size": 451
+    },
+    {
+      "path": "scenarios/atelier-mail-v1.json",
+      "sourcePath": "scenarios/atelier-mail-v1.json",
+      "sourceBlob": "f45809efdc7ce34713c611992afa7b9ed411e300",
+      "sha256": "667ffd2abf8221e1481c6d936d268bea5bcbac9507dd03da2f9a3f96a03d5328",
+      "size": 1511
+    },
+    {
+      "path": "src/agdlp-session-v28.js",
+      "sourcePath": "src/agdlp-session-v28.js",
+      "sourceBlob": "98483bd8a26162cf5b2b72d201b991ba7e82cdda",
+      "sha256": "59b7d8c2bd6a2f86ae9a2c335d3c0fda8b0f69688eabcc159c6493a1c3627a55",
+      "size": 2322
+    },
+    {
+      "path": "src/android-c2.css",
+      "sourcePath": "src/android-c2.css",
+      "sourceBlob": "3ce4b37f2b9ec5b1e8eaddff59c73a79c1bbcd64",
+      "sha256": "ace087ce531b83bfe94f117ae22ac7b30d8bd4abfc084b402dfd8c206a5067db",
+      "size": 9733
+    },
+    {
+      "path": "src/android-c2.js",
+      "sourcePath": "src/android-c2.js",
+      "sourceBlob": "e84dd928f67bf8a2fccc719b3461c0577a1d8f47",
+      "sha256": "cecb2ae8b2b6960d2a6c8e62b18186b0c8b23fe3eead9f6be514b2d4b0c1b674",
+      "size": 6659
+    },
+    {
+      "path": "src/archir-branch-layout-v1.js",
+      "sourcePath": "src/archir-branch-layout-v1.js",
+      "sourceBlob": "0a1b47f9763d5c6c1c73a298ac356001a7c8c44d",
+      "sha256": "d575048294ce9ca264af468d343f4e5d6ba53f7a4a8fa613946335f5c00c1503",
+      "size": 3143
+    },
+    {
+      "path": "src/archir-core-v1.js",
+      "sourcePath": "src/archir-core-v1.js",
+      "sourceBlob": "77a1f92117eeed01a7ea44800ebf6caac5d43d08",
+      "sha256": "8f5e2f899f2eb10a5294071a63edafe394e9f036735248c27176f9a677a82741",
+      "size": 13894
+    },
+    {
+      "path": "src/archir-ethernet-v1.js",
+      "sourcePath": "src/archir-ethernet-v1.js",
+      "sourceBlob": "9dd4e9b61569b58112dad00256676196ee108be9",
+      "sha256": "f32fe2606417f490b4efc0e52a1e0c5e5f7133e323813b3d71b69676bae86ca0",
+      "size": 2194
+    },
+    {
+      "path": "src/archir-geography-v1.js",
+      "sourcePath": "src/archir-geography-v1.js",
+      "sourceBlob": "4279db176393b531270c121cf43e3a70956ae671",
+      "sha256": "dee420057d1864137591a3236364e8503e4f2871b7e6becafbd13adf46b38f93",
+      "size": 2905
+    },
+    {
+      "path": "src/archir-geometry-v1.js",
+      "sourcePath": "src/archir-geometry-v1.js",
+      "sourceBlob": "534f9d28de4e5e629855cae25a5184abdfd18932",
+      "sha256": "e370246424920480d9ee1eada0970e71f4636702df8b991cc3abfe7f0b09da5a",
+      "size": 2997
+    },
+    {
+      "path": "src/archir-icons-v1.js",
+      "sourcePath": "src/archir-icons-v1.js",
+      "sourceBlob": "15e7c39d01fb1e87e47e3b08ef4f45d761ae1491",
+      "sha256": "e7c633a0785f930fd2167f8f28528e6c3e0db53bc623e4749888b5731f1588d1",
+      "size": 2344
+    },
+    {
+      "path": "src/archir-ipv4-v1.js",
+      "sourcePath": "src/archir-ipv4-v1.js",
+      "sourceBlob": "22539da27fbb4ec20702b6b6e67a0ea5a53e8902",
+      "sha256": "47d93a263887a234d00a2c3987c98ec31a20279a7d04568f6d2f91c7f48510e3",
+      "size": 14212
+    },
+    {
+      "path": "src/archir-layout-v1.js",
+      "sourcePath": "src/archir-layout-v1.js",
+      "sourceBlob": "341d62b249390810182a6fa5a7a38c85b8eb37d6",
+      "sha256": "0f457c64d6ed4c3873f967b62a04c5b9171093202a65b2ab1e4236782f4c5ad8",
+      "size": 37814
+    },
+    {
+      "path": "src/archir-track-layout-v1.js",
+      "sourcePath": "src/archir-track-layout-v1.js",
+      "sourceBlob": "09a7e43292e41fe392fcfdc5135eec814500b68c",
+      "sha256": "184b527a67c4b1c08b9461de659b085777ea6bc9aa326ab3bfd12c74151c039f",
+      "size": 9195
+    },
+    {
+      "path": "src/archir-ui-v1.js",
+      "sourcePath": "src/archir-ui-v1.js",
+      "sourceBlob": "5f017a83ca2e62e7b7a1dd50cf77ea43eab1f0a2",
+      "sha256": "73349a0977c44bc366b7be9f3b7c6da12ed12f917c6df5761d733393a12ec711",
+      "size": 30073
+    },
+    {
+      "path": "src/archir-vlan-view-v1.js",
+      "sourcePath": "src/archir-vlan-view-v1.js",
+      "sourceBlob": "9f4a4fe5e621177d0498c806e794d8da2d8ae63b",
+      "sha256": "cb67d170951b59f5f7f42e0be5a39a56f5c3b5a31ed6749363bf099a328110d7",
+      "size": 4986
+    },
+    {
+      "path": "src/assembly-app-service-admin-v27.js",
+      "sourcePath": "src/assembly-app-service-admin-v27.js",
+      "sourceBlob": "671ec8ef49d657af8e9c39a79670b56c3c8613ae",
+      "sha256": "00479491d7553efd3e501ba669a7c6e7ffc38b4b85f70021c7801a3658daf948",
+      "size": 17498
+    },
+    {
+      "path": "src/assembly-cabling-ui-v1.js",
+      "sourcePath": "src/assembly-cabling-ui-v1.js",
+      "sourceBlob": "782b36338b750a8cc2fde1049559b1c7047a5f1e",
+      "sha256": "818ec237ecb87c6ed1a7bae77369d58f3a48b81065a4f608124ff6ea52fa898c",
+      "size": 13056
+    },
+    {
+      "path": "src/assembly-cloud-v1.js",
+      "sourcePath": "src/assembly-cloud-v1.js",
+      "sourceBlob": "97755052c838b720d83def97af68dc48fd904574",
+      "sha256": "9799d13b997abbeafefafb29ba75ef1be5a741c2f0d5bf02f865680b47471abf",
+      "size": 5029
+    },
+    {
+      "path": "src/assembly-cloud-view-v1.js",
+      "sourcePath": "src/assembly-cloud-view-v1.js",
+      "sourceBlob": "affc3c802e378cd22c505733b783ae121d243513",
+      "sha256": "4c257a0eada3209a6c5f377e1f33d75a684dd265fd20c123db7ffaf5d7c848db",
+      "size": 3001
+    },
+    {
+      "path": "src/assembly-computer-admin-v27.js",
+      "sourcePath": "src/assembly-computer-admin-v27.js",
+      "sourceBlob": "262cede3d20ab95146ade53f4707a734fe275da9",
+      "sha256": "eb238c8fb1f55851a69528540886b6fbc955fea500445d31056e6f57214fee99",
+      "size": 4179
+    },
+    {
+      "path": "src/assembly-desktop-ui-v1.js",
+      "sourcePath": "src/assembly-desktop-ui-v1.js",
+      "sourceBlob": "a0d19c1da0cb256ca643fb15e07e3f110b1f4ec3",
+      "sha256": "360acb86cb78f4da179993b8e2c26f3e1db4f1bf2e74423c4d27904d6a9b9b4d",
+      "size": 5469
+    },
+    {
+      "path": "src/assembly-identity-admin-ui-v1.js",
+      "sourcePath": "src/assembly-identity-admin-ui-v1.js",
+      "sourceBlob": "305e09ea8fd6d9f9cd13453a6e9db25da7546800",
+      "sha256": "f904fc0132a91fcec35528446c1a9bd94bcd5383f73b15afd212073d6c43cf17",
+      "size": 10991
+    },
+    {
+      "path": "src/assembly-identity-explorer-ui-v1.js",
+      "sourcePath": "src/assembly-identity-explorer-ui-v1.js",
+      "sourceBlob": "fd61dc2b3f6395dbc9b04a3efacf325f33caf6a2",
+      "sha256": "c35fe301eaa17432150afc5d55c1a2d63fb149c41cd43c762e828ac74872b1dc",
+      "size": 6592
+    },
+    {
+      "path": "src/assembly-identity-host-v1.js",
+      "sourcePath": "src/assembly-identity-host-v1.js",
+      "sourceBlob": "b2b3b1a9b3ab68cabe4c2aa72ccc298ecb998525",
+      "sha256": "89f4212cc47b388a4741737dc1826f5dcb525ec47b439cfbaf828e1b96bb8716",
+      "size": 2905
+    },
+    {
+      "path": "src/assembly-identity-session-ui-v1.js",
+      "sourcePath": "src/assembly-identity-session-ui-v1.js",
+      "sourceBlob": "317e94bf370530913e23363f6c80665173695c8a",
+      "sha256": "681f8c78b886117a4bcdf192d258ff8746e2a06c50e6fea1230f9bd2c5d1af21",
+      "size": 3524
+    },
+    {
+      "path": "src/assembly-internet-transport-v1.js",
+      "sourcePath": "src/assembly-internet-transport-v1.js",
+      "sourceBlob": "bc3672aa23d45654536f543e7ffdb8ddac84121d",
+      "sha256": "4c103081a2a8cb64c67522e956bed4e23b5ed78121fa6db346f585d5a8345df9",
+      "size": 10972
+    },
+    {
+      "path": "src/assembly-ip-scanner-ui-v1.js",
+      "sourcePath": "src/assembly-ip-scanner-ui-v1.js",
+      "sourceBlob": "ec7a1e83c38be77802e46b87494d3e1ba56f12df",
+      "sha256": "b8589b9ffe5115c78330f6b5f98f49d5ad046c2a6c8c4e237ff8d5e70bf0e881",
+      "size": 5414
+    },
+    {
+      "path": "src/assembly-mail-inbox-ui-v1.js",
+      "sourcePath": "src/assembly-mail-inbox-ui-v1.js",
+      "sourceBlob": "605991a8f6c0b088b4a348308b8c466a436aec2b",
+      "sha256": "45ef1b2958a74416309d14cea5feafcba576f85d2392666c2ae8cad4e4a44374",
+      "size": 2053
+    },
+    {
+      "path": "src/assembly-mail-v1.js",
+      "sourcePath": "src/assembly-mail-v1.js",
+      "sourceBlob": "99fe61b0c6825d1a430bf09a54a348f2fafabe0f",
+      "sha256": "abd84849523ca3a73cacaf94804afabd15597b92309cb424b999a50b67c28411",
+      "size": 16015
+    },
+    {
+      "path": "src/assembly-netcam-ui-v1.js",
+      "sourcePath": "src/assembly-netcam-ui-v1.js",
+      "sourceBlob": "fefa7406f2f0eaf1da274458d68b5b780784dea1",
+      "sha256": "6087ff7fb79ab022cc9da54becb788b83c5305686b1e82655fb5e3c20d63390d",
+      "size": 2417
+    },
+    {
+      "path": "src/assembly-network-admin-ui-v1.js",
+      "sourcePath": "src/assembly-network-admin-ui-v1.js",
+      "sourceBlob": "4bbe6c976dac68c847cae97450ed835a7bff193e",
+      "sha256": "a7101badc77099ef2b77e8f9e5fffb368c2af542934eaeaee82e072bc6e8c795",
+      "size": 12250
+    },
+    {
+      "path": "src/assembly-network-admin-v1.js",
+      "sourcePath": "src/assembly-network-admin-v1.js",
+      "sourceBlob": "ed286d0fa341fdfa6b5666904af0c58a4c604d62",
+      "sha256": "8f0e091d8ff6349013f97c2acd54514990c6d9b82178e0baaa39fea620c93b3b",
+      "size": 3246
+    },
+    {
+      "path": "src/assembly-network-arp-v1.js",
+      "sourcePath": "src/assembly-network-arp-v1.js",
+      "sourceBlob": "6a08fe6fd434bdf1a3a72b8464b97ee222136199",
+      "sha256": "de42df43b95e1a726d100e238652477aea4c5d816d76535e57092a57ea527097",
+      "size": 4098
+    },
+    {
+      "path": "src/assembly-network-conflicts-v1.js",
+      "sourcePath": "src/assembly-network-conflicts-v1.js",
+      "sourceBlob": "2eeda1ab1542e848157ad08f9447982814d385e8",
+      "sha256": "fb6f30831c682258530cbce2148dc4bf07d6d7b56aa1894b0166471902e35e27",
+      "size": 4361
+    },
+    {
+      "path": "src/assembly-network-dhcp-v1.js",
+      "sourcePath": "src/assembly-network-dhcp-v1.js",
+      "sourceBlob": "b4f6bec15d6c74301fe1f68beee9b33d0ad47006",
+      "sha256": "7f01d61076026993c772f454af94af95f0c8005c0635e96871dcbcbfdd58b322",
+      "size": 27446
+    },
+    {
+      "path": "src/assembly-network-ethernet-v1.js",
+      "sourcePath": "src/assembly-network-ethernet-v1.js",
+      "sourceBlob": "ccd275fa330a7079f4f98b338fc65b61da48b1be",
+      "sha256": "bf374ce8eaeecef207ea5e5868371fa36aaea0b2b6fbdf079e4043955e1d070c",
+      "size": 14032
+    },
+    {
+      "path": "src/assembly-network-internet-v1.js",
+      "sourcePath": "src/assembly-network-internet-v1.js",
+      "sourceBlob": "4c360b9a7daecde7ac103490e5fe23ab7d6b5620",
+      "sha256": "dea74a34e94c82f51f66568d452eab3349ab5e3adf7f9b0643da159ba9988811",
+      "size": 2503
+    },
+    {
+      "path": "src/assembly-network-pat-v1.js",
+      "sourcePath": "src/assembly-network-pat-v1.js",
+      "sourceBlob": "92280ad15a87d75f836f7ee8e9e0251d7167c61f",
+      "sha256": "a243bc44c8f2bcc4f5b9de18e6e97ece47fdd4be7cb02eacb159a717811b9ba8",
+      "size": 6059
+    },
+    {
+      "path": "src/assembly-network-projection-v1.js",
+      "sourcePath": "src/assembly-network-projection-v1.js",
+      "sourceBlob": "8c0a30bea804440b43a9880c8dfadf39604ea31f",
+      "sha256": "8041914f6d6dad7033464c3172f91839b3360575d5308aa6cb4315c37da2cfb5",
+      "size": 7619
+    },
+    {
+      "path": "src/assembly-network-reconcile-v1.js",
+      "sourcePath": "src/assembly-network-reconcile-v1.js",
+      "sourceBlob": "a172cf536ddcb96bc2c8b7a729465aa4aa3e5028",
+      "sha256": "c06abaa0b742bdd2cef1b4a5102941b0fed0c326c43b62b64b7af4fc40ffcc5b",
+      "size": 2936
+    },
+    {
+      "path": "src/assembly-network-routing-v1.js",
+      "sourcePath": "src/assembly-network-routing-v1.js",
+      "sourceBlob": "edece16950dcd8d907565bd63b59d3bbefcb4980",
+      "sha256": "a5ba2ddfd3544c673057f119765afe3da021b19fbaf8710a1cadb131b853331c",
+      "size": 7084
+    },
+    {
+      "path": "src/assembly-network-ui-v1.js",
+      "sourcePath": "src/assembly-network-ui-v1.js",
+      "sourceBlob": "02efe57c422407c264f57da6c9e371e368a3c748",
+      "sha256": "4a12f24c054cf2c441e8a0f81d431f73817f59367b19e3d389066e656949bca7",
+      "size": 12357
+    },
+    {
+      "path": "src/assembly-network-vpn-routes-v1.js",
+      "sourcePath": "src/assembly-network-vpn-routes-v1.js",
+      "sourceBlob": "f1f3a0b1a4ebfc1501b83ff87c1b2ed57198871b",
+      "sha256": "6a2e9b8661e50e412ddf88cc3e4de13d7b4c6e11786e5e2562773dd4ff1a641c",
+      "size": 14914
+    },
+    {
+      "path": "src/assembly-network-vpn-v1.js",
+      "sourcePath": "src/assembly-network-vpn-v1.js",
+      "sourceBlob": "c7632653ee847d9c4dfed75cf70703b82425862b",
+      "sha256": "2707ea64c37ed6b4f6a9215d0817769ff5895cbe96b2456e006ddcd00f38ad53",
+      "size": 20189
+    },
+    {
+      "path": "src/assembly-network-wifi-v1.js",
+      "sourcePath": "src/assembly-network-wifi-v1.js",
+      "sourceBlob": "c2d661df5451d1982559f216fdb9526af0baf53a",
+      "sha256": "1274a47adc203356a9d6af4391bf4c007d1c8637537c782297cf961f3063d3b8",
+      "size": 6065
+    },
+    {
+      "path": "src/assembly-outlook-ui-v1.js",
+      "sourcePath": "src/assembly-outlook-ui-v1.js",
+      "sourceBlob": "eadc1069967f700ded97dd55e5090394944bec24",
+      "sha256": "2be5039964f0af1b95401bd7b160d3bc7d310ce2b3925a8d65bd663dcba52a48",
+      "size": 4832
+    },
+    {
+      "path": "src/assembly-park-ui-v1.js",
+      "sourcePath": "src/assembly-park-ui-v1.js",
+      "sourceBlob": "da754b1d0ec9f3418c6ed741d0a2cce817c937b4",
+      "sha256": "90e6fe1499a0ee565ea5c9bdf4731dc1c7a792608ad65fd53531f8ae26785656",
+      "size": 24096
+    },
+    {
+      "path": "src/assembly-remote-access-ui-v1.css",
+      "sourcePath": "src/assembly-remote-access-ui-v1.css",
+      "sourceBlob": "e67c0642153304c2b18e4d134f35569f6cf57c4c",
+      "sha256": "3c2e0ff00746566ef4df6cbae0364a6104a3d9829c2f38649027e510a7086201",
+      "size": 1308
+    },
+    {
+      "path": "src/assembly-remote-access-ui-v1.js",
+      "sourcePath": "src/assembly-remote-access-ui-v1.js",
+      "sourceBlob": "22c783b78f64644fd98e3fa702dbd4b8ad649f8e",
+      "sha256": "0934d88097592bf7213f73117cec71fa622ed2d70a0bf5d8e643ebdf4453c26d",
+      "size": 9605
+    },
+    {
+      "path": "src/assembly-remote-access-v1.js",
+      "sourcePath": "src/assembly-remote-access-v1.js",
+      "sourceBlob": "b37e7730e895cb32d31e885df279a36cd5ae5732",
+      "sha256": "763b0e411f275185baa0216baf39f711be81ecae475a9db66763611704eef9df",
+      "size": 19516
+    },
+    {
+      "path": "src/assembly-services-ui-v1.js",
+      "sourcePath": "src/assembly-services-ui-v1.js",
+      "sourceBlob": "86c0290a37280e5916d2c3c7d4d641a723619d42",
+      "sha256": "ae959236efc520224aaf582b2d33bfbf87119cb56b81b985aa8a0be1d8f63837",
+      "size": 6016
+    },
+    {
+      "path": "src/assembly-smb-v1.js",
+      "sourcePath": "src/assembly-smb-v1.js",
+      "sourceBlob": "f874dbac5ba2b947dc0c878495aa7b99b0bb6cde",
+      "sha256": "0348870c8b24b4d9d1dc84d46a478ab2786d4c9ee815c16c59fde0ec4f9f9b1b",
+      "size": 7335
+    },
+    {
+      "path": "src/assembly-smtp-client-v1.js",
+      "sourcePath": "src/assembly-smtp-client-v1.js",
+      "sourceBlob": "bf01bdb3af02bf7ba81907a76e9a73ae278e116e",
+      "sha256": "2a4c1cb57713844728b95994d43c3fd09ad37b2ed2651e01f139f44a0f9fe4d9",
+      "size": 2113
+    },
+    {
+      "path": "src/assembly-standalone-services-ui-v1.js",
+      "sourcePath": "src/assembly-standalone-services-ui-v1.js",
+      "sourceBlob": "f01f42eedd68ae86054468a8477a276200223ce7",
+      "sha256": "2ff5413d9fad2c408617b71b4b5484c3587a9fc373accd3b2317aa681e35b085",
+      "size": 6527
+    },
+    {
+      "path": "src/assembly-storage-ui-v1.js",
+      "sourcePath": "src/assembly-storage-ui-v1.js",
+      "sourceBlob": "3484df66e46138610c07c665ec026b4a6d88395d",
+      "sha256": "f368fbdddbda1f4c1174cc699023787d85d30965c85aaa3ec2b9851dce1a3906",
+      "size": 5840
+    },
+    {
+      "path": "src/assembly-v1.js",
+      "sourcePath": "src/assembly-v1.js",
+      "sourceBlob": "e8d82b21b12967cb2875aa3df37bb61a47aadf87",
+      "sha256": "ea840de2178230b7bb9ed1299b8bec3bf2c472eaa4c9f3bf6b5d6c1c942df561",
+      "size": 91436
+    },
+    {
+      "path": "src/assembly-web-browser-v27.js",
+      "sourcePath": "src/assembly-web-browser-v27.js",
+      "sourceBlob": "d627608ab43406d23e5c3fe057e98931f1de9567",
+      "sha256": "31e1e2839b6599a11d81ec26a9b5db0541a7a7a6ee249d5bc4126797c35d15f1",
+      "size": 3780
+    },
+    {
+      "path": "src/assembly-windows-network-v1.js",
+      "sourcePath": "src/assembly-windows-network-v1.js",
+      "sourceBlob": "b8c29929b73ede13c40bf43e3df5f25775c89dd9",
+      "sha256": "8c2d50a028d7eb3f1cd2e9a9b607b8ca7904493d416231127b81827dc6310103",
+      "size": 12683
+    },
+    {
+      "path": "src/asset-name-order.js",
+      "sourcePath": "src/asset-name-order.js",
+      "sourceBlob": "09e7bc7a5a16fb61820156f66eb57e0d73ba955c",
+      "sha256": "335de2680ddd5ccc590f60ddd97fd8276213a12c2325a9ed22d8ebca2103d4f7",
+      "size": 166
+    },
+    {
+      "path": "src/asset-profiles.js",
+      "sourcePath": "src/asset-profiles.js",
+      "sourceBlob": "f69ab3f4f8b012773d1711308335e076c0ed45a4",
+      "sha256": "2779dbb3ef847c32bc4c29b0b9dd4b927d4f4a19b6823f2172a1025f590e7dc6",
+      "size": 168389
+    },
+    {
+      "path": "src/assets/pepette.webp",
+      "sourcePath": "src/assets/pepette.webp",
+      "sourceBlob": "e72ac92d3a13f1c36081052d60dd596acb4c0b97",
+      "sha256": "7b18ad605053d693d3c24f14d244d6bd2ca969c25672d5ca902201fc53d21757",
+      "size": 19146
+    },
+    {
+      "path": "src/assets/sophie-tour-eiffel.svg",
+      "sourcePath": "src/assets/sophie-tour-eiffel.svg",
+      "sourceBlob": "420bf1a8a65d06b8811aaf60e0f96003e98473b6",
+      "sha256": "4bdc9b6e6194b41dd142e4fca3000fc4d4ea53b6d9e209120f37c70ba2f5793b",
+      "size": 1741
+    },
+    {
+      "path": "src/box-admin-ui-v1.css",
+      "sourcePath": "src/box-admin-ui-v1.css",
+      "sourceBlob": "287128b55834c44848c09d4b51a2ed2e03def139",
+      "sha256": "c601602f4aafc326676c42f31425e0b89f74f5ba137fee19609536d92ceb56a1",
+      "size": 5037
+    },
+    {
+      "path": "src/box-admin-ui-v1.js",
+      "sourcePath": "src/box-admin-ui-v1.js",
+      "sourceBlob": "447faef8f1b57d66b3d422b03a6dccc7ff1bfa68",
+      "sha256": "1a437fe2a036643b91a89ba38a2bfc5f064752f174479714e0a2811dc9462f56",
+      "size": 22438
+    },
+    {
+      "path": "src/box-internet-v1.js",
+      "sourcePath": "src/box-internet-v1.js",
+      "sourceBlob": "9e519ee299418a54e3f9687973467de540fb496e",
+      "sha256": "47f45ad33d580cef0e4cda8fc56b7d07be3cc68ce7e609f82b1ed2505c0b55d6",
+      "size": 15589
+    },
+    {
+      "path": "src/box-lan-dhcp-v1.js",
+      "sourcePath": "src/box-lan-dhcp-v1.js",
+      "sourceBlob": "ff87332ce8c55a6d897ed45b41c7d9e9814d1698",
+      "sha256": "4de6d86a8bb1bd949bcfe35b26b0addfe72fb8f2ee29e46246ab60a56a45f4a8",
+      "size": 15842
+    },
+    {
+      "path": "src/box-pat-v1.js",
+      "sourcePath": "src/box-pat-v1.js",
+      "sourceBlob": "2cd337e0e476d70cfff74e5530eb136ad29617cb",
+      "sha256": "c724af62d395e5645483bd6ae6da811df49bfecd88f1b4a867cfd84d6762d2d7",
+      "size": 5731
+    },
+    {
+      "path": "src/c2-editor-delta-v1.js",
+      "sourcePath": "src/c2-editor-delta-v1.js",
+      "sourceBlob": "983eff9237097c4fa2d81d86d7b16e181ec686b5",
+      "sha256": "ff8b52da655ab3dea33e789dc4c033e9fc9ea9e66d76a80688332b3e372b3ac0",
+      "size": 3635
+    },
+    {
+      "path": "src/c2-editor-v1.css",
+      "sourcePath": "src/c2-editor-v1.css",
+      "sourceBlob": "9dbd77901e505d69f74e2ce65cda78e250a1c7d3",
+      "sha256": "20eeccc2e6ca86d2db4f470a87e5614ca928b1bbc756464e51bd1f5e27655321",
+      "size": 3769
+    },
+    {
+      "path": "src/c2-editor-v1.js",
+      "sourcePath": "src/c2-editor-v1.js",
+      "sourceBlob": "07aa6e3eb9f19d73331b735c0b6be26d31dbee97",
+      "sha256": "f29e26247a697c4335ad08d9ffe180190e22401418b302dfdcb5a610fd2dde86",
+      "size": 6387
+    },
+    {
+      "path": "src/c2-modal-v1.css",
+      "sourcePath": "src/c2-modal-v1.css",
+      "sourceBlob": "0f69ff5d7cc7a2253857e1cb6086d199c840f2fd",
+      "sha256": "7b537a85f66fc8fb156950f973edeff95cd2f457eb91b3a9ea6220859590bbf0",
+      "size": 1873
+    },
+    {
+      "path": "src/c2-modal-v1.js",
+      "sourcePath": "src/c2-modal-v1.js",
+      "sourceBlob": "80f23caedae514ae71551067890e57418ceb4375",
+      "sha256": "37da4714078d4b2955b0c17c01e545c66082f028f75031b390319d10bcb343b9",
+      "size": 3197
+    },
+    {
+      "path": "src/c2-parc-theme-v27.css",
+      "sourcePath": "src/c2-parc-theme-v27.css",
+      "sourceBlob": "c24a99a04880617ed059bcfd8169b2e0cb450e76",
+      "sha256": "94ed59ccccdb3b0477cab4c846fe62235a22ba4fa6744e3360568b34e0ff076a",
+      "size": 1293
+    },
+    {
+      "path": "src/cloud-core-v1.js",
+      "sourcePath": "src/cloud-core-v1.js",
+      "sourceBlob": "7591f9e403e61d12432bb67145ec0a483d29a113",
+      "sha256": "30ce808d0e5a3e1d412cd2a0b70c40273d289e1bff96ef479cdfee25e14e7cc5",
+      "size": 5741
+    },
+    {
+      "path": "src/cloud-scan-client-v1.js",
+      "sourcePath": "src/cloud-scan-client-v1.js",
+      "sourceBlob": "36fe382bf8a6cb7d9d564eccb2ef413202e7dca8",
+      "sha256": "9e0aee2abb84319025af1c30ed815e50c0efc10276b1aa24c5046df3a2d14628",
+      "size": 2287
+    },
+    {
+      "path": "src/d3-adapters-v1.js",
+      "sourcePath": "src/d3-adapters-v1.js",
+      "sourceBlob": "7b5d1284124338a02a4a668f19febb89b1e3460c",
+      "sha256": "5809128ff60cce7aabf317361196715e139d7c936b2cdb244adb3b5e97b98fbe",
+      "size": 2026
+    },
+    {
+      "path": "src/d3-core-v1.js",
+      "sourcePath": "src/d3-core-v1.js",
+      "sourceBlob": "adf6ddcd6e49ab11c0334f6e1c4503090f222b26",
+      "sha256": "d28126dc04d681c67bc728ffde42a3d727306baa16ce255ecc4cc140fa4b5bfe",
+      "size": 15357
+    },
+    {
+      "path": "src/d3-ui-v1.css",
+      "sourcePath": "src/d3-ui-v1.css",
+      "sourceBlob": "55607a1c2237cad94b6385f19a6647217cc96823",
+      "sha256": "b5c6dcbc0cbe440d0b96066c872ce2ecbb986e0252e41e3146a4dab861263ef2",
+      "size": 17634
+    },
+    {
+      "path": "src/d3-ui-v1.js",
+      "sourcePath": "src/d3-ui-v1.js",
+      "sourceBlob": "27012173433ed47c9dacc8881fe21c4e87826eba",
+      "sha256": "717fa8d5c6883bc73b5e4c442b98893d6360bb020a9a9ba41aff6fd8217daffe",
+      "size": 28698
+    },
+    {
+      "path": "src/detachable-v29.js",
+      "sourcePath": "src/detachable-v29.js",
+      "sourceBlob": "7de88202956880b419450d052e9075d49d101a0f",
+      "sha256": "9b5c2c34bf32ca114b7752bc3bb8e6a5b5f99675a11ed7d1ade1e41359d290db",
+      "size": 4484
+    },
+    {
+      "path": "src/device-journal-v1.js",
+      "sourcePath": "src/device-journal-v1.js",
+      "sourceBlob": "5be893dad11a28de21c52ed7aaaab7eeba311f6b",
+      "sha256": "83f47271e1c8200c6d229bbc63972418d923e7ea5d80404cc660c24a925700b8",
+      "size": 4089
+    },
+    {
+      "path": "src/dhcp-relay-common-v01.js",
+      "sourcePath": "src/dhcp-relay-common-v01.js",
+      "sourceBlob": "b943f22e47959b9b6232bc53a029e2afa119074d",
+      "sha256": "81315f49fa7ed56ca8d8aa9da8522f4252c2430fda9c730929f37f110d741721",
+      "size": 3579
+    },
+    {
+      "path": "src/diagnostic-adapter-v29.js",
+      "sourcePath": "src/diagnostic-adapter-v29.js",
+      "sourceBlob": "d7e4b6fcfbe6ea9d3a374c808204127de15f6890",
+      "sha256": "2515fcfbca3cf0a648a62dfec354b6379bfd879bf34054d2dbe88f2be3d7abe5",
+      "size": 2177
+    },
+    {
+      "path": "src/diagnostic-definitions-v29.js",
+      "sourcePath": "src/diagnostic-definitions-v29.js",
+      "sourceBlob": "a3f82c43876e47a34dc57bd60e565f6bf842e323",
+      "sha256": "7d5821c76e931cee5b1d8921a7da9c8ba9e8d9f0894e06a844be1d7dfb9f0139",
+      "size": 16304
+    },
+    {
+      "path": "src/diagnostic-host-v29.js",
+      "sourcePath": "src/diagnostic-host-v29.js",
+      "sourceBlob": "2708258a39a8c017a8331329f7dfcd9addf6993c",
+      "sha256": "f53420ca7d89b48a61e46a30c2b66b44c463d6779f54e860f997eb9991a8b61e",
+      "size": 3144
+    },
+    {
+      "path": "src/diagnostic-session-v29.js",
+      "sourcePath": "src/diagnostic-session-v29.js",
+      "sourceBlob": "64bba59647a3914c536a83701f144d56effdbaea",
+      "sha256": "e0505dddb967696c1ffaf79876a53d6ae20d211f3be8acd772f18fb67ca683ba",
+      "size": 15989
+    },
+    {
+      "path": "src/diagnostic-technical-v29.js",
+      "sourcePath": "src/diagnostic-technical-v29.js",
+      "sourceBlob": "cc656f6c65431be1dc9017916338e3d93f402750",
+      "sha256": "6bbc109c408e7016c1f6a7ff255df7af1cc0da3f4fa87688423030e403ab3c17",
+      "size": 4519
+    },
+    {
+      "path": "src/diagnostic-ui-v29.css",
+      "sourcePath": "src/diagnostic-ui-v29.css",
+      "sourceBlob": "b0a33f6f28cd744cd8b05ac77d0b10a0022e224d",
+      "sha256": "962d1de5ecd4d1fa255f29e162cbf90c06b16bbd5b365900f466f253df3103ca",
+      "size": 5330
+    },
+    {
+      "path": "src/diagnostic-ui-v29.js",
+      "sourcePath": "src/diagnostic-ui-v29.js",
+      "sourceBlob": "bd03bc37626f56d7a648cff8718586fdb64415cf",
+      "sha256": "6f0429ed76cacca991aac9d8e0ff14d2dc1ca8529c72573684560faa332d1e68",
+      "size": 9634
+    },
+    {
+      "path": "src/ethernet-switching-v1.js",
+      "sourcePath": "src/ethernet-switching-v1.js",
+      "sourceBlob": "365b0f4b759e6bb9c78e59663100c15861f000a0",
+      "sha256": "01661933648f5b3f477882b6982ca34d79e4ccd6adc7a4990859a9825a0e0c08",
+      "size": 4657
+    },
+    {
+      "path": "src/floating-frame.js",
+      "sourcePath": "src/floating-frame.js",
+      "sourceBlob": "98a021820bc5e8ca130f8c6aa774c040bb61a5b4",
+      "sha256": "7e11882e4786f3ce87c9c101eecfd199fbdf01850f2928a128d551f48e8fb6ce",
+      "size": 392
+    },
+    {
+      "path": "src/floating-view.html",
+      "sourcePath": "src/floating-view.html",
+      "sourceBlob": "4987b676aec0a29216c61a9a53d1d14859008d8c",
+      "sha256": "f408280a6f0b9fe3500adf42480dab8ed1ece6ba669d7d58d8e7bc8bc71c88a7",
+      "size": 217
+    },
+    {
+      "path": "src/functional-adapters-v26.js",
+      "sourcePath": "src/functional-adapters-v26.js",
+      "sourceBlob": "0d43ecf6e20af52fd5acf81fa12a004a56e6f449",
+      "sha256": "833a2f7ccb80d35fc8fe4af1de8ef192fbfebe297a2cd06077667b6616a78d87",
+      "size": 1816
+    },
+    {
+      "path": "src/functional-host-v26.js",
+      "sourcePath": "src/functional-host-v26.js",
+      "sourceBlob": "ba1dcc6339509de9d307e9b3140ac20117a2cd45",
+      "sha256": "db192ed76b56aafda6b37ba868ad4d111dbe74ed642ba49e6bfe3d4eb60d1f77",
+      "size": 24657
+    },
+    {
+      "path": "src/general-app-v28.js",
+      "sourcePath": "src/general-app-v28.js",
+      "sourceBlob": "76ff9feff03fa2b61b1d1414a0963d878fdac6e6",
+      "sha256": "c844f28e9722e06b7dd87f29dcdb1120d4e727324deb056dd8fdca66fa0cec77",
+      "size": 35785
+    },
+    {
+      "path": "src/general-park-v28.js",
+      "sourcePath": "src/general-park-v28.js",
+      "sourceBlob": "7a3756cce0f90ce814d49f4a613881cedfaa1d00",
+      "sha256": "8b802d2039856a23c07daafc9d2f7e5390e4e23740ad5b059f1e43c648040223",
+      "size": 5528
+    },
+    {
+      "path": "src/general-profiles-v27.js",
+      "sourcePath": "src/general-profiles-v27.js",
+      "sourceBlob": "37c89b739bec94061fcd3df35b37f57cd0bced8f",
+      "sha256": "fca8bd34964c47e1cc1f71254a3acdcb3bcb08c7b2e9701c20d914b05337037e",
+      "size": 2560
+    },
+    {
+      "path": "src/general-remote-access-ui-v27.js",
+      "sourcePath": "src/general-remote-access-ui-v27.js",
+      "sourceBlob": "bbc60e8acb391677557846a2eefd39adf176a78d",
+      "sha256": "19288ff50a44687360dd9127ef548566aba3fe1aff43513d8f9187d6d4c5749d",
+      "size": 6612
+    },
+    {
+      "path": "src/identity-access-host.js",
+      "sourcePath": "src/identity-access-host.js",
+      "sourceBlob": "eba92c29985d42efb5fe1b0183c4e38fa1fb54db",
+      "sha256": "49c7fb046fa730a631c36b20f69f53f2042e7f22e5c3ff99ce404cc5799c16f1",
+      "size": 3395
+    },
+    {
+      "path": "src/inter-vlan-access-policy-v1.js",
+      "sourcePath": "src/inter-vlan-access-policy-v1.js",
+      "sourceBlob": "0d4b242e47af5d3e5c95fbb314bb7f863a3fe92f",
+      "sha256": "0d619e1aacdc71a3836b853cf896d6748018e35aa9d880b5df891c952cda128b",
+      "size": 2221
+    },
+    {
+      "path": "src/inter-vlan-policy-ui-v1.css",
+      "sourcePath": "src/inter-vlan-policy-ui-v1.css",
+      "sourceBlob": "60d62ab7818c52219fdbac66a23b8a67f9b6e322",
+      "sha256": "159f2a2fc350a75d1f7dc45788c2b229fce2ae30c9c8a0b76a9fe6feb0919996",
+      "size": 2778
+    },
+    {
+      "path": "src/inter-vlan-policy-ui-v1.js",
+      "sourcePath": "src/inter-vlan-policy-ui-v1.js",
+      "sourceBlob": "a2f7749332b908b90ed1adfeb4950299a6dc9996",
+      "sha256": "86c8cb4c1aef6d67de5b411080b3f9c5c1cfc4790cb17eee42b34c77b9b5b733",
+      "size": 2594
+    },
+    {
+      "path": "src/inter-vlan-routing-v01.js",
+      "sourcePath": "src/inter-vlan-routing-v01.js",
+      "sourceBlob": "8a7d62f72f1831fdd9d6de98ba41a342fae95149",
+      "sha256": "8fe0003f5bcce411fd700b7c0821aba5831529e62b9151704dccb9e37988f599",
+      "size": 6705
+    },
+    {
+      "path": "src/inter-vlan-routing-v1.js",
+      "sourcePath": "src/inter-vlan-routing-v1.js",
+      "sourceBlob": "fec5c5b03d5a55b8f012ea87f8d604c8ebc253ac",
+      "sha256": "237227f98a273f3b406d0c41345e4be0b22bed39c4d9de03a3b33bae05a3ffd4",
+      "size": 2036
+    },
+    {
+      "path": "src/internet-addressing-v1.js",
+      "sourcePath": "src/internet-addressing-v1.js",
+      "sourceBlob": "b64069aa79dc62a4743b4678c43b169089760792",
+      "sha256": "5970d21224eeecb3f8afbc39f86f4b7f720e5f11c1940930e18238a9eca17933",
+      "size": 3393
+    },
+    {
+      "path": "src/ip-helper-v01.js",
+      "sourcePath": "src/ip-helper-v01.js",
+      "sourceBlob": "297486f0834f61bd8afbe5023865d14c5c643a5a",
+      "sha256": "dad663ed49670a977d5496ba8078c00bd4acac2339e3731309c033c2fc78c795",
+      "size": 4691
+    },
+    {
+      "path": "src/ip-helper-v1.js",
+      "sourcePath": "src/ip-helper-v1.js",
+      "sourceBlob": "68cbc327f9573d5bd49aefb4cd884b9601ed48d5",
+      "sha256": "81f8904ec7478a3b0c53f10687737556c37e445666cc9cc57ea92fa26c2ed998",
+      "size": 3433
+    },
+    {
+      "path": "src/ip-scanner-v1.js",
+      "sourcePath": "src/ip-scanner-v1.js",
+      "sourceBlob": "c7c7e2ceea3bb7e47011bca35afe3f4d61dbb8f8",
+      "sha256": "ce60f3aa3095e6e534f7777138db68fcf850225d7566eaec9c0a9bdbf2ca3482",
+      "size": 6578
+    },
+    {
+      "path": "src/ipv4-admin-fields.js",
+      "sourcePath": "src/ipv4-admin-fields.js",
+      "sourceBlob": "031d0a0d0bb9347829f70df096d94f7585dcf6dd",
+      "sha256": "1847d2b5bd141bc172bf302d04e5b5ad157e0cf0004ee421ee4559a80581d0c9",
+      "size": 978
+    },
+    {
+      "path": "src/mac-address-v1.js",
+      "sourcePath": "src/mac-address-v1.js",
+      "sourceBlob": "e8ba6a81766a8e67182e474316d11d93210214cc",
+      "sha256": "52bf20e860804333900ca460df7b8038cb6875a0270cff49f83a9ac2f1118f00",
+      "size": 1730
+    },
+    {
+      "path": "src/mac-oui-registry-v1.js",
+      "sourcePath": "src/mac-oui-registry-v1.js",
+      "sourceBlob": "41c5ce6b7a5a0a7fa8f4a49286b9da8fa3029e31",
+      "sha256": "f2c95783cbfb0ee56db24c6066eb18a96946f199f70c11d62b1710cd896d7a71",
+      "size": 3893
+    },
+    {
+      "path": "src/mail-core.js",
+      "sourcePath": "src/mail-core.js",
+      "sourceBlob": "36d1916d2a1643134ffa95d768e3c40ff13af8b7",
+      "sha256": "957341852780d21cfd36f875c17fcac63fe8a128464ea96cb93e0879775b1ea3",
+      "size": 19559
+    },
+    {
+      "path": "src/mail-network-client-v1.js",
+      "sourcePath": "src/mail-network-client-v1.js",
+      "sourceBlob": "be7d348adbd4167bf5d244aea516ee2ebc447efa",
+      "sha256": "34268611bef7b61fa5b80d03c698c2972f312470201677c06ce31c07b20a7c02",
+      "size": 3319
+    },
+    {
+      "path": "src/mfc-admin-ui-v1.css",
+      "sourcePath": "src/mfc-admin-ui-v1.css",
+      "sourceBlob": "45effd1b1b9e6b7c21e1131202578802faabc878",
+      "sha256": "e82a7612b7943d6ae974126d2431949f48d515a867891022c5d5b8a9af4268fa",
+      "size": 7931
+    },
+    {
+      "path": "src/mfc-admin-ui-v1.js",
+      "sourcePath": "src/mfc-admin-ui-v1.js",
+      "sourceBlob": "d3dff9614e99647ec5d7c9f3ef3709545ff6b813",
+      "sha256": "2927ce30f965da3dd1683f89b7801850775a2f09d0947c737e8e34a573d42057",
+      "size": 26013
+    },
+    {
+      "path": "src/netcam-admin-ui-v1.css",
+      "sourcePath": "src/netcam-admin-ui-v1.css",
+      "sourceBlob": "61c2b52f5fa723962d64ec02423ec51f82060e1c",
+      "sha256": "67a40580fc78bc0aad5f0e3885bbbaebd3cba4552690b2c020fcb2cf7bfcc85c",
+      "size": 11418
+    },
+    {
+      "path": "src/netcam-admin-ui-v1.js",
+      "sourcePath": "src/netcam-admin-ui-v1.js",
+      "sourceBlob": "5aa48ca9e0895f4f2ae3b4e8b921dad243bc028a",
+      "sha256": "bdd2d461f0e8e65d9b15d7b9322d57a281084e8496034b287373e3489430fb5c",
+      "size": 16088
+    },
+    {
+      "path": "src/netcam-live-jour-optimise.webp",
+      "sourcePath": "src/netcam-live-jour-optimise.webp",
+      "sourceBlob": "c25b8a0e56a13931a926afe2703b1b0cd45418ff",
+      "sha256": "3fd32fd51dd44651a8fad6c6d9174ab179971927673db0e5f46190c6eb234963",
+      "size": 136274
+    },
+    {
+      "path": "src/netcam-live-scene-v1.svg",
+      "sourcePath": "src/netcam-live-scene-v1.svg",
+      "sourceBlob": "b09194a8b586b7acafebfd3a265acd56615c70b5",
+      "sha256": "eff9704849b21f2368ef49733beec172bf67057b52f36d09094d8628be12dcb6",
+      "size": 5088
+    },
+    {
+      "path": "src/network-client-dhcp-v1.js",
+      "sourcePath": "src/network-client-dhcp-v1.js",
+      "sourceBlob": "909448144e76fc1f3605581f36054741b50b6f88",
+      "sha256": "5f041ed7823001ce131a904d0b06f83db984756a6f20de1f06d96da4667502c1",
+      "size": 7156
+    },
+    {
+      "path": "src/network-library-ui-v1.js",
+      "sourcePath": "src/network-library-ui-v1.js",
+      "sourceBlob": "429e0ae258c27863d4aa684fcccc2557ff77e5e8",
+      "sha256": "d900b948e0ded4f5a386397ab3ee4f8f289fd2148890045290765f0e545f5cff",
+      "size": 24053
+    },
+    {
+      "path": "src/network-library-v1.js",
+      "sourcePath": "src/network-library-v1.js",
+      "sourceBlob": "f889bb8c9292ef168ed29ed204bd4474013523b6",
+      "sha256": "98ffc6449f409eefecead985f6aaa9fc2bc9ac17f194e346e982f1c3fd747874",
+      "size": 26068
+    },
+    {
+      "path": "src/outlook.css",
+      "sourcePath": "src/outlook.css",
+      "sourceBlob": "1109448a950916f260f5ddc51df06d23622d7bba",
+      "sha256": "c8569fd3cd6f5ec81fc9233571249db7307250ea585ca8c2d625e9bb99413dd7",
+      "size": 23781
+    },
+    {
+      "path": "src/outlook.js",
+      "sourcePath": "src/outlook.js",
+      "sourceBlob": "d0d3abc7e6184bbc1fdaa970123f30222767c5ea",
+      "sha256": "ea5029818858e81e8677f539360bb2c6bfc1f704a5b41904b3e400c5c6a18c92",
+      "size": 52378
+    },
+    {
+      "path": "src/parc-core-v1.js",
+      "sourcePath": "src/parc-core-v1.js",
+      "sourceBlob": "711a5cb2fc3689e215b19d9878df761fcec410c7",
+      "sha256": "a7c54c97d0b4c4a93855ecc01f9f1280c101c6008acc27eb86295a20aab81648",
+      "size": 7261
+    },
+    {
+      "path": "src/parc-ui-v1.css",
+      "sourcePath": "src/parc-ui-v1.css",
+      "sourceBlob": "ec75d6dc1073383b1e553286ebf04c722accab76",
+      "sha256": "8a082df7c0fc2673920136af10be8e0ca3b16b7d4f1c9b69cf4394cfc93c4e31",
+      "size": 30888
+    },
+    {
+      "path": "src/parc-ui-v1.js",
+      "sourcePath": "src/parc-ui-v1.js",
+      "sourceBlob": "83bc15d4cf9dde5d28cd4014af907632edfe79a9",
+      "sha256": "0b690ba6c1ad4f905b709de6be65c9f6b37963c804f55f45d4da5e9631d6e58a",
+      "size": 30992
+    },
+    {
+      "path": "src/pat-admin-ui-v1.js",
+      "sourcePath": "src/pat-admin-ui-v1.js",
+      "sourceBlob": "92850273dd751a41f2f45cb7ccafa390994fdc06",
+      "sha256": "62e40fe8fa960749ee5a418856ce8fbd370d650a68b72ee3e530b9e0453ad1eb",
+      "size": 6667
+    },
+    {
+      "path": "src/pedagogical-trace-v29.js",
+      "sourcePath": "src/pedagogical-trace-v29.js",
+      "sourceBlob": "7fd708e431c9eda2acef1c027ff9692ecf9c9fac",
+      "sha256": "d7b3eb75144c374d4e1094a59485feba6387e9aa8adef2b3000cce386c62c774",
+      "size": 18841
+    },
+    {
+      "path": "src/ping-animation-v29.js",
+      "sourcePath": "src/ping-animation-v29.js",
+      "sourceBlob": "acff4c70b33bf9329ff1709646f0a84234879e15",
+      "sha256": "2dfd97e9dea7040f09f05de877d8585b10fcf77b133a49124a02befcc8a8869e",
+      "size": 2319
+    },
+    {
+      "path": "src/print-service-v1.js",
+      "sourcePath": "src/print-service-v1.js",
+      "sourceBlob": "524cc63032d287ddc9eb976417c8f7d332a693a5",
+      "sha256": "bd730a297feab27825bff7cf06a53caa888b85eacfd063e8627131ec88448f13",
+      "size": 11978
+    },
+    {
+      "path": "src/printer-admin-ui-v1.css",
+      "sourcePath": "src/printer-admin-ui-v1.css",
+      "sourceBlob": "4150bbef26c268e4df0e926939774d364778933c",
+      "sha256": "f53b1894febd5987b2d6269d10dc6c3bb05309d4bb7ba319ee216dd5ea2934b0",
+      "size": 5904
+    },
+    {
+      "path": "src/printer-admin-ui-v1.js",
+      "sourcePath": "src/printer-admin-ui-v1.js",
+      "sourceBlob": "0f844149655949f5d6f82e32831b9db9ba9b877b",
+      "sha256": "fea3f96d94a8ba75d672cee535eb3a708105fdc8208386ebaf8f6760253fcd1a",
+      "size": 9674
+    },
+    {
+      "path": "src/profile-kind-v28.js",
+      "sourcePath": "src/profile-kind-v28.js",
+      "sourceBlob": "66adb666a246b94f7532c5000a844c7bebc5c124",
+      "sha256": "3d4e3fc8fb47bfb66a3d445817095aa76bf28d991b19df46881b42beb3621f70",
+      "size": 1096
+    },
+    {
+      "path": "src/r2-admin-window-v1.js",
+      "sourcePath": "src/r2-admin-window-v1.js",
+      "sourceBlob": "92de605d796c07ba245ff4175026d3ef66e233bb",
+      "sha256": "6426e0f4cb2c3973cff8f1e15d116077cf45c884873389c0a774276f782de8dd",
+      "size": 3454
+    },
+    {
+      "path": "src/r2d3-core.js",
+      "sourcePath": "src/r2d3-core.js",
+      "sourceBlob": "d555887e26761836deabd91def8a44c549fd21c5",
+      "sha256": "c96b58dd16e90a2905f6b729dffba7feea31238f0248045b7f1d2a335f3697e8",
+      "size": 52654
+    },
+    {
+      "path": "src/radio-coverage-core-v1.js",
+      "sourcePath": "src/radio-coverage-core-v1.js",
+      "sourceBlob": "1c1be80c1a896193a92ad766c7e08db285fa51c7",
+      "sha256": "e609a75f57887f2dc92a0201849d7f2b8b1eb83b6622d1a3899043d5bca17485",
+      "size": 3442
+    },
+    {
+      "path": "src/raid-core.js",
+      "sourcePath": "src/raid-core.js",
+      "sourceBlob": "7ef6feacee8511b2b20d8956c807662d705f0023",
+      "sha256": "891db15b7ad6a0b2f363c8c00ace95006c578fda7be93b068222b8115dbaffbd",
+      "size": 6412
+    },
+    {
+      "path": "src/raid-r2d3-adapter.js",
+      "sourcePath": "src/raid-r2d3-adapter.js",
+      "sourceBlob": "7c3c6338eedbef1a3fcba8c35e1dcc794a79361a",
+      "sha256": "43e6228f42d8199d8e00777ca27e1dca654c289c966e07082415505536d2bb3b",
+      "size": 995
+    },
+    {
+      "path": "src/raid-results-v29.js",
+      "sourcePath": "src/raid-results-v29.js",
+      "sourceBlob": "a07c0c8b6abcbbadb8b8774ba42180cffbc476df",
+      "sha256": "f0db62de973d27722745cb3929c3a8c1aa0e89dc9dc593d6c15bbb91f753ff5d",
+      "size": 2668
+    },
+    {
+      "path": "src/rds-picker-v29.js",
+      "sourcePath": "src/rds-picker-v29.js",
+      "sourceBlob": "c940b75eeb081d45c77b73e437fe3ea84ee8854e",
+      "sha256": "13c032c0e8986b8394f2e2d7dda4e9c770575c5f43d5f8aefff0eda7610ac753",
+      "size": 3327
+    },
+    {
+      "path": "src/router-admin-ui-v1.js",
+      "sourcePath": "src/router-admin-ui-v1.js",
+      "sourceBlob": "0db80f50be969281581f9f69e224667a46b4bbd1",
+      "sha256": "6ab2261c7b7eed7c82edc0d13ca0e11aa1bd2cca806e1add33a92bd595b41ea7",
+      "size": 31982
+    },
+    {
+      "path": "src/router-dhcp-service-v1.js",
+      "sourcePath": "src/router-dhcp-service-v1.js",
+      "sourceBlob": "229eccbba7b98269c190c6ede88eba19cf63b6ab",
+      "sha256": "8c29d76f8bcfbd0ecf3d5243cf77984ce8392a3724bb9e3605777fd085399c94",
+      "size": 8791
+    },
+    {
+      "path": "src/router-interfaces-v1.js",
+      "sourcePath": "src/router-interfaces-v1.js",
+      "sourceBlob": "a967fd7825f9431526f85dd33a3b1b5166e72e66",
+      "sha256": "77ca49a87cbb3b1db517da9b22f5ba842c035429008c7d8c42075c4091437d06",
+      "size": 2400
+    },
+    {
+      "path": "src/router-pat-v1.js",
+      "sourcePath": "src/router-pat-v1.js",
+      "sourceBlob": "c011ea12ce591a3a67a96274870d9ed13a52d901",
+      "sha256": "267628f20dd561d2b075b2f4b3faa3cd0b7721fe36a9b4d1df5e0c4f025372bc",
+      "size": 6328
+    },
+    {
+      "path": "src/router-routing-v01.js",
+      "sourcePath": "src/router-routing-v01.js",
+      "sourceBlob": "3fc3e7468a3220deb96180b281577eb8401d2bd5",
+      "sha256": "f182f61479d91c6b010e2ed14e66a7bb89c4a4eabc6bd2e40ea7da44943aeac2",
+      "size": 6236
+    },
+    {
+      "path": "src/router-vpn-client-ui-v1.js",
+      "sourcePath": "src/router-vpn-client-ui-v1.js",
+      "sourceBlob": "84fd8acb76b3e2bded50d6a48eba36cf1d47406b",
+      "sha256": "255bd5c8df2296ad9f4687b5850f36110481455b2b8b87a7ab574bdcebf1e123",
+      "size": 10248
+    },
+    {
+      "path": "src/router-vpn-remote-v1.js",
+      "sourcePath": "src/router-vpn-remote-v1.js",
+      "sourceBlob": "f702383f747429bf72b92e0fe82e049fc7dccfa0",
+      "sha256": "9986afd731e26a5effaf1a7b567bc8eb6bee43b907516e5016e0385e75c162e5",
+      "size": 15731
+    },
+    {
+      "path": "src/router-vpn-site-v01.js",
+      "sourcePath": "src/router-vpn-site-v01.js",
+      "sourceBlob": "853c29314b43a367a0944a7bdbe2ee8b1eae36f1",
+      "sha256": "903d4a8109623a84f5c2c960875fff290dc8bac468ce022ebe1092b63548a167",
+      "size": 15665
+    },
+    {
+      "path": "src/scan-progress-ui-v1.js",
+      "sourcePath": "src/scan-progress-ui-v1.js",
+      "sourceBlob": "df7958340823c989ed219a8f848566b769c7740a",
+      "sha256": "594cf776b4c480813afb1b3230faf7d8b8200a7ff58111a5d6d8a24465d8f8f4",
+      "size": 3606
+    },
+    {
+      "path": "src/scan-service-v1.js",
+      "sourcePath": "src/scan-service-v1.js",
+      "sourceBlob": "ee1691f462bb4647e5048555b88e4ce6319f7c29",
+      "sha256": "40a3a2c72dccbe74a6948201d3594a04b43100080f281760c559e3d7fec806e8",
+      "size": 12424
+    },
+    {
+      "path": "src/service-authoring-ui-v27.js",
+      "sourcePath": "src/service-authoring-ui-v27.js",
+      "sourceBlob": "7d95c9487b69065d9765b63d0ce2f1eb7065af7d",
+      "sha256": "0110bb921f857af0a98ba4b6890cfb3b1ee17c61c0f43447bc273c0d490147a4",
+      "size": 10589
+    },
+    {
+      "path": "src/service-authoring-v27.js",
+      "sourcePath": "src/service-authoring-v27.js",
+      "sourceBlob": "4bb9c8d8810f7f57563875ec3ea6bdb3ad6ce2b5",
+      "sha256": "c5d18bc316720c3a4592dfb0ae8f39bfe271d7ccb0d54987cbeec7c7047c53b0",
+      "size": 18721
+    },
+    {
+      "path": "src/shared-ui/v1/arp.js",
+      "sourcePath": "src/shared-ui/v1/arp.js",
+      "sourceBlob": "22aacbd83b01abccf7b70cab58fe60a89a5ad71d",
+      "sha256": "366795aee23b57ed8ca44ad8a9568fb5de55a79ac074ecc06ea83a6e6bd6137d",
+      "size": 1550
+    },
+    {
+      "path": "src/shared-ui/v1/button-feedback.js",
+      "sourcePath": "src/shared-ui/v1/button-feedback.js",
+      "sourceBlob": "4ab97620c683f0f641716c4c6774e587ed7a69d0",
+      "sha256": "0377406b909e5bdd9100d470e23a1de13eff8df2c3233a63cd77409f2ecf1b70",
+      "size": 1644
+    },
+    {
+      "path": "src/shared-ui/v1/buttons.css",
+      "sourcePath": "src/shared-ui/v1/buttons.css",
+      "sourceBlob": "ab83ead0b3036b52cb06379839d8c82e824503fe",
+      "sha256": "1aec7012f71e750e0c01ea2dfe8c10fd2ba7f45da915f033b0693cc7fac733da",
+      "size": 969
+    },
+    {
+      "path": "src/shared-ui/v1/dhcp-commands.js",
+      "sourcePath": "src/shared-ui/v1/dhcp-commands.js",
+      "sourceBlob": "5271c7fd654d8b22808213fbc93b38113810f8da",
+      "sha256": "e7cf35afc35cea11cf31a2f01d65defe450abf8b4e991627979ab2f71a38c773",
+      "size": 2555
+    },
+    {
+      "path": "src/shared-ui/v1/dns-cache-commands.js",
+      "sourcePath": "src/shared-ui/v1/dns-cache-commands.js",
+      "sourceBlob": "30e60492576a775d47924234df5b3c343f3eee60",
+      "sha256": "0ced1494e51e60920a57de978cfc186718c780d8dfd3784908dca5f7e54d418d",
+      "size": 149
+    },
+    {
+      "path": "src/shared-ui/v1/ipconfig-all.js",
+      "sourcePath": "src/shared-ui/v1/ipconfig-all.js",
+      "sourceBlob": "b9acada95a350397294dcab987019eac9b755d7f",
+      "sha256": "6bfab5087970599e9313d620b4b6f1d3fc8dad80076ddbffc510675bcf253ffa",
+      "size": 4296
+    },
+    {
+      "path": "src/shared-ui/v1/ipconfig.js",
+      "sourcePath": "src/shared-ui/v1/ipconfig.js",
+      "sourceBlob": "4ff88a881152791b2602e0d3cfb687ca7f85a411",
+      "sha256": "22e614ec2850e371c669fce808c5e45320e515cc115f174e55fdb7f9daae2e2c",
+      "size": 1802
+    },
+    {
+      "path": "src/shared-ui/v1/nslookup.js",
+      "sourcePath": "src/shared-ui/v1/nslookup.js",
+      "sourceBlob": "f78a4003eeb2b48c0c0bab6d536e79696865ecfd",
+      "sha256": "6e3cf877d8a5dd0574467c77b25c80ca871800d7eb47e6b4f3959e664eff0eae",
+      "size": 162
+    },
+    {
+      "path": "src/shared-ui/v1/windows-fields.js",
+      "sourcePath": "src/shared-ui/v1/windows-fields.js",
+      "sourceBlob": "eb2967a3c13fab6a165185ba6701b0d8feb79af0",
+      "sha256": "36d716850df60a4a98d21a09a62d9d5c5080710f5d5a53d4ab9e5f405bd08096",
+      "size": 690
+    },
+    {
+      "path": "src/smb-scan-client-v1.js",
+      "sourcePath": "src/smb-scan-client-v1.js",
+      "sourceBlob": "701f3c5300c12cfe71dbed1d25d8027274e65264",
+      "sha256": "122c3a3265b8abd78dd404fa33fe85502463aab149ad866e78e994ba0d34bea5",
+      "size": 7118
+    },
+    {
+      "path": "src/smtp-scan-client-v1.js",
+      "sourcePath": "src/smtp-scan-client-v1.js",
+      "sourceBlob": "6ac068ad185b2c3ffa0539843903883b5539337b",
+      "sha256": "b1d98475a0dea9c3eb1fb21aca84eb92015f7fd80086681dcc2c49944d327ea8",
+      "size": 2450
+    },
+    {
+      "path": "src/storage-assembly-adapter-v29.js",
+      "sourcePath": "src/storage-assembly-adapter-v29.js",
+      "sourceBlob": "7b0e8502b2b71b6da64c6d07002641b3224dea15",
+      "sha256": "5c111d8451d6d5a6b034150e517d4b9f1f4d932867516abc31be0e71e87924ef",
+      "size": 1871
+    },
+    {
+      "path": "src/storage-core-v1.js",
+      "sourcePath": "src/storage-core-v1.js",
+      "sourceBlob": "0e45863d5fc5146d29aaf76baade50c756c49b8e",
+      "sha256": "31b1119d761d066c6a84ef34b6971e67d9588f291e5b5cb95e9a6ab5b1282813",
+      "size": 3397
+    },
+    {
+      "path": "src/storage-explorer-adapter-v2.js",
+      "sourcePath": "src/storage-explorer-adapter-v2.js",
+      "sourceBlob": "19d06e2c6e952d476d8359e0c7717126f16985c1",
+      "sha256": "5244b79d8a4f97e20a6237b472e98bf2335b0e632021707e6a94ca585d71a6ff",
+      "size": 2448
+    },
+    {
+      "path": "src/storage-explorer-ui-v1.css",
+      "sourcePath": "src/storage-explorer-ui-v1.css",
+      "sourceBlob": "905152cd81ad03cd085e83ce02c8219b4b647996",
+      "sha256": "515e5546139801c79cd9362a07ecb5a05fb330cbecefb8adc72bdf0ef636776e",
+      "size": 804
+    },
+    {
+      "path": "src/storage-explorer-ui-v1.js",
+      "sourcePath": "src/storage-explorer-ui-v1.js",
+      "sourceBlob": "6d4a1e0a062a3a3ee5130a0164a00f2b85ccdd66",
+      "sha256": "d18d6513acd5fd60b22930154d14d958934aa59a0a343a71d68d2a35e55d649b",
+      "size": 5348
+    },
+    {
+      "path": "src/storage-layout-v2.js",
+      "sourcePath": "src/storage-layout-v2.js",
+      "sourceBlob": "e50923dbf5cc11de66e7d2caf5bf30b35e7758a8",
+      "sha256": "a24a4d776ef60c9208726492596f3c00d0e80cdd6d2397046bd95297de5c4787",
+      "size": 5400
+    },
+    {
+      "path": "src/storage-panel-bridge-v29.js",
+      "sourcePath": "src/storage-panel-bridge-v29.js",
+      "sourceBlob": "eb7f47bce3645d39eede5898c5de0ba99fb9752c",
+      "sha256": "22ef0cf7a78a2c1df463062156052399e694121762ded38d874afc79e475c2b6",
+      "size": 2040
+    },
+    {
+      "path": "src/storage-panel-v29.css",
+      "sourcePath": "src/storage-panel-v29.css",
+      "sourceBlob": "c25b40a05b7e7d07a19861d8058bbd3b8bdbc60d",
+      "sha256": "fdc462697136d735958be97d853e6dfd972bf32cef6e680ea3d6508f392449af",
+      "size": 2834
+    },
+    {
+      "path": "src/storage-panel-v29.js",
+      "sourcePath": "src/storage-panel-v29.js",
+      "sourceBlob": "24a78e641182ba7ccb9e33dd3ad81a116b9d43e4",
+      "sha256": "d6ddb91ea96462362a986253fd3f14507c559d81deb9cdd55e24d4dc0d400b21",
+      "size": 17461
+    },
+    {
+      "path": "src/storage-raid-clock-v29.js",
+      "sourcePath": "src/storage-raid-clock-v29.js",
+      "sourceBlob": "0cb90ff7592a7a173472a229a928d71b0744c782",
+      "sha256": "ff5947748faf6b299c7ea90b90e8a3ac2b44135042566f87b89ce90f40b18ecb",
+      "size": 1596
+    },
+    {
+      "path": "src/storage-usb-reserve-v29.js",
+      "sourcePath": "src/storage-usb-reserve-v29.js",
+      "sourceBlob": "8c275e07cd72f45a3a1a2cf24882b2fb4ca14dfe",
+      "sha256": "80a5213da0c01890ef31879061f7d8d9948d7cd94b96c0a512633538bfafcca0",
+      "size": 1933
+    },
+    {
+      "path": "src/switch-admin-ui-v1.css",
+      "sourcePath": "src/switch-admin-ui-v1.css",
+      "sourceBlob": "f6a1cf7c227963893d260f2c73f88caeb71b2d19",
+      "sha256": "d74db2297e0a274a13a533a3f1b14af7cbbbcd137a052affdeca1d5bd7cca7b5",
+      "size": 53772
+    },
+    {
+      "path": "src/switch-admin-ui-v1.js",
+      "sourcePath": "src/switch-admin-ui-v1.js",
+      "sourceBlob": "d1d37c0d0f55b0aa7edbc3601ad22ebf99cd02d2",
+      "sha256": "d78ef3507496cf0988faca4e45184c6b268ad511ff9a4edb503dcb455a4ff393",
+      "size": 27181
+    },
+    {
+      "path": "src/switch-dhcp-service-v1.js",
+      "sourcePath": "src/switch-dhcp-service-v1.js",
+      "sourceBlob": "23414baff9b43baaf742e384af7da2b59139e610",
+      "sha256": "69ca21fb51436879d95422c788ff0eca4168cdd1723a9eb93fa869aff2deb0a0",
+      "size": 6809
+    },
+    {
+      "path": "src/switch-management-ip-v01.js",
+      "sourcePath": "src/switch-management-ip-v01.js",
+      "sourceBlob": "45a47e11531a9dbf28d68ce73a56fabdb751a291",
+      "sha256": "cce6204ce913d29af9c9710255b4a63351d90c2841c9ba497ff09c3affa8d593",
+      "size": 5686
+    },
+    {
+      "path": "src/users-adapters-v1.js",
+      "sourcePath": "src/users-adapters-v1.js",
+      "sourceBlob": "e2eae52680652788cfa1486f41a0bffff2a5a0a8",
+      "sha256": "5f1d97f53ccaf0dc0f5bb57a6517933a331ea55e570efd7e865bfd444eca0755",
+      "size": 943
+    },
+    {
+      "path": "src/users-core-v1.js",
+      "sourcePath": "src/users-core-v1.js",
+      "sourceBlob": "2e83b04b72473b584a16df892ef7d185defd8e8b",
+      "sha256": "589d94075c716daf469d432c1a29f5b88a792d67b19c5ebc39ceafe603e609b1",
+      "size": 6336
+    },
+    {
+      "path": "src/users-photo-v1.js",
+      "sourcePath": "src/users-photo-v1.js",
+      "sourceBlob": "ff9fad63cdd28c7e4ddd99c61b24d064f2b5a418",
+      "sha256": "a12534537a4afc10ea5148146d3336098b5a1a699e40b77a880eb3c7a45cd1bc",
+      "size": 4349
+    },
+    {
+      "path": "src/users-ui-v1.css",
+      "sourcePath": "src/users-ui-v1.css",
+      "sourceBlob": "57c27f7acbe6d3f3595a36d319be928affa77a28",
+      "sha256": "289164c4a0839b376450179c3b2edc2ba2f6e360b822756d728249e39e8ce882",
+      "size": 6306
+    },
+    {
+      "path": "src/users-ui-v1.js",
+      "sourcePath": "src/users-ui-v1.js",
+      "sourceBlob": "8aa3d99429acffd1d16e3f272c1f1cc09ab4843e",
+      "sha256": "57beaf006c50c318afea6190cc783ecb153ca01ef94484b118739b73ed69b7f4",
+      "size": 13161
+    },
+    {
+      "path": "src/vlan-v01.js",
+      "sourcePath": "src/vlan-v01.js",
+      "sourceBlob": "afa080525140321ac6582f5d0dd23ec0d79ae26a",
+      "sha256": "1e76b8368b962d8467f3994806685aa5ddddaaafab42a39b96dd4bd63c184a08",
+      "size": 8248
+    },
+    {
+      "path": "src/vlan-v1.js",
+      "sourcePath": "src/vlan-v1.js",
+      "sourceBlob": "11096718a4df919034da8f009a5dba612f85da56",
+      "sha256": "a17997d59768a7fdcc969d058371d9f2ba5a129d04e8597465c0d5c4f10bb168",
+      "size": 3010
+    },
+    {
+      "path": "src/vpn-site-config-v1.js",
+      "sourcePath": "src/vpn-site-config-v1.js",
+      "sourceBlob": "ff05f92acad5ffdc46ed31ec1de508691094eac3",
+      "sha256": "6feeec1800571724c6b05ccae4bab1f1af00941a6d6ec54833eda5009d412477",
+      "size": 5338
+    },
+    {
+      "path": "src/wifi-admin-ui-v1.css",
+      "sourcePath": "src/wifi-admin-ui-v1.css",
+      "sourceBlob": "ed3cabbc5456c1fdc3737526b4da320a984eaf8d",
+      "sha256": "5918af1d9b48869f6a9121a2d4dbb2cf59556254383f4ba054102c21a5f49832",
+      "size": 12521
+    },
+    {
+      "path": "src/wifi-admin-ui-v1.js",
+      "sourcePath": "src/wifi-admin-ui-v1.js",
+      "sourceBlob": "a47bf2aa477aff5616941e4b0b74226ec039bbaa",
+      "sha256": "4561128be894b923793b2617b8720c5946a8d365f9e9e3481ed29f1b4209bb4d",
+      "size": 19179
+    },
+    {
+      "path": "src/wifi-ap-v1.js",
+      "sourcePath": "src/wifi-ap-v1.js",
+      "sourceBlob": "1faff632b2a337088e8ee6626021e1c310e2f1b4",
+      "sha256": "cd640e321a8413b25942739c81c2eb56c2947c5b199a6f5ff7c1d873af1cd6f6",
+      "size": 3773
+    },
+    {
+      "path": "src/wifi-auto-channel-v1.js",
+      "sourcePath": "src/wifi-auto-channel-v1.js",
+      "sourceBlob": "c9aeed39f2c9eb23e175fd5698160e0bc7feb026",
+      "sha256": "b83e0539572d14400565f3172e6a852826b12193bda2094fdd05dc15b1529291",
+      "size": 2388
+    },
+    {
+      "path": "src/wifi-channel-diagnostic-v1.js",
+      "sourcePath": "src/wifi-channel-diagnostic-v1.js",
+      "sourceBlob": "aebeffa35b21d883bdba1d5363a31da042ea8509",
+      "sha256": "a6b65be3e4cf8dd187ecd10e8386f8d53da21ec1197a317602df1ec87f055e95",
+      "size": 2622
+    },
+    {
+      "path": "src/wifi-management-dhcp-v1.js",
+      "sourcePath": "src/wifi-management-dhcp-v1.js",
+      "sourceBlob": "5a370de42ce5d6306347ecf653afb1d0526aee1d",
+      "sha256": "9e172fb4c8cbeea0786fe16d724bd9c0bd0efc31a19498254b5ac2dd0edd665d",
+      "size": 9148
+    },
+    {
+      "path": "src/wifi-radio-assembly-v29.js",
+      "sourcePath": "src/wifi-radio-assembly-v29.js",
+      "sourceBlob": "b687dea803f9f2ef6399c5a3cdabc004385aa368",
+      "sha256": "df9500822a687e4e433d4a921690ded4bad336a08ceb273581d2d523f39783ec",
+      "size": 8715
+    },
+    {
+      "path": "src/wifi-radio-config-v1.js",
+      "sourcePath": "src/wifi-radio-config-v1.js",
+      "sourceBlob": "846a24f5122bb3b11e8c39fd5c0fbb59ac4bd8eb",
+      "sha256": "7d66c1d95330c07c575fc01b9b9b589e199b83cd3546ed10556ff1ddd22e7f1e",
+      "size": 1366
+    },
+    {
+      "path": "src/wifi-radio-controller-v29.js",
+      "sourcePath": "src/wifi-radio-controller-v29.js",
+      "sourceBlob": "8255734c327a58dd8e1ed1d112601e70e43222fd",
+      "sha256": "9481390fd5c82b0ec39e06d939754ad05585c923390c79c3c7b848c1497e5da2",
+      "size": 7758
+    },
+    {
+      "path": "src/wifi-radio-plans-v29.js",
+      "sourcePath": "src/wifi-radio-plans-v29.js",
+      "sourceBlob": "c78b435738acb5259b1d969929e8168af150d276",
+      "sha256": "245aa9138f74fcbca51e4300197d1c624d273899990911613426e4d4c05b5867",
+      "size": 2126
+    },
+    {
+      "path": "src/wifi-radio-state-v29.js",
+      "sourcePath": "src/wifi-radio-state-v29.js",
+      "sourceBlob": "2c8328ddec648ce9beccf27d875d6c2e7919f53d",
+      "sha256": "25c3eeecfff76b991801c23ebbd22c4fb25795caf91edc6719f6cb84c9f493df",
+      "size": 5650
+    },
+    {
+      "path": "src/wifi-radio-ui-v29.js",
+      "sourcePath": "src/wifi-radio-ui-v29.js",
+      "sourceBlob": "d09af2502156cb6851d610c0204aa8d4263a832e",
+      "sha256": "91a5da32c85520716afbadf7efd677df295318e88679c4a0245627bb6aa80dad",
+      "size": 26118
+    },
+    {
+      "path": "src/wifi-roaming-v1.js",
+      "sourcePath": "src/wifi-roaming-v1.js",
+      "sourceBlob": "03c4b44d49088d68a07e861761bad226a42afe46",
+      "sha256": "1f8aa62882bdc3f594ad72529ed812bc5e762133be8eac0de3142c884f8b8196",
+      "size": 4306
+    },
+    {
+      "path": "src/wifi-security-v1.js",
+      "sourcePath": "src/wifi-security-v1.js",
+      "sourceBlob": "3bbf2e882b567d1cbb972191e5b79f3e2e197cd0",
+      "sha256": "ab5f3b39e44573e29cb972d4d60ada7e69cf59914ebbacd27fcf7878af0220a2",
+      "size": 1284
+    },
+    {
+      "path": "src/windows-c2.css",
+      "sourcePath": "src/windows-c2.css",
+      "sourceBlob": "d537ad726c8edd35e47448f051759d91681e88ed",
+      "sha256": "3de8a8e2bd6f27180e0718512caf956b8084726eaae5999c63d4a63b37913075",
+      "size": 27268
+    },
+    {
+      "path": "src/windows-c2.js",
+      "sourcePath": "src/windows-c2.js",
+      "sourceBlob": "7df330f9236387b05bc320bafdeaa1957b95bcde",
+      "sha256": "f50ae99574870fda2ae8ea53a4e9a85c9e19d00f5e0c54657689a81f00b9f4df",
+      "size": 18343
+    },
+    {
+      "path": "src/windows-dns-format-v27.js",
+      "sourcePath": "src/windows-dns-format-v27.js",
+      "sourceBlob": "cc7e5d28d56c52b1992e90749dbaa5000f25e00e",
+      "sha256": "de35f8f7541bdc5197b49a331db7896d4fd3ef52c1cdec227a31dbdcba424bf0",
+      "size": 6694
+    },
+    {
+      "path": "vendor/diagnostic-v29/chatcore-ui.js",
+      "sourcePath": "vendor/diagnostic-v29/chatcore-ui.js",
+      "sourceBlob": "b37fccd1a93420adf8fbf82b5d0fb45a2496630e",
+      "sha256": "b3d0c16092356c0243346356c950af125ce8d7c8ea63af0aa4991141a0295c46",
+      "size": 7590
+    },
+    {
+      "path": "vendor/diagnostic-v29/chatcore.css",
+      "sourcePath": "vendor/diagnostic-v29/chatcore.css",
+      "sourceBlob": "69b888f95b13f739b8f5f4852b614c583c45529c",
+      "sha256": "f27838705bf2bd00d514a8eda092b2ce23f2a8bb272b383b677a10736bfd3cae",
+      "size": 7181
+    },
+    {
+      "path": "vendor/diagnostic-v29/chatcore.js",
+      "sourcePath": "vendor/diagnostic-v29/chatcore.js",
+      "sourceBlob": "dd6329e977d8802419d258a734d8afa5cf2f899f",
+      "sha256": "0132ec2d33d433c7c733c570bb08fe2f7d216dffc263622eddd0966aa3eb585c",
+      "size": 4539
+    },
+    {
+      "path": "vendor/diagnostic-v29/diagcore.css",
+      "sourcePath": "vendor/diagnostic-v29/diagcore.css",
+      "sourceBlob": "ee923b795480f2ce9a71c81ee085956667844778",
+      "sha256": "302c75669ba3ffb5df7be341f39c481b3898756c89149bdd8a0fc9c6b67bbd82",
+      "size": 10148
+    },
+    {
+      "path": "vendor/diagnostic-v29/diagcore.js",
+      "sourcePath": "vendor/diagnostic-v29/diagcore.js",
+      "sourceBlob": "bb57fd8f1680b58643a30b4aee983da1065f59ac",
+      "sha256": "7aaeab0c6a25b62ce58f8e6f4250ea6f08394185e6725b7f8fda1d3c31a67d49",
+      "size": 31057
+    },
+    {
+      "path": "vendor/identity-access-v1/cybernet.json",
+      "sourcePath": "vendor/identity-access-v1/cybernet.json",
+      "sourceBlob": "e6984be988f6c1af24e64b2621112ed26745f197",
+      "sha256": "9d7c3dc96a6190e6e52f41de56e5629926e0b2a529cc709fd8e336ddb4d7114c",
+      "size": 6231
+    },
+    {
+      "path": "vendor/identity-access-v1/identity-access-core.js",
+      "sourcePath": "vendor/identity-access-v1/identity-access-core.js",
+      "sourceBlob": "ad55d72e02b2ec3258e55543314fc77a853c9dc1",
+      "sha256": "d66963e4dce6da66f95759f880c485b6ff9d0bbcac1901a753fb56510b6152cd",
+      "size": 47866
+    },
+    {
+      "path": "vendor/identity-access-v1/identity-login-ui-v1.css",
+      "sourcePath": "vendor/identity-access-v1/identity-login-ui-v1.css",
+      "sourceBlob": "3fd5279d27b46dbf332243557f2f2c18fe4d91d3",
+      "sha256": "f74e9ef7c5ffa929ffd3975cb8284c2c609f5907583ab264d77b7a680a3af3e6",
+      "size": 1535
+    },
+    {
+      "path": "vendor/identity-access-v1/identity-login-ui-v1.js",
+      "sourcePath": "vendor/identity-access-v1/identity-login-ui-v1.js",
+      "sourceBlob": "ff6af844d530715782684306450b6515eac5b056",
+      "sha256": "3c7697387883d8183a970f584befbc5cf22171560e113b2ef79d6f59d806eb1b",
+      "size": 4732
+    },
+    {
+      "path": "vendor/ipcalc/address-classification.js",
+      "sourcePath": "vendor/ipcalc/address-classification.js",
+      "sourceBlob": "ce841b972b5979b5203f7ecb0632862bcbbe2be3",
+      "sha256": "8429415e9b43b1ef89d2f9b93d68299beb9c61b122499996e7c9d54589598eb0",
+      "size": 4013
+    },
+    {
+      "path": "vendor/ipcalc/ipv4.js",
+      "sourcePath": "vendor/ipcalc/ipv4.js",
+      "sourceBlob": "b484eb860e0c7fda3c8e6c7959383570f2b6e44f",
+      "sha256": "d2118426f8c98131a43d4178a80a14e563831d8edc0e774d6cb9ec5b6f0313bd",
+      "size": 7800
+    },
+    {
+      "path": "vendor/quill/LICENSE",
+      "sourcePath": "vendor/quill/LICENSE",
+      "sourceBlob": "0bed4afd2f677b50af9b9b7455e1c0ffd54f7319",
+      "sha256": "395c12b616d6f58238b4be39284d4d9221b58dd6e1f1e34d9ab537e34abbb022",
+      "size": 1561
+    },
+    {
+      "path": "vendor/quill/quill.js",
+      "sourcePath": "vendor/quill/quill.js",
+      "sourceBlob": "aeddaa1772927d6757ba9a6606ade2f52ce4a22b",
+      "sha256": "f6157c72ac9b3f51cdead426335688a027b12405d9d6a4daadd38a676b2d7ff2",
+      "size": 209274
+    },
+    {
+      "path": "vendor/quill/quill.snow.css",
+      "sourcePath": "vendor/quill/quill.snow.css",
+      "sourceBlob": "c95a80e23311f5400d28410cd154f53f4a85cebe",
+      "sha256": "1c7948cd13aa92fac6390319bc1e5e461823da171519d3a768db56164f871636",
+      "size": 24606
+    },
+    {
+      "path": "vendor/teamviewer-v1/teamviewer.html",
+      "sourcePath": "vendor/teamviewer-v1/teamviewer.html",
+      "sourceBlob": "fffb592db22548557ccd2cced54ca61b1a06f617",
+      "sha256": "01bb7c97dba20b657469b3a0a7f5c7685fbfb7cabaaadcb4d6c8dcc12bcc0e3c",
+      "size": 10949
+    }
+  ],
+  "imports": [
+    {
+      "from": "adapters/mail-outlook-adapter.js",
+      "reference": "../src/mail-core.js",
+      "to": "src/mail-core.js"
+    },
+    {
+      "from": "adapters/mail-outlook-adapter.js",
+      "reference": "../src/mail-network-client-v1.js?v=1.0.0",
+      "to": "src/mail-network-client-v1.js"
+    },
+    {
+      "from": "adapters/mail-outlook-adapter.js",
+      "reference": "../src/outlook.js",
+      "to": "src/outlook.js"
+    },
+    {
+      "from": "adapters/portals-cabling-adapter.js",
+      "reference": "../assembly-park-demo/shared/cabling-actions.js",
+      "to": "assembly-park-demo/shared/cabling-actions.js"
+    },
+    {
+      "from": "adapters/portals-cabling-adapter.js",
+      "reference": "../assembly-park-demo/shared/cabling-actions.js",
+      "to": "assembly-park-demo/shared/cabling-actions.js"
+    },
+    {
+      "from": "adapters/portals-cabling-adapter.js",
+      "reference": "../assembly-park-demo/shared/cabling-frontpanel.js",
+      "to": "assembly-park-demo/shared/cabling-frontpanel.js"
+    },
+    {
+      "from": "adapters/portals-cabling-adapter.js",
+      "reference": "../assembly-park-demo/shared/cabling-frontpanel.js",
+      "to": "assembly-park-demo/shared/cabling-frontpanel.js"
+    },
+    {
+      "from": "assembly-park-demo/shared/cabling-frontpanel.js",
+      "reference": "./cabling-actions.js",
+      "to": "assembly-park-demo/shared/cabling-actions.js"
+    },
+    {
+      "from": "assembly-park-demo/shared/cabling-frontpanel.js",
+      "reference": "./cabling-visual.js",
+      "to": "assembly-park-demo/shared/cabling-visual.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./assembly-park-demo/shared/cabling-frontpanel.css?v=1.4.14",
+      "to": "assembly-park-demo/shared/cabling-frontpanel.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./recette-convergence-generale-v27/banc.css",
+      "to": "recette-convergence-generale-v27/banc.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/android-c2.css?v=1.0.0",
+      "to": "src/android-c2.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/archir-icons-v1.js?v=28.1",
+      "to": "src/archir-icons-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/archir-icons-v1.js?v=28.1",
+      "to": "src/archir-icons-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/archir-icons-v1.js?v=28.1",
+      "to": "src/archir-icons-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/archir-ui-v1.js?v=29.2",
+      "to": "src/archir-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/archir-ui-v1.js?v=29.2",
+      "to": "src/archir-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/archir-ui-v1.js?v=29.2",
+      "to": "src/archir-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-app-service-admin-v27.js?v=28.4",
+      "to": "src/assembly-app-service-admin-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-app-service-admin-v27.js?v=28.4",
+      "to": "src/assembly-app-service-admin-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-computer-admin-v27.js?v=28.1",
+      "to": "src/assembly-computer-admin-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-computer-admin-v27.js?v=28.1",
+      "to": "src/assembly-computer-admin-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-desktop-ui-v1.js?v=29.2",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-desktop-ui-v1.js?v=29.2",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-desktop-ui-v1.js?v=29.2",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-desktop-ui-v1.js?v=29.2",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-desktop-ui-v1.js?v=29.2",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-mail-v1.js?v=28.1",
+      "to": "src/assembly-mail-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-mail-v1.js?v=28.1",
+      "to": "src/assembly-mail-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-mail-v1.js?v=28.1",
+      "to": "src/assembly-mail-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-mail-v1.js?v=28.1",
+      "to": "src/assembly-mail-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-mail-v1.js?v=28.1",
+      "to": "src/assembly-mail-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-admin-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-admin-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-admin-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-admin-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-admin-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-network-ui-v1.js?v=29.2",
+      "to": "src/assembly-network-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-park-ui-v1.js?v=28.1",
+      "to": "src/assembly-park-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-park-ui-v1.js?v=28.1",
+      "to": "src/assembly-park-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-park-ui-v1.js?v=28.1",
+      "to": "src/assembly-park-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-remote-access-ui-v1.css",
+      "to": "src/assembly-remote-access-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-storage-ui-v1.js?v=29.2",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-storage-ui-v1.js?v=29.2",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-storage-ui-v1.js?v=29.2",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-v1.js?v=29.2",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-v1.js?v=29.2",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-v1.js?v=29.2",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-v1.js?v=29.2",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-v1.js?v=29.2",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-web-browser-v27.js?v=28.1",
+      "to": "src/assembly-web-browser-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-web-browser-v27.js?v=28.1",
+      "to": "src/assembly-web-browser-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-windows-network-v1.js?v=29.2",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-windows-network-v1.js?v=29.2",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-windows-network-v1.js?v=29.2",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/assembly-windows-network-v1.js?v=29.2",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/asset-profiles.js?v=28.1",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/asset-profiles.js?v=28.1",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/asset-profiles.js?v=28.1",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/asset-profiles.js?v=28.1",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/asset-profiles.js?v=28.1",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/box-admin-ui-v1.css?v=1.4.14",
+      "to": "src/box-admin-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/c2-editor-v1.css?v=1.0.1",
+      "to": "src/c2-editor-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/c2-modal-v1.css",
+      "to": "src/c2-modal-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/c2-parc-theme-v27.css",
+      "to": "src/c2-parc-theme-v27.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/d3-ui-v1.css",
+      "to": "src/d3-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/d3-ui-v1.js?v=29.2",
+      "to": "src/d3-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/d3-ui-v1.js?v=29.2",
+      "to": "src/d3-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/d3-ui-v1.js?v=29.2",
+      "to": "src/d3-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/diagnostic-ui-v29.css?v=29.1",
+      "to": "src/diagnostic-ui-v29.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/functional-host-v26.js?v=29.2",
+      "to": "src/functional-host-v26.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/functional-host-v26.js?v=29.2",
+      "to": "src/functional-host-v26.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/functional-host-v26.js?v=29.2",
+      "to": "src/functional-host-v26.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-app-v28.js?v=29.2",
+      "to": "src/general-app-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-app-v28.js?v=29.2",
+      "to": "src/general-app-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-app-v28.js?v=29.2",
+      "to": "src/general-app-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-app-v28.js?v=29.2",
+      "to": "src/general-app-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-app-v28.js?v=29.2",
+      "to": "src/general-app-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-app-v28.js?v=29.2",
+      "to": "src/general-app-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-park-v28.js?v=29.2",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-park-v28.js?v=29.2",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-park-v28.js?v=29.2",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/general-park-v28.js?v=29.2",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/inter-vlan-policy-ui-v1.css?v=1.4.14",
+      "to": "src/inter-vlan-policy-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/mfc-admin-ui-v1.css?v=1.4.14",
+      "to": "src/mfc-admin-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/mfc-admin-ui-v1.js?v=28.1",
+      "to": "src/mfc-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/mfc-admin-ui-v1.js?v=28.1",
+      "to": "src/mfc-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/mfc-admin-ui-v1.js?v=28.1",
+      "to": "src/mfc-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/netcam-admin-ui-v1.css",
+      "to": "src/netcam-admin-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/outlook.css?v=1.4.14",
+      "to": "src/outlook.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/parc-core-v1.js?v=28.1",
+      "to": "src/parc-core-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/parc-core-v1.js?v=28.1",
+      "to": "src/parc-core-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/parc-ui-v1.css",
+      "to": "src/parc-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/parc-ui-v1.js?v=29.2",
+      "to": "src/parc-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/parc-ui-v1.js?v=29.2",
+      "to": "src/parc-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/parc-ui-v1.js?v=29.2",
+      "to": "src/parc-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/print-service-v1.js?v=28.1",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/print-service-v1.js?v=28.1",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/print-service-v1.js?v=28.1",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/print-service-v1.js?v=28.1",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/print-service-v1.js?v=28.1",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/printer-admin-ui-v1.css?v=1.4.14",
+      "to": "src/printer-admin-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/printer-admin-ui-v1.js?v=28.1",
+      "to": "src/printer-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/printer-admin-ui-v1.js?v=28.1",
+      "to": "src/printer-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/printer-admin-ui-v1.js?v=28.1",
+      "to": "src/printer-admin-ui-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/scan-service-v1.js?v=28.1",
+      "to": "src/scan-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/scan-service-v1.js?v=28.1",
+      "to": "src/scan-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/scan-service-v1.js?v=28.1",
+      "to": "src/scan-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/scan-service-v1.js?v=28.1",
+      "to": "src/scan-service-v1.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/service-authoring-ui-v27.js?v=28.4",
+      "to": "src/service-authoring-ui-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/service-authoring-ui-v27.js?v=28.4",
+      "to": "src/service-authoring-ui-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/service-authoring-ui-v27.js?v=28.4",
+      "to": "src/service-authoring-ui-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/service-authoring-v27.js?v=28.4",
+      "to": "src/service-authoring-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/service-authoring-v27.js?v=28.4",
+      "to": "src/service-authoring-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/service-authoring-v27.js?v=28.4",
+      "to": "src/service-authoring-v27.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/storage-explorer-ui-v1.css",
+      "to": "src/storage-explorer-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/storage-panel-v29.css?v=29.1",
+      "to": "src/storage-panel-v29.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/switch-admin-ui-v1.css?v=1.4.14&amp;ipv4=1",
+      "to": "src/switch-admin-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/users-ui-v1.css",
+      "to": "src/users-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/wifi-admin-ui-v1.css?v=1.4.14",
+      "to": "src/wifi-admin-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./src/windows-c2.css?v=1.0.3",
+      "to": "src/windows-c2.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/diagnostic-v29/chatcore-ui.js?v=29.1",
+      "to": "vendor/diagnostic-v29/chatcore-ui.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/diagnostic-v29/chatcore.css?v=29.1",
+      "to": "vendor/diagnostic-v29/chatcore.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/diagnostic-v29/chatcore.js?v=29.1",
+      "to": "vendor/diagnostic-v29/chatcore.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/diagnostic-v29/diagcore.css?v=29.1",
+      "to": "vendor/diagnostic-v29/diagcore.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/diagnostic-v29/diagcore.js?v=29.1",
+      "to": "vendor/diagnostic-v29/diagcore.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/identity-access-v1/identity-login-ui-v1.css?v=1.4.14",
+      "to": "vendor/identity-access-v1/identity-login-ui-v1.css"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/quill/quill.js",
+      "to": "vendor/quill/quill.js"
+    },
+    {
+      "from": "index.html",
+      "reference": "./vendor/quill/quill.snow.css",
+      "to": "vendor/quill/quill.snow.css"
+    },
+    {
+      "from": "recette-acces-distant-v27/scenario.js",
+      "reference": "../src/assembly-remote-access-v1.js",
+      "to": "src/assembly-remote-access-v1.js"
+    },
+    {
+      "from": "recette-acces-distant-v27/scenario.js",
+      "reference": "../src/assembly-v1.js",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "recette-acces-distant-v27/scenario.js",
+      "reference": "../src/asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "recette-acces-distant-v27/scenario.js",
+      "reference": "../vendor/identity-access-v1/identity-access-core.js",
+      "to": "vendor/identity-access-v1/identity-access-core.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/ip-helper-v1.js",
+      "to": "src/ip-helper-v1.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/router-dhcp-service-v1.js",
+      "to": "src/router-dhcp-service-v1.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/router-interfaces-v1.js",
+      "to": "src/router-interfaces-v1.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/router-vpn-remote-v1.js",
+      "to": "src/router-vpn-remote-v1.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/router-vpn-site-v01.js",
+      "to": "src/router-vpn-site-v01.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "../src/switch-management-ip-v01.js",
+      "to": "src/switch-management-ip-v01.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "./bk-original.js",
+      "to": "recette-bibliotheque-profils-v27/bk-original.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-fixture.js",
+      "reference": "./park-restore.js",
+      "to": "recette-bibliotheque-profils-v27/park-restore.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/bk-original.js",
+      "reference": "../src/asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "recette-bibliotheque-profils-v27/park-restore.js",
+      "reference": "../src/assembly-v1.js",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "recette-convergence-fonctionnelle-v26/scenario.js",
+      "reference": "../src/assembly-v1.js",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "recette-convergence-fonctionnelle-v26/scenario.js",
+      "reference": "../src/asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../recette-bibliotheque-profils-v27/bk-fixture.js",
+      "to": "recette-bibliotheque-profils-v27/bk-fixture.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/general-park-v28.js",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/general-park-v28.js",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/general-profiles-v27.js",
+      "to": "src/general-profiles-v27.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/router-dhcp-service-v1.js",
+      "to": "src/router-dhcp-service-v1.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/router-interfaces-v1.js",
+      "to": "src/router-interfaces-v1.js"
+    },
+    {
+      "from": "recette-convergence-generale-v27/scenario.js",
+      "reference": "../src/wifi-ap-v1.js",
+      "to": "src/wifi-ap-v1.js"
+    },
+    {
+      "from": "src/android-c2.css",
+      "reference": "./assets/sophie-tour-eiffel.svg",
+      "to": "src/assets/sophie-tour-eiffel.svg"
+    },
+    {
+      "from": "src/archir-branch-layout-v1.js",
+      "reference": "./archir-track-layout-v1.js?v=1.0.10",
+      "to": "src/archir-track-layout-v1.js"
+    },
+    {
+      "from": "src/archir-core-v1.js",
+      "reference": "./archir-icons-v1.js?v=1.0.8",
+      "to": "src/archir-icons-v1.js"
+    },
+    {
+      "from": "src/archir-ethernet-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=archir-four-views",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/archir-ethernet-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/archir-geography-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/archir-icons-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/archir-ipv4-v1.js",
+      "reference": "../vendor/ipcalc/ipv4.js",
+      "to": "vendor/ipcalc/ipv4.js"
+    },
+    {
+      "from": "src/archir-ipv4-v1.js",
+      "reference": "./archir-core-v1.js",
+      "to": "src/archir-core-v1.js"
+    },
+    {
+      "from": "src/archir-ipv4-v1.js",
+      "reference": "./archir-ethernet-v1.js",
+      "to": "src/archir-ethernet-v1.js"
+    },
+    {
+      "from": "src/archir-ipv4-v1.js",
+      "reference": "./archir-layout-v1.js?v=1.0.10",
+      "to": "src/archir-layout-v1.js"
+    },
+    {
+      "from": "src/archir-ipv4-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/archir-ipv4-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/archir-layout-v1.js",
+      "reference": "./archir-branch-layout-v1.js?v=1.0.10",
+      "to": "src/archir-branch-layout-v1.js"
+    },
+    {
+      "from": "src/archir-layout-v1.js",
+      "reference": "./archir-core-v1.js",
+      "to": "src/archir-core-v1.js"
+    },
+    {
+      "from": "src/archir-layout-v1.js",
+      "reference": "./archir-geometry-v1.js?v=1.0.8",
+      "to": "src/archir-geometry-v1.js"
+    },
+    {
+      "from": "src/archir-layout-v1.js",
+      "reference": "./archir-track-layout-v1.js?v=1.0.10",
+      "to": "src/archir-track-layout-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-core-v1.js",
+      "to": "src/archir-core-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-ethernet-v1.js",
+      "to": "src/archir-ethernet-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-geography-v1.js",
+      "to": "src/archir-geography-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-icons-v1.js?v=1.0.10",
+      "to": "src/archir-icons-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-ipv4-v1.js?v=1.0.15",
+      "to": "src/archir-ipv4-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-layout-v1.js?v=1.0.10",
+      "to": "src/archir-layout-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./archir-vlan-view-v1.js",
+      "to": "src/archir-vlan-view-v1.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/archir-ui-v1.js",
+      "reference": "./wifi-radio-ui-v29.js",
+      "to": "src/wifi-radio-ui-v29.js"
+    },
+    {
+      "from": "src/assembly-app-service-admin-v27.js",
+      "reference": "./assembly-identity-admin-ui-v1.js",
+      "to": "src/assembly-identity-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-app-service-admin-v27.js",
+      "reference": "./assembly-identity-session-ui-v1.js",
+      "to": "src/assembly-identity-session-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-app-service-admin-v27.js",
+      "reference": "./assembly-standalone-services-ui-v1.js",
+      "to": "src/assembly-standalone-services-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-app-service-admin-v27.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/assembly-app-service-admin-v27.js",
+      "reference": "./c2-modal-v1.js",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/assembly-cabling-ui-v1.js",
+      "reference": "../assembly-park-demo/shared/cabling-frontpanel.js?v=1.3.0&ports=13",
+      "to": "assembly-park-demo/shared/cabling-frontpanel.js"
+    },
+    {
+      "from": "src/assembly-cabling-ui-v1.js",
+      "reference": "../assembly-park-demo/shared/cabling-visual.js?v=1.3.0&ports=13",
+      "to": "assembly-park-demo/shared/cabling-visual.js"
+    },
+    {
+      "from": "src/assembly-cabling-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/assembly-cloud-v1.js",
+      "reference": "./cloud-core-v1.js",
+      "to": "src/cloud-core-v1.js"
+    },
+    {
+      "from": "src/assembly-cloud-v1.js",
+      "reference": "./cloud-scan-client-v1.js",
+      "to": "src/cloud-scan-client-v1.js"
+    },
+    {
+      "from": "src/assembly-cloud-view-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-computer-admin-v27.js",
+      "reference": "./android-c2.js",
+      "to": "src/android-c2.js"
+    },
+    {
+      "from": "src/assembly-computer-admin-v27.js",
+      "reference": "./assembly-desktop-ui-v1.js",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-computer-admin-v27.js",
+      "reference": "./assembly-network-ui-v1.js",
+      "to": "src/assembly-network-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-computer-admin-v27.js",
+      "reference": "./assembly-web-browser-v27.js?v=28.1",
+      "to": "src/assembly-web-browser-v27.js"
+    },
+    {
+      "from": "src/assembly-computer-admin-v27.js",
+      "reference": "./parc-core-v1.js",
+      "to": "src/parc-core-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./assembly-identity-explorer-ui-v1.js",
+      "to": "src/assembly-identity-explorer-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./assembly-identity-session-ui-v1.js",
+      "to": "src/assembly-identity-session-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./assembly-ip-scanner-ui-v1.js",
+      "to": "src/assembly-ip-scanner-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./assembly-storage-ui-v1.js",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./assembly-web-browser-v27.js?v=28.1",
+      "to": "src/assembly-web-browser-v27.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./assembly-windows-network-v1.js?v=1.4.14",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./router-vpn-client-ui-v1.js",
+      "to": "src/router-vpn-client-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./storage-explorer-ui-v1.js",
+      "to": "src/storage-explorer-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-desktop-ui-v1.js",
+      "reference": "./windows-c2.js",
+      "to": "src/windows-c2.js"
+    },
+    {
+      "from": "src/assembly-identity-admin-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-identity-admin-ui-v1.js",
+      "reference": "./c2-modal-v1.js",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/assembly-identity-host-v1.js",
+      "reference": "./identity-access-host.js",
+      "to": "src/identity-access-host.js"
+    },
+    {
+      "from": "src/assembly-internet-transport-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-internet-transport-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-internet-transport-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-internet-transport-v1.js",
+      "reference": "./box-internet-v1.js?v=1.3.0",
+      "to": "src/box-internet-v1.js"
+    },
+    {
+      "from": "src/assembly-internet-transport-v1.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/assembly-internet-transport-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-ip-scanner-ui-v1.js",
+      "reference": "./ip-scanner-v1.js",
+      "to": "src/ip-scanner-v1.js"
+    },
+    {
+      "from": "src/assembly-mail-inbox-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-mail-v1.js",
+      "reference": "./assembly-smtp-client-v1.js?v=1.4.12",
+      "to": "src/assembly-smtp-client-v1.js"
+    },
+    {
+      "from": "src/assembly-mail-v1.js",
+      "reference": "./mail-core.js",
+      "to": "src/mail-core.js"
+    },
+    {
+      "from": "src/assembly-mail-v1.js",
+      "reference": "./mail-network-client-v1.js",
+      "to": "src/mail-network-client-v1.js"
+    },
+    {
+      "from": "src/assembly-netcam-ui-v1.js",
+      "reference": "./assembly-network-admin-v1.js",
+      "to": "src/assembly-network-admin-v1.js"
+    },
+    {
+      "from": "src/assembly-netcam-ui-v1.js",
+      "reference": "./netcam-admin-ui-v1.js",
+      "to": "src/netcam-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./assembly-network-admin-v1.js?v=1.4.0",
+      "to": "src/assembly-network-admin-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./assembly-storage-ui-v1.js",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./box-admin-ui-v1.js",
+      "to": "src/box-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./inter-vlan-policy-ui-v1.js?v=1.4.0",
+      "to": "src/inter-vlan-policy-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./mfc-admin-ui-v1.js",
+      "to": "src/mfc-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./printer-admin-ui-v1.js",
+      "to": "src/printer-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./router-admin-ui-v1.js?v=1.4.0",
+      "to": "src/router-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./switch-admin-ui-v1.js?v=1.4.0",
+      "to": "src/switch-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-admin-ui-v1.js",
+      "reference": "./wifi-admin-ui-v1.js?v=1.4.0",
+      "to": "src/wifi-admin-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-network-arp-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-network-arp-v1.js",
+      "reference": "./assembly-network-dhcp-v1.js?v=1.3.0",
+      "to": "src/assembly-network-dhcp-v1.js"
+    },
+    {
+      "from": "src/assembly-network-arp-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-arp-v1.js",
+      "reference": "./assembly-network-routing-v1.js?v=1.3.0",
+      "to": "src/assembly-network-routing-v1.js"
+    },
+    {
+      "from": "src/assembly-network-arp-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-network-conflicts-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-conflicts-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./assembly-network-projection-v1.js?v=1.3.0",
+      "to": "src/assembly-network-projection-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./assembly-network-vpn-routes-v1.js",
+      "to": "src/assembly-network-vpn-routes-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./router-dhcp-service-v1.js?v=1.3.0",
+      "to": "src/router-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./router-vpn-site-v01.js",
+      "to": "src/router-vpn-site-v01.js"
+    },
+    {
+      "from": "src/assembly-network-dhcp-v1.js",
+      "reference": "./vpn-site-config-v1.js",
+      "to": "src/vpn-site-config-v1.js"
+    },
+    {
+      "from": "src/assembly-network-ethernet-v1.js",
+      "reference": "./ethernet-switching-v1.js",
+      "to": "src/ethernet-switching-v1.js"
+    },
+    {
+      "from": "src/assembly-network-ethernet-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-network-internet-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-network-internet-v1.js",
+      "reference": "./box-internet-v1.js?v=1.3.0",
+      "to": "src/box-internet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./assembly-network-projection-v1.js?v=1.3.0",
+      "to": "src/assembly-network-projection-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./box-internet-v1.js?v=1.3.0",
+      "to": "src/box-internet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-pat-v1.js",
+      "reference": "./router-pat-v1.js",
+      "to": "src/router-pat-v1.js"
+    },
+    {
+      "from": "src/assembly-network-projection-v1.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/assembly-network-projection-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-network-reconcile-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./inter-vlan-routing-v01.js?v=1.3.0",
+      "to": "src/inter-vlan-routing-v01.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/assembly-network-routing-v1.js",
+      "reference": "./router-routing-v01.js?v=1.3.0",
+      "to": "src/router-routing-v01.js"
+    },
+    {
+      "from": "src/assembly-network-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-network-ui-v1.js",
+      "reference": "./ipv4-admin-fields.js?v=1.0.0",
+      "to": "src/ipv4-admin-fields.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./assembly-network-pat-v1.js",
+      "to": "src/assembly-network-pat-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./box-internet-v1.js?v=1.3.0",
+      "to": "src/box-internet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./inter-vlan-routing-v01.js?v=1.3.0",
+      "to": "src/inter-vlan-routing-v01.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-routes-v1.js",
+      "reference": "./vpn-site-config-v1.js",
+      "to": "src/vpn-site-config-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./assembly-network-pat-v1.js",
+      "to": "src/assembly-network-pat-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./assembly-network-vpn-routes-v1.js",
+      "to": "src/assembly-network-vpn-routes-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./box-internet-v1.js?v=1.3.0",
+      "to": "src/box-internet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./router-vpn-remote-v1.js",
+      "to": "src/router-vpn-remote-v1.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./router-vpn-site-v01.js",
+      "to": "src/router-vpn-site-v01.js"
+    },
+    {
+      "from": "src/assembly-network-vpn-v1.js",
+      "reference": "./vpn-site-config-v1.js",
+      "to": "src/vpn-site-config-v1.js"
+    },
+    {
+      "from": "src/assembly-network-wifi-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-network-wifi-v1.js",
+      "reference": "./wifi-ap-v1.js?v=1.3.0",
+      "to": "src/wifi-ap-v1.js"
+    },
+    {
+      "from": "src/assembly-outlook-ui-v1.js",
+      "reference": "./outlook.js",
+      "to": "src/outlook.js"
+    },
+    {
+      "from": "src/assembly-park-ui-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/assembly-park-ui-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/assembly-park-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/assembly-park-ui-v1.js",
+      "reference": "./network-library-ui-v1.js",
+      "to": "src/network-library-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-park-ui-v1.js",
+      "reference": "./network-library-v1.js",
+      "to": "src/network-library-v1.js"
+    },
+    {
+      "from": "src/assembly-park-ui-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/assembly-remote-access-ui-v1.js",
+      "reference": "../vendor/teamviewer-v1/teamviewer.html?embed=1",
+      "to": "vendor/teamviewer-v1/teamviewer.html"
+    },
+    {
+      "from": "src/assembly-remote-access-ui-v1.js",
+      "reference": "./assembly-desktop-ui-v1.js",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-remote-access-ui-v1.js",
+      "reference": "./rds-picker-v29.js",
+      "to": "src/rds-picker-v29.js"
+    },
+    {
+      "from": "src/assembly-services-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-services-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/assembly-smb-v1.js",
+      "reference": "./assembly-identity-host-v1.js",
+      "to": "src/assembly-identity-host-v1.js"
+    },
+    {
+      "from": "src/assembly-smb-v1.js",
+      "reference": "./smb-scan-client-v1.js",
+      "to": "src/smb-scan-client-v1.js"
+    },
+    {
+      "from": "src/assembly-smtp-client-v1.js",
+      "reference": "./smtp-scan-client-v1.js",
+      "to": "src/smtp-scan-client-v1.js"
+    },
+    {
+      "from": "src/assembly-standalone-services-ui-v1.js",
+      "reference": "./c2-modal-v1.js",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/assembly-standalone-services-ui-v1.js",
+      "reference": "./switch-dhcp-service-v1.js",
+      "to": "src/switch-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/assembly-storage-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/assembly-storage-ui-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/assembly-storage-ui-v1.js",
+      "reference": "./storage-explorer-ui-v1.js",
+      "to": "src/storage-explorer-ui-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./archir-core-v1.js",
+      "to": "src/archir-core-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./archir-ethernet-v1.js",
+      "to": "src/archir-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./archir-ipv4-v1.js",
+      "to": "src/archir-ipv4-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-cloud-v1.js",
+      "to": "src/assembly-cloud-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-internet-transport-v1.js",
+      "to": "src/assembly-internet-transport-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-mail-v1.js?v=1.4.12&v28=1",
+      "to": "src/assembly-mail-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-admin-v1.js?v=1.3.0",
+      "to": "src/assembly-network-admin-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-arp-v1.js?v=1.0.0",
+      "to": "src/assembly-network-arp-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-conflicts-v1.js?v=1.3.0",
+      "to": "src/assembly-network-conflicts-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-dhcp-v1.js?v=1.3.0",
+      "to": "src/assembly-network-dhcp-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-internet-v1.js?v=1.3.0",
+      "to": "src/assembly-network-internet-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-pat-v1.js?v=1.3.0",
+      "to": "src/assembly-network-pat-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-projection-v1.js?v=1.3.0",
+      "to": "src/assembly-network-projection-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-reconcile-v1.js?v=1.3.0",
+      "to": "src/assembly-network-reconcile-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-routing-v1.js?v=1.3.0",
+      "to": "src/assembly-network-routing-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-vpn-v1.js?v=1.3.0",
+      "to": "src/assembly-network-vpn-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-network-wifi-v1.js?v=1.3.0",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./assembly-smb-v1.js",
+      "to": "src/assembly-smb-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./asset-profiles.js?v=1.3.0",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./network-library-v1.js",
+      "to": "src/network-library-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./print-service-v1.js",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./scan-service-v1.js",
+      "to": "src/scan-service-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./storage-assembly-adapter-v29.js",
+      "to": "src/storage-assembly-adapter-v29.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./storage-core-v1.js",
+      "to": "src/storage-core-v1.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./storage-explorer-adapter-v2.js",
+      "to": "src/storage-explorer-adapter-v2.js"
+    },
+    {
+      "from": "src/assembly-v1.js",
+      "reference": "./storage-usb-reserve-v29.js",
+      "to": "src/storage-usb-reserve-v29.js"
+    },
+    {
+      "from": "src/assembly-windows-network-v1.js",
+      "reference": "./ping-animation-v29.js?v=29.1",
+      "to": "src/ping-animation-v29.js"
+    },
+    {
+      "from": "src/assembly-windows-network-v1.js",
+      "reference": "./windows-dns-format-v27.js",
+      "to": "src/windows-dns-format-v27.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./mac-address-v1.js",
+      "to": "src/mac-address-v1.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./raid-r2d3-adapter.js",
+      "to": "src/raid-r2d3-adapter.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./storage-layout-v2.js",
+      "to": "src/storage-layout-v2.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./vpn-site-config-v1.js",
+      "to": "src/vpn-site-config-v1.js"
+    },
+    {
+      "from": "src/asset-profiles.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/box-admin-ui-v1.js",
+      "reference": "./ipv4-admin-fields.js?v=1.0.0",
+      "to": "src/ipv4-admin-fields.js"
+    },
+    {
+      "from": "src/box-admin-ui-v1.js",
+      "reference": "./pat-admin-ui-v1.js",
+      "to": "src/pat-admin-ui-v1.js"
+    },
+    {
+      "from": "src/box-admin-ui-v1.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/box-internet-v1.js",
+      "reference": "./box-lan-dhcp-v1.js?dhcp-sync-v1=1",
+      "to": "src/box-lan-dhcp-v1.js"
+    },
+    {
+      "from": "src/box-internet-v1.js",
+      "reference": "./ethernet-switching-v1.js?dhcp-wired-v1=1",
+      "to": "src/ethernet-switching-v1.js"
+    },
+    {
+      "from": "src/box-internet-v1.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/box-lan-dhcp-v1.js",
+      "reference": "./ethernet-switching-v1.js?dhcp-wired-v1=1",
+      "to": "src/ethernet-switching-v1.js"
+    },
+    {
+      "from": "src/box-lan-dhcp-v1.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/box-lan-dhcp-v1.js",
+      "reference": "./router-dhcp-service-v1.js",
+      "to": "src/router-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/box-lan-dhcp-v1.js",
+      "reference": "./wifi-ap-v1.js",
+      "to": "src/wifi-ap-v1.js"
+    },
+    {
+      "from": "src/box-pat-v1.js",
+      "reference": "./router-pat-v1.js",
+      "to": "src/router-pat-v1.js"
+    },
+    {
+      "from": "src/c2-editor-v1.js",
+      "reference": "./c2-editor-delta-v1.js",
+      "to": "src/c2-editor-delta-v1.js"
+    },
+    {
+      "from": "src/c2-editor-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/c2-modal-v1.js",
+      "reference": "./c2-modal-v1.css?v=1.0.0",
+      "to": "src/c2-modal-v1.css"
+    },
+    {
+      "from": "src/d3-core-v1.js",
+      "reference": "./c2-editor-delta-v1.js",
+      "to": "src/c2-editor-delta-v1.js"
+    },
+    {
+      "from": "src/d3-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/d3-ui-v1.js",
+      "reference": "./d3-core-v1.js",
+      "to": "src/d3-core-v1.js"
+    },
+    {
+      "from": "src/detachable-v29.js",
+      "reference": "./floating-view.html",
+      "to": "src/floating-view.html"
+    },
+    {
+      "from": "src/detachable-v29.js",
+      "reference": "./r2-admin-window-v1.js",
+      "to": "src/r2-admin-window-v1.js"
+    },
+    {
+      "from": "src/diagnostic-adapter-v29.js",
+      "reference": "./assembly-windows-network-v1.js",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "src/diagnostic-adapter-v29.js",
+      "reference": "./pedagogical-trace-v29.js",
+      "to": "src/pedagogical-trace-v29.js"
+    },
+    {
+      "from": "src/diagnostic-host-v29.js",
+      "reference": "./diagnostic-session-v29.js",
+      "to": "src/diagnostic-session-v29.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./assembly-cabling-ui-v1.js",
+      "to": "src/assembly-cabling-ui-v1.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./assembly-computer-admin-v27.js",
+      "to": "src/assembly-computer-admin-v27.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./assembly-network-admin-ui-v1.js",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./assembly-network-ui-v1.js",
+      "to": "src/assembly-network-ui-v1.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./assembly-standalone-services-ui-v1.js",
+      "to": "src/assembly-standalone-services-ui-v1.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./assembly-windows-network-v1.js",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "src/diagnostic-technical-v29.js",
+      "reference": "./diagnostic-adapter-v29.js",
+      "to": "src/diagnostic-adapter-v29.js"
+    },
+    {
+      "from": "src/diagnostic-ui-v29.js",
+      "reference": "./assembly-desktop-ui-v1.js",
+      "to": "src/assembly-desktop-ui-v1.js"
+    },
+    {
+      "from": "src/diagnostic-ui-v29.js",
+      "reference": "./assembly-remote-access-ui-v1.js",
+      "to": "src/assembly-remote-access-ui-v1.js"
+    },
+    {
+      "from": "src/diagnostic-ui-v29.js",
+      "reference": "./assembly-windows-network-v1.js",
+      "to": "src/assembly-windows-network-v1.js"
+    },
+    {
+      "from": "src/diagnostic-ui-v29.js",
+      "reference": "./diagnostic-adapter-v29.js",
+      "to": "src/diagnostic-adapter-v29.js"
+    },
+    {
+      "from": "src/ethernet-switching-v1.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/floating-view.html",
+      "reference": "./floating-frame.js",
+      "to": "src/floating-frame.js"
+    },
+    {
+      "from": "src/functional-adapters-v26.js",
+      "reference": "./d3-adapters-v1.js",
+      "to": "src/d3-adapters-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./assembly-v1.js",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./d3-adapters-v1.js",
+      "to": "src/d3-adapters-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./d3-core-v1.js",
+      "to": "src/d3-core-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./diagnostic-definitions-v29.js",
+      "to": "src/diagnostic-definitions-v29.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./diagnostic-host-v29.js",
+      "to": "src/diagnostic-host-v29.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./functional-adapters-v26.js",
+      "to": "src/functional-adapters-v26.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./parc-core-v1.js",
+      "to": "src/parc-core-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./pedagogical-trace-v29.js",
+      "to": "src/pedagogical-trace-v29.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./service-authoring-v27.js",
+      "to": "src/service-authoring-v27.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./storage-raid-clock-v29.js",
+      "to": "src/storage-raid-clock-v29.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./users-adapters-v1.js",
+      "to": "src/users-adapters-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./users-core-v1.js",
+      "to": "src/users-core-v1.js"
+    },
+    {
+      "from": "src/functional-host-v26.js",
+      "reference": "./wifi-radio-controller-v29.js",
+      "to": "src/wifi-radio-controller-v29.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "../recette-acces-distant-v27/scenario.js",
+      "to": "recette-acces-distant-v27/scenario.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "../recette-convergence-fonctionnelle-v26/scenario.js",
+      "to": "recette-convergence-fonctionnelle-v26/scenario.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "../recette-convergence-generale-v27/scenario.js",
+      "to": "recette-convergence-generale-v27/scenario.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "../vendor/identity-access-v1/cybernet.json",
+      "to": "vendor/identity-access-v1/cybernet.json"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "../vendor/identity-access-v1/identity-access-core.js",
+      "to": "vendor/identity-access-v1/identity-access-core.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "../vendor/identity-access-v1/identity-login-ui-v1.js",
+      "to": "vendor/identity-access-v1/identity-login-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./agdlp-session-v28.js?v=28.2",
+      "to": "src/agdlp-session-v28.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./archir-ui-v1.js?v=1.0.15",
+      "to": "src/archir-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-app-service-admin-v27.js",
+      "to": "src/assembly-app-service-admin-v27.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-cabling-ui-v1.js",
+      "to": "src/assembly-cabling-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-cloud-view-v1.js",
+      "to": "src/assembly-cloud-view-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-computer-admin-v27.js",
+      "to": "src/assembly-computer-admin-v27.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-identity-admin-ui-v1.js",
+      "to": "src/assembly-identity-admin-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-mail-inbox-ui-v1.js",
+      "to": "src/assembly-mail-inbox-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-netcam-ui-v1.js",
+      "to": "src/assembly-netcam-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-network-admin-ui-v1.js",
+      "to": "src/assembly-network-admin-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-network-ui-v1.js",
+      "to": "src/assembly-network-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-outlook-ui-v1.js",
+      "to": "src/assembly-outlook-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-park-ui-v1.js",
+      "to": "src/assembly-park-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-remote-access-v1.js",
+      "to": "src/assembly-remote-access-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-services-ui-v1.js",
+      "to": "src/assembly-services-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-standalone-services-ui-v1.js",
+      "to": "src/assembly-standalone-services-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./assembly-storage-ui-v1.js",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./c2-editor-v1.js",
+      "to": "src/c2-editor-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./d3-ui-v1.js",
+      "to": "src/d3-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./detachable-v29.js",
+      "to": "src/detachable-v29.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./diagnostic-adapter-v29.js",
+      "to": "src/diagnostic-adapter-v29.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./diagnostic-technical-v29.js",
+      "to": "src/diagnostic-technical-v29.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./diagnostic-ui-v29.js",
+      "to": "src/diagnostic-ui-v29.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./functional-host-v26.js",
+      "to": "src/functional-host-v26.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./general-park-v28.js?v=28.3",
+      "to": "src/general-park-v28.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./general-profiles-v27.js",
+      "to": "src/general-profiles-v27.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./general-remote-access-ui-v27.js",
+      "to": "src/general-remote-access-ui-v27.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./network-library-ui-v1.js",
+      "to": "src/network-library-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./network-library-v1.js",
+      "to": "src/network-library-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./parc-core-v1.js",
+      "to": "src/parc-core-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./parc-ui-v1.js",
+      "to": "src/parc-ui-v1.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./service-authoring-ui-v27.js",
+      "to": "src/service-authoring-ui-v27.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./storage-panel-v29.js",
+      "to": "src/storage-panel-v29.js"
+    },
+    {
+      "from": "src/general-app-v28.js",
+      "reference": "./users-ui-v1.js",
+      "to": "src/users-ui-v1.js"
+    },
+    {
+      "from": "src/general-park-v28.js",
+      "reference": "../recette-bibliotheque-profils-v27/park-restore.js",
+      "to": "recette-bibliotheque-profils-v27/park-restore.js"
+    },
+    {
+      "from": "src/general-park-v28.js",
+      "reference": "./assembly-v1.js",
+      "to": "src/assembly-v1.js"
+    },
+    {
+      "from": "src/general-park-v28.js",
+      "reference": "./diagnostic-definitions-v29.js",
+      "to": "src/diagnostic-definitions-v29.js"
+    },
+    {
+      "from": "src/general-park-v28.js",
+      "reference": "./general-profiles-v27.js",
+      "to": "src/general-profiles-v27.js"
+    },
+    {
+      "from": "src/general-park-v28.js",
+      "reference": "./service-authoring-v27.js",
+      "to": "src/service-authoring-v27.js"
+    },
+    {
+      "from": "src/general-profiles-v27.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/general-remote-access-ui-v27.js",
+      "reference": "./assembly-remote-access-ui-v1.js",
+      "to": "src/assembly-remote-access-ui-v1.js"
+    },
+    {
+      "from": "src/general-remote-access-ui-v27.js",
+      "reference": "./assembly-remote-access-v1.js",
+      "to": "src/assembly-remote-access-v1.js"
+    },
+    {
+      "from": "src/inter-vlan-access-policy-v1.js",
+      "reference": "./inter-vlan-routing-v1.js",
+      "to": "src/inter-vlan-routing-v1.js"
+    },
+    {
+      "from": "src/inter-vlan-policy-ui-v1.js",
+      "reference": "./inter-vlan-access-policy-v1.js",
+      "to": "src/inter-vlan-access-policy-v1.js"
+    },
+    {
+      "from": "src/inter-vlan-routing-v01.js",
+      "reference": "./vlan-v1.js?v=1.3.0",
+      "to": "src/vlan-v1.js"
+    },
+    {
+      "from": "src/inter-vlan-routing-v1.js",
+      "reference": "./inter-vlan-routing-v01.js",
+      "to": "src/inter-vlan-routing-v01.js"
+    },
+    {
+      "from": "src/internet-addressing-v1.js",
+      "reference": "../vendor/ipcalc/address-classification.js",
+      "to": "vendor/ipcalc/address-classification.js"
+    },
+    {
+      "from": "src/internet-addressing-v1.js",
+      "reference": "../vendor/ipcalc/ipv4.js",
+      "to": "vendor/ipcalc/ipv4.js"
+    },
+    {
+      "from": "src/internet-addressing-v1.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/ip-helper-v01.js",
+      "reference": "./dhcp-relay-common-v01.js",
+      "to": "src/dhcp-relay-common-v01.js"
+    },
+    {
+      "from": "src/ip-helper-v1.js",
+      "reference": "./ip-helper-v01.js",
+      "to": "src/ip-helper-v01.js"
+    },
+    {
+      "from": "src/mac-address-v1.js",
+      "reference": "./mac-oui-registry-v1.js",
+      "to": "src/mac-oui-registry-v1.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./device-journal-v1.js",
+      "to": "src/device-journal-v1.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./printer-admin-ui-v1.js",
+      "to": "src/printer-admin-ui-v1.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./scan-progress-ui-v1.js",
+      "to": "src/scan-progress-ui-v1.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./scan-service-v1.js?v=1.9.1",
+      "to": "src/scan-service-v1.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./smb-scan-client-v1.js",
+      "to": "src/smb-scan-client-v1.js"
+    },
+    {
+      "from": "src/mfc-admin-ui-v1.js",
+      "reference": "./storage-explorer-ui-v1.js",
+      "to": "src/storage-explorer-ui-v1.js"
+    },
+    {
+      "from": "src/netcam-admin-ui-v1.js",
+      "reference": "./asset-name-order.js",
+      "to": "src/asset-name-order.js"
+    },
+    {
+      "from": "src/netcam-admin-ui-v1.js",
+      "reference": "./ipv4-admin-fields.js?v=1.0.0",
+      "to": "src/ipv4-admin-fields.js"
+    },
+    {
+      "from": "src/netcam-admin-ui-v1.js",
+      "reference": "./netcam-live-jour-optimise.webp?live-v3=1",
+      "to": "src/netcam-live-jour-optimise.webp"
+    },
+    {
+      "from": "src/netcam-admin-ui-v1.js",
+      "reference": "./netcam-live-scene-v1.svg?live-v1=1",
+      "to": "src/netcam-live-scene-v1.svg"
+    },
+    {
+      "from": "src/netcam-admin-ui-v1.js",
+      "reference": "./network-client-dhcp-v1.js?dhcp-multi-v1=2",
+      "to": "src/network-client-dhcp-v1.js"
+    },
+    {
+      "from": "src/network-client-dhcp-v1.js",
+      "reference": "./assembly-network-dhcp-v1.js",
+      "to": "src/assembly-network-dhcp-v1.js"
+    },
+    {
+      "from": "src/network-client-dhcp-v1.js",
+      "reference": "./box-lan-dhcp-v1.js?dhcp-sync-v1=1",
+      "to": "src/box-lan-dhcp-v1.js"
+    },
+    {
+      "from": "src/network-client-dhcp-v1.js",
+      "reference": "./ethernet-switching-v1.js?dhcp-wired-v1=1",
+      "to": "src/ethernet-switching-v1.js"
+    },
+    {
+      "from": "src/network-client-dhcp-v1.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/network-library-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/network-library-ui-v1.js",
+      "reference": "./network-library-v1.js",
+      "to": "src/network-library-v1.js"
+    },
+    {
+      "from": "src/network-library-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/network-library-v1.js",
+      "reference": "./asset-profiles.js?v=1.3.0",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/outlook.js",
+      "reference": "./assets/pepette.webp",
+      "to": "src/assets/pepette.webp"
+    },
+    {
+      "from": "src/outlook.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/parc-core-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/parc-core-v1.js",
+      "reference": "./network-library-v1.js",
+      "to": "src/network-library-v1.js"
+    },
+    {
+      "from": "src/parc-core-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./archir-icons-v1.js",
+      "to": "src/archir-icons-v1.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./network-library-ui-v1.js",
+      "to": "src/network-library-ui-v1.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./network-library-v1.js",
+      "to": "src/network-library-v1.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./parc-core-v1.js",
+      "to": "src/parc-core-v1.js"
+    },
+    {
+      "from": "src/parc-ui-v1.js",
+      "reference": "./r2-admin-window-v1.js",
+      "to": "src/r2-admin-window-v1.js"
+    },
+    {
+      "from": "src/pat-admin-ui-v1.js",
+      "reference": "./box-pat-v1.js",
+      "to": "src/box-pat-v1.js"
+    },
+    {
+      "from": "src/pat-admin-ui-v1.js",
+      "reference": "./router-pat-v1.js",
+      "to": "src/router-pat-v1.js"
+    },
+    {
+      "from": "src/print-service-v1.js",
+      "reference": "./device-journal-v1.js",
+      "to": "src/device-journal-v1.js"
+    },
+    {
+      "from": "src/print-service-v1.js",
+      "reference": "./ethernet-switching-v1.js",
+      "to": "src/ethernet-switching-v1.js"
+    },
+    {
+      "from": "src/print-service-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/printer-admin-ui-v1.js",
+      "reference": "./device-journal-v1.js?v=1.10.2",
+      "to": "src/device-journal-v1.js"
+    },
+    {
+      "from": "src/printer-admin-ui-v1.js",
+      "reference": "./print-service-v1.js?v=1.10.2",
+      "to": "src/print-service-v1.js"
+    },
+    {
+      "from": "src/printer-admin-ui-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/raid-r2d3-adapter.js",
+      "reference": "./raid-core.js",
+      "to": "src/raid-core.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./ip-helper-v1.js",
+      "to": "src/ip-helper-v1.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./ipv4-admin-fields.js?v=1.0.0",
+      "to": "src/ipv4-admin-fields.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./pat-admin-ui-v1.js",
+      "to": "src/pat-admin-ui-v1.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./router-dhcp-service-v1.js",
+      "to": "src/router-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./router-interfaces-v1.js",
+      "to": "src/router-interfaces-v1.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./router-vpn-remote-v1.js",
+      "to": "src/router-vpn-remote-v1.js"
+    },
+    {
+      "from": "src/router-admin-ui-v1.js",
+      "reference": "./router-vpn-site-v01.js",
+      "to": "src/router-vpn-site-v01.js"
+    },
+    {
+      "from": "src/router-dhcp-service-v1.js",
+      "reference": "./dhcp-relay-common-v01.js",
+      "to": "src/dhcp-relay-common-v01.js"
+    },
+    {
+      "from": "src/router-dhcp-service-v1.js",
+      "reference": "./ip-helper-v1.js",
+      "to": "src/ip-helper-v1.js"
+    },
+    {
+      "from": "src/router-dhcp-service-v1.js",
+      "reference": "./switch-dhcp-service-v1.js",
+      "to": "src/switch-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/router-pat-v1.js",
+      "reference": "./router-routing-v01.js",
+      "to": "src/router-routing-v01.js"
+    },
+    {
+      "from": "src/router-routing-v01.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/router-vpn-client-ui-v1.js",
+      "reference": "./router-vpn-remote-v1.js",
+      "to": "src/router-vpn-remote-v1.js"
+    },
+    {
+      "from": "src/router-vpn-remote-v1.js",
+      "reference": "./router-routing-v01.js",
+      "to": "src/router-routing-v01.js"
+    },
+    {
+      "from": "src/router-vpn-site-v01.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/router-vpn-site-v01.js",
+      "reference": "./vpn-site-config-v1.js",
+      "to": "src/vpn-site-config-v1.js"
+    },
+    {
+      "from": "src/scan-service-v1.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/scan-service-v1.js",
+      "reference": "./storage-core-v1.js",
+      "to": "src/storage-core-v1.js"
+    },
+    {
+      "from": "src/scan-service-v1.js",
+      "reference": "./storage-explorer-adapter-v2.js",
+      "to": "src/storage-explorer-adapter-v2.js"
+    },
+    {
+      "from": "src/service-authoring-ui-v27.js",
+      "reference": "./c2-modal-v1.js",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/service-authoring-ui-v27.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/service-authoring-v27.js",
+      "reference": "./cloud-core-v1.js",
+      "to": "src/cloud-core-v1.js"
+    },
+    {
+      "from": "src/service-authoring-v27.js",
+      "reference": "./mail-core.js",
+      "to": "src/mail-core.js"
+    },
+    {
+      "from": "src/service-authoring-v27.js",
+      "reference": "./profile-kind-v28.js?v=28.1",
+      "to": "src/profile-kind-v28.js"
+    },
+    {
+      "from": "src/shared-ui/v1/dhcp-commands.js",
+      "reference": "./windows-fields.js",
+      "to": "src/shared-ui/v1/windows-fields.js"
+    },
+    {
+      "from": "src/shared-ui/v1/dns-cache-commands.js",
+      "reference": "../../windows-dns-format-v27.js",
+      "to": "src/windows-dns-format-v27.js"
+    },
+    {
+      "from": "src/shared-ui/v1/ipconfig-all.js",
+      "reference": "./windows-fields.js",
+      "to": "src/shared-ui/v1/windows-fields.js"
+    },
+    {
+      "from": "src/shared-ui/v1/ipconfig.js",
+      "reference": "./windows-fields.js",
+      "to": "src/shared-ui/v1/windows-fields.js"
+    },
+    {
+      "from": "src/shared-ui/v1/nslookup.js",
+      "reference": "../../windows-dns-format-v27.js",
+      "to": "src/windows-dns-format-v27.js"
+    },
+    {
+      "from": "src/storage-panel-v29.js",
+      "reference": "./assembly-storage-ui-v1.js",
+      "to": "src/assembly-storage-ui-v1.js"
+    },
+    {
+      "from": "src/storage-panel-v29.js",
+      "reference": "./c2-modal-v1.js",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/storage-panel-v29.js",
+      "reference": "./raid-results-v29.js",
+      "to": "src/raid-results-v29.js"
+    },
+    {
+      "from": "src/storage-panel-v29.js",
+      "reference": "./storage-panel-bridge-v29.js",
+      "to": "src/storage-panel-bridge-v29.js"
+    },
+    {
+      "from": "src/switch-admin-ui-v1.js",
+      "reference": "./inter-vlan-routing-v1.js",
+      "to": "src/inter-vlan-routing-v1.js"
+    },
+    {
+      "from": "src/switch-admin-ui-v1.js",
+      "reference": "./ip-helper-v1.js",
+      "to": "src/ip-helper-v1.js"
+    },
+    {
+      "from": "src/switch-admin-ui-v1.js",
+      "reference": "./ipv4-admin-fields.js?v=1.0.0",
+      "to": "src/ipv4-admin-fields.js"
+    },
+    {
+      "from": "src/switch-admin-ui-v1.js",
+      "reference": "./switch-dhcp-service-v1.js",
+      "to": "src/switch-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/switch-admin-ui-v1.js",
+      "reference": "./switch-management-ip-v01.js",
+      "to": "src/switch-management-ip-v01.js"
+    },
+    {
+      "from": "src/switch-admin-ui-v1.js",
+      "reference": "./vlan-v1.js",
+      "to": "src/vlan-v1.js"
+    },
+    {
+      "from": "src/users-core-v1.js",
+      "reference": "./users-photo-v1.js",
+      "to": "src/users-photo-v1.js"
+    },
+    {
+      "from": "src/users-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/users-ui-v1.js",
+      "reference": "./users-core-v1.js",
+      "to": "src/users-core-v1.js"
+    },
+    {
+      "from": "src/users-ui-v1.js",
+      "reference": "./users-photo-v1.js",
+      "to": "src/users-photo-v1.js"
+    },
+    {
+      "from": "src/vlan-v01.js",
+      "reference": "./r2d3-core.js?v=1.3.0",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/vlan-v1.js",
+      "reference": "./vlan-v01.js?v=1.3.0",
+      "to": "src/vlan-v01.js"
+    },
+    {
+      "from": "src/vpn-site-config-v1.js",
+      "reference": "./internet-addressing-v1.js",
+      "to": "src/internet-addressing-v1.js"
+    },
+    {
+      "from": "src/wifi-admin-ui-v1.js",
+      "reference": "./c2-modal-v1.js?v=1.0.0",
+      "to": "src/c2-modal-v1.js"
+    },
+    {
+      "from": "src/wifi-admin-ui-v1.js",
+      "reference": "./ipv4-admin-fields.js?v=1.0.0",
+      "to": "src/ipv4-admin-fields.js"
+    },
+    {
+      "from": "src/wifi-admin-ui-v1.js",
+      "reference": "./wifi-ap-v1.js",
+      "to": "src/wifi-ap-v1.js"
+    },
+    {
+      "from": "src/wifi-admin-ui-v1.js",
+      "reference": "./wifi-management-dhcp-v1.js",
+      "to": "src/wifi-management-dhcp-v1.js"
+    },
+    {
+      "from": "src/wifi-admin-ui-v1.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/wifi-ap-v1.js",
+      "reference": "./wifi-radio-config-v1.js?v=1.3.0",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/wifi-ap-v1.js",
+      "reference": "./wifi-security-v1.js?v=1.3.0",
+      "to": "src/wifi-security-v1.js"
+    },
+    {
+      "from": "src/wifi-auto-channel-v1.js",
+      "reference": "./radio-coverage-core-v1.js",
+      "to": "src/radio-coverage-core-v1.js"
+    },
+    {
+      "from": "src/wifi-auto-channel-v1.js",
+      "reference": "./wifi-channel-diagnostic-v1.js",
+      "to": "src/wifi-channel-diagnostic-v1.js"
+    },
+    {
+      "from": "src/wifi-auto-channel-v1.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/wifi-channel-diagnostic-v1.js",
+      "reference": "./radio-coverage-core-v1.js",
+      "to": "src/radio-coverage-core-v1.js"
+    },
+    {
+      "from": "src/wifi-channel-diagnostic-v1.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/wifi-management-dhcp-v1.js",
+      "reference": "./assembly-network-dhcp-v1.js",
+      "to": "src/assembly-network-dhcp-v1.js"
+    },
+    {
+      "from": "src/wifi-management-dhcp-v1.js",
+      "reference": "./assembly-network-ethernet-v1.js",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/wifi-management-dhcp-v1.js",
+      "reference": "./r2d3-core.js",
+      "to": "src/r2d3-core.js"
+    },
+    {
+      "from": "src/wifi-management-dhcp-v1.js",
+      "reference": "./router-dhcp-service-v1.js",
+      "to": "src/router-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/wifi-management-dhcp-v1.js",
+      "reference": "./switch-dhcp-service-v1.js",
+      "to": "src/switch-dhcp-service-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./assembly-network-ethernet-v1.js",
+      "to": "src/assembly-network-ethernet-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./assembly-network-wifi-v1.js",
+      "to": "src/assembly-network-wifi-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./asset-profiles.js",
+      "to": "src/asset-profiles.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./radio-coverage-core-v1.js",
+      "to": "src/radio-coverage-core-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./wifi-auto-channel-v1.js",
+      "to": "src/wifi-auto-channel-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./wifi-channel-diagnostic-v1.js",
+      "to": "src/wifi-channel-diagnostic-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./wifi-radio-plans-v29.js",
+      "to": "src/wifi-radio-plans-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./wifi-radio-state-v29.js",
+      "to": "src/wifi-radio-state-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-assembly-v29.js",
+      "reference": "./wifi-roaming-v1.js",
+      "to": "src/wifi-roaming-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-controller-v29.js",
+      "reference": "./wifi-radio-assembly-v29.js",
+      "to": "src/wifi-radio-assembly-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-controller-v29.js",
+      "reference": "./wifi-radio-state-v29.js",
+      "to": "src/wifi-radio-state-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-state-v29.js",
+      "reference": "./wifi-radio-plans-v29.js",
+      "to": "src/wifi-radio-plans-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-ui-v29.js",
+      "reference": "./wifi-radio-assembly-v29.js",
+      "to": "src/wifi-radio-assembly-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-ui-v29.js",
+      "reference": "./wifi-radio-config-v1.js",
+      "to": "src/wifi-radio-config-v1.js"
+    },
+    {
+      "from": "src/wifi-radio-ui-v29.js",
+      "reference": "./wifi-radio-plans-v29.js",
+      "to": "src/wifi-radio-plans-v29.js"
+    },
+    {
+      "from": "src/wifi-radio-ui-v29.js",
+      "reference": "./wifi-radio-state-v29.js",
+      "to": "src/wifi-radio-state-v29.js"
+    },
+    {
+      "from": "src/wifi-roaming-v1.js",
+      "reference": "./mac-address-v1.js",
+      "to": "src/mac-address-v1.js"
+    },
+    {
+      "from": "src/wifi-roaming-v1.js",
+      "reference": "./radio-coverage-core-v1.js",
+      "to": "src/radio-coverage-core-v1.js"
+    },
+    {
+      "from": "src/wifi-roaming-v1.js",
+      "reference": "./wifi-ap-v1.js",
+      "to": "src/wifi-ap-v1.js"
+    },
+    {
+      "from": "src/wifi-roaming-v1.js",
+      "reference": "./wifi-channel-diagnostic-v1.js",
+      "to": "src/wifi-channel-diagnostic-v1.js"
+    },
+    {
+      "from": "vendor/ipcalc/address-classification.js",
+      "reference": "./ipv4.js",
+      "to": "vendor/ipcalc/ipv4.js"
+    }
+  ]
+}
