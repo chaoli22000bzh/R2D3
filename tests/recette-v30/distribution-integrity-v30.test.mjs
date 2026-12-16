@@ -1,12 +1,13 @@
 // G6: the generated version is never modified. Negative tests work on a temp copy.
 import test from "node:test";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {execFileSync,spawnSync} from "node:child_process";
 import {readFileSync,writeFileSync,mkdtempSync,cpSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {collectGraph,resolveDependency,spec} from "../../scripts/build-portals-distribution.mjs";
+import {collectGraph,resolveDependency,references,spec} from "../../scripts/build-portals-distribution.mjs";
 const script=fileURLToPath(new URL("../../scripts/build-portals-distribution.mjs",import.meta.url));
 const original=fileURLToPath(new URL("../../distribution/portails/"+spec.version+"/",import.meta.url));
 const run=(output,...args)=>spawnSync(process.execPath,[script,"--output",output,...args],{encoding:"utf8"});
@@ -39,4 +40,34 @@ test("G6 : graphe non résolu, dynamique non littéral ou externe refusés",()=>
  assert.throws(()=>resolveDependency("src/x.js","https://example.invalid/x.js"),/External/);
  assert.throws(()=>resolveDependency("src/x.js","../../escape.js"),/Invalid path/);
  assert.equal(resolveDependency("src/x.js","./a.js?v=1"),"src/a.js");
+});
+
+test("G6 : CSS Android local et SVG original conserve a l'identique",()=>{
+ const cssPath="src/android-c2.css", asset="src/assets/sophie-tour-eiffel.svg";
+ const css=readFileSync(join(original,cssPath),"utf8");
+ assert.ok(css.includes('url("./assets/sophie-tour-eiffel.svg") center/contain no-repeat!important'));
+ assert.ok(!css.includes("../../tps/D3-01/"));
+ const manifest=JSON.parse(readFileSync(join(original,"manifest.json"),"utf8"));
+ assert.ok(manifest.imports.some(edge=>edge.from===cssPath&&edge.to===asset));
+ const entry=manifest.files.find(file=>file.path===asset);
+ assert.ok(entry,"SVG present dans le manifeste");
+ assert.equal(entry.sourceBlob,"420bf1a8a65d06b8811aaf60e0f96003e98473b6");
+ const bytes=readFileSync(join(original,asset));
+ const blob=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+ assert.equal(blob,entry.sourceBlob,"octets SVG historiques");
+});
+test("G6 : HTML separe JavaScript URL et CSS url sans perdre les dependances",()=>{
+ const html='<!doctype html><style>.photo{background:URL("./photo.svg")}</style>'+
+ '<script>const parentOrigin=new URL(document.referrer).origin;</script>'+
+ '<script type="module">import "./local.js"; fetch("./data.json");</script>'+
+ '<img src="./logo.svg">';
+ const found=references("nested/page.html",html).map(([v,o])=>resolveDependency("nested/page.html",v,o));
+ assert.ok(!found.includes("nested/document.referrer"));
+ for(const p of ["photo.svg","local.js","data.json","logo.svg"])assert.ok(found.includes("nested/"+p),p);
+ assert.throws(()=>collectGraph(["entry.html"],p=>p==="entry.html"?{bytes:Buffer.from('<style>x{background:url("https://example.invalid/x.svg")}</style>'),blob:"fixture"}:null),/External/);
+ assert.throws(()=>collectGraph(["entry.html"],p=>p==="entry.html"?{bytes:Buffer.from('<script type="module">import("https://example.invalid/x.js");</script>'),blob:"fixture"}:null),/External/);
+ assert.throws(()=>collectGraph(["entry.html"],p=>p==="entry.html"?{bytes:Buffer.from('<script type="module">import(variable);</script>'),blob:"fixture"}:null),/Non-literal/);
+ const teamviewer=readFileSync(join(original,"vendor/teamviewer-v1/teamviewer.html"),"utf8");
+ assert.ok(teamviewer.includes("new URL(document.referrer)"));
+ assert.ok(!references("vendor/teamviewer-v1/teamviewer.html",teamviewer).some(([v])=>v==="document.referrer"));
 });

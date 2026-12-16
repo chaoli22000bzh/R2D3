@@ -50,9 +50,23 @@ export function references(path,source){
    for(const v of Object.values(map.imports??{}))add(v,{bare:true});
   }
  }
+ if(html){
+  // JavaScript URL() is not the CSS url() function. Scan inline executable
+  // scripts using JS rules (including literal imports and resource loads).
+  for(const m of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)){
+   const type=m[1].match(/\btype\s*=\s*(['"])(.*?)\1/i)?.[2]?.toLowerCase();
+   if(type&&type!=="module"&&!/^(?:text|application)\/(?:java|ecma)script$/.test(type))continue;
+   for(const [value,options] of references(path+".js",m[2])){
+    // The base for a document-relative call inside an inline script is
+    // the containing HTML document, not the distribution root.
+    add(value,options?.document?{...options,document:false}:options);
+   }
+  }
+ }
  if(css||html){
-  for(const m of source.matchAll(/url\(\s*(?:['"]([^'"]+)['"]|([^)\s]+))\s*\)/gi))add(m[1]??m[2],{bare:true});
-  for(const m of source.matchAll(/@import\s+['"]([^'"]+)['"]/gi))add(m[1],{bare:true});
+  const cssSource=html?source.replace(/(<script\b[^>]*>)[\s\S]*?(<\/script\s*>)/gi,"$1$2"):source;
+  for(const m of cssSource.matchAll(/url\(\s*(?:['"]([^'"]+)['"]|([^)\s]+))\s*\)/gi))add(m[1]??m[2],{bare:true});
+  for(const m of cssSource.matchAll(/@import\s+['"]([^'"]+)['"]/gi))add(m[1],{bare:true});
  }
  return refs;
 }

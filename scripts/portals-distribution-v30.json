@@ -1,7 +1,7 @@
 {
   "schema": "r2d3-portals-distribution-v1",
   "version": "30.0.0",
-  "sourceSha": "a45b52e21693a841340e03c064fb489c01cde85f",
+  "sourceSha": "686addde327f92bbcd7418b1ae0fe940b7c3b04d",
   "publication": "candidate",
   "entrypoints": {
     "application": {
