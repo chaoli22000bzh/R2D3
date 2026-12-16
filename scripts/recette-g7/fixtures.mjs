@@ -42,6 +42,7 @@ export function checkFixtureInputs(){
  const copies=candidateCopies();
  for(const [path,bytes] of copies){
   assert.ok(bytes.length,path);
+  if(/\.(?:mjs|js|cjs)$/.test(path))execFileSync(process.execPath,["--input-type="+(path.endsWith(".cjs")?"commonjs":"module"),"--check"],{input:bytes,stdio:["pipe","pipe","pipe"]});
   const target=join(root,path);
   if(existsSync(target))assert.ok(readFileSync(target).equals(bytes),"Staged witness differs: "+path);
  }
@@ -69,7 +70,7 @@ export async function prepareFixtures(out){
   exactWrite(join(paths.accepted,name),bytes);
  }
  const copies=candidateCopies();
- for(const [path,bytes] of copies)exactWrite(join(root,path),bytes);
+ for(const [path,bytes] of copies){exactWrite(join(root,path),bytes);if(/\.(?:mjs|js|cjs)$/.test(path))execFileSync(process.execPath,["--check",join(root,path)],{cwd:root,stdio:"pipe"});}
  if(!existsSync(paths.reference))git(["worktree","add","--detach",paths.reference,reference]);
  assert.equal(git(["rev-parse","HEAD"],paths.reference).toString().trim(),reference);
  assert.equal(git(["config","--get","core.autocrlf"],paths.reference).toString().trim(),"false");
@@ -126,7 +127,7 @@ export async function verifyMigration(out,migration){
    assert.ok(pc&&reg.assets.some(a=>a.name==="BK-MFC-Republique"));
    assert.ok(raw.assembly.modules.outlook&&raw.serviceDefinitions.mail);
    assert.ok(raw.serviceDefinitions.mail.outlookClients.some(c=>c.assetId===pc.id),"Outlook client for PC required");
-   assert.ok(JSON.stringify(raw.assembly.modules.outlook).includes("republique@bk.test"),"Configured Outlook mailbox required");
+   assert.ok(Object.values(raw.assembly.modules.outlook).some(p=>p.accounts?.some(a=>a.email.toLowerCase()==="republique@bk.test")),"Configured Outlook mailbox required");
    records[theme+"-"+name+".json"]=digest(bytes);
   }
  }
