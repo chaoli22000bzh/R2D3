@@ -43,6 +43,7 @@ const historicalTLS={
 function classify(path,line){
  if(historical.has(path))return "historical; native A3.4 only in required run";
  if(/\.md$/i.test(path))return "documentation";
+ if(path==="tests-integration/recette-box-dhcp-persistant.html"&&line==="<p>Page de recette indépendante du laboratoire C2-Lab. Les opérations utilisent le registre R2D3 et le moteur DHCP commun. Chaque demande démarre une nouvelle session moteur sur la même box.</p>")return "reviewed documentary paragraph";
  if(Object.hasOwn(pinnedComments,path)&&line.trim()===pinnedComments[path])return "reviewed provenance comment";
  if(Object.hasOwn(historicalTLS,path)&&line.trim()===historicalTLS[path])return "historical optional TLS; forbidden by G5 environment";
  if(path==="scripts/prevalidate-g5-v30.mjs")return "audit rules";
