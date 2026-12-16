@@ -25,10 +25,26 @@ const run=(args,{cwd=root,env={}}={})=>new Promise((resolve,reject)=>{
  child.once("close",(code,signal)=>code===0?resolve():reject(Error("G5 failure: "+args.join(" ")+" (code "+code+", signal "+signal+")")));
 });
 const historical=new Set(["tests/browser-smoke.mjs","tests/browser-storage-v2.mjs","tests/check-lab-v28.py","tests/convergence-a34.mjs",".github/workflows/recette-v28.yml"]);
-const pattern="C2[-_]?Lab|identity-source|IDENTITY_ACCESS_SOURCE_ROOT|lab_ref|LAB_SHA|r2d3-source|CLOUD_TEST_TLS|:8765|http.server 8765";
+const pattern="C2[-_]?Lab|identity-source|IDENTITY_ACCESS_SOURCE_ROOT|lab_ref|LAB_SHA|r2d3-source|R2D3_SOURCE_ROOT|CLOUD_TEST_TLS|:8765|http.server 8765";
+// Exact, reviewed M00 references; no executable network exemption.
+const pinnedComments={
+  "src/assembly-app-service-admin-v27.js": "* C2-Lab mail-server (domaine actif, boîtes, paramètres) et CloudCore V1.",
+  "src/storage-panel-v29.js": "/* Port du panneau C2-Lab validé le 1/12/2026, sans instance StorageCore locale. */",
+  "src/windows-dns-format-v27.js": "/* Formatage historique C2-Lab/shared-ui/v1, sans moteur réseau. */",
+  "recette-convergence-generale-v27/v0.1.0/src/assembly-app-service-admin-v27.js": "* C2-Lab mail-server (domaine actif, boîtes, paramètres) et CloudCore V1.",
+  "recette-convergence-generale-v27/v0.1.0/src/windows-dns-format-v27.js": "/* Formatage historique C2-Lab/shared-ui/v1, sans moteur réseau. */"
+};
+const historicalTLS={
+  "recette-archir-reference-v26/browser.mjs": "const page = await browser.newPage({viewport:{width:1440,height:1000}, ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === \"1\"});",
+  "recette-archir-reference-v26/browser-zoom.mjs": "const page = await browser.newPage({ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === \"1\"});",
+  "recette-archir-reference-v26-convergence/browser.mjs": "const page = await browser.newPage({viewport:{width:1440,height:1000}, ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === \"1\"});",
+  "recette-archir-reference-v26-convergence/browser-zoom.mjs": "const page = await browser.newPage({ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === \"1\"});"
+};
 function classify(path,line){
  if(historical.has(path))return "historical; native A3.4 only in required run";
  if(/\.md$/i.test(path))return "documentation";
+ if(Object.hasOwn(pinnedComments,path)&&line.trim()===pinnedComments[path])return "reviewed provenance comment";
+ if(Object.hasOwn(historicalTLS,path)&&line.trim()===historicalTLS[path])return "historical optional TLS; forbidden by G5 environment";
  if(path==="scripts/prevalidate-g5-v30.mjs")return "audit rules";
  if(path==="identity-access-v1/PROVENANCE.json"&&line.includes('"repository"'))return "pinned provenance";
  if(path==="scripts/portals-distribution-v30.json"&&line.includes('"legacyBase"'))return "historical URL mapping";
@@ -131,7 +147,8 @@ try{
  await nodeTests([v30+"distribution-integrity-v30.test.mjs",v30+"portals-distribution-v30.test.mjs"]);
  // Targeted pair witnesses only, not npm test / M07.
  const pairNode=[...new Set(spec.pairs.flatMap(p=>p.witnesses).filter(p=>p.startsWith("tests/")&&p.endsWith(".test.mjs")))].sort();
- await nodeTests(pairNode);
+ const smoke=readFileSync(join(root,v30+"smoke-autonomous-v30.mjs"),"utf8");
+ await nodeTests(pairNode.filter(p=>!smoke.includes(JSON.stringify(p)))); // already executed by the unchanged G3 launcher below
  await nodeTests([v30+"cabling-profile-parity-v30.test.mjs",v30+"storage-mail-parity-v30.test.mjs",v30+"vpn-services-parity-v30.test.mjs"]);
  // M02 negative, G3 smoke (including M02 Wi-Fi + M03A/B), M04, M06, former R-only oracle.
  await run([v30+"no-lab-network-negative.mjs"]);
