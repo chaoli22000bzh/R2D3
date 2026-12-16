@@ -160,9 +160,10 @@ try{
      assert.deepEqual(hashes,state.attempts.find(x=>x.id==="H-BK-MIGRATION"&&x.status==="PASS").migrationHashes);
     }
     resetOutput(job);
-    const env={...process.env,...job.env,ARCHIR_SCENARIO:"",ARCHIR_AUTO_ONLY:"",ARCHIR_SCREENSHOTS:join(step,"archir"),RECETTE_PREUVES:join(step,"preuves"),G7_STEP_REPORT_DIR:step};
+    const env={...process.env,...job.env,ARCHIR_SCREENSHOTS:join(step,"archir"),RECETTE_PREUVES:join(step,"preuves"),G7_STEP_REPORT_DIR:step};
     delete env.G7_GUARD_REPORT;
-    if(job.id.includes("ARCHIR"))mkdirSync(env.ARCHIR_SCREENSHOTS,{recursive:true});
+    delete env.ARCHIR_SCENARIO;delete env.ARCHIR_AUTO_ONLY;
+    mkdirSync(env.ARCHIR_SCREENSHOTS,{recursive:true});
     const guard=join(step,"garde.json");
     if(job.browser)env.G7_GUARD_REPORT=guard;
     let file=process.execPath,args=job.browser==="preload"?[...guardArg,...job.args]:job.args;
