@@ -93,7 +93,8 @@ function initExperiment(){
  click("ping",()=>runPing(anim,val("source"),val("target")));
  click("dhcp-preview",()=>{
   const area=$("dhcp-example"),open=area.hidden;area.hidden=!open;$("dhcp-preview").setAttribute("aria-expanded",String(open));
-  if(open)set("dhcp-example",formatIpconfigAll({hostname:"REN-PC-01",dhcp:true,ipv4:{address:"192.168.1.26",prefix:24,lease:{serverId:"sample"}},gateway:"192.168.1.1",dhcpServer:"192.168.1.1",dns:["192.168.1.10","1.1.1.1"],leaseStart:"06/11/2026 à 09:15:00",leaseEnd:"07/11/2026 à 09:15:00"}));
+  // La maquette historique seule alignait le libellé passerelle sans pointillés.
+  if(open)set("dhcp-example",formatIpconfigAll({hostname:"REN-PC-01",dhcp:true,ipv4:{address:"192.168.1.26",prefix:24,lease:{serverId:"sample"}},gateway:"192.168.1.1",dhcpServer:"192.168.1.1",dns:["192.168.1.10","1.1.1.1"],leaseStart:"06/11/2026 à 09:15:00",leaseEnd:"07/11/2026 à 09:15:00"}).replace(/Passerelle par défaut\.+ :/,"Passerelle par défaut  :"));
  });
  render();set("feedback","Scénario chargé.");
 }

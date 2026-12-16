@@ -562,6 +562,18 @@ try{
   await typedDnsPage.locator("#lookup-type").selectOption("PTR");
   await typedDnsPage.locator("#lookup").click();
   assert.match(await typedDnsPage.locator("#answer").innerText(),/atelier\.test/);
+  // Complément ciblé displaydns/flushdns sur un cache réel du Core.
+  await typedDnsPage.locator("#lookup-name").fill("atelier.test");
+  await typedDnsPage.locator("#lookup-type").selectOption("A");
+  await typedDnsPage.locator("#windows").click();
+  await typedDnsPage.locator("#displaydns").click();
+  assert.match(await typedDnsPage.locator("#answer").innerText(),/ipconfig \/displaydns/);
+  assert.match(await typedDnsPage.locator("#answer").innerText(),/192\.168\.10\.50/);
+  await typedDnsPage.locator("#flushdns").click();
+  assert.match(await typedDnsPage.locator("#answer").innerText(),/Cache de résolution DNS vidé/);
+  assert.equal((await typedDnsPage.locator("#cache").innerText()).trim(),"");
+  await typedDnsPage.locator("#displaydns").click();
+  assert.doesNotMatch(await typedDnsPage.locator("#answer").innerText(),/192\.168\.10\.50/);
   assert.deepEqual(typedDnsErrors,[]);
   await typedDnsPage.close();
   console.log("PASS DNS-EXT-CHROMIUM : MX, TXT, AAAA, PTR et cache via interface");

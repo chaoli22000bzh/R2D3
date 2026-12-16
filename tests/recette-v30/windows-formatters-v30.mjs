@@ -129,3 +129,31 @@ assert.match(formatDisplayDns({entries:[{name:"atelier.test",found:true,address:
 assert.doesNotMatch(formatDisplayDns({entries:[{name:"atelier.test",found:true,address:"192.168.10.50",remainingTtl:0}]}),/192\.168\.10\.50/);
 assert.match(formatFlushDns(),/Cache de résolution DNS vidé/);
 console.log("PASS provenance des 8 fixtures, Core, 5 formateurs et DNS canonique ; 4 blocs historiques et sorties DNS",passed);
+
+// SM-PRE : un seul appelant local des composants, et dépendances graphiques transitives.
+const read=path=>readFileSync(new URL(path,root),"utf8");
+const ui=read("recette-autonomie-v30/network.js"),html=read("recette-autonomie-v30/network.html");
+for(const [file,exports] of [
+ ["ipconfig.js",["formatIpconfig"]],["ipconfig-all.js",["formatIpconfigAll"]],
+ ["dhcp-commands.js",["formatIpconfigRelease","formatIpconfigRenew"]],
+ ["arp.js",["formatArpTable","formatArpClear"]],["nslookup.js",["formatTypedNslookup"]],
+ ["dns-cache-commands.js",["formatDisplayDns","formatFlushDns"]]
+]){
+ assert.ok(ui.includes('from "../src/shared-ui/v1/'+file+'"'),file);
+ for(const name of exports)assert.ok(ui.includes(name+"("),name);
+}
+for(const file of ["ipconfig.js","ipconfig-all.js","dhcp-commands.js"]){
+ const s=read("src/shared-ui/v1/"+file);
+ assert.match(s,/import \{createWindowsFieldFormatter\} from "\.\/windows-fields\.js"/,file);
+ assert.match(s,/createWindowsFieldFormatter\(/,file);
+}
+assert.ok(ui.includes('from "../src/r2d3-core.js"'));
+assert.ok(ui.includes('from "../src/ping-animation-v29.js"'));
+assert.ok(ui.includes("createEngine(scenario)"));
+assert.doesNotMatch(ui,/https?:\/\/|c2[-_]?lab|localStorage|sessionStorage|indexedDB/i);
+assert.equal((html.match(/src\/shared-ui\/v1\/buttons\.css/g)??[]).length,1);
+assert.equal((html.match(/src\/shared-ui\/v1\/button-feedback\.js/g)??[]).length,1);
+
+const historicalBytes=readFileSync(new URL("tests/browser-smoke.mjs",root));
+assert.equal(createHash("sha1").update("blob "+historicalBytes.length+"\0").update(historicalBytes).digest("hex"),"0c642cfb864a06a54b75f064baa53a40df06a311","Smoke historique intact jusqu'à M05");
+console.log("PASS SM-PRE : imports/appels canoniques et smoke historique intact.");
