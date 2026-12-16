@@ -98,8 +98,8 @@ export function mountNetCamAdmin({root,registry,assetId,onChange,requestDhcp=req
   const hasUsableIpv4=network.some(p=>p.ipv4?.address&&!p.ipv4.address.startsWith("169.254."));
   const unavailable=a.status!=="En service"?"Flux indisponible":
    !hasUsableIpv4?"Caméra non joignable":null;
-  const scene="https://chaoli22000bzh.github.io/R2D3/src/netcam-live-jour-optimise.webp?live-v3=1";
-  const fallback="https://chaoli22000bzh.github.io/R2D3/src/netcam-live-scene-v1.svg?live-v1=1";
+  const scene=new URL("./netcam-live-jour-optimise.webp?live-v3=1",import.meta.url).href;
+  const fallback=new URL("./netcam-live-scene-v1.svg?live-v1=1",import.meta.url).href;
   return '<section class="nc-panel nc-live-panel"><h3>Live</h3>'+ 
    (modes.length>1?'<div class="nc-live-controls"><label>Mode d’affichage<select data-nc-live-mode aria-label="Mode d’affichage">'+choices(modes,liveMode)+'</select></label></div>':'')+
    '<div class="nc-live-viewport'+(night?" nc-live-night":"")+(panorama?" nc-live-panorama":"")+'" role="img" aria-label="'+
