@@ -71,3 +71,47 @@ test("G6 : HTML separe JavaScript URL et CSS url sans perdre les dependances",()
  assert.ok(teamviewer.includes("new URL(document.referrer)"));
  assert.ok(!references("vendor/teamviewer-v1/teamviewer.html",teamviewer).some(([v])=>v==="document.referrer"));
 });
+
+test("G6 : appels de methode import distincts des imports ESM",()=>{
+ const source=[
+  'import "./side-effect.js";',
+  'import {x} from "./static.js";',
+  'export {x} from "./reexport.js";',
+  'const Delta = Quill.import("delta");',
+  'other.import(name); other?.import("https://example.invalid/method");',
+  'other. import("./not-a-module.js"); other./* comment */import(name);',
+  'other.\nimport(name);',
+  'const url="https://example.invalid"; other.import(name);',
+  'const modules = [...import("./spread.js")];',
+  '// A comment ending with a dot.\nimport("./after-comment.js");',
+  '1.\nimport("./after-number.js");',
+  'import("./dynamic.js");'
+ ].join("\n");
+ const expected=["./side-effect.js","./static.js","./reexport.js","./spread.js","./after-comment.js","./after-number.js","./dynamic.js"];
+ assert.deepEqual(references("src/fixture.js",source).map(([v])=>v),expected);
+ const files=new Map([["src/fixture.js",source],...expected.map(v=>["src/"+v.slice(2),""])]);
+ const graph=collectGraph(["src/fixture.js"],p=>files.has(p)?{bytes:Buffer.from(files.get(p)),blob:"fixture"}:null);
+ assert.deepEqual([...graph.bytes.keys()].sort(),[...files.keys()].sort());
+ assert.equal(graph.edges.length,expected.length);
+ const entry=code=>p=>p==="entry.js"?{bytes:Buffer.from(code),blob:"fixture"}:null;
+ for(const [code,error] of [
+  ['import("./absent.js");',/Missing source\/import/],
+  ['import("https://example.invalid/module.js");',/External/],
+  ['import("delta");',/Bare module specifier/],
+  ['import(variable);',/Non-literal/]
+ ])assert.throws(()=>collectGraph(["entry.js"],entry('Quill.import("delta"); other.import(variable); '+code)),error);
+ const inline='<script type="module">Quill.import("delta"); other.import(variable); import("./real.js");</script>';
+ assert.deepEqual(references("nested/page.html",inline).map(([v])=>v),["./real.js"]);
+});
+test("G6 : le vrai c2-editor conserve ses imports ESM mais pas Quill.import",()=>{
+ const path="src/c2-editor-v1.js";
+ const source=readFileSync(join(original,path),"utf8");
+ assert.ok(source.includes('Quill.import("delta")'));
+ const found=references(path,source).map(([v])=>v);
+ assert.ok(found.includes("./c2-modal-v1.js?v=1.0.0"));
+ assert.ok(found.includes("./c2-editor-delta-v1.js"));
+ assert.ok(!found.includes("delta"));
+ const manifest=JSON.parse(readFileSync(join(original,"manifest.json"),"utf8"));
+ assert.ok(!manifest.imports.some(edge=>edge.from===path&&edge.reference==="delta"));
+ for(const to of ["src/c2-modal-v1.js","src/c2-editor-delta-v1.js"])assert.ok(manifest.imports.some(edge=>edge.from===path&&edge.to===to),to);
+});
