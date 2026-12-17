@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "quizzes": [
+    {
+      "id": "chapitre-1",
+      "title": "Je me teste : chapitre 1",
+      "shuffleQuestions": true,
+      "shuffleAnswers": true,
+      "questions": [
+        {
+          "id": "sw-1-1",
+          "text": "Quel équipement relie les ordinateurs d'un réseau local ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Une imprimante"
+            },
+            {
+              "id": "r1",
+              "text": "Un switch"
+            },
+            {
+              "id": "r2",
+              "text": "Un écran"
+            }
+          ],
+          "correctAnswerId": "r1",
+          "explanation": "Le switch relie les équipements du réseau local.",
+          "hint": "Cherche le matériel possédant plusieurs ports réseau."
+        },
+        {
+          "id": "sw-1-2",
+          "text": "Quel câble relie un ordinateur au switch dans cet exemple ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Un câble HDMI"
+            },
+            {
+              "id": "r1",
+              "text": "Un câble USB"
+            },
+            {
+              "id": "r2",
+              "text": "Un câble Ethernet RJ45"
+            }
+          ],
+          "correctAnswerId": "r2",
+          "explanation": "Le câble Ethernet RJ45 relie les ports réseau.",
+          "hint": "Observe les prises réseau du matériel."
+        },
+        {
+          "id": "sw-1-3",
+          "text": "Un switch possède huit ports. Trois sont occupés. Combien restent libres ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "3"
+            },
+            {
+              "id": "r1",
+              "text": "5"
+            },
+            {
+              "id": "r2",
+              "text": "8"
+            }
+          ],
+          "correctAnswerId": "r1",
+          "explanation": "Il reste 5 ports libres.",
+          "hint": "Retire les ports occupés du nombre total."
+        },
+        {
+          "id": "sw-1-4",
+          "text": "Quelle adresse utilise le switch pour transmettre les trames Ethernet ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "L'adresse MAC"
+            },
+            {
+              "id": "r1",
+              "text": "L'adresse postale"
+            },
+            {
+              "id": "r2",
+              "text": "L'adresse électronique"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "Le switch utilise les adresses MAC pour transmettre les trames.",
+          "hint": "Cette adresse identifie une interface Ethernet."
+        },
+        {
+          "id": "sw-1-5",
+          "text": "PC 2 est débranché. PC 1 et l'imprimante restent raccordés. PC 1 peut-il encore communiquer avec l'imprimante ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Oui"
+            },
+            {
+              "id": "r1",
+              "text": "Non"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "La déconnexion de PC 2 ne coupe pas les autres liaisons.",
+          "hint": "Observe les câbles qui restent raccordés."
+        },
+        {
+          "id": "sw-1-6",
+          "text": "Un switch connaît le port destinataire d'une trame. Où la transmet-il ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Uniquement vers ce port"
+            },
+            {
+              "id": "r1",
+              "text": "Vers tous les ports"
+            },
+            {
+              "id": "r2",
+              "text": "Vers aucun port"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "Une trame unicast de destination connue est transmise vers le port correspondant.",
+          "hint": "Relis la dernière étape de l'animation des trames."
+        }
+      ]
+    },
+    {
+      "id": "chapitre-2",
+      "title": "Je me teste : chapitre 2",
+      "shuffleQuestions": true,
+      "shuffleAnswers": true,
+      "questions": [
+        {
+          "id": "sw-2-1",
+          "text": "Combien de ports une liaison entre deux switches occupe-t-elle au total ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Un"
+            },
+            {
+              "id": "r1",
+              "text": "Deux"
+            },
+            {
+              "id": "r2",
+              "text": "Quatre"
+            }
+          ],
+          "correctAnswerId": "r1",
+          "explanation": "La liaison occupe un port sur chacun des switches.",
+          "hint": "Compte les deux extrémités du câble."
+        },
+        {
+          "id": "sw-2-2",
+          "text": "Deux locaux sont distants de 35 mètres. Quelle liaison est adaptée dans l'exemple ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Une liaison Ethernet cuivre adaptée"
+            },
+            {
+              "id": "r1",
+              "text": "Un câble HDMI"
+            },
+            {
+              "id": "r2",
+              "text": "Un câble USB"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "Une liaison cuivre adaptée peut couvrir 35 mètres.",
+          "hint": "Relis la distance d'une liaison Ethernet cuivre standard."
+        },
+        {
+          "id": "sw-2-3",
+          "text": "Le câble entre SW-01 et SW-02 est débranché. PC 3 et PC 4 restent reliés à SW-02. Peuvent-ils communiquer ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Oui"
+            },
+            {
+              "id": "r1",
+              "text": "Non"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "La liaison locale reste disponible.",
+          "hint": "Les deux postes utilisent le même switch."
+        },
+        {
+          "id": "sw-2-4",
+          "text": "Que peut provoquer une deuxième liaison entre deux switches sans protection ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Une boucle Ethernet"
+            },
+            {
+              "id": "r1",
+              "text": "Une adresse MAC supplémentaire pour chaque PC"
+            },
+            {
+              "id": "r2",
+              "text": "Une impression automatique"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "Une boucle Ethernet peut perturber le réseau.",
+          "hint": "Relis la partie sur les boucles réseau."
+        },
+        {
+          "id": "sw-2-5",
+          "text": "Quel protocole peut empêcher les boucles sur des switches compatibles ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "STP"
+            },
+            {
+              "id": "r1",
+              "text": "HDMI"
+            },
+            {
+              "id": "r2",
+              "text": "USB"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "STP bloque certains chemins pour éviter les boucles.",
+          "hint": "Relis le dernier paragraphe avant la manipulation."
+        },
+        {
+          "id": "sw-2-6",
+          "text": "Pourquoi installer SW-02 dans le nouvel atelier ?",
+          "answers": [
+            {
+              "id": "r0",
+              "text": "Pour raccorder les postes proches de l'atelier"
+            },
+            {
+              "id": "r1",
+              "text": "Pour remplacer toutes les imprimantes"
+            },
+            {
+              "id": "r2",
+              "text": "Pour supprimer le réseau local"
+            }
+          ],
+          "correctAnswerId": "r0",
+          "explanation": "Le deuxième switch rapproche les ports réseau des nouveaux postes.",
+          "hint": "Pense à l'agrandissement des locaux."
+        }
+      ]
+    }
+  ]
+}
