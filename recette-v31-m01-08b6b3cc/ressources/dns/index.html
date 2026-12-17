@@ -571,13 +571,14 @@ QCMCore.load('qcm.json').then(data=>{
  console.error('DNS QCMCore :',error);
  document.querySelectorAll('.qcmcore-host').forEach(host=>{host.textContent='Impossible de charger le questionnaire. Actualise la page pour réessayer.';});
 });
-</script><script src="https://chaoli22000bzh.github.io/diagcore/v1.3/diagcore.js"></script><script src="scenario-diagnostic.js?v=130"></script><script>
-(function(){
+</script><script src="https://chaoli22000bzh.github.io/diagcore/v1.3/diagcore.js"></script><script type="module">
+(async function(){
 'use strict';
 const target=document.getElementById('dns-diagnostic-vertical');
 if(!target)return;
 if(!window.DiagCore||!window.DiagCore.version||!window.DiagCore.version.startsWith('1.3.')){target.textContent='Impossible de charger DiagCore 1.3.';return;}
-if(!window.DNS_DIAGNOSTIC_SCENARIO){target.textContent='Scénario DNS indisponible.';return;}
+let diagnostic;
+try{const {createDnsDiagnostic}=await import('./scenario-diagnostic.js?v=131');const response=await fetch('./exercices/diagnostic-pro/scenario.json');if(!response.ok)throw Error('Scénario DNS indisponible');diagnostic=createDnsDiagnostic(target,await response.json());}catch(error){target.textContent='Diagnostic DNS indisponible : '+error.message;return;}
 // La documentation ne nécessite pas un deuxième clic après le choix du groupe.
 target.addEventListener('click',event=>{
  const group=event.target.closest('.diagcore__equipment');
@@ -587,7 +588,7 @@ target.addEventListener('click',event=>{
   if(choice&&!choice.disabled)choice.click();
  });
 },true);
-const app=window.DiagCore.mount(target,window.DNS_DIAGNOSTIC_SCENARIO,{mode:'vertical'});
+const app=window.DiagCore.mount(target,diagnostic.scenario,{mode:'vertical'});
 target.addEventListener('diagcore:complete',()=>{
  const final=target.querySelector('.diagcore__complete');
  if(!final||final.classList.contains('dns-resolved'))return;
@@ -595,6 +596,6 @@ target.addEventListener('diagcore:complete',()=>{
  const symbol=document.createElement('span');symbol.className='dns-resolved-icon';symbol.textContent='✓';symbol.setAttribute('aria-hidden','true');
  final.prepend(symbol);
 });
-document.getElementById('dns-diagnostic-restart').addEventListener('click',()=>{window.resetDnsDiagnostic?.();app.restart();target.scrollIntoView({block:'start',behavior:'instant'});});
+document.getElementById('dns-diagnostic-restart').addEventListener('click',()=>{diagnostic.reset();app.restart();target.scrollIntoView({block:'start',behavior:'instant'});});
 })();
 </script><script src="../coursprint/v1/coursprint.js?v=200"></script><script>CoursPrint.init({toolbar:".header-bar .toolbar",content:"main",title:"DNS"});</script></body></html>

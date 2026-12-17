@@ -1,0 +1,347 @@
+{
+  "format": "r2d3-scenario",
+  "schemaVersion": 1,
+  "scenarioId": "v31-m01b-dns-pro",
+  "scenarioVersion": "1.0.0",
+  "capabilities": {
+    "network": true
+  },
+  "objects": [
+    {
+      "id": "switch",
+      "kind": "ethernet-switch",
+      "name": "Switch",
+      "ports": [
+        {
+          "id": "0",
+          "type": "rj45"
+        },
+        {
+          "id": "1",
+          "type": "rj45"
+        },
+        {
+          "id": "2",
+          "type": "rj45"
+        },
+        {
+          "id": "3",
+          "type": "rj45"
+        },
+        {
+          "id": "4",
+          "type": "rj45"
+        },
+        {
+          "id": "5",
+          "type": "rj45"
+        },
+        {
+          "id": "6",
+          "type": "rj45"
+        }
+      ],
+      "config": {},
+      "runtime": {}
+    },
+    {
+      "id": "pc01",
+      "kind": "pc-windows",
+      "name": "PC-01",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "dhcp",
+          "address": null,
+          "prefix": null,
+          "lease": null
+        },
+        "macAddress": "02-00-00-31-01-01",
+        "networkOptions": {
+          "gateway": null,
+          "dns": []
+        }
+      },
+      "runtime": {}
+    },
+    {
+      "id": "pc02",
+      "kind": "pc-windows",
+      "name": "PC-02",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "dhcp",
+          "address": null,
+          "prefix": null,
+          "lease": null
+        },
+        "macAddress": "02-00-00-31-01-02",
+        "networkOptions": {
+          "gateway": null,
+          "dns": []
+        }
+      },
+      "runtime": {}
+    },
+    {
+      "id": "pc03",
+      "kind": "pc-windows",
+      "name": "PC-03",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "dhcp",
+          "address": null,
+          "prefix": null,
+          "lease": null
+        },
+        "macAddress": "02-00-00-31-01-03",
+        "networkOptions": {
+          "gateway": null,
+          "dns": []
+        }
+      },
+      "runtime": {}
+    },
+    {
+      "id": "pc04",
+      "kind": "pc-windows",
+      "name": "PC-04",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "dhcp",
+          "address": null,
+          "prefix": null,
+          "lease": null
+        },
+        "macAddress": "02-00-00-31-01-04",
+        "networkOptions": {
+          "gateway": null,
+          "dns": []
+        }
+      },
+      "runtime": {}
+    },
+    {
+      "id": "dhcp",
+      "kind": "dhcp-server",
+      "name": "SRV-DHCP",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "static",
+          "address": "192.168.10.2",
+          "prefix": 24
+        },
+        "macAddress": "02-00-00-31-01-05",
+        "dhcpEnabled": true,
+        "dhcpPool": {
+          "start": "192.168.10.100",
+          "end": "192.168.10.200",
+          "prefix": 24,
+          "gateway": "192.168.10.1",
+          "dns": [
+            "192.168.10.5"
+          ],
+          "leaseSeconds": 86400,
+          "exclusions": [],
+          "reservations": []
+        }
+      },
+      "runtime": {}
+    },
+    {
+      "id": "dns",
+      "kind": "dns-server",
+      "name": "dns-interne",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "static",
+          "address": "192.168.10.5",
+          "prefix": 24
+        },
+        "macAddress": "02-00-00-31-01-06",
+        "dnsEnabled": true,
+        "dnsZone": {
+          "domain": "srv-fichiers",
+          "records": [
+            {
+              "name": "srv-fichiers",
+              "type": "A",
+              "value": "192.168.10.10",
+              "ttl": 300
+            }
+          ]
+        }
+      },
+      "runtime": {}
+    },
+    {
+      "id": "files",
+      "kind": "server",
+      "name": "SRV-FICHIERS",
+      "ports": [
+        {
+          "id": "eth0",
+          "type": "rj45"
+        }
+      ],
+      "config": {
+        "ipv4": {
+          "interfaceId": "eth0",
+          "mode": "static",
+          "address": "192.168.10.10",
+          "prefix": 24
+        },
+        "macAddress": "02-00-00-31-01-07"
+      },
+      "runtime": {}
+    }
+  ],
+  "links": [
+    {
+      "id": "wire-pc01",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "pc01",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "0"
+        }
+      ]
+    },
+    {
+      "id": "wire-pc02",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "pc02",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "1"
+        }
+      ]
+    },
+    {
+      "id": "wire-pc03",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "pc03",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "2"
+        }
+      ]
+    },
+    {
+      "id": "wire-pc04",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "pc04",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "3"
+        }
+      ]
+    },
+    {
+      "id": "wire-dhcp",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "dhcp",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "4"
+        }
+      ]
+    },
+    {
+      "id": "wire-dns",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "dns",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "5"
+        }
+      ]
+    },
+    {
+      "id": "wire-files",
+      "kind": "ethernet-cable",
+      "connected": true,
+      "endpoints": [
+        {
+          "objectId": "files",
+          "portId": "eth0"
+        },
+        {
+          "objectId": "switch",
+          "portId": "6"
+        }
+      ]
+    }
+  ]
+}
