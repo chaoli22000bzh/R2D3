@@ -1,0 +1,228 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>R2D3 • Gestion de l’ordinateur V1.0.1</title><style>
+*{box-sizing:border-box}body{color-scheme:light;--paper:white;--ui:#f1f1f1;--line:#c7c7c7;--ink:#151515;--btn:#e6e6e6;--edge:#979797;--hover:#e6f4ff;--sel:#cde8ff;--focus:#0078d7;--sub:#415873;margin:0;height:100dvh;background:#cedae4;color:var(--ink);font:14px "Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;user-select:none}
+body.dark{color-scheme:dark;--paper:#202224;--ui:#292b2e;--line:#505458;--ink:#f3f4f6;--btn:#393d41;--edge:#858990;--hover:#29465b;--sel:#165379;--focus:#62bcff;--sub:#bfd9ef;background:#101b25}
+header,.title,nav,footer,.row,.tools,.tabs{display:flex;align-items:center}header{background:#123450;color:white;padding:8px 16px;gap:20px;font-size:14px}header b{font-size:18px;border-right:1px solid #718699;padding-right:15px}header button{background:#006cbd;color:white;border:1px solid #64b2ef;border-radius:4px;padding:5px 13px}header button:hover{background:#075897}.push{margin-left:auto}main{margin:12px 15px;flex:1;min-height:0;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--edge);box-shadow:0 4px 14px #0002}
+.title{height:34px;background:var(--paper);padding-left:9px;gap:6px;flex-shrink:0}.title span{padding:0 16px;color:var(--sub)}
+button,input,select{color:inherit;font:inherit;border:1px solid var(--edge);background:var(--btn);padding:4px 12px}button:hover:enabled,tr:hover,aside summary:hover{background:var(--hover);border-color:var(--focus)}button:active:enabled{background:var(--sel);transform:translateY(1px)}button:disabled{opacity:.5}button:focus-visible,summary:focus-visible,tr:focus-visible{outline:1px dotted currentColor;outline-offset:-3px}
+nav button,.tools button,summary button,.title button,#menu button{background:none;border-color:transparent;padding:3px 9px}nav{padding-left:3px;border-bottom:1px solid var(--line)}.tools{background:var(--ui);gap:1px;padding:2px 6px;border-bottom:1px solid var(--line)}.tools button{padding:3px 5px}.tools i{height:21px;border-left:1px solid var(--line);margin:0 5px}svg{width:18px;height:18px;vertical-align:middle;flex-shrink:0}.workspace{display:grid;grid-template-columns:clamp(265px,26%,365px) 1fr;flex:1;min-height:0}aside,section{overflow:auto}aside{border-right:4px ridge var(--ui);padding:5px 2px;white-space:nowrap}details{margin-left:19px}aside>details{margin:0}summary{cursor:default;color:var(--sub);line-height:26px}summary span,aside button{color:var(--ink)}aside button{display:block;background:none;border:1px solid transparent;margin-left:33px;padding:3px 5px}aside svg,td svg{margin-right:5px}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th{font-weight:400;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--sub);padding:5px 8px}td{padding:3px 8px}tr.sel,aside button.sel,button.active{background:var(--sel);outline:1px solid var(--focus);outline-offset:-1px}footer{background:var(--ui);padding:5px 10px;border-top:1px solid var(--line);gap:14px;font-size:13px}footer span+span{border-left:1px solid var(--line);padding-left:14px}dialog,#menu{background:var(--ui);color:inherit;border:1px solid var(--edge);padding:0;box-shadow:0 12px 34px #0004}dialog{width:min(485px,96vw);max-height:96vh}dialog::backdrop{background:#00000008}dialog .title button{font-size:18px;width:44px}dialog .title button:hover{background:#c42b1c;color:white}.inner{padding:13px}.tabs{align-items:end}.tabs button{border-color:var(--line);padding:4px 10px}.tabs .current{background:var(--paper);padding-top:7px;border-bottom-color:var(--paper);margin-bottom:-1px;z-index:1}.panel{background:var(--paper);border:1px solid var(--line);padding:16px;min-height:min(350px,58vh)}.row{gap:7px;margin-top:10px}.end{justify-content:end}.row button{min-width:86px}.yes{outline:2px solid var(--focus);outline-offset:-2px}.box table{white-space:normal;overflow-wrap:anywhere}.box td:first-child{min-width:135px}.box{height:min(240px,36vh);overflow:auto;border:1px solid var(--edge);margin-top:5px;background:var(--paper)}input,select{background:var(--paper);width:100%;margin:5px 0 11px;padding:4px}fieldset{border:1px solid var(--line);margin:12px 0;padding:10px}fieldset label{display:block;margin:5px}input[type=radio]{width:auto;margin:0 6px}#menu{position:fixed;z-index:3;padding:3px;min-width:195px}#menu button{display:block;width:100%;text-align:left;padding:5px 24px}hr{border:none;border-top:1px solid var(--line)}p{line-height:1.55}.muted{color:var(--sub)}.note{min-height:18px;color:var(--sub);margin-top:7px}
+tr:focus-visible,button:focus-visible,summary:focus-visible,.box:focus-visible,#list:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+tr.sel td:first-child{box-shadow:inset 4px 0 var(--focus)}
+dialog .title,.panel .row,footer span,.inner label{overflow-wrap:anywhere}
+dialog .title{height:auto;min-height:34px}
+#target,#msg{max-width:31%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box{height:min(222px,34vh)}.note{font-size:13px}
+
+.workspace{grid-template-columns:310px minmax(0,1fr)}
+main{border-radius:5px;overflow:hidden}
+.title{font-size:15px;font-weight:600;height:39px;background:var(--ui)}
+.scope{display:flex;align-items:center;padding:8px 13px;border-bottom:1px solid var(--line);gap:10px;font-size:13px;background:var(--paper)}
+.scope strong{color:var(--sub)}
+nav{gap:4px;padding:4px 8px}nav button{padding:5px 10px}
+.tools{padding:5px 9px}.tools button{background:var(--btn);border-color:var(--line);padding:4px 9px}
+aside{padding:9px 5px}aside>details>summary{font-weight:600}
+aside button{margin-left:20px;min-width:145px;text-align:left}
+section{padding:0 12px}section h2{font-size:15px;font-weight:600;margin:12px 0 8px;color:var(--sub)}
+th{background:var(--ui);font-size:13px}td{padding:6px 8px}
+dialog{width:min(540px,95vw);border-radius:5px;overflow:auto}dialog .inner{padding:15px}
+.panel{min-height:0;padding:13px}.box{height:184px}.box table{table-layout:fixed}.box td:first-child{width:63%;word-break:break-word}
+label.field{display:block;font-size:13px}input[type=checkbox]{width:auto;margin:0 6px 0 0}
+input[readonly]{background:var(--ui)}input:focus,select:focus{outline:2px solid var(--focus);outline-offset:-1px}
+.small{font-size:12px;color:var(--sub);line-height:1.45}.note{min-height:20px;margin-top:8px;line-height:1.4}.error{color:#ab2828}.dark .error{color:#ffac9e}
+.dialog-heading{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:12px}
+#menu button{text-align:left}.muted{color:var(--sub)}.actionbar{display:flex;gap:7px;align-items:center;margin-top:10px}.actionbar button{min-width:90px}
+#list:focus-visible,.box:focus-visible{outline:2px solid var(--focus)}
+footer #target{max-width:40%}footer #msg{max-width:40%}
+@media(max-width:850px){.workspace{grid-template-columns:240px minmax(0,1fr)}header{gap:7px;flex-wrap:wrap}}
+[data-place]{margin:0 0 10px;padding:5px 10px 9px;background:var(--paper);color:var(--ink)}
+[data-place] label{display:flex;align-items:center;padding:6px;margin:2px 0;cursor:pointer;border:1px solid transparent}
+[data-place] label:hover{background:var(--hover)}
+[data-place] label:has(:checked){background:var(--sel);border-color:var(--focus)}
+[data-place] input{accent-color:var(--focus);margin:0 10px 0 2px}
+[data-place] input:focus-visible{outline-offset:2px}
+[data-objects] option:checked{background:var(--sel);color:var(--ink)}
+@media(forced-colors:active){[data-objects] option:checked{background:Highlight;color:HighlightText}}
+</style></head><body>
+<header><b>R2D3</b><span>SRV-FICHIERS · 192.168.10.22</span><span>Session simulée <strong>SRV-FICHIERS&#92;Administrateur</strong></span><span class="push">Maquette V1.0.1</span><button id="theme">Thème sombre</button></header>
+<main><div class="title" id="caption"></div>
+<div class="scope"><strong>Ordinateur administré</strong> SRV-FICHIERS <span class="push muted">Administration locale · Données fictives</span></div>
+<nav><button data-menu="file">Fichier</button><button data-menu="action">Action</button><button data-menu="view">Affichage</button><button id="help">Aide</button></nav>
+<div class="tools" id="tools"></div>
+<div class="workspace"><aside id="tree"></aside><section><h2 id="category"></h2><table><thead id="head"></thead><tbody id="list"></tbody></table></section></div>
+<footer><span id="count"></span><span id="target"></span><span id="msg" role="status"></span><span class="push">Portée locale : SRV-FICHIERS</span></footer>
+</main><div id="menu" hidden></div>
+<script>
+const $=id=>document.getElementById(id),machine='SRV-FICHIERS',domain='CYBERNET',title='Gestion de l’ordinateur'
+const folder='<path fill="#edb442" stroke="#ba8627" d="M1 3h8l3 3h11v14H1z"/><path fill="#ffda79" d="M2 9h21v10H2z"/>',person='<path fill="#2479bc" stroke="#15588e" d="M2 21v-4q7-8 14 0v4z"/><circle cx="9" cy="8" r="5" fill="#ffd7a3" stroke="#925925"/><path fill="#74522c" d="M4 8q0-9 10-4v4l-3-3z"/>'
+function icon(k){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+({folder,ou:folder+'<path stroke="#885e19" fill="#fff3cd" d="M9 10h10v8H9zM11 13h6m-6 2h5"/>',user:person,group:'<path fill="#519368" d="M11 19V14q6-7 12 0v5z"/><circle cx="17" cy="7" r="4" fill="#eab782" stroke="#654129"/>'+person,pc:'<path fill="#758798" d="M1 2h22v16H1zM10 17h4v4h5v2H5v-2h5z"/><path fill="#72caef" d="M3 4h18v12H3z"/>',domain:'<path fill="#6688a1" stroke="#34526c" d="M9 1h6v8H9zM2 14h6v8H2zm14 0h6v8h-6zM12 9v3H5v2m7-2h7v2"/>',refresh:'<path fill="none" stroke="#48914b" stroke-width="2.5" d="M20 10a8 8 0 1 0 0 5M20 3v7h-7"/>',prop:'<path fill="white" stroke="#666" d="M4 2h16v20H4z"/><path stroke="#2483c3" stroke-width="2" d="M7 7h10M7 11h10M7 15h7"/>',up:folder+'<path fill="#287b38" d="M12 3l7 8h-5v7h-4v-7H5z"/>',back:'<path fill="#3789cd" d="M1 12L11 2v7h12v6H11v7z"/>',next:'<path fill="#3789cd" d="M23 12L13 2v7H1v6h12v7z"/>'}[k]||folder)+'</svg>'}
+
+const data=new Map(),edges=new Map(),saved=new Map(),memberChoice=new Map()
+let seq=0,category='users',rows=[]
+function item(id,name,kind,realm,full='',desc='',protectedObject=false){
+ data.set(id,{name,kind,realm,full,desc,protectedObject});if(kind==='group'&&realm===machine)edges.set(id,[])
+}
+item('u1','Administrateur','user',machine,'','Compte d’administration local',true)
+item('u2','paul.durand','user',machine,'Paul Durand','Technicien de maintenance')
+item('u3','luc.morel','user',machine,'Luc Morel','Technicien atelier')
+item('u4','julie.martin','user',machine,'Julie Martin','Compte local de démonstration')
+item('g1','Administrateurs','group',machine,'','Administration de la machine',true)
+item('g2','Utilisateurs','group',machine,'','Utilisation courante',true)
+item('g3','Atelier','group',machine,'','Équipe atelier')
+item('g4','Maintenance','group',machine,'','Équipe de maintenance')
+item('d1','julie.martin','user',domain,'Julie Martin','Comptabilité')
+item('d2','alex.riedones','user',domain,'Alex Riedones','Informatique')
+item('d3','GG_Comptabilite','domainGroup',domain,'','Groupe global')
+item('d4','GG_Informatique','domainGroup',domain,'','Groupe global')
+item('x1','test.autre','user','AUTRE-SERVEUR','','Compte exclu')
+edges.set('g1',['u1']);edges.set('g2',['u2','u3','u4']);edges.set('g3',['u3']);edges.set('g4',['u2','d4'])
+saved.set('users','u2');saved.set('groups','g3')
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const object=id=>data.get(id)
+const name=id=>object(id)?.name||'Objet indisponible'
+const qualified=id=>object(id)?object(id).realm+'\\'+name(id):'Objet indisponible'
+const kindLabel=id=>object(id)?.kind==='user'?'Utilisateur':object(id)?.kind==='domainGroup'?'Groupe global':'Groupe local'
+const iconFor=id=>icon(object(id)?.kind==='user'?'user':'group')
+function allowed(group,id,current=[]){
+ const g=object(group),x=object(id)
+ return !!g&&g.kind==='group'&&g.realm===machine&&!g.protectedObject&&!!x&&group!==id&&!current.includes(id)&&
+ ((x.realm===machine&&x.kind==='user')||(x.realm===domain&&['user','domainGroup'].includes(x.kind)))
+}
+function highlighted(container,ids,selected){
+ const lines=[...container.querySelectorAll('tr[data-row]')],valid=ids.includes(selected)
+ lines.forEach((r,i)=>{const on=valid&&ids[i]===selected;r.tabIndex=on?0:-1;r.classList.toggle('sel',on);r.setAttribute('aria-selected',on)})
+ container.tabIndex=valid?-1:0
+}
+function bindList(container,ids,get,choose,open,context){
+ const lines=[...container.querySelectorAll('tr[data-row]')]
+ lines.forEach((r,i)=>{
+  r.onclick=()=>{choose(ids[i]);r.focus()}
+  r.ondblclick=()=>{choose(ids[i]);open?.(ids[i])}
+  if(context)r.oncontextmenu=e=>{e.preventDefault();choose(ids[i]);r.focus();context(e)}
+ })
+ container.onkeydown=e=>{
+  const i=ids.indexOf(get())
+  if(e.key==='Enter'&&i>=0&&open){e.preventDefault();open(ids[i]);return}
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||!ids.length)return
+  e.preventDefault();const j=e.key==='Home'?0:e.key==='End'?ids.length-1:i<0?(e.key==='ArrowDown'?0:ids.length-1):Math.max(0,Math.min(ids.length-1,i+(e.key==='ArrowDown'?1:-1)))
+  choose(ids[j]);lines[j].focus()
+ }
+}
+function change(c){category=c;render()}
+$('caption').innerHTML=icon('pc')+' Gestion de l’ordinateur <span class="push small">Console locale</span>'
+$('tree').innerHTML='<details open><summary><span>'+icon('pc')+'Gestion de l’ordinateur (local)</span></summary><details open><summary>'+icon('folder')+'<span>Outils système</span></summary><div style="padding-left:22px"><span class="muted">'+icon('folder')+'Dossiers partagés</span></div><details open><summary>'+icon('folder')+'<span>Utilisateurs et groupes locaux</span></summary><button id="users">'+icon('folder')+'Utilisateurs</button><button id="groups">'+icon('folder')+'Groupes</button></details></details><div style="padding:8px 0 8px 38px" class="muted">'+icon('folder')+'Stockage</div><div style="padding:4px 0 8px 38px" class="muted">'+icon('folder')+'Services et applications</div></details>'
+for(let c of ['users','groups']){$(c).onclick=()=>change(c);$(c).oncontextmenu=e=>{e.preventDefault();change(c);popup(e,'folder')}}
+$('tools').innerHTML='<button id="new"></button><i></i><button id="props">'+icon('prop')+' Propriétés</button><button id="refresh">'+icon('refresh')+' Actualiser</button>'
+$('new').onclick=()=>create();$('props').onclick=()=>{if(saved.has(category))openProps(saved.get(category))};$('refresh').onclick=refresh
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Thème clair':'Thème sombre'}
+function render(msg=''){
+ const kind=category==='users'?'user':'group'
+ rows=[...data.keys()].filter(id=>object(id).realm===machine&&object(id).kind===kind).sort((a,b)=>name(a).localeCompare(name(b),'fr'))
+ if(!rows.includes(saved.get(category)))saved.delete(category)
+ $('category').textContent=category==='users'?'Utilisateurs locaux':'Groupes locaux'
+ $('head').innerHTML='<tr><th style="width:29%">Nom</th>'+(category==='users'?'<th style="width:27%">Nom complet</th>':'')+'<th>Description</th></tr>'
+ $('list').innerHTML=rows.map(id=>'<tr data-row><td>'+iconFor(id)+esc(name(id))+'</td>'+(category==='users'?'<td>'+esc(object(id).full)+'</td>':'')+'<td>'+esc(object(id).desc)+'</td></tr>').join('')
+ for(let c of ['users','groups'])$(c).classList.toggle('sel',c===category)
+ $('new').innerHTML=icon(kind)+' '+(kind==='user'?'Nouvel utilisateur…':'Nouveau groupe…')
+ $('count').textContent=rows.length+' objet(s)';$('msg').textContent=msg
+ function choose(id){saved.set(category,id);mark()}
+ bindList($('list'),rows,()=>saved.get(category),choose,openProps,e=>popup(e,'object'))
+ mark()
+}
+function mark(){let id=saved.get(category);highlighted($('list'),rows,id);$('target').textContent=id?'Sélection : '+qualified(id):'Aucune sélection';$('target').title=$('target').textContent;$('props').disabled=!id}
+function refresh(){
+ let from=$('list').contains(document.activeElement)
+ render('Affichage actualisé')
+ if(from)($('list').querySelector('.sel')||$('list')).focus()
+ for(let d of document.querySelectorAll('dialog[open]'))d.recheck?.()
+}
+function popup(a,k){
+ const m=$('menu'),r=a.getBoundingClientRect?.(),id=saved.get(category),n=category==='users'?'Nouvel utilisateur…':'Nouveau groupe…'
+ const opts={file:[['Fermer (maquette)',null]],action:[[n,create],['Propriétés',id?()=>openProps(id):null],['Supprimer',id&&!object(id)?.protectedObject?()=>deleteObject(id):null],['Actualiser',refresh]],view:[['Actualiser',refresh]],folder:[[n,create],['Actualiser',refresh]],object:[['Propriétés',id?()=>openProps(id):null],['Supprimer',id&&!object(id)?.protectedObject?()=>deleteObject(id):null]]}[k]
+ m.replaceChildren()
+ for(let [label,fn] of opts){let b=document.createElement('button');b.textContent=label;b.disabled=!fn;b.onclick=()=>{m.hidden=true;fn()};m.append(b)}
+ m.hidden=false;m.style.left=Math.min(r?r.left:a.clientX,innerWidth-m.offsetWidth)+'px';m.style.top=Math.min(r?r.bottom:a.clientY,innerHeight-m.offsetHeight)+'px';m.querySelector(':enabled')?.focus()
+}
+document.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>popup(b,b.dataset.menu))
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menu'))$('menu').hidden=true})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('menu').hidden=true;if(e.key==='F5'){e.preventDefault();refresh()}})
+function win(t){
+ const d=document.createElement('dialog');d.setAttribute('aria-label',t);d.innerHTML='<div class="title">'+esc(t)+'<button class="push" aria-label="Fermer" onclick="this.closest(\'dialog\').close()">×</button></div><div class="inner"></div>';document.body.append(d);d.addEventListener('close',()=>d.remove());return d
+}
+function actions(d,ok,apply){
+ const f=document.createElement('div');f.className='row end';f.innerHTML='<button class="yes">OK</button><button>Annuler</button>'+(apply?'<button disabled>Appliquer</button>':'')
+ d.lastChild.append(f);f.children[0].onclick=ok;f.children[1].onclick=()=>d.close();if(apply)f.children[2].onclick=apply;return f.children
+}
+function field(label,key,value='',readonly=false){return '<label class="field">'+label+'<input data-field="'+key+'" value="'+esc(value)+'" '+(readonly?'readonly':'')+'></label>'}
+function picker(group,getCurrent,onPick){
+ const q=win('Sélectionner des utilisateurs ou des groupes')
+ q.lastChild.innerHTML='<fieldset data-place><legend>Emplacement</legend><label><input type="radio" name="origine" value="'+machine+'" checked>'+machine+' (ordinateur local)</label><label><input type="radio" name="origine" value="'+domain+'">'+domain+' (domaine)</label></fieldset><p class="small">Ajouter à <b>'+esc(qualified(group))+'</b>. Les objets admissibles dépendent de la portée choisie.</p><label class="field">Objets disponibles<select data-objects size="6"></select></label><div class="note" role="status"></div>'
+ const p=q.querySelector('[data-place]'),s=q.querySelector('[data-objects]'),note=q.querySelector('.note'),b=actions(q,()=>{if(!allowed(group,s.value,getCurrent())||object(s.value).realm!==p.querySelector('input:checked').value)return q.recheck();const id=s.value;q.close();onPick(id)})
+ function populate(keep){const x=keep?s.value:'';s.replaceChildren();let ids=[...data.keys()].filter(id=>allowed(group,id,getCurrent())&&object(id).realm===p.querySelector('input:checked').value).sort((a,b)=>name(a).localeCompare(name(b),'fr'));for(let id of ids)s.add(new Option(qualified(id),id));s.value=x;b[0].disabled=!s.value;note.textContent=s.value?'Sélection : '+qualified(s.value):ids.length?(x&&!s.value?'Sélectionnez de nouveau un objet.':'Sélectionnez un objet.'): 'Aucun objet admissible dans cet emplacement.'}
+ q.recheck=()=>populate(true);p.onchange=()=>populate(false);s.onchange=()=>{note.textContent=s.value?'Sélection : '+qualified(s.value):'Sélectionnez un objet.';b[0].disabled=!allowed(group,s.value,getCurrent())};s.ondblclick=()=>b[0].click();s.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b[0].click()}}
+ populate(false);q.showModal();p.querySelector('input:checked').focus()
+}
+function openProps(id){
+ const o=object(id);if(!o||o.realm!==machine)return
+ const d=win('Propriétés de '+name(id)),isGroup=o.kind==='group',locked=o.protectedObject
+ const tabs=isGroup?['Général']:['Général','Membre de']
+ let draftDesc=o.desc,draftFull=o.full,memberDraft=isGroup?[...(edges.get(id)||[])]:[...edges.keys()].filter(g=>edges.get(g).includes(id)),dirty=false,t=0
+ const key='members:'+id
+ let baseline=[...memberDraft],original=memberChoice.get(key)
+ function choose(x){if(memberDraft.includes(x)&&object(x))memberChoice.set(key,x);else memberChoice.delete(key);highlighted(d.querySelector('.box'),memberDraft.filter(x=>object(x)),memberChoice.get(key));const del=d.querySelector('[data-remove]');if(del)del.disabled=locked||!isGroup||!memberChoice.has(key);const n=d.querySelector('.selection');if(n)n.textContent=memberChoice.has(key)?'Sélection : '+qualified(memberChoice.get(key)):'Aucune sélection'}
+ function paint(){
+  d.lastChild.innerHTML='<div class="dialog-heading">'+iconFor(id)+esc(qualified(id))+'</div>'+(tabs.length>1?'<div class="tabs">'+tabs.map((x,i)=>'<button data-tab="'+i+'" class="'+(i===t?'current':'')+'">'+x+'</button>').join('')+'</div>':'')+'<div class="panel"></div>'
+  const p=d.querySelector('.panel')
+  if(t===0)p.innerHTML=(!isGroup?field('Nom complet','full',draftFull,locked):'')+field('Description','desc',draftDesc,locked)
+  if(isGroup||t===1){
+   const ids=memberDraft.filter(x=>object(x))
+   p.insertAdjacentHTML('beforeend','<label class="field">'+(isGroup?'Membres':'Membre de')+'</label><div class="box"><table><thead><tr><th>Nom</th><th>Type</th></tr></thead><tbody>'+ids.map(x=>'<tr data-row><td>'+iconFor(x)+esc(qualified(x))+'</td><td>'+kindLabel(x)+'</td></tr>').join('')+'</tbody></table></div>'+(isGroup?'<div class="actionbar"><button data-add>Ajouter…</button><button data-remove>Supprimer</button></div>':'')+'<div class="selection note" role="status"></div>')
+   if(isGroup){
+    const add=d.querySelector('[data-add]');add.disabled=locked;add.onclick=()=>picker(id,()=>memberDraft,x=>{memberDraft.push(x);dirty=true;memberChoice.set(key,x);paint();d.querySelector('.box .sel')?.focus()})
+    d.querySelector('[data-remove]').onclick=()=>{const x=memberChoice.get(key);if(!memberDraft.includes(x)||!object(x))return d.recheck();const q=win('Retirer un membre');q.lastChild.innerHTML='<p>Retirer <b>'+esc(qualified(x))+'</b> du groupe <b>'+esc(qualified(id))+'</b> ?</p><p>Le compte ou le groupe restera disponible.</p>';let b=actions(q,()=>{if(!object(id)||!object(x)||!memberDraft.includes(x))return q.recheck();memberDraft=memberDraft.filter(y=>y!==x);dirty=true;memberChoice.delete(key);q.close();paint();d.querySelector('.box').focus()});q.recheck=()=>{b[0].disabled=!object(x)||!object(id)||!memberDraft.includes(x)};q.showModal();b[1].focus()}
+   }
+   bindList(d.querySelector('.box'),ids,()=>memberChoice.get(key),choose,x=>{if(object(x)?.realm===machine){const nested=openProps(x);nested?.addEventListener('close',()=>d.recheck())}})
+   choose(memberChoice.get(key))
+  }
+  if(locked)p.insertAdjacentHTML('beforeend','<p class="small">Objet système en consultation dans cette maquette.</p>')
+  else if(!isGroup&&t===1)p.insertAdjacentHTML('beforeend','<p class="small">Pour modifier une appartenance, ouvrez le groupe local concerné.</p>')
+  const b=actions(d,()=>{if(commit())d.close()},commit)
+  b[2].disabled=!dirty||locked
+  for(let f of d.querySelectorAll('[data-field]'))f.oninput=()=>{if(f.dataset.field==='full')draftFull=f.value;else draftDesc=f.value;dirty=true;b[2].disabled=false}
+  for(let bt of d.querySelectorAll('[data-tab]'))bt.onclick=()=>{t=Number(bt.dataset.tab);paint();d.querySelector('.current').focus()}
+  function commit(){
+   if(!dirty)return true
+   if(!object(id)){d.recheck();return false}
+   if(isGroup&&memberDraft.some(x=>!object(x))){d.recheck();return false}
+   o.full=draftFull;o.desc=draftDesc;if(isGroup)edges.set(id,[...memberDraft])
+   baseline=[...memberDraft];original=memberChoice.get(key);dirty=false;b[2].disabled=true;render('Modification appliquée à '+qualified(id));return true
+  }
+  d.recheck=()=>{
+   if(!object(id)){d.lastChild.innerHTML='<p>Objet indisponible. Fermez la fiche et sélectionnez une autre cible.</p><button>Fermer</button>';d.lastChild.querySelector('button').onclick=()=>d.close();return}
+   const actual=isGroup?(edges.get(id)||[]):[...edges.keys()].filter(g=>edges.get(g).includes(id))
+   if(memberDraft.some(x=>!object(x))||JSON.stringify(actual)!==JSON.stringify(baseline)){
+    memberDraft=actual.filter(x=>object(x));baseline=[...memberDraft];draftFull=o.full;draftDesc=o.desc;dirty=false;memberChoice.delete(key);paint();d.querySelector('.selection')?.replaceChildren('Liste actualisée : sélectionnez de nouveau un objet.')
+   }
+  }
+ }
+ d.addEventListener('close',()=>{if(dirty){if(original&&object(original)&&baseline.includes(original))memberChoice.set(key,original);else memberChoice.delete(key)}})
+ paint();d.showModal();return d
+}
+function create(){
+ const isUser=category==='users',cat=category,d=win(isUser?'Nouvel utilisateur':'Nouveau groupe')
+ d.lastChild.innerHTML='<div class="dialog-heading">'+icon(isUser?'user':'group')+' Créer sur '+machine+'</div><div class="panel">'+field(isUser?'Nom d’utilisateur':'Nom du groupe','name')+(isUser?field('Nom complet','full'):'')+field('Description','desc')+(isUser?'<label class="field">Mot de passe fictif (facultatif)<input type="password" data-field="pw" autocomplete="off"></label><label class="field">Confirmer le mot de passe fictif<input type="password" data-field="confirm" autocomplete="off"></label><p class="small">N’utilisez aucun mot de passe réel. Les codes saisis ne sont pas conservés. Les options de mot de passe seront précisées avec Intégration.</p>':'<p class="small">Créez le groupe, puis ouvrez ses propriétés pour ajouter des membres.</p>')+'<div class="note error" role="alert"></div></div>'
+ const get=k=>d.querySelector('[data-field="'+k+'"]')?.value||'',b=actions(d,()=>{
+  const n=get('name').trim(),err=d.querySelector('.error');if(!n){err.textContent='Saisissez un nom.';return}
+  if([...data.values()].some(x=>x.realm===machine&&x.name.toLowerCase()===n.toLowerCase())){err.textContent='Ce nom existe déjà sur '+machine+'.';return}
+  if(isUser&&get('pw')!==get('confirm')){err.textContent='Les deux codes fictifs doivent être identiques.';return}
+  const id='new'+(++seq);item(id,n,isUser?'user':'group',machine,get('full'),get('desc'));saved.set(cat,id);d.close();category=cat;render('Objet créé dans la maquette.')
+ });b[0].textContent='Créer';for(const f of d.querySelectorAll('input'))f.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b[0].click()}};d.showModal();d.querySelector('input').focus()
+}
+function deleteObject(id){
+ const o=object(id);if(!o||o.protectedObject)return
+ const d=win('Supprimer un objet local');d.lastChild.innerHTML='<p>Supprimer <b>'+esc(qualified(id))+'</b> de '+machine+' ?</p><p>Ses appartenances seront retirées. Les objets du domaine resteront inchangés.</p>'
+ const b=actions(d,()=>{if(!object(id))return;data.delete(id);edges.delete(id);for(let [g,a] of edges)edges.set(g,a.filter(x=>x!==id));d.close();render('Objet supprimé dans la maquette.')})
+ d.recheck=()=>b[0].disabled=!object(id);d.showModal();b[1].focus()
+}
+$('help').onclick=()=>{const d=win('Aide à la maquette');d.lastChild.innerHTML='<p>Utilisateurs : créez un compte local ou ouvrez ses propriétés. Groupes : ouvrez Atelier, choisissez Ajouter, puis changez l’emplacement entre le serveur et le domaine.</p><p>Les flèches changent la sélection. Tab quitte la liste. F5 actualise la vue en mémoire. Échap annule les modifications non appliquées.</p><p class="small">Maquette autonome. Les groupes globaux du domaine et les comptes sont des exemples. La disponibilité des autres types de groupes du domaine, les options de mot de passe et les opérations sur les groupes système restent à valider avec Intégration. Rechargez la page pour réinitialiser.</p><button onclick="this.closest(\'dialog\').close()">Fermer</button>';d.showModal()}
+if(window.matchMedia("(prefers-color-scheme: dark)").matches)$("theme").click()
+render()
+</script></body></html>
