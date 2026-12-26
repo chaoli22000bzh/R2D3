@@ -1,0 +1,195 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>R2D3 • Active Directory • V1.1</title>
+<style>
+*{box-sizing:border-box}body{--paper:white;--ui:#f1f1f1;--line:#c7c7c7;--ink:#151515;--btn:#e6e6e6;--edge:#979797;--hover:#e6f4ff;--sel:#cde8ff;--focus:#0078d7;--sub:#415873;margin:0;height:100dvh;background:#cedae4;color:var(--ink);font:14px "Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;user-select:none}
+body.dark{color-scheme:dark;--paper:#202224;--ui:#292b2e;--line:#505458;--ink:#f3f4f6;--btn:#393d41;--edge:#858990;--hover:#29465b;--sel:#165379;--focus:#62bcff;--sub:#bfd9ef;background:#101b25}
+header,.title,nav,footer,.row,.tools,.tabs{display:flex;align-items:center}header{background:#123450;color:white;padding:8px 16px;gap:20px;font-size:14px}header b{font-size:18px;border-right:1px solid #718699;padding-right:15px}header button{background:#006cbd;color:white;border:1px solid #64b2ef;border-radius:4px;padding:5px 13px}header button:hover{background:#075897}.push{margin-left:auto}main{margin:12px 15px;flex:1;min-height:0;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--edge);box-shadow:0 4px 14px #0002}
+.title{height:34px;background:var(--paper);padding-left:9px;gap:6px;flex-shrink:0}.title span{padding:0 16px;color:var(--sub)}
+button,input,select{color:inherit;font:inherit;border:1px solid var(--edge);background:var(--btn);padding:4px 12px}button:hover:enabled,tr:hover,aside summary:hover{background:var(--hover);border-color:var(--focus)}button:active:enabled{background:var(--sel);transform:translateY(1px)}button:disabled{opacity:.5}button:focus-visible,summary:focus-visible,tr:focus-visible{outline:1px dotted currentColor;outline-offset:-3px}
+nav button,.tools button,summary button,.title button,#menu button{background:none;border-color:transparent;padding:3px 9px}nav{padding-left:3px;border-bottom:1px solid var(--line)}.tools{background:var(--ui);gap:1px;padding:2px 6px;border-bottom:1px solid var(--line)}.tools button{padding:3px 5px}.tools i{height:21px;border-left:1px solid var(--line);margin:0 5px}svg{width:18px;height:18px;vertical-align:middle;flex-shrink:0}.workspace{display:grid;grid-template-columns:clamp(265px,26%,365px) 1fr;flex:1;min-height:0}aside,section{overflow:auto}aside{border-right:4px ridge var(--ui);padding:5px 2px;white-space:nowrap}details{margin-left:19px}aside>details{margin:0}summary{cursor:default;color:var(--sub);line-height:26px}summary span,aside button{color:var(--ink)}aside button{display:block;background:none;border:1px solid transparent;margin-left:33px;padding:3px 5px}aside svg,td svg{margin-right:5px}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th{font-weight:400;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--sub);padding:5px 8px}td{padding:3px 8px}tr.sel,aside button.sel,button.active{background:var(--sel);outline:1px solid var(--focus);outline-offset:-1px}footer{background:var(--ui);padding:5px 10px;border-top:1px solid var(--line);gap:14px;font-size:13px}footer span+span{border-left:1px solid var(--line);padding-left:14px}dialog,#menu{background:var(--ui);color:inherit;border:1px solid var(--edge);padding:0;box-shadow:0 12px 34px #0004}dialog{width:min(485px,96vw);max-height:96vh}dialog::backdrop{background:#00000008}dialog .title button{font-size:18px;width:44px}dialog .title button:hover{background:#c42b1c;color:white}.inner{padding:13px}.tabs{align-items:end}.tabs button{border-color:var(--line);padding:4px 10px}.tabs .current{background:var(--paper);padding-top:7px;border-bottom-color:var(--paper);margin-bottom:-1px;z-index:1}.panel{background:var(--paper);border:1px solid var(--line);padding:16px;min-height:min(350px,58vh)}.row{gap:7px;margin-top:10px}.end{justify-content:end}.row button{min-width:86px}.yes{outline:2px solid var(--focus);outline-offset:-2px}.box table{white-space:normal;overflow-wrap:anywhere}.box td:first-child{min-width:135px}.box{height:min(240px,36vh);overflow:auto;border:1px solid var(--edge);margin-top:5px;background:var(--paper)}input,select{background:var(--paper);width:100%;margin:5px 0 11px;padding:4px}fieldset{border:1px solid var(--line);margin:12px 0;padding:10px}fieldset label{display:block;margin:5px}input[type=radio]{width:auto;margin:0 6px}#menu{position:fixed;z-index:3;padding:3px;min-width:195px}#menu button{display:block;width:100%;text-align:left;padding:5px 24px}hr{border:none;border-top:1px solid var(--line)}p{line-height:1.55}.muted{color:var(--sub)}.note{min-height:18px;color:var(--sub);margin-top:7px}
+tr:focus-visible,button:focus-visible,summary:focus-visible,.box:focus-visible,#list:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+tr.sel td:first-child{box-shadow:inset 4px 0 var(--focus)}
+dialog .title,.panel .row,footer span,.inner label{overflow-wrap:anywhere}
+dialog .title{height:auto;min-height:34px}
+#target,#msg{max-width:31%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box{height:min(222px,34vh)}.note{font-size:13px}
+</style>
+<header><b>R2D3</b> SRV-FICHIERS　·　192.168.10.22 <span>Session simulée　<strong>CYBERNET&#92;admin</strong></span><span class="push">Maquette V1.1　•　Données fictives</span><button onclick="this.textContent=document.body.classList.toggle('dark')?'Thème clair':'Thème sombre'">Thème sombre</button></header>
+<main><div class="title" id="caption"></div><nav><button onclick="popup(this,'file')">Fichier</button><button onclick="popup(this,'action')">Action</button><button onclick="popup(this,'view')">Affichage</button><button onclick="about()">?</button></nav>
+<div class="tools" id="tools"></div><div class="workspace"><aside id="tree"></aside><section><table><thead><tr><th style="width:35%">Nom</th><th style="width:31%">Type</th><th>Description</th></tr></thead><tbody id="list"></tbody></table></section></div>
+<footer><span id="count"></span><span id="target"></span><span id="msg" role="status"></span><span class="push">Domaine　ad.cybernet.example</span></footer></main><div id="menu" hidden></div>
+<script>
+const $=id=>document.getElementById(id),domain='ad.cybernet.example',title='Utilisateurs et ordinateurs Active Directory'
+const folder='<path fill="#edb442" stroke="#ba8627" d="M1 3h8l3 3h11v14H1z"/><path fill="#ffda79" d="M2 9h21v10H2z"/>',person='<path fill="#2479bc" stroke="#15588e" d="M2 21v-4q7-8 14 0v4z"/><circle cx="9" cy="8" r="5" fill="#ffd7a3" stroke="#925925"/><path fill="#74522c" d="M4 8q0-9 10-4v4l-3-3z"/>'
+function icon(k){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+({folder,ou:folder+'<path stroke="#885e19" fill="#fff3cd" d="M9 10h10v8H9zM11 13h6m-6 2h5"/>',user:person,group:'<path fill="#519368" d="M11 19V14q6-7 12 0v5z"/><circle cx="17" cy="7" r="4" fill="#eab782" stroke="#654129"/>'+person,pc:'<path fill="#758798" d="M1 2h22v16H1zM10 17h4v4h5v2H5v-2h5z"/><path fill="#72caef" d="M3 4h18v12H3z"/>',domain:'<path fill="#6688a1" stroke="#34526c" d="M9 1h6v8H9zM2 14h6v8H2zm14 0h6v8h-6zM12 9v3H5v2m7-2h7v2"/>',refresh:'<path fill="none" stroke="#48914b" stroke-width="2.5" d="M20 10a8 8 0 1 0 0 5M20 3v7h-7"/>',prop:'<path fill="white" stroke="#666" d="M4 2h16v20H4z"/><path stroke="#2483c3" stroke-width="2" d="M7 7h10M7 11h10M7 15h7"/>',up:folder+'<path fill="#287b38" d="M12 3l7 8h-5v7h-4v-7H5z"/>',back:'<path fill="#3789cd" d="M1 12L11 2v7h12v6H11v7z"/>',next:'<path fill="#3789cd" d="M23 12L13 2v7H1v6h12v7z"/>'}[k]||folder)+'</svg>'}
+
+const data=new Map(),edges=new Map(),choices=new Map(),saved=new Map()
+const label=id=>id===domain?domain:data.get(id)?.name||'Objet indisponible'
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const showName=id=>esc(label(id))
+function item(id,name,dir,k,desc='',scope='',realm=domain){
+ data.set(id,{name,dir,k,desc,scope,realm})
+ if(k==='group')edges.set(id,[])
+}
+// Exemple autonome. Seul le nom de l’unité d’organisation reprend le cas indiqué.
+item('ou1','Postes et services',domain,'ou')
+item('c1','Users',domain,'folder')
+item('c2','Computers',domain,'folder')
+item('g1','GG_Comptabilite','ou1','group','Équipe comptable','Globale')
+item('g2','GG_Atelier','ou1','group','Équipe atelier','Globale')
+item('g3','GG_Informatique','ou1','group','Service informatique','Globale')
+item('g4','DL_Comptabilite_Modification','ou1','group','Modification du dossier Comptabilité','Domaine local')
+item('g5','DL_Factures_Lecture','ou1','group','Lecture des factures','Domaine local')
+item('g6','GG_Direction','c1','group','Direction','Globale')
+item('u1','Julie Martin','ou1','user','Comptabilité')
+item('u2','Nadia Diallo','ou1','user','Comptabilité')
+item('u3','Alex Riedones','ou1','user','Informatique')
+item('u4','Luc Morel','ou1','user','Atelier')
+item('u5','Camille Koenig','c1','user','Informatique')
+item('p1','PC01','ou1','pc','Comptabilité')
+item('p2','PC02','c2','pc','Atelier')
+edges.set('g1',['u1','u2']);edges.set('g2',['u4']);edges.set('g3',['u3','u5']);edges.set('g4',['g1']);edges.set('g5',['g6'])
+function eligible(group,id,current){
+ const g=data.get(group),x=data.get(id)
+ if(!g||!x||g.k!=='group'||group===id||current.includes(id)||x.realm!==g.realm||g.realm!==domain)return false
+ return g.scope==='Globale'?x.k==='user':g.scope==='Domaine local'&&x.k==='group'&&x.scope==='Globale'
+}
+const dirs=[...data.keys()].filter(id=>data.get(id).dir===domain)
+let dir=dirs.find(id=>data.get(id).k==='ou')||domain,historyList=[dir],pos=0,rows=[],seq=0
+saved.set(dir,'g1')
+function highlight(lines,ids,selected){
+ const index=ids.indexOf(selected)
+ lines.forEach((r,i)=>{r.tabIndex=i===index?0:-1;r.classList.toggle('sel',i===index);r.setAttribute('aria-selected',i===index)})
+}
+function listKeys(box,lines,ids,get,choose,open){
+ box.onkeydown=e=>{
+  const i=ids.indexOf(get())
+  if(e.key==='Enter'&&i>=0){e.preventDefault();open(ids[i]);return}
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||!ids.length)return
+  e.preventDefault()
+  const j=e.key==='Home'?0:e.key==='End'?ids.length-1:i<0?(e.key==='ArrowDown'?0:ids.length-1):Math.max(0,Math.min(ids.length-1,i+(e.key==='ArrowDown'?1:-1)))
+  choose(ids[j]);lines[j].focus()
+ }
+}
+$('caption').innerHTML=icon('domain')+title+'<span class="push">─　　 □　　 ×</span>'
+$('tree').innerHTML='<details open><summary><span>'+icon('domain')+'Utilisateurs et ordinateurs Active Directory</span></summary><button disabled>'+icon('folder')+'Requêtes enregistrées</button><details open id="branch"><summary><span>'+icon('domain')+domain+'</span></summary>'+dirs.map((n,i)=>'<button onclick="go(dirs['+i+'])">'+icon(data.get(n).k)+showName(n)+'</button>').join('')+'</details></details>'
+$('tools').innerHTML=[['back','Précédent','move(-1)'],['next','Suivant','move(1)'],['up','Niveau supérieur','go(domain)'],null,['prop','Propriétés','openSelected()'],['refresh','Actualiser (F5)','refresh()'],null,['group','Nouveau groupe','createGroup()']].map(a=>a?'<button id="b'+a[0]+'" title="'+a[1]+'" onclick="'+a[2]+'">'+icon(a[0])+(a[0]==='group'?' +':'')+'</button>':'<i></i>').join('')
+function go(n,record=true){if(record&&dir!==n){historyList.splice(++pos);historyList.push(n)}dir=n;$('branch').open=true;$('tree').firstChild.open=true;render()}
+function move(i){go(historyList[pos+=i],false)}
+function render(msg=''){
+rows=[...data.keys()].filter(n=>data.get(n).dir===dir).sort((a,b)=>label(a).localeCompare(label(b),'fr'))
+if(!rows.includes(saved.get(dir)))saved.delete(dir)
+$('list').innerHTML=rows.map((n,i)=>{let o=data.get(n);return '<tr tabindex="-1" onclick="selectRow('+i+')" ondblclick="openSelected()" oncontextmenu="context(event,'+i+')"><td>'+icon(o.k)+showName(n)+'</td><td>'+({user:'Utilisateur',group:'Groupe de sécurité - '+(o.scope==='Globale'?'Global':o.scope),pc:'Ordinateur',folder:'Conteneur',ou:'Unité d’organisation'}[o.k])+'</td><td>'+o.desc+'</td></tr>'}).join('')
+document.querySelectorAll('#branch button').forEach((b,i)=>b.classList.toggle('sel',dirs[i]===dir))
+$('branch').firstChild.classList.toggle('active',dir===domain)
+$('bback').disabled=!pos;$('bnext').disabled=pos===historyList.length-1;$('bup').disabled=dir===domain;$('bgroup').disabled=!canCreate()
+$('count').textContent=label(dir)+'　•　'+rows.length+' objet'+(rows.length>1?'s':'');$('msg').textContent=msg;mark()
+listKeys($('list'),$('list').rows,rows,()=>saved.get(dir),x=>selectRow(rows.indexOf(x)),openSelected)
+}
+function mark(){let n=saved.get(dir);highlight([...$('list').rows],rows,n);$('list').tabIndex=n?-1:0;$('target').textContent=n?'Sélection　'+label(n):'Aucune sélection';$('bprop').disabled=!n}
+function selectRow(i){saved.set(dir,rows[i]);mark();$('list').rows[i].focus();$('msg').textContent=''}
+
+function refresh(){
+ let a=document.activeElement,inside=$('list').contains(a)
+ $('menu').hidden=true
+ render('Affichage actualisé')
+ if(inside)($('list').querySelector('.sel')||$('list')).focus()
+ for(let d of document.querySelectorAll('dialog[open]'))d.recheck?.()
+}
+function openSelected(){let n=saved.get(dir);if(n)dirs.includes(n)?go(n):props(n)}
+function canCreate(){return data.get(dir)?.k==='ou'}
+function context(e,i){e.preventDefault();selectRow(i);popup(e,'context')}
+function popup(a,k){let m=$('menu'),r=a.getBoundingClientRect?.(),x=r?r.left:a.clientX,y=r?r.bottom:a.clientY
+let opts={file:[['Quitter la console',null]],action:[['Nouveau　›',canCreate()?()=>popup(a,'new'):null],['Actualiser',refresh],['Propriétés',saved.has(dir)?openSelected:null]],new:[['Groupe…',createGroup],['Utilisateur…',null]],view:[['Actualiser',refresh]],context:[['Ouvrir',openSelected],['Propriétés',dirs.includes(saved.get(dir))?null:openSelected]]}[k]
+m.replaceChildren();for(let [label,fn] of opts){let b=document.createElement('button');b.textContent=label;b.disabled=!fn;b.onclick=()=>{m.hidden=true;fn()};m.append(b)}m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight)+'px';m.querySelector(':enabled')?.focus()}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#menu'))$('menu').hidden=true})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('menu').hidden=true;if(e.key==='F5'){e.preventDefault();refresh()}})
+function win(t){let d=document.createElement('dialog');d.setAttribute('aria-label',t);d.innerHTML='<div class="title">'+esc(t)+'<button class="push" aria-label="Fermer" onclick="this.closest(\'dialog\').close()">×</button></div><div class="inner"></div>';document.body.append(d);d.onclose=()=>d.remove();return d}
+function actions(d,ok,apply){let f=document.createElement('div');f.className='row end';f.innerHTML='<button class="yes">OK</button><button>Annuler</button>'+(apply?'<button disabled>Appliquer</button><button disabled>Aide</button>':'');d.lastChild.append(f);f.children[0].onclick=ok;f.children[1].onclick=()=>d.close();if(apply)f.children[2].onclick=apply;return f.children}
+
+function props(n,locked=false){
+const o=data.get(n)
+if(!o)return refresh()
+const d=win('Propriétés de '+label(n)),tabs=o.k==='group'?['Général','Membres','Membre de','Géré par']:['Général','Membre de']
+const keyM=n+'|Membres'
+let original=choices.get(keyM),members=[...(edges.get(n)||[])],dirty=false
+d.addEventListener('close',()=>{if(dirty){if(original&&data.has(original)&&edges.get(n)?.includes(original))choices.set(keyM,original);else choices.delete(keyM)}})
+function paint(t){
+const direct=t==='Membres',key=n+'|'+t,arr=direct?members:[...edges.keys()].filter(g=>data.has(g)&&edges.get(g).includes(n))
+let content='<div class="row">'+icon(o.k)+showName(n)+'</div><hr><p>Description</p><input readonly value="'+o.desc+'">'+(o.scope?'<fieldset><legend>Étendue du groupe</legend>'+['Domaine local','Globale','Universelle'].map(s=>'<label><input disabled type="radio" '+(s===o.scope?'checked':'')+'>'+s+'</label>').join('')+'</fieldset><fieldset><legend>Type de groupe</legend><label><input type="radio" checked disabled>Sécurité</label><label><input type="radio" disabled>Distribution</label></fieldset>':'<p>'+domain+'/'+showName(o.dir)+'</p>')
+if(t!=='Général')content=t+'<div class="box"><table><thead><tr><th>Nom</th><th>Dossier Active Directory</th></tr></thead><tbody>'+arr.map(x=>'<tr tabindex="-1"><td>'+icon(data.get(x).k)+showName(x)+'</td><td>'+domain+'/'+showName(data.get(x).dir)+'</td></tr>').join('')+'</tbody></table></div><div class="row"><button id="add">Ajouter…</button><button id="del" disabled>Supprimer</button></div><div class="note"></div>'
+d.lastChild.innerHTML='<div class="tabs">'+tabs.map(x=>'<button '+(x===t?'class="current"':'')+(x==='Géré par'?' disabled':'')+'>'+x+'</button>').join('')+'</div><div class="panel">'+content+'</div>'
+d.querySelectorAll('.tabs button').forEach((b,i)=>b.onclick=()=>{paint(tabs[i]);d.querySelector('.current').focus()})
+
+const buttons=actions(d,()=>{if(!dirty||commit())d.close()},commit)
+buttons[2].disabled=!dirty
+function commit(){
+ if(!dirty)return true
+ if(!data.has(n)||members.some((id,i)=>!eligible(n,id,members.slice(0,i)))){
+  $('msg').textContent='Cible indisponible. Vérifiez la sélection.';d.recheck();return false
+ }
+ original=choices.get(keyM);edges.set(n,[...members]);dirty=false;buttons[2].disabled=true
+ $('msg').textContent='Modification appliquée à '+label(n)
+ let note=d.querySelector('.note');if(note)note.textContent='Modification appliquée dans la maquette.'
+ return true
+}
+d.recheck=()=>{
+ if(!data.has(n)){
+  choices.delete(key);saved.delete(o.dir)
+  d.lastChild.innerHTML='<p>Cet objet a disparu. Fermez cette fiche et sélectionnez un autre objet.</p><button>Fermer</button>'
+  d.lastChild.querySelector('button').onclick=()=>d.close();return
+ }
+ let missing=members.some(x=>!data.has(x)||(!dirty&&!edges.get(n)?.includes(x)))
+ if(missing||arr.some(x=>!data.has(x))||(!direct&&arr.some(x=>!edges.get(x)?.includes(n)))){
+  if(missing){members=(edges.get(n)||[]).filter(x=>data.has(x));dirty=false;choices.delete(keyM)}
+  paint(t);let note=d.querySelector('.note');if(note)note.textContent='La liste a changé. Vérifiez votre sélection.'
+ }
+}
+if(t==='Général')return
+const add=d.querySelector('#add'),del=d.querySelector('#del'),lines=[...d.querySelectorAll('tbody tr')],box=d.querySelector('.box'),note=d.querySelector('.note')
+add.disabled=!direct||locked
+function choose(x){
+ const ok=arr.includes(x)&&data.has(x)
+ if(!ok)choices.delete(key);else choices.set(key,x)
+ highlight(lines,arr,choices.get(key));box.tabIndex=ok?-1:0
+ del.disabled=locked||!direct||!ok
+ note.textContent=ok?'Sélection : '+label(x):locked||!direct?'Consultation des appartenances directes.':'Sélectionnez une ligne avec les flèches ou la souris.'
+}
+choose(choices.get(key))
+lines.forEach((r,i)=>{r.onclick=()=>{choose(arr[i]);r.focus()};r.ondblclick=()=>props(arr[i],true)})
+listKeys(box,lines,arr,()=>choices.get(key),choose,x=>props(x,true))
+del.onclick=()=>{
+ const x=choices.get(key)
+ if(!arr.includes(x)||!data.has(x))return d.recheck()
+ const q=win(title)
+ q.lastChild.innerHTML='<p>Retirer <b>'+showName(x)+'</b> du groupe <b>'+showName(n)+'</b> ?</p><p>'+showName(x)+' restera dans l’annuaire.</p>'
+ const valid=()=>data.has(n)&&data.has(x)&&choices.get(key)===x&&members.includes(x)
+ const b=actions(q,()=>{if(!valid())return q.recheck();members.splice(members.indexOf(x),1);dirty=true;choices.delete(key);q.close();paint(t);d.querySelector('.box').focus()})
+ q.recheck=()=>{if(!valid()){b[0].disabled=true;q.querySelector('p').textContent='Cible indisponible. Annulez puis refaites votre sélection.';q.querySelectorAll('p')[1].hidden=true}}
+ q.showModal();b[1].focus()
+}
+add.onclick=()=>{
+ const global=o.scope==='Globale',q=win(global?'Sélectionner un utilisateur':'Sélectionner un groupe global')
+ q.lastChild.innerHTML='<label>À partir de cet emplacement<input readonly value="'+domain+'"></label><label>Ajouter à '+showName(n)+'<select size="7"></select></label><div class="note">Dans cette simulation, seuls les '+(global?'comptes':'groupes globaux')+' du même domaine sont proposés.</div>'
+ const s=q.querySelector('select'),b=actions(q,()=>{
+  const x=s.value
+  if(!eligible(n,x,members))return q.recheck()
+  members.push(x);choices.set(key,x);dirty=true;q.close();paint(t);d.querySelector('tr.sel')?.focus()
+ })
+ q.recheck=()=>{
+  const prior=s.value
+  s.replaceChildren()
+  for(let id of [...data.keys()].filter(x=>eligible(n,x,members)).sort((a,b)=>label(a).localeCompare(label(b),'fr')))s.add(new Option(label(id),id))
+  s.value=prior;b[0].disabled=!s.value
+  if(!s.length)q.querySelector('.note').textContent='Aucun autre objet admissible dans cette simulation.'
+  else if(prior&&!s.value)q.querySelector('.note').textContent='Cible indisponible. Sélectionnez un autre objet.'
+ }
+ q.recheck();s.onchange=()=>b[0].disabled=!eligible(n,s.value,members)
+ s.ondblclick=()=>b[0].click();s.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();b[0].click()}}
+ q.showModal();s.focus()
+}
+}
+paint('Général');d.showModal();d.querySelector('.current').focus()}
+function createGroup(){let d=win('Nouvel objet - Groupe');d.lastChild.innerHTML='<p>Créer dans　'+domain+'/'+showName(dir)+'</p><label>Nom du groupe<input autofocus></label><label>Nom du groupe (antérieur à Windows 2000)<input readonly></label><fieldset><legend>Étendue du groupe</legend><label><input type="radio" name="s" value="Domaine local">Domaine local</label><label><input name="s" type="radio" value="Globale" checked>Globale</label><label><input type="radio" disabled>Universelle</label></fieldset><fieldset><legend>Type de groupe</legend><label><input type="radio" checked disabled>Sécurité</label><label><input type="radio" disabled>Distribution</label></fieldset><div class="note"></div>';let [s,p]=d.querySelectorAll('input');s.oninput=()=>p.value=s.value;let b=actions(d,()=>{let n=s.value.trim();if(!/^[\p{L}\d_. -]+$/u.test(n)||[...data.values()].map(o=>o.name).concat(domain).some(x=>x.toLowerCase()===n.toLowerCase()))return d.querySelector('.note').textContent='Saisissez un nom distinct avec des lettres, chiffres, espaces, points, tirets ou _.';let id='test'+(++seq);item(id,n,dir,'group','',d.querySelector('[name=s]:checked').value);saved.set(dir,id);render('Groupe créé dans la maquette');d.close()});s.onkeydown=e=>{if(e.key==='Enter')b[0].click()};d.showModal()}
+function about(){let d=win('À propos de la maquette V1.1');d.lastChild.innerHTML='<p>Ouvrez GG_Comptabilite, puis Membres et Membre de. Double-cliquez sur une ligne pour consulter sa fiche. Échap revient à la fenêtre précédente.</p><p>Action › Nouveau › Groupe ouvre la création fictive. F5 actualise la liste. Rechargez la page avec Ctrl + R pour recommencer.</p><p>Les restrictions de cette simulation ne décrivent pas toutes les possibilités de Windows Server. Les noms et les objets sont fictifs. Les listes montrent les liens directs du scénario. Les fiches imbriquées sont en lecture seule. Seul l’onglet Membres de la fiche principale permet de modifier la liste.</p><button onclick="this.closest(\'dialog\').close()">Fermer</button>';d.showModal()}
+render()
+</script></html>
