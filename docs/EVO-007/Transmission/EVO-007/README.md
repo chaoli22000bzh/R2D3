@@ -1,6 +1,26 @@
 # EVO-007 | Transmission à C2-R2D3-Intégration_04
 
-Extraire le ZIP puis ouvrir les fichiers HTML du dossier maquettes dans un navigateur. Les quatre maquettes sont autonomes. Elles ne partagent aucune donnée. Le PDF reprend les décisions et les captures.
+Extraire le ZIP puis ouvrir les fichiers HTML du dossier maquettes dans un navigateur. Les cinq maquettes sont autonomes. Elles ne partagent aucune donnée. Le PDF reprend les décisions et les captures.
+
+## Cinq lots validés en conception
+
+**Décision d’Intégration_04  •  Aucune correction demandée pour l’Explorateur commun V1.0**
+
+| Lot | Version | Périmètre validé et dépendances |
+| --- | --- | --- |
+| 1   Active Directory | V1.1 | Comptes et groupes du domaine. Les appartenances alimentent les choix d’identités des lots suivants. |
+| 2   Gestion de l’ordinateur | V1.0.2 | Comptes et groupes locaux sur serveur membre. Le cas des comptes du domaine sur machine non membre reste ouvert. |
+| 3   Dossiers et NTFS | V1.0.1 | Création, héritage et protection des changements concurrents. Les autorisations ciblent les identités des lots 1 et 2. |
+| 4   Partages SMB | V1.0 | Partages des dossiers du lot 3. Le poste client dépend de la session, des droits SMB et des droits NTFS. |
+| 5   Explorateur commun | V1.0 | Une arborescence pour Stockage et Identity Access. Les propriétés reprennent les lots 3 et 4. Les deux moteurs restent distincts. |
+
+### Lire le dossier
+
+Les pages 2 à 4 décrivent l’existant, les choix et le parcours de Julie. Les pages 5 à 9 présentent les cinq maquettes. La page 10 regroupe les réserves. Pour essayer une maquette, extraire le ZIP puis ouvrir son HTML hors ligne.
+
+### Fin de la phase de conception
+
+Attendre le feu vert du coordinateur avant toute nouvelle phase. Aucun développement fonctionnel ni aucune modification des moteurs, du connecteur ou du NAS ne sont autorisés.
 
 ## Un seul Explorateur pour deux sources de données
 
@@ -16,27 +36,27 @@ Sur le bureau Windows simulé, Documents et l’icône de la barre des tâches o
 | Identity Access | Dossiers racines de la machine, sous-dossiers, fichiers, lecteurs réseau de la session et autres partages SMB. | La session et les droits gouvernent les actions. Une autre identité SMB peut être utilisée. Le moteur traite les opérations locales et réseau. |
 | Administration | Dossiers locaux et permissions NTFS, partages SMB, règles de lecteurs réseau. | Des formulaires séparés pilotent les objets Identity Access. Ils ne constituent pas un troisième stockage. |
 
-### Le point à trancher avant tout raccordement
+### Pourquoi séparer les dossiers des volumes
 
-Dans les maquettes, D: sert de repère visuel. Le code étudié identifie un dossier racine par sa machine et son identifiant, sans lien démontré avec un volume Stockage. Associer les deux sur la seule lettre D: risquerait de présenter une mauvaise ressource.
+Dans les lots 3 et 4, D: sert de repère visuel. Le code étudié identifie un dossier racine par sa machine et son identifiant, sans lien démontré avec un volume Stockage. Associer les deux sur la seule lettre D: risquerait de présenter une mauvaise ressource.
 
 ### Décision déjà acquise
 
-Les quatre conceptions sont validées. Charles approuve le rendu du lot 4 et souhaite étudier un Explorateur commun. Cette nouvelle organisation reste à arbitrer. Aucun raccordement à C² ou au NAS n’a été réalisé.
+Le lot 5 place DossiersEntreprise dans « Dossiers locaux ». Un rattachement à un volume exige un lien explicite. Les fenêtres partagent les données fictives de la même maquette, sans raccordement à C².
 
 ## Comment réunir les deux vues
 
-**Proposition de conception à examiner avec Charles et Intégration_04**
+**Lot 5 V1.0  •  Architecture de présentation validée par Intégration_04**
 
 ### Réutiliser la fenêtre des lots 3 et 4
 
 Conserver l’arborescence, le chemin, la liste centrale et les propriétés du dossier. Remplacer les deux sélections d’emplacement par une seule. Le choix d’une ressource détermine les données à afficher et les commandes disponibles.
 
-| Entrée proposée | Source de référence | Comportement attendu |
+| Entrée | Source de référence | Comportement attendu |
 | --- | --- | --- |
 | Ce PC › Lecteurs et USB | Stockage, sur la machine active | Afficher les lettres réellement disponibles et les fichiers du support. Conserver les commandes USB et les limites de la vue actuelle. |
 | Ce PC › Dossiers locaux | Identity Access, sur cette machine | Afficher les racines locales sans inventer de volume. Ouvrir les sous-dossiers et les fichiers. Sécurité et Partage selon les droits. |
-| Ce PC › Lecteurs réseau | Identity Access, session active | Une lettre mappée pointe vers un partage existant. Conserver ce chemin réseau et son contrôle SMB. |
+| Lecteurs réseau | Identity Access, session active | Une lettre mappée pointe vers un partage existant. Conserver ce chemin réseau et son contrôle SMB. |
 | Réseau › Serveur › Partage | Identity Access, accès SMB | Utiliser la même ressource que le lecteur mappé. Conserver l’identité de connexion, les refus et les contrôles SMB et NTFS. |
 
 ### Un Explorateur, une ou plusieurs fenêtres
@@ -45,27 +65,27 @@ Une seule fenêtre suffit pour naviguer. Deux fenêtres permettent de comparer S
 
 ### Si une racine doit apparaître sous un volume
 
-Demander un lien explicite entre le volume et la racine. Une fois ce lien établi, présenter une seule entrée dans l’arbre. Sans lien fiable, garder les entrées séparées. Toute fusion physique des données nécessite une décision distincte.
+Demander un lien explicite entre le volume et la racine. Une fois ce lien établi, présenter une seule entrée dans l’arbre. Sans lien fiable, garder les entrées séparées. La fusion physique des données reste hors périmètre.
 
 ## Parcours de référence et protections
 
-**Cas fictif à utiliser pour une future recette transversale**
+**Lot 5  •  État initial de R2-TEST-AD01 et panne pédagogique distincte**
 
 | Étape | Geste à reproduire | Résultat à exiger |
 | --- | --- | --- |
 | 1. Serveur | Ouvrir Comptabilité sur SRV-FICHIERS. Consulter Sécurité puis Partage. | Le dossier local et le partage pointent vers le même dossier. Les autorisations NTFS et SMB restent distinctes. |
-| 2. Poste client | Depuis PC01, Julie ouvre le partage Comptabilite par le réseau. | Dans le scénario initial, SMB accorde Lecture et NTFS Écriture. Julie peut lire. Le partage bloque l’écriture. |
-| 3. Deux fenêtres | Passer le droit SMB à Écriture sur le serveur, puis actualiser le client. | Le client réévalue ses droits. L’écriture devient possible si les autres conditions restent satisfaites. Aucune duplication du dossier. |
-| 4. Troisième fenêtre | Brancher puis retirer une clé USB pendant que les deux autres fenêtres restent ouvertes. | Seule la vue du support devient indisponible. Aucun basculement automatique vers un volume ou un partage homonyme. |
-| 5. Concurrence | Préparer un changement pour Julie. Ajouter ailleurs une autorisation pour Paul. Actualiser ou valider directement. | Préserver Paul, abandonner le brouillon périmé et prévenir l’élève. Si la cible disparaît, désactiver son action et demander un nouveau choix. |
+| 2. Poste client | Depuis PC01, Julie ouvre le partage Comptabilite par le réseau. | Sur P:, Julie peut écrire. Le groupe de domaine local reçoit Écriture en SMB et en NTFS. |
+| 3. Deux fenêtres | Cliquer sur « SMB Comptabilité » pour passer à Lecture. Ouvrir Budget.txt sur PC01. | Budget.txt passe en lecture seule. NTFS conserve Écriture. Cliquer à nouveau pour rétablir le droit SMB. |
+| 4. Troisième fenêtre | Choisir PC01. Essayer P: puis E: pour la clé USB. Ouvrir la clé dans deux vues puis l’éjecter. | P: est réservé au lecteur réseau. E: est disponible. Les vues de la clé signalent son retrait sans changer de cible. |
+| 5. Concurrence | Ouvrir Budget.txt sur le serveur et sur PC01. Modifier les deux copies et enregistrer sur le serveur. | Le client signale l’abandon du brouillon périmé. Rouvrir le fichier pour retrouver le texte enregistré sur le serveur. |
 
 ### Règle de sélection
 
 Utiliser les identifiants stables de la source, la machine et la session. Distinguer identité Windows et identité SMB. À la fermeture de session, invalider toute vue qui en dépend. Vérifier les droits au moment de la commande.
 
-### À faire préciser
+### Différence avec le lot 4
 
-Le nombre de fenêtres, la correspondance volume et dossier, la gestion des collisions de lettres et la copie entre sources restent à décider. Aucune copie intersource n’est supposée disponible.
+La démonstration du lot 4 commence avec SMB en Lecture. Le lot 5 commence avec SMB en Écriture. Les deux HTML restent indépendants. La copie entre Stockage et Identity Access reste suspendue à un arbitrage.
 
 ## Lot 1  |  Utilisateurs et ordinateurs Active Directory  V1.1
 
@@ -155,15 +175,37 @@ Un partage neuf a une liste vide. Les droits SMB ne se transmettent pas comme de
 
 PC01 illustre seulement Julie et deux groupes fictifs. Aucun fichier réel n’est écrit. Reprendre la navigation réseau, les autres identités SMB, les lecteurs mappés et les opérations existantes sur fichiers et dossiers. Le calcul final appartient au moteur.
 
+## Lot 5  |  Explorateur commun  V1.0
+
+**Validation technique d’Intégration_04 après essais sous Chromium**
+
+[Ouvrir la maquette](maquettes/R2D3-Explorateur-Commun-V1.0.html)
+
+![SRV-FICHIERS et PC01 avec Écriture sur les deux couches.](captures/L5-1.png)
+
+![SMB en Lecture limite Julie malgré NTFS en Écriture.](captures/L5-2.png)
+
+### Dépendances
+
+Stockage fournit les volumes et la clé USB. Identity Access fournit les dossiers, les fichiers locaux et réseau et les lecteurs mappés. Les fenêtres gardent leur chemin et leur sélection. La session dépend de la machine.
+
+### Comportement à préserver
+
+Les essais du coordinateur confirment la détection des modifications concurrentes, les restrictions SMB et NTFS, la prévention des conflits de lettres, la gestion de l’éjection USB et la fermeture des sessions.
+
+### Réserves et limites
+
+La maquette limite l’affichage à trois fenêtres et les volumes à la consultation. Préserver toutes les fonctions existantes à l’intégration, dont l’écriture sur support. Vérifier l’authentification SMB réelle et la compatibilité des deux moteurs.
+
 ## Conditions de reprise par Intégration_04
 
-**Décision attendue sur l’Explorateur commun avant toute mise en œuvre**
+**Les cinq conceptions sont validées. La recette fonctionnelle reste ouverte.**
 
 ### Périmètre des validations
 
-Les validations techniques portent sur les quatre conceptions autonomes. Les validations de conception des lots 3 et 4 ne couvrent pas encore le rapprochement avec Stockage. Les essais du connecteur réalisés sur le NAS restent distincts des essais des futures interfaces.
+Comparer les opérations des deux vues existantes avec l’Explorateur commun. Vérifier les volumes, les clés USB, les fichiers, les dossiers locaux et distants, les identités SMB alternatives et la compatibilité des moteurs. Les essais du connecteur restent distincts.
 
-### Recette d’intégration encore ouverte pour les quatre lots
+### Recette d’intégration encore ouverte pour les cinq lots
 
 Vérifier les habilitations, les refus et les droits effectifs. Vérifier la sauvegarde automatique, la fermeture et la reprise, l’isolation des élèves et des générations, la traçabilité des commandes et des refus, les preuves, les exports JSON pseudonymisés et la remise automatique. Préserver P2/H1 et le fonctionnement hors Internet.
 
@@ -173,11 +215,15 @@ Dérogation EVO-016 validée. Boutons bleus dans R2D3 et conventions Windows dan
 
 ### Fichiers et vérifications
 
-Les quatre HTML sont autonomes et conservent leurs données fictives en mémoire. Les parcours illustrés ont été rouverts hors ligne sous Firefox et Chromium à 1366 × 768. Les huit captures proviennent de Firefox. Les empreintes SHA-256 sont jointes dans SHA256SUMS.txt. Aucun de ces HTML ne constitue un module à installer.
+Les cinq HTML sont autonomes et conservent leurs données fictives en mémoire. Les parcours illustrés ont été rouverts hors ligne sous Firefox et Chromium à 1366 × 768. Les dix captures proviennent de Firefox. Les empreintes SHA-256 sont jointes dans SHA256SUMS.txt. Aucun de ces HTML ne constitue un module à installer.
 
-### Décision à consigner par écrit
+### Point d’arrêt
 
-Valider ou amender le principe d’une fenêtre commune réutilisable, les règles de rattachement des racines et le périmètre des opérations conservées. Attendre ensuite une autorisation explicite de Charles et du coordinateur avant tout développement fonctionnel.
+La mission graphique et documentaire s’arrête ici. Attendre le feu vert d’Intégration_04 avant toute nouvelle phase. Toute intervention fonctionnelle reste soumise à l’autorisation explicite de Charles et du coordinateur.
+
+## Dépendances techniques
+
+Le coordinateur identifie également `storage-explorer-adapter-v2.js` pour les volumes et l’USB. Dans `windows-c2.js`, la réouverture réactive la fenêtre existante. La future intégration devra vérifier que plusieurs fenêtres conservent leur contexte et invalident les vues concernées à la fermeture de session.
 
 ## Références GitHub examinées en lecture seule
 
