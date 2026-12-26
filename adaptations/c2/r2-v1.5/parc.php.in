@@ -1,0 +1,22 @@
+<?php
+declare(strict_types=1);
+if(!defined('IMP_STATIC')||!isset($path)){http_response_code(404);exit;}
+$key=substr($path,strlen('/modules/parc/30.1.0/'));
+$files=[
+@@RESSOURCES@@];
+if(!isset($files[$key]))throw new RuntimeException();
+[$digest,$encoded]=$files[$key];
+$data=base64_decode($encoded,true);
+if(!is_string($data)||!hash_equals($digest,hash('sha256',$data)))throw new RuntimeException();
+$ext=pathinfo($key,PATHINFO_EXTENSION);
+$mime=['html'=>'text/html; charset=utf-8','js'=>'text/javascript','mjs'=>'text/javascript','css'=>'text/css','webp'=>'image/webp','json'=>'application/json','svg'=>'image/svg+xml','png'=>'image/png'][$ext]??null;
+if(!$mime)throw new RuntimeException();
+if($ext==='html'){
+ if(($_SERVER['HTTP_SEC_FETCH_DEST']??'iframe')!=='iframe')throw new RuntimeException();
+ if($key==='host.html')$data=str_replace('APP_ORIGIN',htmlspecialchars(IMP_APP,ENT_QUOTES,'UTF-8'),$data);
+ elseif($key!=='30.1.0/index.html'||($_SERVER['QUERY_STRING']??'')!=='mode=pedagogical')throw new RuntimeException();
+}
+$ancestors=IMP_APP.($key==='host.html'?'':" 'self'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-2zei/zDbQ451i7dIiAhS3YdrMFCV9ny1WkCiOnqD34U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ".$ancestors);
+header('Content-Type: '.$mime);
+echo $data;exit;
