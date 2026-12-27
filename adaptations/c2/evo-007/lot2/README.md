@@ -1,8 +1,39 @@
-# EVO-007 · Lot 2 · Gestion de l’ordinateur RC1
+# EVO-007 · Lot 2 · Gestion de l’ordinateur RC1.1
 
 Version candidate pour la validation graphique de Charles et la validation technique indépendante d’Intégration_04. Le lot 3 attend ces validations. Aucune installation.
 
-[Télécharger le banc HTML hors ligne](EVO-007-Local-RC1.html?raw=1) · [Empreintes](SHA256SUMS.txt) · [Lot 1 RC1 validé](../lot1/README.md) · [Référence R2 v1.5](../../r2-v1.5/README.md)
+[Télécharger le banc HTML hors ligne](EVO-007-Local-RC1.1.html?raw=1) · [Empreintes](SHA256SUMS.txt) · [Lot 1 RC1 validé](../lot1/README.md) · [Référence R2 v1.5](../../r2-v1.5/README.md)
+
+## RC1.1 · Nouvelle validation demandée à Intégration_04
+
+[RC1 examinée au commit b1f97b2f](https://github.com/chaoli22000bzh/R2D3/tree/b1f97b2fc5badcaa0fd7e2354caaa7ac6b1f4aa2/adaptations/c2/evo-007/lot2). Le fichier RC1 est conservé à titre historique. Utiliser uniquement le fichier RC1.1 pour la nouvelle validation.
+
+### C1 · Retrait involontaire
+
+Pendant une commande, la RC1 ignorait les notifications synchrones puis actualisait sa liste de référence en conservant un brouillon obsolète. La différence entre ces listes pouvait devenir un retrait. Sur la RC1, les deux injections ont produit une commande group.removeMember et le membre manquait encore après reprise.
+
+La RC1.1 inscrit un identifiant dans la liste des retraits seulement après confirmation nominative. Le réajout annule cette intention. Après chaque commande, la console relit la révision du parc et les membres du groupe. Un conflit ou un changement inattendu ferme la fiche, arrête la série et signale l’abandon du reste du brouillon. Une commande réussie reste acquise. Un refus ordinaire laisse la fiche ouverte et conserve les opérations restantes.
+
+| Injection pendant un renommage | Résultat requis et observé dans le banc |
+| --- | --- |
+| Ajout avant exécution, puis conflit de révision | Le renommage refusé est tracé. Une nouvelle validation conserve le membre. |
+| Renommage réussi, puis ajout avant retour de la commande | La fiche périmée est fermée. Le renommage suivant conserve le membre. |
+
+Dans les deux cas, vérifier la présence du membre avant et après reprise, la conservation de la trace et l’absence de toute commande group.removeMember. Le script correctifs.py accepte aussi l’ancien HTML suivi de --probe pour observer la régression.
+
+### C2 · Décision attendue pour les objets protégés
+
+Proposition pour la nouvelle console locale : transmettre à son point de montage une liste explicite protectedLocalObjects liée au scénario. Chaque référence comprend machineId, type (account ou group) et id. Dans le banc CyberNet uniquement, la référence fournie est asset-files / account / account-5. Les contrôles vérifient que le compte reste protégé après renommage externe et qu’un autre compte reprenant le nom Administrateur reste modifiable.
+
+La consultation seule porte sur la fiche, la suppression, la gestion directe du rôle et les membres d’un groupe protégé. Elle ne modifie ni les droits du moteur ni les formulaires historiques. Sans référence déclarée par l’hôte, la console ne déduit aucune protection du nom, de la présence initiale ou du rôle. Intégration_04 doit arbitrer la source et la transmission de cette liste pour les TP réels avant généralisation.
+
+### C3 · Refus de retrait
+
+Le test ajoute un groupe du domaine, fait sortir la machine du domaine, puis tente le retrait en session administrateur local. Le message explique le refus de retrait. Le groupe reste membre et la trace conserve membership_scope_invalid.
+
+### Limites de la recette
+
+Ces injections utilisent le moteur et la collecte v1.5 avec le transport du banc local. Demande à Intégration_04 : rejouer les deux courses avec l’hôte fonctionnel réel, examiner la proposition C2 et rendre un verdict avant tout lot 3. R2.6.1, R2.6.2 et la recette NAS restent sous sa responsabilité.
 
 ## Essai de Charles
 
@@ -32,18 +63,20 @@ Les opérations passent par identity.command avec identifiant de commande, révi
 
 ## Recette ciblée
 
-Depuis la racine du dépôt avec Python 3.9 ou ultérieur. Les deux tests utilisent Playwright avec Chromium et Firefox. CHROME_BIN permet d’indiquer un exécutable Chromium local.
+Depuis la racine du dépôt avec Python 3.9 ou ultérieur. Les trois scripts de test utilisent Playwright avec Chromium et Firefox. CHROME_BIN permet d’indiquer un exécutable Chromium local.
 
 ```sh
 python adaptations/c2/evo-007/lot2/construire.py sortie-locale
-python adaptations/c2/evo-007/lot2/test.py sortie-locale/EVO-007-Local-RC1.html
-python adaptations/c2/evo-007/lot2/liaison.py sortie-locale/EVO-007-Local-RC1.html
+python adaptations/c2/evo-007/lot2/correctifs.py sortie-locale/EVO-007-Local-RC1.1.html
+python adaptations/c2/evo-007/lot2/test.py sortie-locale/EVO-007-Local-RC1.1.html
+python adaptations/c2/evo-007/lot2/liaison.py sortie-locale/EVO-007-Local-RC1.1.html
 ```
 
 Le répertoire de sortie doit être neuf. Le fichier assembly-identity-admin-ui-v1.js produit est destiné à une future adaptation autorisée. Le générateur ne remplace aucun fichier de référence.
 
 | Essai à 1366 × 768 hors ligne | Chromium | Firefox |
 | --- | --- | --- |
+| Correctifs C1 à C3 en clair et sombre | Réussi | Réussi |
 | Console locale en clair | Réussi | Réussi |
 | Console locale en sombre | Réussi | Réussi |
 | Création AD, ajout local et reprise sur HTML livré en sombre | Réussi | Réussi |

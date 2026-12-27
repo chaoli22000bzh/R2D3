@@ -42,7 +42,10 @@ function start(previous){
   }
  }
  trace=traces.createPedagogicalTrace({scope:{studentId:'test',tpId:'LOCAL',copyId:'recette',generation:1},scenario:{scenarioId:'CyberNet',scenarioVersion:'1'},clock:()=>new Date().toISOString(),readR2:()=>({identity:core.exportState()}),getContext:()=>({actorId:'test',provenance:'student'}),getRevision:revision,saved:previous?.trace});
- admin=view.mountAssemblyIdentityAdmin({root:get('app'),assembly,assetId,session,commandId:()=>'local-'+(trace.exportState().entries.length+1)});
+ admin=view.mountAssemblyIdentityAdmin({root:get('app'),assembly,assetId,session,
+  // Référence explicite propre au jeu CyberNet épinglé par le constructeur.
+  protectedLocalObjects:[{machineId:'asset-files',type:'account',id:'account-5'}],
+  commandId:()=>'local-'+(trace.exportState().entries.length+1)});
  snapshot();get('app').firstChild.shadowRoot.getElementById('launchLocal')?.click();
 }
 const theme=dark=>document.documentElement.dataset.ctpTheme=dark?'dark':'pure';

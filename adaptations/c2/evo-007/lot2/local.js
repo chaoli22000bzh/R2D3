@@ -8,7 +8,7 @@ export function mountAssemblyIdentityAdmin(options){
  const detach=mountLocal(holder.attachShadow({mode:'open'}),options);
  return {destroy(){detach();previous.destroy()}};
 }
-function mountLocal(ui,{root,assembly,session,commandId,assetId}){
+function mountLocal(ui,{root,assembly,session,commandId,assetId,protectedLocalObjects=[]}){
  const document=root.ownerDocument;
  ui.innerHTML=`<style>*{box-sizing:border-box}#local{color-scheme:light;--paper:white;--ui:#f1f1f1;--line:#c7c7c7;--ink:#151515;--btn:#e6e6e6;--edge:#979797;--hover:#e6f4ff;--sel:#cde8ff;--focus:#0078d7;--sub:#415873;margin:0;height:100dvh;background:#cedae4;color:var(--ink);font:14px "Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;user-select:none}
 #local.dark{color-scheme:dark;--paper:#202224;--ui:#292b2e;--line:#505458;--ink:#f3f4f6;--btn:#393d41;--edge:#858990;--hover:#29465b;--sel:#165379;--focus:#62bcff;--sub:#bfd9ef;background:#101b25}
@@ -97,6 +97,10 @@ const items=type=>q(type+'.list')?.items||[]
 const origin=id=>object(id)?.local?'local':'domain'
 const dialogs=()=>[...frame.querySelectorAll('dialog[open]')]
 
+// Références fournies par le scénario, sans déduction par nom ou par rôle.
+function protectedRef(type,id){
+ return protectedLocalObjects.some(ref=>ref.machineId===assetId&&ref.type===type&&ref.id===id)
+}
 // Projection de la cible. Aucune écriture dans les objets renvoyés par le moteur.
 function read(){
  const host=assembly.query({type:'asset.list'}).assets.find(x=>x.id===assetId)
@@ -112,12 +116,12 @@ function read(){
   for(const a of accounts){
    const local=a.kind==='local'&&a.ownerId===assetId
    if(!local&&!(realm&&a.kind==='domain'&&a.ownerId===realm.id))continue
-   list.push([a.id,{kind:'user',local,realm:local?pc:ad,name:a.login,full:a.displayName,enabled:a.enabled,locked:a.locked,revision:a.credentialRevision}])
+   list.push([a.id,{kind:'user',local,protectedObject:local&&protectedRef('account',a.id),realm:local?pc:ad,name:a.login,full:a.displayName,enabled:a.enabled,locked:a.locked,revision:a.credentialRevision}])
   }
   for(const g of items('group')){
    const local=g.kind==='machine-local'&&g.ownerId===assetId
    if(!local&&!(realm&&g.ownerId===realm.id&&['domain-global','domain-local'].includes(g.kind)))continue
-   list.push([g.id,{kind:local?'group':g.kind==='domain-global'?'domainGroup':'domainLocal',local,realm:local?pc:ad,name:g.name}])
+   list.push([g.id,{protectedObject:local&&protectedRef('group',g.id),kind:local?'group':g.kind==='domain-global'?'domainGroup':'domainLocal',local,realm:local?pc:ad,name:g.name}])
    if(local)links.push([g.id,(q('group.members',{groupId:g.id})?.members||[]).map(m=>m.memberId)])
   }
  }
@@ -149,27 +153,54 @@ function allowed(group,id,current=[]){
  return object(group)?.kind==='group'&&!!x&&!current.includes(id)&&group!==id&&
   (x.local?x.kind==='user':online&&['user','domainGroup','domainLocal'].includes(x.kind))
 }
+function invalidate(applied){
+ for(const d of dialogs().reverse())d.close()
+ if(blockedReason){saved.clear();memberChoice.clear()}
+ render()
+ $('msg').textContent=(blockedReason?blockedReason+' ':'')+'Modification concurrente détectée. '+
+  (applied?'La commande a été appliquée. ':'')+'Les changements provisoires ont été abandonnés. Vérifiez la cible.'
+ return {success:false,code:'revision_conflict'}
+}
 function send(type,params){
+ const target=params.accountId??params.groupId??params.principalId
+ if(object(target)?.protectedObject)return {success:false,code:'protected_object'}
  if(disposed||!frame.open||blockedReason||JSON.stringify(read())!==signature){
   refresh();return {success:false,code:'revision_conflict'}
  }
+ // Les notifications synchrones sont différées pendant dispatch. Relire avant
+ // d’autoriser le geste suivant, même si la commande vient de réussir.
+ const expectedRevision=assembly.getSnapshot().revision
+ const groupId=params.groupId
+ const expectedMembers=groupId?new Set(edges.get(groupId)||[]):null
  busy=true
+ let result
  try{
-  const result=assembly.dispatch({commandVersion:1,id:commandId(),type:'identity.command',targetId:'identity',
-   expectedRevision:assembly.getSnapshot().revision,params:{request:{type,actorSessionId:session.id,params}}})
-  return result.status==='applied'?result.result:{success:false,code:result.code}
- }finally{
-  busy=false
-  if(!disposed){
-   adopt(read())
-   if(blockedReason){
-    for(const d of dialogs().reverse())d.close()
-    saved.clear();memberChoice.clear();render()
-   }
-  }
+  result=assembly.dispatch({commandVersion:1,id:commandId(),type:'identity.command',targetId:'identity',
+   expectedRevision,params:{request:{type,actorSessionId:session.id,params}}})
+ }finally{busy=false}
+ if(disposed)return {success:false,code:'session_closed'}
+ const applied=result.status==='applied'&&result.result?.success===true
+ const next=read(),rev=assembly.getSnapshot().revision
+ const conflict=result.code==='revision_conflict'||result.result?.code==='revision_conflict'||
+  rev!==expectedRevision+(applied?1:0)||(!applied&&JSON.stringify(next)!==signature)
+ adopt(next)
+ let mismatch=false
+ if(expectedMembers&&type!=='group.delete'){
+  if(applied&&type==='group.addMember')expectedMembers.add(params.memberId)
+  if(applied&&type==='group.removeMember')expectedMembers.delete(params.memberId)
+  const actual=edges.get(groupId)
+  mismatch=!actual||actual.length!==expectedMembers.size||actual.some(x=>!expectedMembers.has(x))
  }
+ if(conflict||mismatch)return invalidate(applied)
+ if(blockedReason){
+  for(const d of dialogs().reverse())d.close()
+  saved.clear();memberChoice.clear();render()
+ }
+ return result.status==='applied'?result.result:{success:false,code:result.code}
 }
-function explain(code){
+function explain(code,type){
+ if(code==='membership_scope_invalid'&&type==='group.removeMember')
+  return 'Retrait refusé. Pour retirer ce groupe du domaine, le simulateur exige que cet ordinateur soit membre du domaine.'
  const errors={
   account_referenced:'Retirez les références avant de supprimer ce compte. Vérifiez ses sessions, appartenances, droits, partages, lecteurs et rôles.',
   group_referenced:'Retirez les références avant de supprimer ce groupe. Vérifiez ses membres, droits, partages, lecteurs et rôles.',
@@ -238,7 +269,7 @@ function popup(a,k){
  const m=$('menu'),r=a.getBoundingClientRect?.(),id=saved.get(category),n=category==='users'?'Nouvel utilisateur…':'Nouveau groupe…'
  const opts={file:[['Fermer',()=>frame.close()]],action:[[n,create],['Propriétés',id?()=>openProps(id):null],['Supprimer',id&&!object(id)?.protectedObject?()=>deleteObject(id):null],['Actualiser',refresh]],view:[['Actualiser',refresh]],folder:[[n,create],['Actualiser',refresh]],object:[['Propriétés',id?()=>openProps(id):null],['Supprimer',id&&!object(id)?.protectedObject?()=>deleteObject(id):null]]}[k]
  if(blockedReason&&k!=='file'&&k!=='view')return
- if((k==='action'||k==='object')&&id)for(const [text,op] of [['Accorder le rôle administrateur local','grant'],['Retirer le rôle administrateur local','revoke']])opts.push([text,()=>roleChange(id,text,op)])
+ if((k==='action'||k==='object')&&id&&!object(id)?.protectedObject)for(const [text,op] of [['Accorder le rôle administrateur local','grant'],['Retirer le rôle administrateur local','revoke']])opts.push([text,()=>roleChange(id,text,op)])
  m.replaceChildren()
  for(let [label,fn] of opts){let b=document.createElement('button');b.textContent=label;b.disabled=!fn;b.onclick=()=>{m.hidden=true;fn()};m.append(b)}
  m.hidden=false;m.style.left=Math.min(r?r.left:a.clientX,innerWidth-m.offsetWidth)+'px';m.style.top=Math.min(r?r.bottom:a.clientY,innerHeight-m.offsetHeight)+'px';m.querySelector(':enabled')?.focus()
@@ -276,9 +307,11 @@ function picker(group,getCurrent,onPick){
 }
 function openProps(id){
  const o=object(id);if(!o||!o.local)return
- const d=win('Propriétés de '+name(id)),isGroup=o.kind==='group',locked=false
+ const d=win('Propriétés de '+name(id)),isGroup=o.kind==='group',locked=!!o.protectedObject
  const tabs=isGroup?['Général']:['Général','Membre de']
  let draftName=o.name,draftFull=o.full,enabled=o.enabled,blocked=o.locked,reset=false,memberDraft=isGroup?[...(edges.get(id)||[])]:[...edges.keys()].filter(g=>edges.get(g).includes(id)),dirty=false,t=0
+ // Une absence dans la liste affichée ne vaut jamais confirmation de retrait.
+ const confirmedRemovals=new Set()
  const key='members:'+id
  function updateTitle(){d.querySelector('.title').firstChild.textContent='Propriétés de '+name(id);d.setAttribute('aria-label','Propriétés de '+name(id))}
  function warn(text){d.querySelector('[data-alert]').textContent=text}
@@ -305,13 +338,14 @@ function openProps(id){
    const ids=memberDraft.filter(x=>object(x))
    p.insertAdjacentHTML('beforeend','<label class="field">'+(isGroup?'Membres':'Membre de')+'</label><div class="box"><table><thead><tr><th>Nom</th><th>Type</th></tr></thead><tbody>'+ids.map(x=>'<tr data-row><td>'+iconFor(x)+esc(qualified(x))+'</td><td>'+kindLabel(x)+'</td></tr>').join('')+'</tbody></table></div>'+(isGroup?'<div class="actionbar"><button data-add>Ajouter…</button><button data-remove>Supprimer</button></div>':'')+'<div class="selection note" role="status"></div>')
    if(isGroup){
-    const add=d.querySelector('[data-add]');add.disabled=locked;add.onclick=()=>picker(id,()=>memberDraft,x=>{memberDraft.push(x);dirty=true;memberChoice.set(key,x);paint();d.querySelector('.box .sel')?.focus()})
-    d.querySelector('[data-remove]').onclick=()=>{const x=memberChoice.get(key);if(!memberDraft.includes(x)||!object(x))return refresh();const q=win('Retirer un membre');q.lastChild.innerHTML='<p>Retirer <b>'+esc(qualified(x))+'</b> du groupe <b>'+esc(qualified(id))+'</b> ?</p><p>Le compte ou le groupe restera disponible.</p>';let b=actions(q,()=>{if(!object(id)||!object(x)||!memberDraft.includes(x))return q.recheck();memberDraft=memberDraft.filter(y=>y!==x);dirty=true;memberChoice.delete(key);q.close();paint();d.querySelector('.box').focus()});q.recheck=()=>{b[0].disabled=!object(x)||!object(id)||!memberDraft.includes(x)};q.showModal();b[1].focus()}
+    const add=d.querySelector('[data-add]');add.disabled=locked;add.onclick=()=>picker(id,()=>memberDraft,x=>{confirmedRemovals.delete(x);memberDraft.push(x);dirty=true;memberChoice.set(key,x);paint();d.querySelector('.box .sel')?.focus()})
+    d.querySelector('[data-remove]').onclick=()=>{const x=memberChoice.get(key);if(!memberDraft.includes(x)||!object(x))return refresh();const q=win('Retirer un membre');q.lastChild.innerHTML='<p>Retirer <b>'+esc(qualified(x))+'</b> du groupe <b>'+esc(qualified(id))+'</b> ?</p><p>Le compte ou le groupe restera disponible.</p>';let b=actions(q,()=>{if(!object(id)||!object(x)||!memberDraft.includes(x))return q.recheck();if(baseline.includes(x))confirmedRemovals.add(x);memberDraft=memberDraft.filter(y=>y!==x);dirty=true;memberChoice.delete(key);q.close();paint();d.querySelector('.box').focus()});q.recheck=()=>{b[0].disabled=!object(x)||!object(id)||!memberDraft.includes(x)};q.showModal();b[1].focus()}
    }
    bindList(d.querySelector('.box'),ids,()=>memberChoice.get(key),choose,x=>{if(object(x)?.local)details(x)})
    choose(memberChoice.get(key))
   }
-  if(!isGroup&&t===1)p.insertAdjacentHTML('beforeend','<p class="small">Pour modifier une appartenance, ouvrez le groupe local concerné.</p>')
+  if(locked)p.insertAdjacentHTML('beforeend','<p class="small">Objet protégé du scénario. Consultation uniquement.</p>')
+  else if(!isGroup&&t===1)p.insertAdjacentHTML('beforeend','<p class="small">Pour modifier une appartenance, ouvrez le groupe local concerné.</p>')
   const b=actions(d,()=>{if(commit())d.close()},commit)
   b[2].disabled=!dirty||locked
   function changed(){dirty=true;b[2].disabled=false;warn('')}
@@ -319,7 +353,7 @@ function openProps(id){
   for(let bt of d.querySelectorAll('[data-tab]'))bt.onclick=()=>{t=Number(bt.dataset.tab);paint();d.querySelector('.current').focus()}
   // Calculer le reliquat depuis la dernière projection confirmée, jamais depuis les clics.
   function commit(){
-   if(!dirty)return true
+   if(locked||!dirty)return true
    const current=object(id),err=invalid(draftName,o.kind,id)
    if(!current||err){warn(err||'Cible indisponible.');return false}
    const ops=[]
@@ -327,7 +361,10 @@ function openProps(id){
     const members=edges.get(id)
     if(current.name!==draftName)ops.push(['group.rename',{groupId:id,name:draftName}])
     const membership=(action,x)=>ops.push(['group.'+action,{groupId:id,memberId:x,memberType:object(x)?.kind==='user'?'account':'group'}])
-    for(const x of members)if(!memberDraft.includes(x))membership('removeMember',x)
+    if(members.length!==baseline.length||baseline.some(x=>!members.includes(x))){
+     invalidate(false);return false
+    }
+    for(const x of confirmedRemovals)if(baseline.includes(x)&&!memberDraft.includes(x))membership('removeMember',x)
     for(const x of memberDraft)if(!members.includes(x)){
      if(!allowed(id,x,members)){warn('Membre indisponible. Vérifiez la sélection.');return false}
      membership('addMember',x)
@@ -345,13 +382,17 @@ function openProps(id){
     if(!d.open||disposed)return false
     if(!result.success){
      updateTitle();render();paint()
-     warn((applied?applied+' modification(s) déjà appliquée(s). ':'')+explain(result.code))
+     warn((applied?applied+' modification(s) déjà appliquée(s). ':'')+explain(result.code,type))
      return false
     }
     if(type==='account.resetCredential')reset=false
-    if(isGroup)baseline=[...edges.get(id)]
+    if(isGroup){
+     baseline=[...edges.get(id)]
+     if(type==='group.removeMember')confirmedRemovals.delete(params.memberId)
+    }
     applied++
    }
+   if(isGroup){memberDraft=[...baseline];confirmedRemovals.clear()}
    draftFull=object(id).full;original=memberChoice.get(key);dirty=false
    updateTitle();render('Modifications appliquées à '+qualified(id));paint()
    d.querySelector('.yes').focus();return true
@@ -379,7 +420,7 @@ function details(id){
  actions(d,()=>d.close());d.showModal()
 }
 function confirmLocal(id,verb,type,params){
- if(!object(id)?.local)return
+ if(!object(id)?.local||object(id).protectedObject)return
  const d=win(verb)
  d.lastChild.innerHTML='<p>'+esc(verb)+' · <b>'+esc(qualified(id))+'</b> ?</p><p>'+kindLabel(id)+'</p><div role="alert" class="note error"></div>'
  const buttons=actions(d,()=>{

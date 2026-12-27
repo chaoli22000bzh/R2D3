@@ -50,5 +50,5 @@ admin_query=assembly[assembly.index('    if(smb&&q.request?.type==="identity.adm
 ui=source('src/c2-modal-v1.js')+'\n'+source('src/asset-name-order.js')+'\n'+re.sub('^import .*$', '',candidate,flags=re.M)
 js='const engine='+inline(core,'createIdentityAccessEngine,restoreIdentityAccessEngine')+';\nconst traces='+inline(trace,'createPedagogicalTrace')+';\nconst view='+inline(ui,'mountAssemblyIdentityAdmin')+';\nconst scenario='+scenario+';\n'+read('recette.js').replace('/* ADMIN_QUERY */',admin_query)
 html=read('recette.html').replace('/* MODULES */',js.replace('</script','<\\/script'))
-(out/'EVO-007-Local-RC1.html').write_bytes(html.encode())
+(out/'EVO-007-Local-RC1.1.html').write_bytes(html.encode())
 print('Module candidat',sha256(candidate.encode()).hexdigest())
