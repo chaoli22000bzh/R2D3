@@ -1,6 +1,6 @@
 // Point d'entrée du bureau. Aucune copie persistante des contenus ou des autorisations.
 export function mountIdentityExplorer(options){
- const {root,assembly,assetId,session,commandId,initial}=options
+ const {root,assembly,assetId,session,commandId,initial,remote:distance=false}=options
  const document=root.ownerDocument
  const host=document.createElement('div')
  host.style.height='100%'
@@ -9,7 +9,7 @@ export function mountIdentityExplorer(options){
  ui.innerHTML=`<style>/* THEME */</style><div id="ntfs" open>
  <main><div class="title" id="caption"></div>
  <nav><button id="back" title="Précédent">←</button><button id="next" title="Suivant">→</button><button id="up" title="Dossier parent">↑</button><div id="path"></div><button id="refresh" title="Actualiser (F5)">↻</button></nav>
- <div class="tools" id="tools"><button id="folder" class="primary">＋ Dossier</button><button id="file">＋ Fichier</button><button id="open">Ouvrir</button><button id="rename">Renommer</button><button id="delete">Supprimer</button><button id="props">Propriétés</button><button id="auth">Identité SMB…</button><button id="usb" class="push">USB…</button></div>
+ <div class="tools" id="tools"><button id="folder" class="primary">＋ Dossier</button><button id="file">＋ Fichier</button><button id="open">Ouvrir</button><button id="rename">Renommer</button><button id="delete">Supprimer</button><button id="props">Propriétés</button><button id="auth">Identité SMB…</button><button id="usb" class="push" aria-describedby="physical">USB…</button></div><div id="physical" hidden>En prise en main distante, le branchement et l’éjection des clés USB nécessitent une intervention sur place.</div>
  <div class="workspace"><aside id="tree"></aside><section><div id="where"></div><table><thead><tr><th>Nom</th><th>Type</th></tr></thead><tbody id="list"></tbody></table><div class="empty" id="empty"></div></section></div>
  <footer><span id="count"></span><span id="msg" role="status"></span></footer></main></div>`
  /* OUTILS */
@@ -140,7 +140,8 @@ export function mountIdentityExplorer(options){
   $('up').disabled=!access.parent;$('back').disabled=!state||!pos;$('next').disabled=!state||pos===history.length-1
   $('folder').disabled=!access.write||access.flat===true;$('file').disabled=!access.write||access.root===true
   $('auth').disabled=!access.authenticate
-  $('usb').disabled=!state||!state.spaces.some(s=>s.type==='usb')
+  $('physical').hidden=!distance
+  $('usb').disabled=distance||!state||!state.spaces.some(s=>s.type==='usb')
   rows.sort((a,b)=>Number(!!b.dir)-Number(!!a.dir)||a.name.localeCompare(b.name,'fr',{numeric:true}))
   list.replaceChildren()
   for(const x of rows){
@@ -277,6 +278,7 @@ export function mountIdentityExplorer(options){
   user.onchange=()=>{code.disabled=!user.value;code.value=''};user.onchange();d.show(user)
  }
  function usb(){
+  if(distance||!state)return
   const free=[...'DEFGHIJKLMNOPQRSTUVWXYZ'].find(l=>!state.readers.some(x=>x.letter===l+':'))
   const conflict=!free||state.drives.some(x=>mappedLetter(x)===free+':')
   const d=dialog('Périphériques USB','Brancher',fail=>{
@@ -288,9 +290,16 @@ export function mountIdentityExplorer(options){
    send('storage.usb.mount',{spaceId:s.id,portId:port.value},fail)
   })
   const key=d.field('Clé USB','select'),port=d.field('Port USB','select'),notice=text('p','')
-  for(const s of state.spaces.filter(x=>x.type==='usb'))key.add(new Option(s.name+(s.mount?' · '+machine(s.mount.assetId):''),s.id))
+  const keys=state.spaces.filter(x=>x.type==='usb')
+  const mounted=keys.filter(x=>x.mount?.assetId===assetId)
+  const preferred=mounted.find(x=>loc.kind==='volume'&&loc.volume===x.id)
+    ||mounted[0]||keys.find(x=>x.reserve&&!x.mount)||keys.find(x=>!x.mount)||keys[0]
+  for(const s of keys){
+   const suffix=s.mount?' · '+machine(s.mount.assetId)+' ('+s.mount.letter+')':s.reserve?' · Clé vierge disponible':''
+   key.add(new Option(s.name+suffix,s.id))
+  }
+  key.value=preferred.id
   for(const p of state.ports)port.add(new Option(p.name||p.id,p.id))
-  if(loc.kind==='volume'&&by(state.spaces,loc.volume)?.type==='usb')key.value=loc.volume
   d.fields.append(notice)
   key.onchange=()=>{
    const m=by(state.spaces,key.value)?.mount,other=m&&m.assetId!==assetId

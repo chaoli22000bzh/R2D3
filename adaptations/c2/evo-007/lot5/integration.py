@@ -17,6 +17,10 @@ const desk=mountAssemblyDesktop({root:surface,assembly,assetId:client,identityEn
 const normal=assembly.query
 let collision=false
 window.lab={
+ remote(){
+  desk.destroy()
+  mountAssemblyDesktop({root:surface,assembly,assetId:client,identityEnabled:true,remote:true,fixedSessionId:acteur().id,commandId})
+ },
  journal:()=>trace.exportState().entries.length,
  collide(){collision=true;assembly.query=q=>{
   const r=normal(q)
@@ -40,7 +44,7 @@ window.lab={
  files:()=>core.exportState().files
 }
 """
-html=read(out/'EVO-007-Explorateur-RC1.html').replace('start();\n</script>','start();\n'+read(src/'windows-c2.js')+'\n'+explorer+'\n'+desktop+'\n'+hook+'\n</script>')
+html=read(out/'EVO-007-Explorateur-RC1.1.html').replace('start();\n</script>','start();\n'+read(src/'windows-c2.js')+'\n'+explorer+'\n'+desktop+'\n'+hook+'\n</script>')
 with sync_playwright() as w:
  for browser in ['chromium','firefox']:
   opts={'executable_path':os.environ['CHROME_BIN'],'args':['--no-sandbox','--disable-gpu']} if browser=='chromium' and 'CHROME_BIN' in os.environ else {}
@@ -74,6 +78,10 @@ with sync_playwright() as w:
   row.dblclick();assert not app.locator('textarea').is_editable();K('Escape')
   p.evaluate("""lab.inject('share.removePermission',{shareId:'share-1',principalId:'group-2'})""")
   assert not app.locator('#list tr').count() and 'refusé' in app.locator('#where').inner_text()
+  p.evaluate('lab.remote()')
+  root.locator('[data-c2=explorer]').first.click()
+  assert app.locator('#usb').is_disabled() and app.locator('#physical').is_visible()
+  assert 'sur place' in app.locator('#physical').inner_text()
   p.evaluate('lab.close()')
   assert not app.count() and 'indisponible' in root.inner_text().lower()
   assert not errors,errors

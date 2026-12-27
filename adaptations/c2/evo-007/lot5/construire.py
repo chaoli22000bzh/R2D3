@@ -35,8 +35,15 @@ helpers=part(nt,'const folder=', 'function win(')
 common=own('explorateur.js').replace('/* OUTILS */',helpers).replace('/* THEME */',css+own('explorateur.css'))+'\n'+nt
 desk='assembly-desktop-ui-v1.js'
 desktop=source(desk).replace('if(id==="explorer"){','''if(id==="explorer"&&identityEnabled)
-   return mountIdentityExplorer({root:host,assembly,assetId,session,commandId});
+   return mountIdentityExplorer({root:host,assembly,assetId,session,commandId,remote});
   if(id==="explorer"){''')
+# Le chemin historique sans Identity Access conserve aussi la consultation à distance.
+desktop=desktop.replace('if(hasUsb&&(!identityEnabled||session)){','''if(hasUsb&&remote){
+    const reason=doc.createElement("p");
+    reason.textContent="En prise en main distante, le branchement et l’éjection des clés USB nécessitent une intervention sur place.";
+    host.insertBefore(reason,explorerRoot);
+   }
+   if(hasUsb&&!remote&&(!identityEnabled||session)){''')
 out=Path(sys.argv[1]);out.mkdir(exist_ok=False,parents=True)
 def write(n,s):
     (out/n).write_bytes(s.encode());print(n,sha256(s.encode()).hexdigest())
@@ -49,5 +56,6 @@ modules+='const makeStorage='+wrap(source('storage-core-v1.js')+'\nreturn create
 modules+='const adapt='+wrap(source('storage-explorer-adapter-v2.js')+'\nreturn createVolumeExplorerStorage')
 assembly=source('assembly-v1.js')
 query=part(assembly,'    if(smb&&q.request?.type==="identity.administration")','    if(!smb||!obj(q.request)')
+modules+='const reserve='+wrap(source('storage-usb-reserve-v29.js')+'\nreturn {ensureUsbReserve,renewUsbReserveAfterMount}')
 modules+=own('recette.js').replace('/* ADMIN_QUERY */',query)
-write('EVO-007-Explorateur-RC1.html',own('recette.html').replace('/* MODULES */',modules.replace('</script','<\\/script')))
+write('EVO-007-Explorateur-RC1.1.html',own('recette.html').replace('/* MODULES */',modules.replace('</script','<\\/script')))

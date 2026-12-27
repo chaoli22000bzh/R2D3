@@ -20,14 +20,18 @@ function initStorage(previous){
    if(files.some(x=>x.toLowerCase()===file.toLowerCase()))return {success:false,code:'file_exists'}
    files.push(file);return {success:true,code:'written'}
   }}
- const usbStorage=makeStorage({saved:previous?.usb,spaces:[{id:'key1',type:'usb',name:'Clé CyberNet',files:['Consignes.txt']}],
+ const savedUsb=reserve.ensureUsbReserve(previous?.usb||{version:1,mounts:[],spaces:[{id:'key1',type:'usb',name:'Clé CyberNet',files:['Consignes.txt']}]})
+ const usbStorage=makeStorage({saved:savedUsb,
   checkPort:(a,p)=>registry.getAsset(a)?.ports.some(x=>x.id===p)})
  storage=adapt({registry,usbStorage})
 }
 function storeCommand(c){
  const args={assetId:c.targetId,...c.params}
  const r=c.type==='storage.usb.mount'?storage.mountFirstAvailableUsb(args):c.type==='storage.usb.remove'?storage.removeUsb(args):storage.writeFile(args)
- if(r.success)storageRev++
+ if(r.success){
+  storageRev++
+  if(c.type==='storage.usb.mount')initStorage({volumes,storageRev,usb:reserve.renewUsbReserveAfterMount(storage.exportState(),args.spaceId)})
+ }
  return r
 }
 let core,trace,admin,session,saved;
@@ -37,8 +41,8 @@ function query(q){
  if(q.type==='storage.readers')return {readers:storage.listReaders(q.targetId)}
  if(q.type==='storage.files')return storage.listFiles({assetId:q.targetId,letter:q.letter})
  if(q.type==='storage.usb.list'){
-  const {spaces,mounts}=storage.exportState()
-  return {spaces:spaces.map(({id,name,type})=>({id,name,type,mount:mounts.find(m=>m.spaceId===id)}))}
+  const {spaces,mounts,usbReserveId}=storage.exportState()
+  return {spaces:spaces.map(({id,name,type})=>({id,name,type,reserve:id===usbReserveId,mount:mounts.find(m=>m.spaceId===id)}))}
  }
  if(q.type==='identity.query'&&q.request.type==='file.list'){
   const r=core.query(q.request)
@@ -102,7 +106,7 @@ function mountAdmin(){
 }
 function addPane(id){
  const article=document.createElement('article')
- article.innerHTML='<div class="bar"><select aria-label="Machine"></select><button class="logout"></button><button class="max">Agrandir</button><button class="close" aria-label="Fermer">×</button></div><div class="pane"></div>'
+ article.innerHTML='<div class="bar"><select aria-label="Machine"></select><label><input type="checkbox" class="remote"> À distance</label><button class="logout"></button><button class="max">Agrandir</button><button class="close" aria-label="Fermer">×</button></div><div class="pane"></div>'
  get('grid').append(article)
  const select=article.querySelector('select'),root=article.lastChild,logout=article.querySelector('.logout')
  select.add(new Option('SRV-FICHIERS · admin',assetId));select.add(new Option('PC01 · julie',client));select.value=id
@@ -113,10 +117,10 @@ function addPane(id){
   current=core.exportState().sessions.find(x=>x.active&&x.machineId===machine&&x.accountId===accountId)
   logout.textContent=current?'Déconnexion':'Connexion';
   const initial=server?{kind:'local',folder:'folder-1'}:{kind:'mapped',letter:'S:',share:'share-1',folder:'folder-2'}
-  instance=mountCommon({root,assembly,assetId:machine,session:current,commandId,initial})
+  instance=mountCommon({root,assembly,assetId:machine,session:current,commandId,initial,remote:article.querySelector(".remote").checked})
  }
  const pane={mount,select,close(){instance.destroy();article.remove();panes.delete(pane);controls()}}
- panes.add(pane);select.onchange=mount
+ panes.add(pane);select.onchange=mount;article.querySelector(".remote").onchange=mount
  article.querySelector('.close').onclick=pane.close
  article.querySelector('.max').onclick=e=>{e.target.textContent=article.classList.toggle('full')?'Restaurer':'Agrandir'}
  logout.onclick=()=>{
