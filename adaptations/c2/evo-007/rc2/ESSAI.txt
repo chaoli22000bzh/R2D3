@@ -1,0 +1,24 @@
+EVO-007 | R2.6.7 RC2 allégée | Préversion autonome locale
+Extraire toute l’archive dans un dossier vide. Python 3.10+ requis.
+Sous Windows, ouvrir un terminal dans ce dossier puis exécuter
+
+py -3 demarrer.py
+
+Le navigateur s’ouvre sur 127.0.0.1. Si nécessaire, copier l’adresse
+affichée dans Firefox ou Edge. Garder le terminal ouvert.
+
+1. Administration > Sauvegardes > Restaurer un JSON.
+2. Choisir Parc-CyberNet-RC2.json fourni à côté de demarrer.py.
+3. Confirmer Restaurer. Double-cliquer sur SRV-FICHIERS.
+4. Administration > Rôles du serveur > Administrer Identity Access.
+   Ouvrir Gestion de l’ordinateur ou la console Active Directory.
+5. Pour NTFS et SMB, ouvrir Administrer Service de fichiers SMB.
+6. Bureau Windows > Documents ouvre l’Explorateur. Remonter dans
+   le panneau pour retrouver les commandes de session. Sur PC01,
+   comparer les deux comptes julie et reprendre une session.
+
+Le parc fourni est un exemple fictif avec des sessions préparées.
+Ne saisir aucun vrai mot de passe. La connexion simulée utilise le
+code initial 0 sur les comptes de cet exemple.
+Exporter le parc avant de fermer si nécessaire. Ctrl+C arrête le serveur.
+Le port local change à chaque démarrage. Aucun accès au NAS ou à C².

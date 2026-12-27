@@ -1,3 +1,4 @@
+import {resetWindowContext} from "./assembly-identity-session-ui-v1.js";
 import {floatingView} from "./detachable-v29.js";
 import {createAgdlpSessions} from "./agdlp-session-v28.js?v=28.2";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
@@ -33,7 +34,7 @@ import {mountDiagnosticWorkspace} from "./diagnostic-ui-v29.js";
 import {mountDiagnosticTechnical} from "./diagnostic-technical-v29.js";
 import {diagnosticAssembly} from "./diagnostic-adapter-v29.js";
 import {mountAssemblyOutlook} from "./assembly-outlook-ui-v1.js";
-import {mountAssemblyIdentityAdmin} from "./assembly-identity-admin-ui-v1.js";
+import {mountAssemblyIdentityAdmin,protectedFor} from "./assembly-identity-admin-ui-v1.js";
 import {mountIdentityLogin} from "../vendor/identity-access-v1/identity-login-ui-v1.js";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
 import {acceptPedagogicalLaunch} from "./pedagogical-bridge-v30-1.js";
@@ -193,7 +194,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
  const options=root=>({root,assembly,commandId});
  const canLibrary=()=>permits("asset.library.create","registry");
  const applicationsFor=id=>{const definitions=bank.serviceDefinitions(),identity=definitions.identity?.machines.some(m=>m.assetId===id&&["computer","server"].includes(m.kind));return [
-  ...(identity?[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:mountAssemblyIdentityAdmin}]:[]),
+  ...(identity?[{id:"identity-admin",label:"Administration des identités",icon:"settings",mount:args=>mountAssemblyIdentityAdmin({...args,protectedLocalObjects:protectedFor(definitions.identity)})}]:[]),
   ...(identity&&definitions.mail?.outlook&&[...(definitions.mail.receivers??[]),...(definitions.mail.outlookClients??[])].some(m=>m.assetId===id)?[{id:"outlook",label:"Outlook",icon:"outlook",mount:mountAssemblyOutlook}]:[]),
   ...(definitions.cloud?.sources.some(m=>m.assetId===id)?[{id:"cloud",label:"Cloud",icon:"network",mount:args=>mountAssemblyCloudView({...args,mountIdentityLogin,fixedAssetId:id})}]:[])
  ];};
@@ -425,7 +426,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
       const valid=()=>windows.valid(reference,session.id);
       const guarded={...assembly,dispatch:command=>valid()?assembly.dispatch(command):
        {status:"rejected",code:"forbidden",message:"Session Windows non autorisée."}};
-      identityView=mountAssemblyIdentityAdmin({...options(content),assembly:guarded,session,assetId:session.machineId,accountId:reference.id});
+      identityView=mountAssemblyIdentityAdmin({...options(content),assembly:guarded,session,assetId:session.machineId,accountId:reference.id,protectedLocalObjects:protectedFor(bank.serviceDefinitions().identity)});
       unwatch=assembly.subscribe(()=>{
        if(valid())return;
        unwatch();
@@ -495,7 +496,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   refreshDiagnosticContext();refreshActor();
  });
  const unsubscribeDiagnosticRestore=assembly.subscribe(e=>{
-  if(e.type==="convergence.restore"){floating?.destroy();disposeDiagnosticAccess();}
+  if(e.type==="convergence.restore"){resetWindowContext(assembly);floating?.destroy();disposeDiagnosticAccess();}
   if(e.type==="asset.remove"&&floating)floating.destroy();
   if(["asset.create","asset.library.create","asset.remove"].includes(e.type))refreshActor();
  });
@@ -554,11 +555,11 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   });
  }
  // Construire la première vue avant de retirer le parc courant.
- if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();bank.destroy();return;}
- try{mount();}catch(error){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();bank.destroy();active?.refreshActor();throw error;}
+ if(previousRoot!==get("parc")||!stillAllowed()){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();resetWindowContext(assembly);bank.destroy();return;}
+ try{mount();}catch(error){windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();disposeDiagnosticAccess();resetWindowContext(assembly);bank.destroy();active?.refreshActor();throw error;}
  active?.destroy();
  previousRoot.replaceWith(root);
- active={refreshActor,...(pedagogical?{submit:()=>bank.submitPedagogicalWork()}:{}),destroy(){floating?.destroy();windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();view?.destroy();disposeDiagnosticAccess();bank.destroy();}};
+ active={refreshActor,...(pedagogical?{submit:()=>bank.submitPedagogicalWork()}:{}),destroy(){floating?.destroy();windows.destroy();unsubscribeActor();unsubscribeDiagnosticRestore();view?.destroy();disposeDiagnosticAccess();resetWindowContext(assembly);bank.destroy();}};
  get("parc-home").onclick=event=>{event.preventDefault();view.select("Parc");};
  role.onchange=async()=>{
   if(pedagogical){role.value=actorId;return;}
