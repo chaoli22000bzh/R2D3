@@ -1,0 +1,17 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>R2D3 · Lecteurs réseau</title>
+<style>
+body{margin:0;background:#e6edf4;color:#172e42;font:14px "Segoe UI",Arial,sans-serif}
+html[data-ctp-theme=dark] body{color-scheme:dark;background:#101b25;color:#eff7ff}
+#tools6{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 16px;background:#102e47;color:white}
+#tools6 b{font-size:18px} #tools6 small{margin-right:auto;font-size:14px}
+#tools6 :is(select,button),#pc button{border:1px solid #90abbe;background:Canvas;color:CanvasText;border-radius:4px;padding:6px 9px;font:inherit;cursor:pointer}
+#console6,#help6{max-width:950px;margin:12px auto;padding:0 12px}
+#console6>div{display:none}#console6 summary{cursor:pointer;padding:9px}
+#console6 details[open]>summary{display:none}
+#help6{line-height:1.55}#pc{width:min(810px,94vw);padding:15px;background:Canvas;color:CanvasText;border:1px solid #8195a6;border-radius:5px}
+#pc::backdrop{background:#07192f77}#pc button{margin-top:12px}
+</style>
+<div id="tools6"><b>R2D3</b><small>Étape 6 · Banc hors ligne</small><select id="mode" aria-label="Administration"><option value="domain">CYBERNET\admin</option><option value="local">SRV-FICHIERS\Administrateur</option><option value="remote">À distance · CYBERNET\admin</option></select><button id="client6">Sessions de PC01</button><button id="restore">Reprendre le banc</button><button id="theme"></button><button id="reset">Réinitialiser</button></div>
+<div id="console6"></div><div id="help6">Sur PC01, Julie a déjà une session ouverte. Modifiez la lettre de sa règle puis comparez ses lecteurs avant et après fermeture et nouvelle ouverture de session. Le code fictif initial est 0.<br>Le banc conserve les commandes en mémoire. « Reprendre le banc » restaure le dernier état enregistré dans cet onglet.</div>
+<dialog id="pc"><div id="login6"></div><form method="dialog"><button>Retour aux règles</button></form></dialog>
+<div hidden><span id="state"></span><pre></pre></div><script type="module">/* JS */</script></html>
