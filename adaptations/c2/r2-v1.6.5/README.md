@@ -1,6 +1,6 @@
 # R2.6.5 · AD DS, unités d’organisation et preuves NTFS
 
-Candidat local de l’adaptation C² sur la base de [R2.6.2](../r2-v1.6.2) utilisée dans R2.6.4. Le constructeur vérifie le SHA-256 du paquet parent. Trois scripts et le manifeste changent. Les 236 autres ressources sont identiques, y compris le moteur Identity Access. Les consoles EVO-007 restent séparées.
+Adaptation C² sur la base de [R2.6.2](../r2-v1.6.2) utilisée dans R2.6.4. Le constructeur vérifie le SHA-256 du paquet parent. Trois scripts et le manifeste changent. Les 236 autres ressources sont identiques, y compris le moteur Identity Access. Les consoles EVO-007 restent séparées.
 
 ## Correctifs
 
@@ -31,3 +31,7 @@ python "$D/hote.py" candidat65 /chemin/base.json /chemin/etats-neufs
 ```
 
 L’essai ouvre Services de domaine AD DS sur DC01, affecte Julie, contrôle les sélections et la disparition de cibles, puis exécute les commandes NTFS sur SRV-FICHIERS. Il détruit et recrée l’hôte fonctionnel, compare la chronologie et relit l’affectation du compte. Le dépôt est simulé en mémoire. Aucun accès au NAS.
+
+## Validation C² du 27 décembre 2026
+
+La [recette ciblée](https://github.com/chaoli22000bzh/C2/blob/main/docs/R2_6_5_RECETTE.md) sur le NAS de développement confirme l’ouverture d’AD DS, la conservation des sélections, l’affectation d’un compte et les preuves des droits directs pour les comptes locaux et du domaine. Les deux exports restituent les mêmes données de parc pour la copie testée. Les essais avancés d’héritage restent à confirmer sur NAS lors de l’intégration d’EVO-007.
