@@ -1,0 +1,152 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EVO-007 · V1.1 | Revue graphique</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px "Segoe UI",Arial,sans-serif;color:var(--ink);--ink:#172330;--soft:#43576b;--base:white;--bg:#f4f5f7;--line:#c8cfd5;--active:#dcefff;--accent:#0067b2;--btn:#fdfdfd;--warn:#923408;--wbg:#fff1df;--ok:#146438;--obg:#e9f6ec;background:#d6e3ec}body.dark{color-scheme:dark;--ink:#f2f4f6;--soft:#c1cedb;--base:#202326;--bg:#2b2e32;--line:#515860;--active:#164e78;--accent:#81caff;--btn:#363a3e;--warn:#ffcfa2;--wbg:#472d1e;--ok:#9eeaba;--obg:#153d2b;background:#102234}button,select,input{font:inherit;color:inherit;background:var(--btn);border:1px solid var(--line);padding:6px 13px;border-radius:3px;max-width:100%;min-height:31px}button{cursor:pointer}button:enabled:hover{background:var(--active);border-color:var(--accent);color:var(--ink)}button:active:enabled{transform:translateY(1px)}button:disabled{opacity:.52;cursor:default}button:focus-visible,select:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px}button.primary{border:1px solid var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.bar,.row,.foot,header,nav,.task,.cap,.banner{display:flex;align-items:center;gap:9px}.row,.foot{flex-wrap:wrap}.push{margin-left:auto}header{background:#102e48;color:white;padding:10px 18px;gap:15px;flex-wrap:wrap}header b{font-size:18px}header span{font-size:13px;color:#c8dfef}header button{background:#0768ae;border-color:#5094c8;color:white}nav{background:var(--base);border-bottom:1px solid var(--line);padding:0 12px;gap:3px;overflow:auto}nav button{white-space:nowrap;border:none;border-bottom:3px solid transparent;padding:12px 14px;background:none;border-radius:0}nav button.on{border-color:var(--accent);color:var(--accent);background:var(--active)}#stage{position:relative;min-height:330px;overflow:hidden;background:linear-gradient(125deg,#567e9d20,#5faedf28)}#win{position:absolute;background:var(--base);border:1px solid var(--line);box-shadow:0 12px 32px #071e3930;display:flex;flex-direction:column;border-radius:7px;overflow:hidden}.bar{height:40px;flex-shrink:0;padding-left:13px;gap:0;touch-action:none;user-select:none;cursor:move}.bar span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:1;margin:0 8px}.bar button{height:100%;width:46px;background:none;border:none;border-radius:0;font-size:17px}.bar button:last-child:hover{background:#bc3021;color:white}.handle{position:absolute;touch-action:none;z-index:5}.handle:hover{background:#2c94da42}#page{flex:1;overflow:auto;min-height:0;border-top:1px solid var(--line);background:var(--bg)}svg{width:20px;height:20px;vertical-align:middle;flex-shrink:0}.cap{background:#235984;color:white;padding:12px 18px;font-size:19px;font-weight:400}.cap small{color:#e1eff9;font-size:13px}.layout{display:grid;grid-template-columns:211px minmax(0,1fr);min-height:100%}.side{background:var(--bg);border-right:1px solid var(--line);padding:15px 7px}.side b{display:block;color:var(--soft);font-size:12px;padding:8px 11px}.side button{width:100%;background:none;border:0;text-align:left;padding:9px 10px;display:flex;gap:9px;align-items:center}.side .on,.selected{background:var(--active)!important}.side .on{box-shadow:inset 3px 0 var(--accent)}.pane{padding:21px 24px;background:var(--base);min-width:0}h1,h2,h3,p{margin:0 0 12px}h1{font-size:23px;font-weight:400}h2{font-size:17px;font-weight:500}h3{font-size:14px}p,small,.muted{line-height:1.5;color:var(--soft)}.line{border-top:1px solid var(--line);margin:18px 0}table{width:100%;border-collapse:collapse;text-align:left}th,td{font-weight:400;border-bottom:1px solid var(--line);padding:10px 12px;overflow-wrap:anywhere}th{font-size:13px;background:var(--bg);color:var(--soft);border-right:1px solid var(--line)}.grid{border:1px solid var(--line);margin:13px 0;overflow:auto}.grid td button{background:none;border:none;min-height:0;padding:0;text-align:left}.grid td svg{margin-right:8px}.grid tr:last-child td{border-bottom:0}.good{color:var(--ok);font-weight:500}.banner{align-items:flex-start;background:var(--active);border-left:3px solid var(--accent);padding:12px 14px;margin:14px 0;line-height:1.45;overflow-wrap:anywhere}.warn{color:var(--warn);background:var(--wbg);border-color:var(--warn)}.success{background:var(--obg);color:var(--ok);border-color:var(--ok)}.foot{padding:12px 19px;justify-content:flex-end;border-top:1px solid var(--line);background:var(--bg);margin-top:auto}.foot button{min-width:90px}label{display:block;margin:11px 0 5px}label input,label select{display:block;width:100%;margin-top:5px;padding:7px}fieldset{border:1px solid var(--line);padding:9px 16px 15px;margin:15px 0;min-width:0}legend{padding:0 5px}.form{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:14px}.sheet{min-height:100%;display:flex;flex-direction:column}.sheet>.pane{flex:1}.login,.desk{position:relative;background:radial-gradient(ellipse at 68% 120%,#1685c3,transparent 65%),linear-gradient(130deg,#081e39,#114778);min-height:100%;color:white}.login{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;padding:18px}.login h1{font-size:26px;margin:3px}.login small,.login p{color:#dcf2ff}.login select,.login input{width:100%;background:#fbfdff;color:#152e43}.login button{background:#0b3963;color:white;border:1px solid #8cc4ee}.login button:hover,.desk button:hover{color:white;background:#236497}.login button:focus-visible{outline-color:white}.avatar{display:grid;place-items:center;width:86px;height:86px;border-radius:50%;background:#effaff31}.avatar svg{width:59px;height:59px}.login form{width:min(310px,100%)}.login form button{width:100%;margin-top:10px}.desk{display:flex;flex-direction:column;min-height:410px;isolation:isolate;overflow:hidden}.desk:before{content:'';position:absolute;inset:0;z-index:-1;background:repeating-radial-gradient(ellipse at 95% 150%,transparent 0 45px,#70eaff2b 46px 49px,transparent 50px 70px);transform:skewX(-20deg)}.icons{padding:18px 12px;display:grid;gap:12px;width:120px}.icons button{color:white;border-color:transparent;background:transparent;font-size:13px;padding:7px 5px;text-shadow:0 1px 3px #000}.icons svg{display:block;margin:0 auto 6px;width:36px;height:36px}.task{padding:7px 14px;background:#0a1f37f0;margin-top:auto}.task button{background:none;color:white;border-color:transparent;padding:3px 7px}.task svg{width:25px;height:25px}.task span{font-size:12px}.deskbox{position:absolute;inset:10% 7% auto max(122px,20%);background:var(--base);color:var(--ink);box-shadow:0 10px 30px #001c3d66;border-radius:6px;overflow:hidden}.deskbox table{font-size:13px}.deskbox .row{padding:11px}.session{background:var(--base);border-bottom:1px solid var(--line);padding:9px 14px}.stack{display:flex;flex-direction:column;min-height:100%}.stack>.desk,.stack>.layout{min-height:0;flex:1}.stack>.desk{min-height:400px}.details{padding:14px 16px;border:1px solid var(--line);margin:15px 0;background:var(--bg);overflow-wrap:anywhere}#hint{font-size:13px;color:var(--soft);padding:8px 14px;min-height:34px;background:var(--base)}#page{container-type:inline-size}@container(max-width:710px){.layout{grid-template-columns:1fr}.side{display:flex;padding:5px;overflow:auto;border-bottom:1px solid var(--line)}.side button{white-space:nowrap;width:auto}.side b{display:none}.pane{padding:15px}.form{grid-template-columns:1fr}.session{flex-wrap:wrap}.grid table{min-width:490px}.cap{flex-wrap:wrap;font-size:16px}.deskbox{inset:10px 8px auto 110px;overflow:auto}.deskbox table{min-width:390px}.task span{display:none}}@media(max-width:660px){header{padding:7px 10px;gap:6px}header b{font-size:15px}header span{display:none}nav button{padding:9px}#hint{font-size:12px}.bar{height:38px}}
+</style>
+<header><b>R2D3</b> <strong>Windows Server · V1.1</strong><span>Maquettes de validation · Données fictives</span><button class="push" id="theme">Thème sombre</button><button id="reset">Recentrer</button></header>
+<nav aria-label="Maquettes"></nav><div id="stage"><div id="win"><div class="bar" id="title"></div><div id="page"></div></div></div><div id="hint"></div>
+<script>
+const $=id=>document.getElementById(id),w=$('win'),stage=$('stage'),page=$('page'),title=$('title')
+const paths={
+ pc:'<rect x="2" y="3" width="20" height="14" rx="1" fill="#466783"/><path fill="#69c3fe" d="M4 5h16v10H4z"/><path fill="#8f9daa" d="M10 17h4v3h4v2H6v-2h4z"/>',
+ folder:'<path fill="#d78c14" d="M1 4h9l3 3h10v13H1z"/><path fill="#ffce55" d="M1 9h22l-2 12H2z"/>',
+ server:'<rect x="5" y="1" width="14" height="22" rx="2" fill="#43779c"/><path stroke="#c5e0ef" stroke-width="2" d="M7 5h10M7 9h10M7 13h10"/><circle cx="15" cy="19" r="1.5" fill="#6aff95"/>',
+ user:'<circle cx="12" cy="7" r="5" fill="#87cafa"/><path fill="#4a99d4" d="M2 22v-3Q12 6 22 19v3"/>',
+ drive:'<path fill="#8fa9ba" d="M1 17l4-12h14l4 12v4H1z"/><path fill="#3c596c" d="M1 16h22v5H1z"/><circle fill="#6aff95" cx="19" cy="18.5" r="1.3"/>',
+ net:'<path stroke="#80a5ba" stroke-width="2" d="M12 5v8M4 18v-6h16v6"/><path fill="#438ac0" d="M8 1h8v7H8zM0 15h8v7H0zM16 15h8v7h-8z"/>',
+ shield:'<path fill="#328ed5" d="M12 1L2 5Q2 19 12 23Q22 19 22 5Z"/><path fill="#b9e4ff" d="M12 3v9h8Q19 18 12 21v-9H4V6Z"/>',
+ win:'<path fill="#52b7ff" d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/>'}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+paths[k]+'</svg>'
+const screens=['Rôles du serveur','Session Windows','Test SMB','Bureau Windows','Lecteurs réseau','Délégation']
+const names=['Gestionnaire de serveur','Session Windows','Tester un partage réseau','Bureau Windows','Règles de lecteurs réseau','Délégation administrative']
+const hints=['Sélectionnez un rôle. Faites glisser la barre de titre ou double-cliquez dessus. Les quatre côtés et les angles sont redimensionnables.','Aucun secret réel. Utilisez le bouton Ouvrir la session pour voir la suite du parcours.','Choisissez une session active, puis testez la lecture et l’écriture. La vue à distance masque le sélecteur.','Le bureau occupe la zone de travail. Utilisez Fermer la session pour voir la confirmation.','Sélectionnez une règle et essayez Modifier ou Supprimer. Les changements restent fictifs.','Comparez la portée locale et la portée du domaine. Vérifiez le récapitulatif avant de confirmer.']
+const sizes=[[1080,575],[900,565],[780,570],[1100,590],[935,545],[750,545]],positions=[]
+let i=0,mode='',chosen=-1,scope=0,person=0,drag=null,server='SRV-FICHIERS'
+const btn=(label,action,cl='',disabled=false)=>'<button type="button" class="'+cl+'" data-act="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
+const row=(x)=>'<div class="row">'+x+'</div>'
+const note=(s,cl='')=>'<div class="banner '+cl+'" role="status"><b>'+(cl==='warn'?'!':cl==='success'?'✓':'ⓘ')+'</b><div>'+s+'</div></div>'
+const sheet=(x,f)=>'<div class="sheet"><div class="pane">'+x+'</div><div class="foot">'+f+'</div></div>'
+const select=(id,label,arr,n=0)=>'<label>'+label+'<select id="'+id+'">'+arr.map((x,j)=>'<option '+(j===n?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
+const table=(cols,rows,sel=-1,action='')=>'<div class="grid"><table><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,j)=>'<tr '+(action?'data-act="'+action+j+'" ':'')+'class="'+(j===sel?'selected':'')+'">'+r.map((v,k)=>'<td>'+(!k&&action?btn(v,action+j):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+const ids=['CYBERNET&#92;admin','CYBERNET&#92;julie','SRV-FICHIERS&#92;Administrateur'],unc='&#92;&#92;SRV-FICHIERS&#92;',group='CYBERNET&#92;GG_Comptabilite'
+const menu=(a,n)=>'<div class="side"><b>ADMINISTRATION</b>'+a.map(([k,t,to],j)=>btn(icon(k)+t,to,j===n?'on':'')).join('')+'</div>'
+function roles(){
+ const dc=server==='DC01'
+ const data=dc?[['net','Services de domaine AD DS','En service'],['server','Serveur DNS','En service'],['user','Identités et accès','En service']]:[['folder','Service de fichiers SMB','En service'],['user','Identités et accès','En service'],['net','Services de domaine AD DS','Non installé']]
+ const n=chosen<0?0:chosen
+ return '<div class="stack"><div class="cap">Gestionnaire de serveur　›　Rôles du serveur <small class="push">'+ids[0]+'</small></div><div class="layout">'+menu([['server','Rôles du serveur','0'],['user','Session Windows','1'],['pc','Bureau Windows','3'],['drive','Lecteurs réseau','4'],['shield','Délégation','5']],0)+'<div class="pane">'+row('<h1>Rôles du serveur</h1><select class="push" id="machine" aria-label="Serveur"><option>SRV-FICHIERS</option><option '+(dc?'selected':'')+'>DC01</option></select>')+'<p>'+(dc?'Contrôleur de domaine · CYBERNET':'Serveur membre du domaine CYBERNET')+'</p>'+table(['Rôle','État','Administration'],data.map(([k,t,v],j)=>[icon(k)+t,v==='En service'?'<span class="good">● En service</span>':v,j===n?'Sélectionné':'']),n,'r')+'<div class="details"><h2>'+data[n][1]+'</h2>'+row(btn(n===2&&!dc?'Installer…':'Administrer','manage','primary')+btn('Redémarrer…','restart','',n===2&&!dc)+btn('Désinstaller…','uninstall','',n===2&&!dc))+'</div>'+(mode?note(mode):'<p>Choisissez un rôle pour afficher les actions disponibles.</p>')+'</div></div></div>'
+}
+const accounts=[ids[1],ids[0],'PC01&#92;Administrateur']
+function login(){
+ if(mode==='switch')return sheet('<h1>Changer de session</h1><p>Choisissez une session active sur PC01 ou ouvrez une autre session.</p>'+table(['Compte','Origine','État'],[[accounts[0],'Domaine','Active'],[accounts[2],'Ordinateur local','Active']],chosen,'c')+note('Changer de session laisse la session précédente ouverte.'),btn('Autre compte…','1')+btn('Afficher le bureau','use','primary',chosen<0)+btn('Annuler','3'))
+
+ if(mode==='close')return sheet('<h1>Fermer la session Windows ?</h1>'+note('La session de <b>'+accounts[person]+'</b> sur <b>PC01</b> sera fermée. Les fenêtres associées à cette session seront fermées.','warn')+'<p>Enregistrez les documents ouverts avant de continuer.</p>',btn('Fermer la session','closed')+btn('Annuler','3','primary'))
+ return '<div class="login"><div class="avatar">'+icon('user')+'</div><h1>Connexion à PC01</h1><small>Windows · Domaine CYBERNET</small><form>'+select('login','Compte',[ids[1],ids[0],'PC01&#92;Administrateur'],person)+'<label>Code fictif<input type="password" placeholder="Code de simulation" autocomplete="off" disabled></label>'+btn('Ouvrir la session','enter')+'</form><small>'+(mode==='closed'?'Session fermée sur PC01.':'Maquette · Aucun code à saisir')+'</small></div>'
+}
+function smb(){
+ const denied=mode==='refused',remote=mode==='remote'
+ return sheet(row('<h1>Tester l’accès au partage</h1>'+btn(remote?'Vue locale':'Vue à distance','distance','push'))+'<div class="details">'+icon('folder')+'　<b>'+unc+'Comptabilite</b></div>'+(remote?note('Le choix d’une session cliente est indisponible en prise en main distante. Ouvrez la console directement sur SRV-FICHIERS.'):'<p>Choisissez une session Windows ouverte sur un poste client.</p>'+table(['Ordinateur','Utilisateur','État'],[['PC01','Julie Martin · '+ids[1],'<span class="good">Active</span>'],['PC02','Paul Durand · CYBERNET&#92;paul','<span class="good">Active</span>']],chosen,'c')+row(btn('Tester la lecture','read','primary',chosen<0)+btn('Tester l’écriture','write','',chosen<0))+(denied?note('<b>Écriture refusée pour Julie Martin sur PC01.</b><br>Le partage autorise la lecture uniquement. Vérifiez les autorisations de partage sur SRV-FICHIERS.','warn'):mode==='ntfs'?note('<b>Écriture refusée pour Paul Durand sur PC02.</b><br>Le dossier ne lui accorde pas le droit NTFS Écriture. Vérifiez l’onglet Sécurité du dossier.','warn'):mode==='read'?note('Lecture autorisée pour '+(chosen?'Paul Durand sur PC02.':'Julie Martin sur PC01.'),'success'):note(chosen<0?'Aucune session sélectionnée.':'Le test ne crée aucun fichier.'))),btn('Fermer','0'))
+}
+function desktop(){
+ const who=[ids[1],ids[0],'PC01&#92;Administrateur'][person]
+ return '<div class="stack"><div class="row session">'+icon('pc')+'<b>PC01</b>　'+who+btn('Changer de session','switch','push')+btn('Fermer la session','close')+'</div><div class="desk"><div class="icons">'+btn(icon('pc')+'Ce PC','files')+btn(icon('folder')+'Documents','files')+'</div>'+(mode==='hide'?'':'<div class="deskbox">'+row(icon('folder')+'<b>Explorateur de fichiers</b>'+btn('×','hide','push'))+row('Ce PC　›　'+(person?'Dossiers locaux':'Comptabilite (S:)'))+table(['Nom','Type'],[[icon('folder')+(person?'Documents':'Factures'),'Dossier'],[icon('drive')+(person?'Notes.txt':'Budget.txt'),'Fichier texte']])+'</div>')+'<div class="task">'+btn(icon('win'),'hide')+btn(icon('folder'),'files')+'<span class="push">FRA　　 10:24</span></div></div>'+(mode==='entered'?note('Session ouverte sur PC01 avec le compte '+who+'.','success'):'')+'</div>'
+}
+const rules=[['S:',group,unc+'Comptabilite'],['P:','CYBERNET&#92;GG_Projet',unc+'Projet']]
+function drives(){
+ const r=rules[chosen],edit=mode==='edit',n=chosen<0?0:chosen
+ if(edit||mode==='new')return sheet('<h1>'+(edit?'Modifier le lecteur '+r[0]:'Nouvelle règle de lecteur')+'</h1><p>Domaine CYBERNET</p>'+select('principal','Utilisateur ou groupe',rules.map(a=>a[1]),n)+'<div class="form">'+select('share','Partage réseau',rules.map(a=>a[2]),n)+select('letter','Lettre',['S:','P:','T:'],edit?n:2)+'</div>'+note('La règle sera évaluée à l’ouverture de la prochaine session du domaine.'),btn('OK','preview','primary')+btn('Annuler','4'))
+ return sheet('<h1>Règles de lecteurs réseau</h1><p>Les règles associent une lettre de lecteur à un partage pour un utilisateur ou un groupe.</p>'+table(['Lecteur','Utilisateur ou groupe','Partage réseau'],rules.map(a=>[icon('drive')+a[0],...a.slice(1)]),chosen,'d')+row(btn('Nouvelle règle…','new','primary')+btn('Modifier…','edit','',!r)+btn('Supprimer…','remove','',!r))+(mode==='remove'?note('Supprimer la règle <b>'+r[0]+'</b> pour <b>'+r[1]+'</b> vers '+r[2]+' ?<br>Le dossier et son partage seront conservés.','warn'):mode==='preview'?note('Fin de la démonstration. Aucune règle réelle modifiée.'):'<div class="line"></div><p>Sélectionnez une règle pour la modifier ou la supprimer.</p>'),mode==='remove'?btn('Supprimer la règle','preview')+btn('Annuler','4','primary'):btn('Fermer','0'))
+}
+let principal=0
+function delegation(){
+ const users=['CYBERNET&#92;paul','CYBERNET&#92;GG_Support','SRV-FICHIERS&#92;Atelier'],target=scope?'Domaine CYBERNET':'Ordinateur SRV-FICHIERS'
+ const review=['grant','revoke'].includes(mode),action=mode==='grant'?'Accorder':'Retirer'
+ return sheet('<h1>Délégation administrative</h1>'+(review?'<p>Vérifiez l’identité et la portée avant de confirmer.</p>'+note('<b>'+action+' les droits d’administration ?</b><br>Identité · '+users[principal]+'<br>Portée · '+target,'warn'):'<p>Choisissez où s’appliquent les droits d’administration.</p>'+select('scope','Portée',['Ordinateur SRV-FICHIERS','Domaine CYBERNET'],scope)+select('principal','Utilisateur ou groupe',users.slice(0,scope?2:3),principal)+note(mode==='preview'?'Fin de la démonstration. Aucun droit réel modifié.':scope?'La délégation porte sur tout le domaine CYBERNET. Seuls les comptes et groupes du domaine sont proposés.':'Les droits concernent uniquement SRV-FICHIERS. La délégation ne modifie pas les autorisations NTFS.')),review?btn(action,'preview')+btn('Annuler','cancel','primary'):btn('Accorder…','grant','primary')+btn('Retirer…','revoke')+btn('Fermer','0'))
+}
+function geometry(){
+ const W=stage.clientWidth,H=stage.clientHeight,s=positions[i]??={w:sizes[i][0],h:sizes[i][1],max:false}
+ const width=Math.min(W,s.w),height=Math.min(H,s.h)
+ let x=Math.max(0,Math.min(W-width,s.x??(W-width)/2)),y=Math.max(0,Math.min(H-height,s.y??(H-height)/2))
+ const full=s.max||W<560
+ Object.assign(w.style,{left:(full?0:x)+'px',top:(full?0:y)+'px',width:(full?W:width)+'px',height:(full?H:height)+'px'})
+ const m=$('max');m.textContent=s.max?'❐':'□';m.title=s.max?'Restaurer':'Agrandir';m.setAttribute('aria-label',m.title);m.disabled=W<560
+ for(const h of w.querySelectorAll('.handle'))h.hidden=full
+}
+function layout(){
+ stage.style.height=Math.max(330,innerHeight-stage.offsetTop-$('hint').offsetHeight)+'px';geometry()
+}
+function draw(){
+ w.hidden=false;w.style.display='flex'
+ title.innerHTML=icon(['server','user','net','pc','drive','shield'][i])+'<span>'+names[i]+' · '+(i===1||i===3?'PC01':i===4?'CYBERNET':i===0?server:'SRV-FICHIERS')+'</span><button id="max"></button><button aria-label="Fermer" title="Fermer" data-act="exit">×</button>'
+ $('max').onclick=toggle
+ page.innerHTML=[roles,login,smb,desktop,drives,delegation][i]();page.scrollTop=0
+ $('hint').textContent=hints[i]
+ document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j===i))
+ layout()
+}
+function show(j){i=j;chosen=-1;mode='';draw();document.querySelectorAll('nav button')[j].scrollIntoView({block:'nearest',inline:'nearest'})}
+function toggle(){if(stage.clientWidth>=560){positions[i].max=!positions[i].max;geometry()}}
+title.ondblclick=e=>{if(!e.target.closest('button'))toggle()}
+document.querySelector('nav').innerHTML=screens.map((x,j)=>btn((j+1)+'　'+x,j)).join('')
+document.onclick=e=>{
+ const b=e.target.closest('[data-act]');if(!b)return
+ const a=b.dataset.act
+ if(/^\d$/.test(a))return show(+a)
+ if(a==='exit'){w.style.display='none';$('hint').textContent='Cliquez sur un onglet pour rouvrir la fenêtre.';return}
+ if(/^[rcd]\d$/.test(a)){chosen=+a[1];if(mode!=='switch')mode=''}
+ else if(a==='enter'){i=3;mode='entered'}
+ else if(a==='switch'){i=1;mode='switch';chosen=-1}
+ else if(a==='use'){person=chosen?2:0;i=3;mode=''}
+ else if(a==='close'){i=1;mode='close'}
+ else if(a==='closed')mode='closed'
+ else if(a==='distance'){mode=mode==='remote'?'':'remote';chosen=-1}
+ else if(a==='write')mode=chosen===0?'refused':'ntfs'
+ else if(a==='manage'&&server==='SRV-FICHIERS'&&chosen<=0)return show(2)
+ else if(i===0&&a==='manage'&&chosen===2&&server!=='DC01')mode='Installation du rôle · Aperçu uniquement. Aucune opération exécutée.'
+ else if(i===0)mode=({restart:'Redémarrage',uninstall:'Désinstallation',manage:'Administration du rôle'})[a]+' · Aperçu uniquement. Aucune opération exécutée.'
+ else mode=a
+ draw()
+}
+page.onchange=e=>{
+ const n=e.target.selectedIndex
+ if(e.target.id==='machine'){server=e.target.value;show(0)}
+ if(e.target.id==='login')person=n
+ if(e.target.id==='scope'){scope=n;principal=0;mode='';draw();$('scope').focus()}
+ if(i===5&&e.target.id==='principal')principal=n
+}
+window.onkeydown=e=>{
+ if(e.key==='Escape'){
+  if(mode==='close'||mode==='switch')show(3)
+  else if(mode){mode='';draw()}
+  else w.style.display='none'
+ }
+}
+function start(e,dir){
+ if(e.button!==0||e.target.closest('button')||positions[i].max||stage.clientWidth<560)return
+ e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)
+ drag={dir,x:e.clientX,y:e.clientY,l:w.offsetLeft,t:w.offsetTop,r:w.offsetLeft+w.offsetWidth,b:w.offsetTop+w.offsetHeight}
+}
+title.onpointerdown=e=>start(e,'move')
+for(const d of ['n','s','e','w','ne','nw','se','sw']){
+ const h=document.createElement('div');h.className='handle';h.dataset.edge=d;const size=d.length===2?12:5
+ h.style.cssText='cursor:'+d+'-resize;'+(d.includes('w')?'left:0;':d.includes('e')?'right:0;':'left:12px;right:12px;')+(d.includes('n')?'top:0;':d.includes('s')?'bottom:0;':'top:12px;bottom:12px;')+(/[we]/.test(d)?'width:'+size+'px;':'')+(/[ns]/.test(d)?'height:'+size+'px;':'')
+ w.append(h);h.onpointerdown=e=>start(e,d)
+}
+window.onpointermove=e=>{
+ if(!drag)return
+ const {dir,x,y,l,t,r,b}=drag,dx=e.clientX-x,dy=e.clientY-y,W=stage.clientWidth,H=stage.clientHeight
+ let L=l,T=t,R=r,B=b
+ if(dir==='move'){L=Math.max(0,Math.min(W-r+l,l+dx));T=Math.max(0,Math.min(H-b+t,t+dy));R=L+r-l;B=T+b-t}
+ else{
+ if(dir.includes('n'))T=Math.max(0,Math.min(b-300,t+dy))
+ if(dir.includes('s'))B=Math.min(H,Math.max(t+300,b+dy))
+ if(dir.includes('w'))L=Math.max(0,Math.min(r-440,l+dx))
+ if(dir.includes('e'))R=Math.min(W,Math.max(l+440,r+dx))
+ }
+ Object.assign(positions[i],{x:L,y:T,w:R-L,h:B-T});geometry()
+}
+window.onpointerup=window.onpointercancel=()=>drag=null
+window.onresize=layout
+$('reset').onclick=()=>{positions[i]=null;draw()}
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Thème clair':'Thème sombre';layout()}
+show(0)
+</script></html>
