@@ -34,6 +34,18 @@ const pinnedComments={
   "recette-convergence-generale-v27/v0.1.0/src/assembly-app-service-admin-v27.js": "* C2-Lab mail-server (domaine actif, boîtes, paramètres) et CloudCore V1.",
   "recette-convergence-generale-v27/v0.1.0/src/windows-dns-format-v27.js": "/* Formatage historique C2-Lab/shared-ui/v1, sans moteur réseau. */"
 };
+// Only the packaged copies of the three reviewed provenance comments.
+for(const version of ["30.0.0","30.1.0"]){
+ for(const path of ["src/assembly-app-service-admin-v27.js","src/storage-panel-v29.js","src/windows-dns-format-v27.js"]){
+  pinnedComments["distribution/portails/"+version+"/"+path]=pinnedComments[path];
+ }
+}
+const legacyManifests=new Set([
+ "scripts/portals-distribution-v30-1.json",
+ "distribution/portails/30.0.0/manifest.json",
+ "distribution/portails/30.1.0/manifest.json",
+ "adaptations/c2/r2-v1.5/sources/30.1.0/manifest.json"
+]);
 const historicalTLS={
   "recette-archir-reference-v26/browser.mjs": "const page = await browser.newPage({viewport:{width:1440,height:1000}, ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === \"1\"});",
   "recette-archir-reference-v26/browser-zoom.mjs": "const page = await browser.newPage({ignoreHTTPSErrors:process.env.CLOUD_TEST_TLS === \"1\"});",
@@ -49,6 +61,7 @@ function classify(path,line){
  if(path==="scripts/prevalidate-g5-v30.mjs")return "audit rules";
  if(path==="scripts/recette-g7/preflight.mjs"&&line.trim()==="for(const key of [\"C2_LAB_ROOT\",\"IDENTITY_ACCESS_SOURCE_ROOT\",\"R2D3_SOURCE_ROOT\",\"CLOUD_TEST_TLS\"])assert.ok(!process.env[key],\"Forbidden override: \"+key);")return "G7 rejects forbidden environment overrides";
  if(path==="identity-access-v1/PROVENANCE.json"&&line.includes('"repository"'))return "pinned provenance";
+ if(legacyManifests.has(path)&&line.trim()==='"legacyBase": "https://chaoli22000bzh.github.io/C2-Lab/",')return "historical URL mapping";
  if(path==="scripts/portals-distribution-v30.json"&&line.includes('"legacyBase"'))return "historical URL mapping";
  if(path==="tests/recette-v30/browser-network-local-v30.mjs"&&line.trim().startsWith("// Tester leurs styles"))return "comment";
  if(path==="tests/recette-v30/legacy-windows-complements-v30.test.mjs"&&line.trim().startsWith("// M03A"))return "comment";
