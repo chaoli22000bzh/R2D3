@@ -1,0 +1,15 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>R2D3 · Bureau Windows intégré</title>
+<style>/* CSS */
+body{margin:0;background:#e8eff5;color:#182a39;font:14px "Segoe UI",Arial,sans-serif}
+html[data-ctp-theme=dark] body{color-scheme:dark;background:#101b25;color:#eff7ff}
+#tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:9px 14px}
+#tools b{font-size:17px} #tools small{margin-right:auto}
+#tools :is(select,button){border:1px solid #8095a8;background:Canvas;color:CanvasText;border-radius:4px;padding:6px 9px;font:inherit;cursor:pointer}
+#tools button:hover{border-color:#2293cc}
+#desk{margin:0 6px}
+#tools :focus-visible{outline:2px solid #2197ec}
+</style>
+<div id="tools"><b>R2D3</b><small>Étape 3 · Banc hors ligne</small><label>Contexte　<select id="mode"><option value="server">SRV-FICHIERS · Local</option><option value="client">PC01 · Local</option><option value="fixed">PC01 · Session fixe</option><option value="remote">PC01 · À distance</option></select></label><button id="theme"></button><button id="reset">Réinitialiser</button><button id="help">Aide</button></div>
+<div id="desk"></div>
+<dialog id="guide"><b>Tester le bureau Windows</b><p>Ouvrez Documents. Réduisez la fenêtre, puis retrouvez-la dans la barre des tâches.</p><p>Sur le serveur, changez de session avec l’un des deux comptes julie. Le code fictif initial est 0.</p><p>Sur PC01 en local, choisissez une session. Les deux autres modes de PC01 utilisent la session de Julie. Le mode à distance interdit les manipulations physiques USB.</p><p>Seuls le bureau, les sessions et l’Explorateur font partie de ce banc local. Les données restent en mémoire.</p><form method="dialog"><button>Fermer</button></form></dialog>
+<div hidden><span id="state"></span><pre></pre></div><script type="module">/* JS */</script></html>
