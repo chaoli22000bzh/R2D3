@@ -1,0 +1,16 @@
+.net{display:flex;align-items:center;gap:12px;background:var(--hover);padding:11px 12px;border-left:3px solid var(--focus);margin-bottom:13px;overflow-wrap:anywhere}
+.net svg{height:25px;width:25px}.smb h3{font-size:14px;font-weight:600;margin:9px 0}
+.smb .box{height:154px}.smb .box th:first-child{width:53%}
+.smb .box td{overflow-wrap:anywhere;white-space:normal}
+.smb .box td:first-child{word-break:normal}
+.smb .row label{margin:4px 0}.smb .status{margin-top:9px;min-height:20px;overflow-wrap:anywhere}
+.smb .pathline,.smb .net,.smb .status{user-select:text}
+.smb input[type=checkbox]{accent-color:var(--focus)}
+.smb fieldset{margin:8px 0}.smb .row{flex-wrap:wrap}
+.smb fieldset label{display:inline-block;margin-right:14px}
+.smb .box td svg{margin-right:5px}
+.smb .box tr.sel{background:var(--sel)}
+.smb .title{overflow-wrap:anywhere}
+.smb .box th{position:sticky;top:0;background:var(--ui)}
+.smb .net span{min-width:0}
+.smb .row:not(.end){margin-top:9px;gap:7px}.smb .box table{width:100%}.smb fieldset input[type=radio]{width:auto;margin-right:5px}
