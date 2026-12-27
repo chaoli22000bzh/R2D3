@@ -1,0 +1,14 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>R2D3 · Tests SMB</title>
+<style>/* CSS */
+body{margin:0;background:#e6edf4;color:#172e42;font:14px "Segoe UI",Arial,sans-serif}
+html[data-ctp-theme=dark] body{color-scheme:dark;background:#101b25;color:#eff7ff}
+#tools5{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:9px 16px;background:#102e47;color:white}
+#tools5 b{font-size:18px} #tools5 small{margin-right:auto;font-size:14px}
+#tools5 :is(select,button){border:1px solid #90abbe;background:Canvas;color:CanvasText;border-radius:4px;padding:6px 9px;font:inherit;cursor:pointer}
+#host5{max-width:980px;margin:20px auto;padding:18px;border:1px solid #8195a6;border-radius:5px;background:Canvas;color:CanvasText}
+h1{font-size:20px;margin-top:0}#foot5{line-height:1.55;border-top:1px solid #8195a6;margin-top:20px;padding-top:12px}
+</style>
+<div id="tools5"><b>R2D3</b><small>Étape 5 · Banc hors ligne</small><label>Contexte　<select id="mode"><option value="local">Console locale</option><option value="multi">Deux sessions de Julie</option><option value="remote">Prise en main distante</option></select></label><button id="theme"></button><button id="reset">Réinitialiser</button></div>
+<div id="host5"><h1>Service de fichiers SMB · SRV-FICHIERS</h1><div id="console5"></div>
+<div id="foot5">Cliquez sur « Tester un partage… ». Sélectionnez une session, puis testez la lecture et l’écriture. Échap ferme une fenêtre. Pour changer de contexte, revenez à cet écran.<p>Les données du banc sont fictives et restent en mémoire.</p></div></div>
+<div hidden><span id="state"></span><pre></pre></div><script type="module">/* JS */</script></html>

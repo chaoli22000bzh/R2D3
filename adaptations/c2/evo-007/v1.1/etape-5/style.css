@@ -1,0 +1,29 @@
+.smb-entry{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:14px "Segoe UI",Arial,sans-serif;margin:12px 0}
+.smb-entry[hidden],.smb-entry [hidden]{display:none!important}
+.smb-entry select{max-width:100%;padding:6px;background:Canvas;color:CanvasText;border:1px solid #8797a6}
+.smb-entry button{border:1px solid #4788b9;background:#0966ac;color:#fff;padding:7px 12px;border-radius:4px;cursor:pointer}
+.smb-entry button:hover{background:#054f85;color:white}
+.smb-entry button:focus-visible,.smb-entry select:focus-visible{outline:2px solid #409eda;outline-offset:2px}
+#ntfs .smb-test .inner{padding:16px;background:var(--paper)}
+#ntfs .smb-test .title{background:#123450;color:white;padding:5px 5px 5px 14px;font-weight:600;font-size:16px}
+#ntfs .smb-test .title button{color:white}
+#ntfs .smb-test .title button:hover{background:#ab2424}
+#ntfs .smb-test .net{display:flex;gap:12px;align-items:center;padding:9px 14px;border:1px solid var(--line);background:var(--ui)}
+#ntfs .smb-test .net label{display:flex;flex:1;align-items:center;gap:10px;flex-wrap:wrap;margin:0}
+#ntfs .smb-test select{flex:1;min-width:0;background:var(--paper);color:var(--ink);padding:6px;font-weight:600}
+#ntfs .smb-test .box{height:clamp(110px,24vh,195px)}
+#ntfs .smb-test table{table-layout:fixed}
+#ntfs .smb-test :is(td,th){padding:8px 7px;text-align:left;width:16%;white-space:normal;overflow-wrap:anywhere}
+#ntfs .smb-test :is(td,th):first-child{width:21%}
+#ntfs .smb-test :is(td,th):nth-child(2){width:47%}
+#ntfs .smb-test tr.sel{background:var(--sel)}
+#ntfs .smb-test td:last-child{font-weight:600;color:#126743}
+#ntfs.dark .smb-test td:last-child{color:#92e8bd}
+#ntfs .smb-test [data-result]{margin-top:11px;padding:10px 12px;background:var(--ui);border-left:4px solid var(--focus);line-height:1.45;overflow-wrap:anywhere}
+#ntfs .smb-test [data-result][data-kind=ok]{color:#145633;background:#e6f6ed;border-color:#228456}
+#ntfs .smb-test [data-result][data-kind=warn]{color:#813208;background:#fff0dd;border-color:#ca6512}
+#ntfs.dark .smb-test [data-result][data-kind=ok]{color:#a6f1c8;background:#163b2b}
+#ntfs.dark .smb-test [data-result][data-kind=warn]{color:#ffd4ab;background:#492c17}
+#ntfs .smb-test [data-info]{max-height:70px;overflow:auto;overflow-wrap:anywhere}
+#ntfs .smb-test [data-info]:not(:empty){padding:8px}
+#ntfs .smb-test .row{margin-top:12px}
