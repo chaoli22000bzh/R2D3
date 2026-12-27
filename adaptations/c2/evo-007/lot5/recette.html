@@ -1,0 +1,20 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>EVO-007 · Explorateur commun RC1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#dce7f1;color:#19354e;font:14px "Segoe UI",Arial,sans-serif}
+html[data-ctp-theme=dark] body{color-scheme:dark;background:#101b25;color:#eff4fa}
+header,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{background:#123450;color:white;padding:10px 14px}header b{font-size:18px;border-right:1px solid #728699;padding-right:14px}header strong{margin-right:auto}
+button,select{font:inherit;padding:5px 9px;border-radius:4px;border:1px solid #7691ac}
+button{color:white;background:#0966ac;cursor:pointer}button:hover{background:#075281}button:active{transform:translateY(1px)}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr));gap:12px;padding:0 12px}
+article{min-width:0}article.full{grid-column:1/-1;grid-row:1}article.full~article,#grid:has(.full) article:not(.full){display:none}
+.bar{margin:10px 0 6px}.bar select{margin-right:auto;max-width:57%}
+.pane{height:calc(100dvh - 173px);min-height:435px;box-shadow:0 3px 12px #112c451a}
+aside{padding:9px 14px}#state{float:right}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#app>*:nth-child(n+4){display:none}
+</style>
+<header><b>R2D3</b><strong>Explorateur commun · RC1</strong><button id="plus">＋ Fenêtre</button><button id="theme">Changer de thème</button><button id="resume">Reprendre</button><button id="reset">Recommencer</button></header>
+<div id="grid"></div>
+<aside><span id="state"></span><details id="consoles"><summary>Administration et journal local</summary>
+<p>Deux fenêtres sur le même parc CyberNet. Modifiez Budget.txt depuis PC01 et vérifiez le résultat sur SRV-FICHIERS. Le code fictif initial des comptes de démonstration est 0.</p>
+<div id="app"></div><p>Le moteur, la collecte R2 et le stockage USB fonctionnent hors ligne. Le registre de volumes et le réseau sont simulés. La reprise utilise la mémoire de cet onglet. Recharger la page réinitialise le parc.</p><pre></pre></details></aside>
+<script type="module">/* MODULES */</script></html>

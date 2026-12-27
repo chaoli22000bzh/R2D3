@@ -1,0 +1,25 @@
+#ntfs{display:flex!important;width:100%;height:100%;max-width:none;max-height:none;min-height:320px;min-width:0;background:var(--paper);border:1px solid var(--edge);container-type:inline-size}
+#ntfs main{min-width:0;margin:0}#ntfs .workspace{grid-template-columns:clamp(150px,30%,244px) minmax(0,1fr)}
+#ntfs aside{padding:8px 5px;border-right:1px solid var(--line);overflow:auto}
+#ntfs aside b{display:block;color:var(--sub);padding:11px 6px 5px;font-weight:600;font-size:13px}
+#ntfs aside button{width:100%;padding:5px 7px;text-align:left;overflow-wrap:anywhere;white-space:normal}
+#ntfs .title{background:var(--ui);font-weight:600;padding:7px 10px}
+#ntfs .title span{padding:0 6px;font-weight:400;overflow-wrap:anywhere}
+#ntfs nav{min-width:0}#ntfs #path{min-width:0;padding:5px 8px;overflow:auto}
+#ntfs #tools{padding:7px;gap:3px;background:var(--paper)}
+#ntfs #tools button{background:transparent;border-color:transparent;border-radius:3px;padding:5px 7px}
+#ntfs #tools button:enabled:hover{border-color:var(--line);background:var(--hover)}
+#ntfs #tools .primary{background:var(--sel)}
+#ntfs #list td:first-child{width:auto}#ntfs section th:first-child{width:63%}
+#ntfs #where{color:var(--sub);padding:9px 10px;overflow-wrap:anywhere;border-bottom:1px solid var(--line);font-size:13px}
+#ntfs footer{min-height:32px}#ntfs #msg{max-height:70px;overflow:auto}
+#ntfs textarea{display:block;resize:vertical;width:100%;height:220px;background:var(--paper);color:var(--ink);border:1px solid var(--edge);padding:9px;font:14px Consolas,monospace}
+#ntfs dialog label{display:block;margin-bottom:12px}#ntfs dialog input,#ntfs dialog select{display:block;width:100%;padding:6px;margin-top:5px}
+#ntfs dialog .row{justify-content:flex-end;gap:8px;margin-top:14px}
+#ntfs dialog::backdrop{background:#10203040}
+#ntfs .empty{color:var(--sub);text-align:center;padding:20px}
+#ntfs button:focus-visible,#ntfs tr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+@container(max-width:480px){#ntfs .workspace{grid-template-columns:130px minmax(0,1fr)}#ntfs .title{flex-wrap:wrap}#ntfs section th,#ntfs section td{padding:6px 3px}}
+#ntfs{position:relative;overflow:hidden}
+#ntfs dialog[open]{position:absolute;inset:0;z-index:2;margin:auto;width:min(480px,95%);height:fit-content;max-height:96%;box-shadow:0 12px 32px #0005,0 0 0 1200px #10203029}
+#ntfs dialog .title{overflow-wrap:anywhere}
