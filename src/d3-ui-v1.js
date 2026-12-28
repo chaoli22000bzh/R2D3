@@ -273,7 +273,7 @@ export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
  search.setAttribute('aria-label','Rechercher un technicien');
  const filters=el('div');filters.className='d3-filter-bar';
  const toggle=el('button'),clear=el('button','Effacer les filtres'),total=el('p');
- toggle.type=clear.type='button';total.setAttribute('role','status');
+ toggle.type=clear.type='button';total.setAttribute('role','status');total.className='r2-list-total';
  filters.append(search,toggle,clear);
  
  const collator=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
@@ -282,7 +282,7 @@ export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
  function render(){
   const people=core.listTechnicians();
   const title=el('h2','Techniciens');
-  if(!people.length){section.replaceChildren(title,el('p','Aucun technicien actif.'));return;}
+  if(!people.length){total.textContent='0 / 0 techniciens';section.replaceChildren(title,el('p','Aucun technicien actif.'),total);return;}
   const surface=el('div');surface.className='parc-scroll';
   const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
   const columns=['Nom','Niveau','Disponibilité','Tickets affectés','Ticket en cours'];
@@ -329,7 +329,7 @@ export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
    tr.append(linkCell(ticket?'Voir le ticket '+ticket.number:'Aucun',ticket&&onCurrent?()=>onCurrent(ticket.id):null));
    body.append(tr);
   }
-  table.append(head,body);surface.append(table);section.replaceChildren(title,filters,total,surface);refresh();
+  table.append(head,body);surface.append(table);section.replaceChildren(title,filters,surface,total);refresh();
  }
  root.replaceChildren(section);
  const unsubscribe=core.subscribe(render);render();

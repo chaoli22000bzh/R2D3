@@ -278,8 +278,8 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui .r2-search-box{position:relative;display:block;min-width:0}
 .parc-ui .r2-search-box svg{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);width:18px;height:18px;pointer-events:none;color:var(--parc-muted)}
 .parc-ui .r2-search-box input{width:100%;padding-left:2.2rem;min-height:44px;box-sizing:border-box}
-.parc-ui .r2-table-filters{justify-content:space-between;align-items:center}
-.parc-ui .r2-table-filters p{margin:0;color:var(--parc-muted);font-size:.85rem}
+.parc-ui .r2-table-filters{justify-content:flex-end;align-items:center}
+.parc-ui .r2-list-total,.d3-technicians .r2-list-total{margin:.65rem 0;text-align:right;font-variant-numeric:tabular-nums}
 .parc-ui .r2-table-filters label{flex:0 1 12rem;margin:0}
 .parc-ui .netlib-numbering label:has(input[type=number]){flex:0 0 7rem}
 .parc-ui .netlib-numbering input[type=number]{width:6.5rem}

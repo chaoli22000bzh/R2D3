@@ -1,4 +1,4 @@
-"""Recette V29.4.1. Python 3.10+ avec Playwright. Arguments : racine du dépôt, parc CyberNet D3-01 1.0.2, chromium firefox."""
+"""Recette V29.4.2. Python 3.10+ avec Playwright. Arguments : racine du dépôt, parc CyberNet D3-01 1.0.2, chromium firefox."""
 from pathlib import Path
 import os, sys, mimetypes, time
 from urllib.parse import urlparse
@@ -28,7 +28,7 @@ with sync_playwright() as pw:
   page.on("pageerror",lambda e: errors.append(str(e)))
   page.goto('https://recette.invalid/');page.wait_for_function("document.getElementById('startup-status').hidden")
   p=page
-  assert p.locator('.parc-version').inner_text()=='V29.4.1'
+  assert p.locator('.parc-version').inner_text()=='V29.4.2'
   p.get_by_text('Sauvegardes',exact=True).first.click()
   p.locator('input[type=file]').last.set_input_files(park)
   p.get_by_text('Restaurer',exact=True).last.click()
@@ -36,11 +36,35 @@ with sync_playwright() as pw:
   def nav(n):p.locator('.parc-nav').get_by_text(n,exact=True).first.click()
   page.set_default_timeout(10000)
   page.wait_for_timeout(450)
+  def check_total(selector, expected=None):
+   total=p.locator(selector+' .r2-list-total').first
+   total.scroll_into_view_if_needed()
+   assert total.evaluate("""e=>{
+    const t=e.previousElementSibling, r=e.getBoundingClientRect();
+    return t.matches('.parc-scroll') && t.querySelector('table') &&
+     r.top>=t.getBoundingClientRect().bottom-1 && r.width>=e.scrollWidth-1 &&
+     e.parentElement.querySelectorAll('.r2-list-total').length===1
+   }""")
+   visible,all_rows=map(int,total.inner_text().split()[:3:2])
+   assert visible==p.locator(selector+' tbody tr:visible:not(:has(td[colspan]))').count(),total.inner_text()
+   if expected is not None:assert (visible,all_rows)==expected
+   return all_rows
   nav('Parc')
   for theme in ['pure','dark']:
    p.locator('#demo-theme').select_option(theme)
    search=p.locator('.r2-search-box input').first
+   search.fill('')
+   parc='.parc-ui:has(.parc-inventory-table)'
+   n=check_total(parc)
+   assert n>1
+   check_total(parc,(n,n))
+   p.locator(parc+' th button').first.click()
+   check_total(parc,(n,n))
+   assert p.locator(parc+' .r2-table-filters select').is_visible()
+   search.fill('zzzz-introuvable-022')
+   check_total(parc,(0,n))
    search.fill('192.168.10.20')
+   check_total(parc,(1,n))
    p.locator('.parc-asset-link').filter(has_text='PC01').first.click()
    info=p.locator('.r294-network').first.inner_text()
    for value in ['192.168.10.20','255.255.255.0','192.168.10.53','192.168.10.1','Wi-Fi','Ethernet']:assert value in info
@@ -76,12 +100,20 @@ with sync_playwright() as pw:
    assert 'Code fictif incorrect' in message
    btn('Fermer l’administration').click()
    nav('Techniciens')
+   tech='.d3-technicians'
+   m=check_total(tech)
+   check_total(tech,(m,m))
    p.locator('.d3-technicians input[type=search]').first.fill('riedones')
    assert p.locator('.d3-technicians tbody tr:visible').count()==1
+   check_total(tech,(1,m))
+   p.locator(tech+' th button').first.click()
+   check_total(tech,(1,m))
    btn('Filtres par colonne').click()
    p.locator('.r294-filters input').nth(1).fill('Niveau 2')
    assert p.locator('.d3-technicians tbody tr:visible').count()==0
+   check_total(tech,(0,m))
    btn('Effacer les filtres').click()
+   check_total(tech,(m,m))
    assert p.locator('.d3-technicians tbody tr:visible').count()>1
    nav('Parc')
   assert not errors,errors
