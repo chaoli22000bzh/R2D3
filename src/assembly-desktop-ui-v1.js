@@ -12,7 +12,7 @@ import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
 export function mountAssemblyDesktop({root,assembly,assetId,applications=[],commandId,identityEnabled=false,remote=false,fixedSessionId=null,environment=null}){
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
- const networkApp={id:"network-command",label:"Invite de commandes",icon:"command",mount:mountAssemblyWindowsNetwork};
+ const networkApp={id:"network-command",label:"Invite de commandes",icon:"command",mount:args=>mountAssemblyWindowsNetwork({...args,animatePing:true})};
  const scannerApp={id:"ip-scanner",label:"Advanced IP Scanner",icon:"ip-scanner",mount:mountAssemblyIpScanner};
  const apps=[...applications];
  const vpnApp={id:"vpn-client",label:"Client VPN",icon:"vpn",mount:mountAssemblyVpnClient};
