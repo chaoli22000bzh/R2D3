@@ -188,6 +188,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  }
  function refreshTech(d){
   if(!techTable)return;
+  const covered=new Set();
   const panel=techTable.closest(".parc-scroll").previousElementSibling;
   if(panel?.classList.contains("r294-network")){
    panel.replaceChildren();
@@ -201,20 +202,36 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
     const pairs=[["IPv4",ip.address||"Non attribuée"],["Masque",ip.address&&mask],["Passerelle",ip.gateway],["DNS",ip.dns?.join(", ")],["DHCP",ip.mode==="dhcp"?"Oui":ip.mode==="static"?"Non":"—"],["MAC",nic.macAddress??port.macAddress]];
     for(const [k,v] of pairs)list.append(el("dt",k),el("dd",v||"—"));
     panel.append(card);
+    covered.add(port.id);
    }
   }
   const a=d.asset,body=el("tbody"),interfaces=d.interfaces??[],ports=(a.ports??[]).filter(p=>!a.boxConfig?.internalPortIds?.includes(p.id));
-  for(const [i,p] of ports.entries()){
+  // Un port sans fiche peut encore porter une adresse, notamment sur un équipement mixte.
+  const data=ports.map(p=>{
    const iface=interfaces.find(x=>(x.id??x.portId)===p.id);
+   return {port:p,mac:iface?.macAddress??p.macAddress,ipv4:portIpv4(a,p,iface)};
+  });
+  const showMac=!covered.size||data.some(x=>!covered.has(x.port.id)&&x.mac);
+  const showIp=!covered.size||data.some(x=>!covered.has(x.port.id)&&x.ipv4!=="Sans objet");
+  const labels=["Port","Type d'interface"];
+  if(showMac)labels.push("Adresse MAC");
+  if(showIp)labels.push("IPv4/CIDR");
+  labels.push("État");
+  const head=el("thead"),header=el("tr");
+  for(const text of labels){const th=el("th",text);th.scope="col";header.append(th);}
+  head.append(header);
+  for(const [i,{port:p,mac,ipv4}] of data.entries()){
    const type=portTypes[p.type]??p.type?.replaceAll("-"," ")??"Port";
    const mobile=p.type==="cellular",sim=a.cellularConfig?.[p.id]?.sim;
    const tr=el("tr");
-   const mac=iface?.macAddress??p.macAddress;
-   const cell=el("td"),portName=(p.name??p.label??("Port "+(i+1)))+(a.boxConfig?.internalPortIds?.includes(p.id)?" (interne)":"");const link=button(portName,()=>openPort(p));link.className="r2-port-link";cell.append(link);const state=p.connectedCableIds?.length?"Raccordé":p.type==="wifi"?"Wi-Fi":mobile?"Mobile":"Libre";tr.append(cell,el("td",type+(mobile&&sim?" ("+sim+")":"")),el("td",mac??(mobile?"Sans objet":"Non renseignée")),el("td",portIpv4(a,p,iface)),el("td",state));
+   const cell=el("td"),portName=(p.name??p.label??("Port "+(i+1)))+(a.boxConfig?.internalPortIds?.includes(p.id)?" (interne)":"");const link=button(portName,()=>openPort(p));link.className="r2-port-link";cell.append(link);const state=p.connectedCableIds?.length?"Raccordé":p.type==="wifi"?"Wi-Fi":mobile?"Mobile":"Libre";tr.append(cell,el("td",type+(mobile&&sim?" ("+sim+")":"")));
+   if(showMac)tr.append(el("td",mac??(mobile?"Sans objet":"Non renseignée")));
+   if(showIp)tr.append(el("td",ipv4));
+   tr.append(el("td",state));
    body.append(tr);
   }
-  if(!ports.length){const tr=el("tr"),td=el("td","Aucun port");td.colSpan=5;tr.append(td);body.append(tr);}
-  techTable.tBodies[0]?.remove();techTable.append(body);
+  if(!ports.length){const tr=el("tr"),td=el("td","Aucun port");td.colSpan=labels.length;tr.append(td);body.append(tr);}
+  techTable.replaceChildren(head,body);
   const names=(d.cables??[]).map((c,i)=>c.name||"Câble "+(i+1));
   techSummary.textContent=names.length?"Câbles raccordés : "+names.join(", "):"Aucun câble raccordé";
  }
@@ -291,7 +308,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(!date.disabled)group("Garantie",[date,months,type],()=>({purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}),v=>parc.warranty(id,v));
   const tech=block("Technique");if(networkFamily(a)?.startsWith("switch-")){const specs=el("dl");specs.className="netlib-specs";specs.append(el("dt","PoE"),el("dd",a.poe?"Oui":"Non"));tech.append(specs);}
   const panel=el("div");panel.className="r294-network";tech.append(panel);const wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
-  const head=el("thead"),tr=el("tr");for(const t of ["Port","Type d'interface","Adresse MAC","IPv4/CIDR","État"]){const th=el("th",t);th.scope="col";tr.append(th);}head.append(tr);techTable.append(head);wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
+  wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
   if(parc.addExtension&&parc.removeExtension){
    const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
    renderAssetExtensions({root:tech,asset:a,canAdd:parc.can("asset.extension.add",id),canRemove:parc.can("asset.extension.remove",id),add:g=>extensionAction(()=>parc.addExtension(id,g)),remove:extensionId=>extensionAction(()=>parc.removeExtension(id,extensionId))});

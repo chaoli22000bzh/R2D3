@@ -1,4 +1,4 @@
-"""Recette V29.4. Python 3.10+ avec Playwright. Arguments : racine du dépôt, parc CyberNet D3-01 1.0.2, chromium firefox."""
+"""Recette V29.4.1. Python 3.10+ avec Playwright. Arguments : racine du dépôt, parc CyberNet D3-01 1.0.2, chromium firefox."""
 from pathlib import Path
 import os, sys, mimetypes, time
 from urllib.parse import urlparse
@@ -28,7 +28,7 @@ with sync_playwright() as pw:
   page.on("pageerror",lambda e: errors.append(str(e)))
   page.goto('https://recette.invalid/');page.wait_for_function("document.getElementById('startup-status').hidden")
   p=page
-  assert p.locator('.parc-version').inner_text()=='V29.4'
+  assert p.locator('.parc-version').inner_text()=='V29.4.1'
   p.get_by_text('Sauvegardes',exact=True).first.click()
   p.locator('input[type=file]').last.set_input_files(park)
   p.get_by_text('Restaurer',exact=True).last.click()
@@ -45,8 +45,20 @@ with sync_playwright() as pw:
    info=p.locator('.r294-network').first.inner_text()
    for value in ['192.168.10.20','255.255.255.0','192.168.10.53','192.168.10.1','Wi-Fi','Ethernet']:assert value in info
    assert p.locator('.r294-network').first.evaluate('e=>e.scrollWidth<=e.clientWidth')
+   table=p.locator('.parc-ports').first
+   assert table.locator('th').all_text_contents()==['Port',"Type d'interface",'État'],table.inner_text()
+   assert table.locator('.r2-port-link').all_text_contents()==['LAN1','WIFI1','USB01','HDMI1']
+   assert table.evaluate('t=>Array.from(t.rows).every(r=>r.cells.length===3)')
+   table.locator('.r2-port-link').first.click()
    nav('Parc')
-   search.fill('D0431EBC9832')
+   search.fill('RTR-DHCP')
+   p.locator('.parc-asset-link').filter(has_text='RTR-DHCP').first.click()
+   assert table.locator('th').all_text_contents()==['Port',"Type d'interface",'Adresse MAC','IPv4/CIDR','État']
+   assert table.evaluate('t=>Array.from(t.rows).every(r=>r.cells.length===5)')
+   nav('Parc')
+   for term in ['D0-43-1E-BC-98-32','D0431EBC9832','D0-43-1E-41-5E-5B','REN-25-0001']:
+    search.fill(term)
+    assert p.locator('.parc-asset-link').first.inner_text()=='PC01'
    assert p.locator('.parc-asset-link').first.inner_text()=='PC01'
    search.fill('DC01')
    p.locator('.parc-asset-link').filter(has_text='DC01').first.click()
