@@ -48,6 +48,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
   if(!guard(action,copy(p),copy(ctx),copy(state)))fail('Condition du TP non remplie');
   const s=copy(state), now=String(clock()), id=()=>String(s.next++);
   if(!Number.isFinite(Date.parse(now)))fail('Horloge invalide');
+  let previousText;
   let t=s.tickets.find(t=>t.id===p.ticketId);
   const ref=(kind,v)=>{if(v==null||v==='')return null;if(!s.catalogs[kind].some(x=>x.id===v))fail('Référence de catalogue inconnue');return v};
   const assign=v=>v==null?null:tech(v);
@@ -99,7 +100,15 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
       if(t.status!=='Résolu'&&busy(s,t.assignee,t.id)){t.waitReason='Technicien indisponible';change('En attente');}
      }break;
     case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:validateC2EditorContent(p.text,{required:true}),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
-    case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');n.text=validateC2EditorContent(p.text,{required:true});n.modifiedAt=now;}break;
+    case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');// Conserver seulement le texte déjà enregistré, sans image ni HTML.
+     if(ctx.provenance==='student'&&n.provenance==='student'){
+      const parts=typeof n.text==='string'?[n.text]:n.text.ops.map(op=>op.insert);
+      if(parts.every(v=>typeof v==='string')){
+       const prior=parts.join('');
+       if(prior.length<=4096)previousText=prior;
+      }
+     }
+     n.text=validateC2EditorContent(p.text,{required:true});n.modifiedAt=now;}break;
     case 'resolve':status('En cours');finish();t.issue='fixed';change('Résolu');break;
     case 'impossible':status('En cours');finish();if(!allowImpossible)fail('Issue indisponible');t.issue='impossible';if(p.reason){t.waitReason=required(p.reason);change('En attente');}else{t.waitReason=null;}break;
     case 'reject':status('Résolu');available(active(t));t.issue=null;change('En cours');break;
@@ -108,7 +117,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
    }
    t.updatedAt=now;
   }
-  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?{noteId:action==='note.add'?t.notes.at(-1).id:p.noteId}:action==='return'?{...copy(p),assignee:t.assignee,...(t.status==='En attente'?{reason:t.waitReason}: {})}:copy(p)});
+  s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?{noteId:action==='note.add'?t.notes.at(-1).id:p.noteId,...(previousText!==undefined?{previousText}:{})}:action==='return'?{...copy(p),assignee:t.assignee,...(t.status==='En attente'?{reason:t.waitReason}: {})}:copy(p)});
   state=s;emit();return t?copy(t):null;
  }
  function restore(raw){
@@ -139,6 +148,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
   const actions=['create','qualify','assign','start','wait','resume','escalate','return','note.add','note.edit','resolve','impossible','reject','close','catalog.add','catalog.rename','catalog.remove','catalog.move'];
   if(s.next<=max||s.revision!==s.events.length||s.events.some((e,i)=>e.revision!==i+1||!actions.includes(e.action)||!actor(e.actor)||!provenance(e.provenance)||!date(e.at)||e.ticketId!==null&&!ids.has(e.ticketId)))fail('Révision invalide');
   for(const event of s.events){
+   if(event.details?.previousText!==undefined&&(event.action!=='note.edit'||typeof event.details.previousText!=='string'||event.details.previousText.length>4096))fail('Version de suivi invalide');
    if(event.details && Object.hasOwn(event.details,'description'))validateC2EditorContent(event.details.description);
    if(['assign','create'].includes(event.action)&&event.details?.assignee!=null)historicalTech(event.details.assignee);
    if(event.action==='escalate')historicalTech(event.details?.n2);
