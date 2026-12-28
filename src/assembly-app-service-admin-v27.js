@@ -6,7 +6,7 @@ import {hostedServer} from "./asset-profiles.js";
 import {confirmC2} from "./c2-modal-v1.js";
 import {mountAssemblyStandaloneServices} from "./assembly-standalone-services-ui-v1.js";
 import {mountAssemblyIdentitySession} from "./assembly-identity-session-ui-v1.js";
-import {mountAssemblyIdentityAdmin} from "./assembly-identity-admin-ui-v1.js";
+import {mountAssemblyIdentityAdmin,protectedFor} from "./assembly-identity-admin-ui-v1.js";
 // La présence des rôles est projetée depuis les configurations natives, sans état parallèle.
 export function serverRoles({assembly,bank,assetId}){
  const a=assembly.query({type:"asset.get",targetId:assetId}).asset;
@@ -68,7 +68,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
  function identityConsole(section,role){
   const login=el("div"),admin=el("div");section.append(login,admin);let handle=null;
   const sessionHandle=mountAssemblyIdentitySession({root:login,assembly,assetId,commandId,onSession:session=>{
-   handle?.destroy();handle=mountAssemblyIdentityAdmin({root:admin,assembly,assetId,commandId,session,role});
+   handle?.destroy();handle=mountAssemblyIdentityAdmin({root:admin,assembly,assetId,commandId,session,role,protectedLocalObjects:protectedFor(bank.serviceDefinitions().identity)});
   }});
   nativeHandle={destroy(){sessionHandle.destroy();handle?.destroy();}};
  }
@@ -154,8 +154,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   }
   if(role.id==="ad-ds"){
    const identitySection=section(role.title),identityPort=portChoice(identity,identitySection);
-   const eligible=hostedServer(a,assembly.query({type:"profile.list"}).profiles.find(p=>p.id===a.profileId));
- const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
+   const domain=assembly.query({type:"identity.query",request:{type:"domain.status",sourceMachineId:assetId}}).data?.domain;
    if(role.installed){identityConsole(identitySection,"ad-ds");return;}
    if(!domain){
     identitySection.append(el("p","Le contrôleur de domaine doit être en service et disposer d’une adresse IPv4."));

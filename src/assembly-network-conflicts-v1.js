@@ -14,8 +14,7 @@ function entries(registry){
   const infrastructure=caps.some(c=>/switch|router|routeur|routing|vlan|access-point|wifi-ap|box|stp/i.test(c));
   if(!infrastructure)for(const p of registry.listAssetNetworkInterfaces(a.id)){
    if(!valid(p.ipv4?.address))continue;
-   const path=p.type==="wifi"?observeWifiAttachment(registry,a.id,p.id):{success:true,endpoint:p.id};
-   if(path.success)out.push({assetId:a.id,portId:p.id,address:p.ipv4.address,endpoint:path.endpoint,association:path.association});
+   out.push({assetId:a.id,portId:p.id,address:p.ipv4.address,endpoint:p.id,wifi:p.type==="wifi"});
   }
   if(a.vlanConfig&&valid(a.managementConfig?.address)){
    const v=a.vlanConfig.vlans.find(v=>v.number===1);
@@ -36,7 +35,21 @@ function entries(registry){
 }
 export function observeAssemblyConflicts(registry){
  const groups=new Map(),conflicts=[];
- for(const e of entries(registry)){
+ // C2 Perf01 : aucune collision possible sans deux candidats de même IPv4.
+ // Recalcul local à chaque lecture, sans cache des liaisons ni des VLAN.
+ const candidates=entries(registry),seen=new Set(),repeated=new Set();
+ for(const e of candidates){
+  if(seen.has(e.address))repeated.add(e.address);
+  seen.add(e.address);
+ }
+ for(const e of candidates){
+  if(!repeated.has(e.address))continue;
+  if(e.wifi){
+   const path=observeWifiAttachment(registry,e.assetId,e.portId);
+   if(!path.success)continue;
+   e.endpoint=path.endpoint;
+   e.association=path.association;
+  }
   if(!groups.has(e.address))groups.set(e.address,[]);
   groups.get(e.address).push(e);
  }

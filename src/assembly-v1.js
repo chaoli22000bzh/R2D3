@@ -127,6 +127,40 @@ function restoreAssemblyNetwork(projection,saved,registry,validate,newInternetOb
  validate(registry,{...projection,scenario:previous,mapping:mapping.map(m=>preWan.has(m.objectId)?{...m,configurationDeferred:true}:m)},old);
  return reconcileAssemblyNetwork({previousScenario:previous,previousState:old,nextScenario:next});
 }
+// Adaptation C². La session et les droits sont relus à chaque appel.
+// Les objets natifs et les anciennes affectations ne sortent pas de l'assemblage.
+function readDomainMachineMemberships(request, {query, machines, profileFor, exportIdentity}) {
+ const {sourceMachineId, actorSessionId} = request;
+ const deny = code => ({success:false, code});
+ if (![sourceMachineId, actorSessionId].every(v => typeof v === "string" && v && v.trim() === v))
+  return deny("invalid_query");
+ const session = profileFor(sourceMachineId, actorSessionId);
+ if (!session?.active || session.machineId !== sourceMachineId || session.id !== actorSessionId)
+  return deny("session_invalid");
+ const ask = request => query({type:"identity.query", request});
+ const state = exportIdentity();
+ const actor = state.accounts.find(a => a.id === session.accountId);
+ if (!state.domain) return deny("domain_not_configured");
+ if (actor?.kind !== "domain" || actor.ownerId !== state.domain.id ||
+     !ask({type:"identity.administration", machineId:sourceMachineId, accountId:actor.id,
+           reference:{engine:"identity-access", id:actor.id, context:actor.ownerId}}).data?.allowed)
+  return deny("administrator_required");
+ const status = ask({type:"domain.status", sourceMachineId});
+ if (!status.success || !status.data?.directoryAvailable)
+  return deny(status.data?.code || status.code || "domain_controller_unavailable");
+
+ const memberships = new Map(state.machineMemberships.map(m => [m.machineId, m]));
+ const items = [];
+ for (const machineId of new Set(machines.map(m => m.assetId))) {
+  // Même périmètre que le sélecteur d'ordinateurs du lot AD.
+  if (!ask({type:"identity.machine", machineId}).success) continue;
+  const entry = memberships.get(machineId);
+  const joined = entry?.joined === true;
+  items.push({machineId, joined, ouId:joined ? (entry.ouId ?? null) : null});
+ }
+ return {success:true, code:"ok", data:{items}};
+}
+
 export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential,storageV29=false}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
     !id(scenario.scenarioId)||!id(scenario.scenarioVersion)||!obj(scenario.registry))
@@ -466,6 +500,11 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     return q.type==="scan.smb.config"?{status:"ok",paths:smb.config(q.targetId)}:{status:"ok",...smb.status(q.targetId)};
    }
    case "identity.query":{
+    if(smb&&q.request?.type==="domain.machineMemberships"){
+     return readDomainMachineMemberships(q.request,{
+      query, machines:definition.identity.machines, profileFor, exportIdentity:()=>smb.exportIdentity()
+     });
+    }
     if(smb&&q.request?.type==="identity.machine"){
      const m=definition.identity.machines.find(m=>m.assetId===q.request.machineId);
      const mapped=m&&["computer","server"].includes(m.kind)&&projection.mapping.some(p=>p.assetId===m.assetId&&p.portId===m.portId&&!p.configurationDeferred&&["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.medium));

@@ -55,7 +55,9 @@ async function run(colorScheme,viewport,lab){
  const choices=async(expected,attach=false)=>{
   const d=await admin(pc);await d.locator('[data-computer-admin="desktop"]').click();
   const desktop=d.locator('[data-computer-admin-panel="desktop"]:visible'),active=desktop.locator('select[name="identity-session"]:visible');
-  await active.selectOption(source.sessionId);await desktop.getByText(/^Profil : /).waitFor();
+  await active.selectOption(source.sessionId);
+  assert.equal(await active.inputValue(),source.sessionId);
+  await desktop.getByText(/^Session active · .+\\lea$/i).waitFor();
   await desktop.locator('.c2win-icons [data-app="outlook"]:visible').click();const outlook=desktop.locator(".ou-app:visible");await outlook.waitFor();
   assert.equal(await outlook.locator(".ou-mail-account-name[title="+JSON.stringify(email)+"]").count(),1);
   // La projection Outlook conserve compose.open lors de la fermeture du bureau.

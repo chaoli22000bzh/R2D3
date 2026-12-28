@@ -99,7 +99,7 @@ async function v08(u){
  await denied();
  const noSession=await u.admin(name,"desktop");
  assert.equal(await noSession.locator('[name="identity-session"]').inputValue(),"");
- await noSession.locator('[name="identity-account"]').selectOption(target.id);await noSession.locator('[name="credential-revision"]').fill("0");await button(noSession,"Ouvrir la session").click();await noSession.getByText(/^Profil : /).waitFor();
+ await noSession.locator('[name="identity-account"]').selectOption(target.id);await noSession.locator('[name="credential-revision"]').fill("0");await button(noSession,"Ouvrir la session").click();await noSession.getByText("Session active · "+name+"\\"+login,{exact:true}).waitFor();
  const sid=await noSession.locator('[name="identity-session"]').inputValue();assert.ok(sid);
  await u.closeAdmin();await u.nav("Utilisateurs");await button(u.page,"AGDLP Alex").click();await button(u.page,/Consulter AGDLP/).click();
  await u.page.getByText("Groupes effectifs du compte associé",{exact:true}).waitFor();

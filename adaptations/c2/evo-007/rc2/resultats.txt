@@ -1,0 +1,26 @@
+chromium autonome index.html PASS
+chromium autonome 1366 768 light PASS
+chromium autonome 1024 600 dark PASS
+chromium autonome 1024 600 light PASS
+chromium autonome 1366 768 dark PASS
+chromium C2 index.html PASS
+chromium C2 1366 768 light PASS
+chromium C2 1024 600 dark PASS
+chromium C2 1024 600 light PASS
+chromium C2 1366 768 dark PASS
+firefox autonome index.html PASS
+firefox autonome 1366 768 light PASS
+firefox autonome 1024 600 dark PASS
+firefox autonome 1024 600 light PASS
+firefox autonome 1366 768 dark PASS
+firefox C2 index.html PASS
+firefox C2 1366 768 light PASS
+firefox C2 1024 600 dark PASS
+firefox C2 1024 600 light PASS
+firefox C2 1366 768 dark PASS
+Parcours autonome avec import sur 1024 x 600. Rectangle de l’Explorateur agrandi puis erreurs.
+chromium {'x': 19.390625, 'y': 99.03125, 'width': 969, 'height': 419} []
+firefox {'x': 19.399999618530273, 'y': 99.13333129882812, 'width': 969.0000247955322, 'height': 418.9999694824219} []
+Archive extraite, serveur local, même parcours.
+chromium {'x': 19.390625, 'y': 99.03125, 'width': 969, 'height': 419} []
+firefox {'x': 19.399999618530273, 'y': 99.13333129882812, 'width': 969.0000247955322, 'height': 418.9999694824219} []
