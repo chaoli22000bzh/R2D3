@@ -77,12 +77,15 @@ async function web(u,url,ok){
  await win.locator(".c2win-browserhome").getByText(new URL(url).href,{exact:true}).waitFor();
  await u.closeAdmin();
 }
-async function command(u,line,expected){
+async function checkPing(u,ip){
+ const line="ping "+ip;
  const p=await u.admin(client,"desktop");await p.locator('.c2win-icons [data-app="network-command"]:visible').click();
  const win=p.locator('[data-hosted-window="network-command"]:visible'),select=win.locator('[name="windows-network-interface"]:visible');
  if(await select.count())await select.selectOption({label:"LAN1 · "+cip});
  const i=win.locator('[name="windows-network-command"]');await i.fill(line);await i.press("Enter");
- const log=win.getByRole("log");await log.filter({hasText:expected}).waitFor();assert.ok((await log.innerText()).includes(line));await u.closeAdmin();
+ const log=win.getByRole("log");await log.filter({hasText:"reçus = 4, perdus = 0"}).waitFor();
+ const output=await log.innerText();assert.ok(output.includes(line));
+ assert.equal(output.split("Réponse de "+ip+" : octets=32").length-1,4);await u.closeAdmin();
 }
 async function pair(u,http,https,host=ip){await web(u,"http://"+host,http);await web(u,"https://"+host,https);}
 async function dns(u){
@@ -100,7 +103,7 @@ export async function rec10(u){
  const only=await u.save();await u.openFile(only,server);assert.deepEqual(await u.save(),only);await pair(u,false,true);
  // Deux consoles, même état natif. HTTP ne doit pas démarrer HTTPS.
  await service(u,server,"http.service.set",{service:"http",enabled:true});await pair(u,true,true);
- await webRole(u,server,"https",false);await pair(u,true,false);await command(u,"ping "+ip,"Réponse de "+ip+".");
+ await webRole(u,server,"https",false);await pair(u,true,false);await checkPing(u,ip);
  await service(u,server,"http.service.set",{service:"https",enabled:true});await webRole(u,server,"http",false);await pair(u,false,true);
  await service(u,server,"http.service.set",{service:"http",enabled:true});await pair(u,true,true);
  const both=await u.save();await u.openFile(both,server);assert.deepEqual(await u.save(),both);await pair(u,true,true,"www.recette.test");
@@ -220,14 +223,24 @@ export async function acl(u){
   await button(form,"Enregistrer").click();await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();
  }
  const expected=(await u.save()).users;
+ let sessionId;
  for(const t of techs){
   const row=expected.users.find(x=>x.id===t.id);assert.deepEqual(row.accountRefs,[{engine:"identity-access",context:account.ownerId,id:account.id}]);assert.deepEqual(row.assetIds,[asset(initial,client).id]);
   await u.actor(t.id);await restrictions(u,t,client);
   // Même une session Windows administrative réelle ne change pas le droit
   // de l'acteur pédagogique au raccourci AGDLP réservé.
   const desk=await u.admin(server,"desktop");
-  await desk.locator('[name="identity-account"]').selectOption(account.id);await desk.locator('[name="credential-revision"]').fill("0");await button(desk,"Ouvrir la session").click();
-  assert.ok(await desk.locator('[name="identity-session"]').inputValue());await u.closeAdmin();
+  await desk.locator('[name="identity-account"]').selectOption(account.id);
+  const secret=desk.locator('[name="credential-revision"]'),active=desk.locator('[name="identity-session"]');
+  if(!sessionId){
+   await secret.fill("0");await button(desk,"Ouvrir la session").click();
+   sessionId=await active.inputValue();assert.ok(sessionId);
+  }else{
+   assert.ok(await secret.isDisabled());await button(desk,"Reprendre").click();
+   await desk.getByText("Session reprise.",{exact:true}).waitFor();
+   assert.equal(await active.inputValue(),sessionId);
+  }
+  await u.closeAdmin();
   await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();
   const shortcut=button(u.page,/Consulter AGDLP/);
   if(await shortcut.count()&&await shortcut.isEnabled()){
