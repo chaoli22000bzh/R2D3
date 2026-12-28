@@ -130,7 +130,7 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
     if(pending.has(key))drafts.add(f);
     return pending.get(key);
    }
-   const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
+   const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);if(symbol==='Ⅱ')i.className='d3-icon-pause';if(symbol==='＋')i.className='d3-icon-plus';i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
    const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
    const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',async()=>{if(await canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
    const layout=el('div');layout.className='d3-detail-layout';root.append(layout);const detail=el('section'),side=el('aside');layout.append(detail,side);
@@ -236,8 +236,8 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
    };
    const cancel=f=>f.append(button('Annuler',()=>{drafts.delete(f);extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
    if(current&&!closed){
-    if(t.status==='Nouveau')direct('Prendre en charge','▶','primary','start');
-    if(t.status==='En attente')direct('Reprendre','▶','primary','resume');
+    if(t.status==='Nouveau')direct('Prendre en charge','▶','progress','start');
+    if(t.status==='En attente')direct('Reprendre','▶','progress','resume');
     if(t.status==='En cours'){
      reveal('Mettre en attente','Ⅱ','warning','wait',parent=>{const f=form(parent,'Interrompre',()=>run('wait',{...p,reason:reason.value}));const reason=field(f,'Motif',input());reason.required=true;submit(f,'Mettre en attente');cancel(f)});
      if(n1||allowN2Finish){direct('Le problème est réglé','✓','success','resolve');if(allowImpossible)reveal('Je ne peux pas régler le problème','!','danger','impossible',parent=>{const f=form(parent,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème');cancel(f)})}

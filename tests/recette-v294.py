@@ -116,6 +116,48 @@ with sync_playwright() as pw:
    check_total(tech,(m,m))
    assert p.locator('.d3-technicians tbody tr:visible').count()>1
    nav('Parc')
+  p.locator('#demo-role').select_option('user-11')
+  nav('Tickets')
+  def action(label):
+   return p.locator('.d3-treatment-button').filter(has_text=label).first
+  def check(label,icon,kind):
+   q=action(label)
+   q.wait_for()
+   for theme in ['pure','dark']:
+    p.locator('#demo-theme').select_option(theme)
+    q.scroll_into_view_if_needed()
+    data=q.evaluate("""(b,kind)=>{
+     const span=b.querySelector('span'),s=getComputedStyle(b),i=getComputedStyle(span);
+     return [span.textContent,b.classList.contains('d3-treatment-'+kind),s.borderTopColor,i.color,s.backgroundColor,getComputedStyle(document.querySelector('.d3-ticket-heading button')).backgroundColor,s.color,i.display,span.offsetWidth]
+    }""",kind)
+    if icon=='Ⅱ':
+     assert q.locator('span').evaluate("e=>getComputedStyle(e).borderInlineStartWidth==='3px' && getComputedStyle(e).borderInlineEndWidth==='3px'")
+    assert data[0]==icon and data[1] and data[7]!='none' and data[8]>0
+    if kind=='primary':assert data[4]==data[5] and data[3]==data[6]
+    else:
+     assert data[2]==data[3] and data[4]!=data[5]
+     if kind!='neutral':assert data[2]=={'progress':'rgb(8, 145, 178)','warning':'rgb(217, 119, 6)','success':'rgb(22, 163, 74)','danger':'rgb(220, 38, 38)'}[kind]
+  def open_status(status):
+   rows=p.locator('.d3-table tbody tr').filter(has_text=status)
+   (rows.filter(has_text='RIEDONES').first if rows.filter(has_text='RIEDONES').count() else rows.first).locator('.d3-title-link').click()
+  open_status('Résolu')
+  check('Clôturer','■','neutral');check('La panne persiste','↻','warning')
+  btn('Retour aux tickets').click()
+  open_status('En attente')
+  check('Reprendre','▶','progress')
+  btn('Retour aux tickets').click()
+  open_status('Nouveau')
+  check('M’attribuer','＋','primary')
+  action('M’attribuer').click()
+  check('Prendre en charge','▶','progress')
+  action('Prendre en charge').click()
+  check('Mettre en attente','Ⅱ','warning')
+  check('Le problème est réglé','✓','success')
+  check('Je ne peux pas régler','!','danger')
+  action('Mettre en attente').click()
+  p.locator('.d3-treatment-extra input').wait_for()
+  btn('Annuler').click()
+  assert not p.locator('.d3-treatment-extra input').count()
   assert not errors,errors
   print('PASS UI',browser)
   b.close()
