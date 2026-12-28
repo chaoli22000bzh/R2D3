@@ -17,7 +17,7 @@ html[data-ctp-theme="dark"] :is(.users-module,.d3){color-scheme:dark}
     .c2win *, .c2win-desktop *, .ou-app *, .c2android-host *, .c2-editor *, .ql-toolbar *,
     .parc-nav *, .r2-profile-tiles *, .r2-admin-titlebar *, .r2-admin-resize, .device-tabs *,
     .d3-title-link, .d3-counter, .d3-picker-choice, .d3-picker-results *, .users-association-option,
-    .users-row > button, .r2-port-link, .parc-danger, .d3-treatment-danger, .d3-treatment-success,
+    .users-row > button, .r2-port-link, .parc-danger, .d3-treatment-button,
     .danger, .btn-danger, [role="tab"], [role="option"], [aria-pressed], [aria-selected],
     [data-page], [data-nc-tab], [data-nc-port], [data-mfc-tab],
     .mini-port, .table-port, .wifi-admin-nav *, [aria-current], [data-mfc-action="remove"],
@@ -74,5 +74,4 @@ html[data-ctp-theme="dark"] :is(.users-module,.d3){color-scheme:dark}
   padding:.4rem;
 }
 
-#parc .d3-treatment-button:not(.d3-treatment-danger,.d3-treatment-success) span {color:inherit}
 #parc .app-service-admin .parc-danger {color:var(--parc-bad);border-color:currentColor}

@@ -91,8 +91,14 @@
 .d3-fiche .d3-treatment-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .d3-fiche button.d3-treatment-button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 10px;margin:0;font:700 13px/1.35 Arial,sans-serif;border:1px solid var(--treatment-color,var(--ctp-line,#e7eaf0));border-radius:8px;color:var(--ctp-text,#182230);background:color-mix(in srgb,var(--treatment-color,var(--ctp-line,#e7eaf0)) 12%,var(--ctp-panel,#fff))}
 .d3-fiche button.d3-treatment-button span{font-size:16px;line-height:1;color:var(--treatment-color,var(--ctp-muted,#6b7280))}
+/* Symboles indépendants de la disponibilité des glyphes dans la police locale. */
+.d3-fiche button.d3-treatment-button .d3-icon-pause{box-sizing:border-box;width:9px;height:12px;border-inline:3px solid currentColor;font-size:0;flex:none}
+.d3-fiche button.d3-treatment-button .d3-icon-plus{width:12px;height:12px;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 100% no-repeat;font-size:0;flex:none}
 .d3-fiche button.d3-treatment-primary{background:var(--ctp-accent,#1769e0);border-color:var(--ctp-accent,#1769e0);color:var(--ctp-accent-text,#fff)}
 .d3-fiche button.d3-treatment-primary span{color:inherit}
+.d3-fiche .d3-treatment-progress{--treatment-color:#0891b2}
+.d3-fiche button.d3-treatment-button:focus-visible{outline:3px solid var(--ctp-accent,#1769e0);outline-offset:3px}
+.d3-fiche button.d3-treatment-button:enabled:active{box-shadow:inset 0 2px 4px #0004;filter:brightness(.88)}
 .d3-fiche .d3-treatment-warning{--treatment-color:#d97706}
 .d3-fiche .d3-treatment-accent{--treatment-color:var(--ctp-accent,#1769e0)}
 .d3-fiche .d3-treatment-success{--treatment-color:#16a34a}
