@@ -45,6 +45,8 @@ function cleanRequest(spec){
  return request;
 }
 function cleanOutcome(spec,result,status){
+ if(spec.source==="assembly"&&spec.request?.params?.request?.type==="ntfs.effectivePermission")
+  return {status:result?.success===true?"reussie":"echouee",result:{success:result?.success===true}};
  let v=spec.source==="users"&&str(result)?{id:result}:safe(result)??{};
  if(spec.source==="radio")v=safe({success:result?.success,code:result?.code,roaming:result?.roaming})??{};
  if(spec.source==="assembly"&&obj(v.result?.asset))v.result.asset=safe({id:result.result.asset.id,name:result.result.asset.name,profileId:result.result.asset.profileId});
@@ -62,13 +64,14 @@ function checkSafe(v,depth=0){
  if(obj(v))return Object.entries(v).every(([k,x])=>!sensitive.test(k)&&checkSafe(x,depth+1));
  return v===null||typeof v==="boolean"||typeof v==="string"||typeof v==="number"&&Number.isFinite(v);
 }
-export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevision,getTicket=()=>null,saved,legacy=false,workspaceId=uid()}){
+export function createPedagogicalTrace({read295,scope,scenario,clock,getContext,getRevision,getTicket=()=>null,saved,legacy=false,workspaceId=uid()}){
  const fixed={studentId:scope.studentId,tpId:scope.tpId};
  const definition={scenarioId:scenario.scenarioId,scenarioVersion:scenario.scenarioVersion};
  const generation=scope.generation??null;
  if(generation!==null&&(!Number.isSafeInteger(generation)||generation<1))throw Error("Génération pédagogique invalide.");
  let identity=scope.copyId??workspaceId,coverage=legacy?"since-import":"since-start",entries=[],sequence=0,completion=0,disposed=false,active=null;
  if(!str(identity))throw Error("Identifiant de copie pédagogique invalide.");
+ let size295=0;const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
  const ids=new Set(),pending=new Set(),completionIds=new Set();
  if(saved!==undefined){
   if(!obj(saved)||saved.format!=="r2d3-pedagogical-trace"||saved.schemaVersion!==1||saved.scope?.studentId!==fixed.studentId||saved.scope?.tpId!==fixed.tpId||
@@ -76,7 +79,7 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
    !str(saved.workspaceId)||scope.copyId!=null&&saved.workspaceId!==scope.copyId||scope.generation!=null&&saved.generation!==scope.generation||
    !(saved.generation===null||Number.isSafeInteger(saved.generation)&&saved.generation>=1)||!["since-start","since-import"].includes(saved.coverage)||!Array.isArray(saved.entries))throw Error("Traçabilité incompatible avec la copie.");
   identity=saved.workspaceId;coverage=saved.coverage;
-  for(const e of saved.entries){
+  for(const e of saved.entries){if(e.r2)size295+=bytes(e.r2);
    if(!obj(e)||e.sequence!==sequence+1||!str(e.operationId)||ids.has(e.operationId)||!sources.has(e.source)||!str(e.action)||!validContext(e.context)||!statuses.has(e.outcome?.status)||!rev(e.revisionBefore)||!rev(e.revisionAfter)||!str(e.at)||!str(e.completedAt)||!rev(e.completionSequence)||e.completionSequence<1||completionIds.has(e.completionSequence)||!Array.isArray(e.effects)||!checkSafe(e))throw Error("Trace pédagogique invalide ou dupliquée.");
    if(e.ref!==undefined&&(!obj(e.ref)||!["d3","chat","diagcore","observation"].includes(e.ref.source)))throw Error("Référence pédagogique invalide.");
    sequence=e.sequence;ids.add(e.operationId);completionIds.add(e.completionSequence);completion=Math.max(completion,e.completionSequence);
@@ -108,6 +111,8 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
    at:String(clock()),revisionBefore:spec.revisionBefore??getRevision(),targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),effects:[]};
   if(!rev(e.revisionBefore)||!str(e.at))throw Error("Révision de trace invalide.");
   sequence=e.sequence;ids.add(operationId);entries.push(e);pending.add(e);
+  let capture;
+  try{capture=capture295(spec,read295)}catch{capture=()=>({v:1,limite:true})}
   let done=false;
   const stillValid=()=>!disposed&&(!spec.guardActor||getContext().actorId===e.context.actorId&&
    (e.context.ticketBinding==="explicit"||(getTicket(e.context.actorId)?.id??null)===e.context.ticketId))&&(!spec.valid||spec.valid()===true);
@@ -115,6 +120,12 @@ export function createPedagogicalTrace({scope,scenario,clock,getContext,getRevis
    if(done||disposed)return result;
    const o=cleanOutcome(spec,result,status);
    e.outcome=o;e.revisionAfter=getRevision();e.completedAt=String(clock());e.completionSequence=++completion;if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
+   if(capture&&o.status==="reussie"){
+    try{const packet=capture(result),cost=bytes(packet);
+     if(cost>8192||size295+cost>49152)e.r2={v:1,limite:true};
+     else{e.r2=packet;size295+=cost}
+    }catch{e.r2={v:1,limite:true}}
+   }
    pending.delete(e);done=true;
    if(obj(result))outcomes.set(result,e.operationId);
    return result;
@@ -193,4 +204,69 @@ export function extractPedagogicalEvidence(raw){
  }
  for(const e of events)if(!referenced.has("d3:"+e.revision))unsequenced.push({source:"d3",revision:e.revision});
  return clone({format:"r2d3-pedagogical-evidence",schemaVersion:1,scope:raw.scope,workspaceId:trace?.workspaceId??null,generation:trace?.generation??null,identityAuthority:"not-authenticated-by-json",coverage:trace?.coverage??"legacy",timeline,controls,unsequenced,diagnostic:sessions,d3:raw.d3??null});
+}
+
+// V29.5. Observer uniquement les opérations explicites, sans relire un parc
+// complet au fil des rafraîchissements. Aucun libellé d'utilisateur ni clé Wi-Fi.
+function capture295(spec,read){
+ if(!read)return null;
+ const {source,action,targetId:id}=spec,p=spec.request?.params??{},q=p.request;
+ if(source==="users"&&action==="users.associate"){
+  const before=read("links",id);
+  return ()=>({v:1,detail295:{before,after:read("links",id)}});
+ }
+ if(source!=="assembly")return null;
+ if(action==="identity.query"&&q?.type==="ntfs.effectivePermission"){
+  const {folderId,accountId}=q.params;
+  return result=>{
+   const data=result.data,allowed=new Set(data.groups),routes=new Map([[accountId,[accountId]]]);
+   // Un chemin témoin par groupe applicable, sans présumer son exclusivité.
+   const links=read("linksNTFS"),byMember=new Map();
+   for(const {memberId,memberType,groupId} of links){
+    if(!allowed.has(groupId)||!memberId.startsWith(memberType+"-"))continue;
+    if(!byMember.has(memberId))byMember.set(memberId,[]);
+    byMember.get(memberId).push(groupId);
+   }
+   for(const [member,path] of routes)for(const next of byMember.get(member)??[])
+    if(!routes.has(next))routes.set(next,[...path,next]);
+   const grants=[];
+   for(const origin of ["explicit","inherited"])for(const entry of data[origin]){
+    const path=routes.get(entry.principalId);
+    if(path)grants.push({origin,level:entry.level,path});
+   }
+   return {v:1,detail295:{accountId,folderId,level:data.level,grants}};
+  };
+ }
+ if(action==="network.dns.configure"){
+  const snapshot=()=>{
+   const cfg=read("asset295",id).dnsServerConfig;
+   const records=cfg.zones.flatMap(z=>z.records.filter(r=>["A","CNAME"].includes(r.type))
+    .map(r=>JSON.stringify([z.domain,r.name,r.type,r.value,r.ttl??null])));
+   return {enabled:cfg.enabled,records};
+  };
+  const before=snapshot();
+  const diff=(a,b)=>{const rest=b.slice(),out=[];for(const x of a){
+   const pos=rest.indexOf(x);if(pos<0)out.push(JSON.parse(x));else rest.splice(pos,1);
+  }return out};
+  return ()=>{
+   const after=snapshot();
+   return {v:1,detail295:{before:before.enabled,after:after.enabled,
+    added:diff(after.records,before.records),removed:diff(before.records,after.records)}};
+  };
+ }
+ if(["network.wifi.set","network.wifi.connect","network.wifi.disconnect"].includes(action)){
+  const snapshot=()=>{
+   const x=read("asset295",id).clientWifi?.[p.portId];
+   if(!x)return null;
+   const a=x.association;
+   return {ssid:x.ssid,security:x.security,...(a?{apId:a.apId,ssidId:a.ssidId}:{})};
+  };
+  const before=snapshot();
+  return ()=>{
+   const after=snapshot(),actual=read("association295",id,p.portId);
+   const connected=!!(after?.apId&&actual?.success&&actual.apId===after.apId&&actual.ssidId===after.ssidId);
+   return {v:1,detail295:{portId:p.portId,before,after,connected}};
+  };
+ }
+ return null;
 }

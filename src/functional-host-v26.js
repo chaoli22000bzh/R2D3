@@ -1,7 +1,7 @@
 import {createAssembly} from "./assembly-v1.js";
 import {startStorageRaidClock} from "./storage-raid-clock-v29.js";
 import {prepareServiceChange,serviceDefinitions,withServiceDefinitions} from "./service-authoring-v27.js";
-import {createParc} from "./parc-core-v1.js";
+import {createParc,categoryOf} from "./parc-core-v1.js";
 import {createUsers} from "./users-core-v1.js";
 import {createUsersAdapters} from "./users-adapters-v1.js";
 import {createD3} from "./d3-core-v1.js";
@@ -58,7 +58,15 @@ export function createFunctionalHost({
  let current=null, publishingNative=false;
  // Aucune commande hôte d'un utilisateur inactif, même avec une permission de scénario.
  const usbAction=action=>action==="storage.usb.mount"||action==="storage.usb.remove";
- const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(!lockedActor||current&&actorAllowed(current.tickets,ctx)&&!action.startsWith("save.")&&!action.startsWith("users.")&&action!=="identity.agdlp")&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
+ // Le rattachement se fait uniquement depuis une fiche ordinateur pour les techniciens.
+ const assignable = target=>{
+  if(!current||typeof target!=="string")return false;
+  const a=current.native.query({type:"asset.get",targetId:target}).asset;
+  if(!a||a.boxConfig||a.wifiConfig||a.vlanConfig||a.routerConfig)return false;
+  const p=current.native.query({type:"profile.list"}).profiles.find(x=>x.id===a.profileId);
+  return !!p&&categoryOf(a,p)==="Ordinateurs";
+ };
+ const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();if(action==="users.associate"&&(lockedActor||[1,2].includes(current?.tickets.getActor(ctx.actorId)?.supportLevel))&&!assignable(target))return false;return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(!lockedActor||current&&actorAllowed(current.tickets,ctx)&&!action.startsWith("save.")&&(!action.startsWith("users.")||action==="users.associate")&&action!=="identity.agdlp")&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
 
  function build(saved, seed, candidateDefinition=definition) {
   const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});
@@ -152,7 +160,14 @@ export function createFunctionalHost({
   // Le candidat radio est validé avant publication, sur son propre registre.
   // Les commandes du contrôleur restent soumises aux permissions du host.
   const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
-  const trace=createPedagogicalTrace({scope,scenario:candidateDefinition,clock,getContext:context,getRevision:()=>native.getSnapshot().revision,
+  const trace=createPedagogicalTrace({
+   read295:(kind,id,portId)=>{
+    if(kind==="links")return users.usersForAsset(id).map(u=>u.id);
+    if(kind==="linksNTFS")return native.exportState().modules.identity.groupMemberships;
+    if(kind==="asset295")return native.query({type:"asset.get",targetId:id}).asset;
+    return native.query({type:"network.wifi.association",targetId:id,portId});
+   },
+   scope,scenario:candidateDefinition,clock,getContext:context,getRevision:()=>native.getSnapshot().revision,
    getTicket:actorId=>tickets.currentTicket(actorId),saved:saved?.pedagogicalTrace,legacy:!seed});
   diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,trace,
    resolveDefinition,canInteract:canDiagnostic,engines:diagnosticOptions.engines??globalThis,
@@ -277,6 +292,12 @@ export function createFunctionalHost({
   listForAsset:users.usersForAsset,
   setForAsset(id, ids) {
    return current.trace.run({source:"users",action:"users.associate",targetId:id,request:{userId:ids}},()=>{
+    if(!permits("users.associate",id))return forbidden();
+    if(lockedActor){
+     if(!Array.isArray(ids)||new Set(ids).size!==ids.length)return forbidden();
+     const wanted=new Set(ids);
+     if(current.users.listUsers().some(u=>!u.active&&u.assetIds.includes(id)!==wanted.has(u.id)))return forbidden();
+    }
     const result=current.adapters.parc.setForAsset(id,ids);
     if(result.status==="applied")emit({type:"users.associate",targetId:id});
     return result;

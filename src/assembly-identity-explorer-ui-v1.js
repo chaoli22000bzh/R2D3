@@ -730,7 +730,10 @@ function effective(id){
  s.value=session.accountId
  s.onchange=()=>{
   if(!sync())return
-  const r=ask('ntfs.effectivePermission',{folderId:id,accountId:s.value})
+  const params={folderId:id,accountId:s.value},type='ntfs.effectivePermission'
+  const inspect=()=>ask(type,params)
+  const r=assembly.traceOperation?assembly.traceOperation({source:'assembly',action:'identity.query',
+   targetId:id,request:{params:{request:{type,params}}}},inspect):inspect()
   d.querySelector('.note').textContent=r.success?'Niveau NTFS calculé par le moteur · '+levels[values.indexOf(r.data.level)]:'Calcul indisponible. Vérifiez le compte.'
  }
  actions(d,()=>d.close());d.showModal();s.onchange()
