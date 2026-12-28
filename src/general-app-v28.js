@@ -589,3 +589,30 @@ launch.catch(error=>{
  get("startup-status").textContent="Le parc n’a pas pu démarrer. "+error.message;
  console.error(error);
 });
+
+/* EVO-016. Firefox ne maintient pas toujours :active avec la touche Espace.
+   Laisser le navigateur produire le clic natif, sans rejouer la commande. */
+;(() => {
+  let pressed;
+  function release() {
+    pressed?.removeAttribute('data-ctp-press');
+    pressed = null;
+  }
+  document.addEventListener('keydown', event => {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+        !['Enter',' '].includes(event.key)) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) ||
+        !target.matches('button:enabled,input[type=submit]:enabled,a[href]') ||
+        (target.matches('a') && event.key === ' ') ||
+        getComputedStyle(target).getPropertyValue('--ctp-action').trim() !== '1') return;
+    release();
+    pressed = target;
+    pressed.setAttribute('data-ctp-press','');
+  });
+  document.addEventListener('keyup', e => {
+    if (e.key === 'Enter' || e.key === ' ') release();
+  }, true);
+  document.addEventListener('focusout', release, true);
+  window.addEventListener('blur', release);
+})();

@@ -9,3 +9,70 @@ html[data-ctp-theme="dark"]{color-scheme:dark}
 @media(max-width:650px){:root{--ctp-tp-gutter:12px}}
 html[data-ctp-theme="pure"] :is(.users-module,.d3){color-scheme:light}
 html[data-ctp-theme="dark"] :is(.users-module,.d3){color-scheme:dark}
+
+/* EVO-016. Actions ordinaires uniquement. Les contrôles de sélection et les
+   applications simulées ont leurs propres conventions graphiques. */
+@media screen {
+  :is(#parc, .r2-admin-content, .c2-modal) button:not(:where(
+    .c2win *, .c2win-desktop *, .ou-app *, .c2android-host *, .c2-editor *, .ql-toolbar *,
+    .parc-nav *, .r2-profile-tiles *, .r2-admin-titlebar *, .r2-admin-resize, .device-tabs *,
+    .d3-title-link, .d3-counter, .d3-picker-choice, .d3-picker-results *, .users-association-option,
+    .users-row > button, .r2-port-link, .parc-danger, .d3-treatment-danger, .d3-treatment-success,
+    .danger, .btn-danger, [role="tab"], [role="option"], [aria-pressed], [aria-selected],
+    [data-page], [data-nc-tab], [data-nc-port], [data-mfc-tab],
+    .mini-port, .table-port, .wifi-admin-nav *, [aria-current], [data-mfc-action="remove"],
+    [data-action="delete"], .port-visual, .device-nav *,
+    .frontpanel *, .cabling-frontpanel *, .identity-login *, .parc-icon, thead *, [data-app],
+    .chatcore *, .diagcore *, .device-bar *, .r2-device-port, [role="treeitem"]
+  )) {
+    background:var(--ctp-accent,#1769e0) !important;
+    color:var(--ctp-accent-text,#fff) !important;
+    border:1px solid transparent !important;
+    border-radius:9px !important;
+    font-weight:650;
+    line-height:1.3;
+    padding:.44em .78em;
+    min-height:2.15rem;
+    max-width:100%;
+    box-sizing:border-box;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-decoration:none;
+    cursor:pointer;
+    --ctp-action:1;
+    touch-action:manipulation;
+    transition:box-shadow .14s,filter .14s;
+    &:enabled:hover, &[href]:hover, &[for]:hover {
+      box-shadow:inset 0 0 0 1px currentColor;
+    }
+    &:focus-visible {
+      outline:3px solid var(--ctp-accent,#1769e0) !important;
+      outline-offset:3px;
+      box-shadow:0 0 0 2px var(--ctp-panel,#fff);
+    }
+    /* Pas de déplacement de la cible pendant l’appui. */
+    &:not(:disabled,[aria-disabled="true"]):is(:active,[data-ctp-press]) {
+      transition:none !important;
+      box-shadow:inset 0 3px 6px #0006,inset 0 0 0 2px currentColor !important;
+      filter:brightness(.83) !important;
+    }
+    &:is(:disabled,[aria-disabled="true"]) {
+      opacity:.58 !important;
+      cursor:not-allowed;
+      filter:grayscale(.8);
+      box-shadow:none;
+    }
+    &[aria-busy="true"] {cursor:progress;box-shadow:inset 0 -3px currentColor}
+  }
+}
+
+/* Navigation du PC et du serveur, distincte de celle des commutateurs. */
+.r2-admin-content .device-tabs[aria-label="Administration de l’ordinateur"] {
+  background:var(--ctp-panel,var(--ctp-field-bg));
+  border-color:var(--ctp-field-border);
+  gap:.4rem;
+  padding:.4rem;
+}
+
+#parc .d3-treatment-button:not(.d3-treatment-danger,.d3-treatment-success) span {color:inherit}
+#parc .app-service-admin .parc-danger {color:var(--parc-bad);border-color:currentColor}
