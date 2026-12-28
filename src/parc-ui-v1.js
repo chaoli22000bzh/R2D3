@@ -159,6 +159,25 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(c.type==="checkbox")l.classList.add("parc-field-check");
   g.append(l);return c;
  }
+ // Lecture du détail déjà chargé, sans nouvelle interrogation réseau.
+ function portIpv4(asset,port,iface){
+  let ip=iface?.ipv4;
+  if(asset.boxConfig){
+   const box=asset.boxConfig;
+   if(box.mode==="bridge")return "Sans objet";
+   if(port.id===box.ports.wanPortId)ip=box.wan.mode==="static"?box.wan:ip??box.wanDhcpLease;
+   else if(box.ports.lanPortIds.includes(port.id))ip=box.lan;
+   else return "Sans objet";
+  }else if(asset.routerConfig){
+   const cfg=asset.routerConfig.interfaces[port.id];
+   if(!cfg)return "Sans objet";
+   if(cfg.mode==="static")ip=cfg;
+  }else if(!iface||networkFamily(asset)==="switch-simple"||asset.managementConfig){
+   return "Sans objet";
+  }
+  if(!ip?.address)return "Non attribuée";
+  return ip.address+(Number.isInteger(ip.prefix)?"/"+ip.prefix:"");
+ }
  function refreshTech(d){
   if(!techTable)return;
   const a=d.asset,body=el("tbody"),interfaces=d.interfaces??[],ports=(a.ports??[]).filter(p=>!a.boxConfig?.internalPortIds?.includes(p.id));
@@ -168,10 +187,10 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    const mobile=p.type==="cellular",sim=a.cellularConfig?.[p.id]?.sim;
    const tr=el("tr");
    const mac=iface?.macAddress??p.macAddress;
-   const cell=el("td"),portName=(p.name??p.label??("Port "+(i+1)))+(a.boxConfig?.internalPortIds?.includes(p.id)?" (interne)":"");const link=button(portName,()=>openPort(p));link.className="r2-port-link";cell.append(link);const state=p.connectedCableIds?.length?"Raccordé":p.type==="wifi"?"Wi-Fi":mobile?"Mobile":"Libre";tr.append(cell,el("td",type+(mobile&&sim?" ("+sim+")":"")),el("td",mac??(mobile?"Sans objet":"Non renseignée")),el("td",state));
+   const cell=el("td"),portName=(p.name??p.label??("Port "+(i+1)))+(a.boxConfig?.internalPortIds?.includes(p.id)?" (interne)":"");const link=button(portName,()=>openPort(p));link.className="r2-port-link";cell.append(link);const state=p.connectedCableIds?.length?"Raccordé":p.type==="wifi"?"Wi-Fi":mobile?"Mobile":"Libre";tr.append(cell,el("td",type+(mobile&&sim?" ("+sim+")":"")),el("td",mac??(mobile?"Sans objet":"Non renseignée")),el("td",portIpv4(a,p,iface)),el("td",state));
    body.append(tr);
   }
-  if(!ports.length){const tr=el("tr"),td=el("td","Aucun port");td.colSpan=4;tr.append(td);body.append(tr);}
+  if(!ports.length){const tr=el("tr"),td=el("td","Aucun port");td.colSpan=5;tr.append(td);body.append(tr);}
   techTable.tBodies[0]?.remove();techTable.append(body);
   const names=(d.cables??[]).map((c,i)=>c.name||"Câble "+(i+1));
   techSummary.textContent=names.length?"Câbles raccordés : "+names.join(", "):"Aucun câble raccordé";
@@ -249,7 +268,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(!date.disabled)group("Garantie",[date,months,type],()=>({purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}),v=>parc.warranty(id,v));
   const tech=block("Technique");if(networkFamily(a)?.startsWith("switch-")){const specs=el("dl");specs.className="netlib-specs";specs.append(el("dt","PoE"),el("dd",a.poe?"Oui":"Non"));tech.append(specs);}
   const wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
-  const head=el("thead"),tr=el("tr");for(const t of ["Port","Type d'interface","Adresse MAC","État"]){const th=el("th",t);th.scope="col";tr.append(th);}head.append(tr);techTable.append(head);wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
+  const head=el("thead"),tr=el("tr");for(const t of ["Port","Type d'interface","Adresse MAC","IPv4/CIDR","État"]){const th=el("th",t);th.scope="col";tr.append(th);}head.append(tr);techTable.append(head);wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
   if(parc.addExtension&&parc.removeExtension){
    const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
    renderAssetExtensions({root:tech,asset:a,canAdd:parc.can("asset.extension.add",id),canRemove:parc.can("asset.extension.remove",id),add:g=>extensionAction(()=>parc.addExtension(id,g)),remove:extensionId=>extensionAction(()=>parc.removeExtension(id,extensionId))});
