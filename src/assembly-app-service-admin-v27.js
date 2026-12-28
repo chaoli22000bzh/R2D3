@@ -110,7 +110,8 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
      if(!waiting){
       row.append(button(running?"Arrêter":"Démarrer",()=>lifecycle(role.id,running?"stop":"start")));
       if(running)row.append(button("Redémarrer",()=>lifecycle(role.id,"restart")));
-      row.append(button("Désinstaller",()=>lifecycle(role.id,"uninstall")));
+      const uninstall=button("Désinstaller",()=>lifecycle(role.id,"uninstall"));
+      uninstall.className="parc-danger";row.append(uninstall);
      }
     }
     if(open.disabled)row.append(el("small",["dns","dhcp"].includes(role.id)?"Matériel de type Serveur requis.":"Raccorder Identity Access au préalable."));
