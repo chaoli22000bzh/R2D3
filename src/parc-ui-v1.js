@@ -215,7 +215,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   return g;
  }
  function addField(g,title,c,permission,wide=false){
-  c.disabled=!parc.can(permission,id);const l=label(title,c);
+  c.disabled=typeof permission==="boolean"?!permission:!parc.can(permission,id);const l=label(title,c);
   if(wide)l.classList.add("parc-field-wide");
   if(c.type==="number"||c.type==="date")l.classList.add("parc-field-short");
   if(c.type==="checkbox")l.classList.add("parc-field-check");
@@ -340,8 +340,15 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    identity.append(links);
   }
   if(users?.list&&parc.can("users.associate",id)&&!networkFamily(a)&&!a.boxConfig&&!a.routerConfig&&!a.wifiConfig&&!a.vlanConfig){
-   const ug=grid(),checks=[];for(const u of users.list()){const c=input("","checkbox");c.checked=d.users.some(x=>x.id===u.id);checks.push([u.id,c]);addField(ug,users.label?.(u)??personName(u),c,"users.associate");}
-   identity.append(ug);group("Utilisateurs",checks.map(x=>x[1]),()=>checks.filter(x=>x[1].checked).map(x=>x[0]),v=>parc.setUsers(id,v));
+   const ug=grid(),checks=[];for(const u of users.list()){const c=input("","checkbox");c.checked=d.users.some(x=>x.id===u.id);checks.push([u.id,c]);addField(ug,users.label?.(u)??personName(u),c,u.active||!users.locked);}
+   const search=input("","search");
+   search.placeholder="Nom, prénom ou courriel";
+   search.addEventListener("input",()=>{
+    const q=search.value.trim().toLocaleLowerCase("fr");
+    for(const [,c] of checks)c.parentElement.style.display=c.parentElement.textContent.toLocaleLowerCase("fr").includes(q)?"":"none";
+   });
+   ug.style.maxHeight="12rem";ug.style.overflowY="auto";
+   identity.append(label("Rechercher un utilisateur",search),ug);group("Utilisateurs",checks.map(x=>x[1]),()=>checks.filter(x=>x[1].checked).map(x=>x[0]),v=>parc.setUsers(id,v));
   }
   const blocks=[identity];
   if(p?.fields?.length){
