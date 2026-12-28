@@ -44,9 +44,21 @@ try {
   const actor=id=>page.getByLabel("Rôle du banc").selectOption(id);
   const techExpected=(name,level,availability,count,number=null)=>[name,"Niveau "+level,availability,count===0?"Aucun":count===1?"Voir le ticket affecté":"Voir les "+count+" tickets",number==null?"Aucun":"Voir le ticket "+number];
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Disponible",1));
-  assert.deepEqual(await techCells("user-5"),techExpected("Noa Leroy",2,"Disponible",0));
-  assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Disponible",0));
+  const sortHeaders=page.locator('.d3-technicians th');
+  const firstNames=()=>page.locator('.d3-technicians tbody td:first-child').allTextContents();
+  const ordered=await firstNames();
+  assert.deepEqual(ordered,[...ordered].sort((a,b)=>a.localeCompare(b,"fr")));
+  for(let i=0;i<5;i++){
+   const h=sortHeaders.nth(i);
+   for(const expected of (i===0?["descending","ascending"]:["ascending","descending"])){
+    await h.locator("button").click();
+    assert.equal(await h.getAttribute("aria-sort"),expected);
+    if(i===0)assert.deepEqual(await firstNames(),expected==="ascending"?ordered:[...ordered].reverse());
+   }
+  }
+  assert.deepEqual(await techCells("user-4"),techExpected("Martin Camille",1,"Disponible",1));
+  assert.deepEqual(await techCells("user-5"),techExpected("Leroy Noa",2,"Disponible",0));
+  assert.deepEqual(await techCells("user-6"),techExpected("Petit Lina",2,"Disponible",0));
   assert.equal(await techRow("user-2").count(),0);
   await noOverflow();
   await nav("Utilisateurs");
@@ -113,8 +125,16 @@ try {
   await click(/Consulter AGDLP/);
   await visible(page.getByText("Groupes effectifs du compte associé"));
   await actor("user-4");await nav("Tickets");
+  const searchTickets=page.locator(".d3-home input[type=search]").first();
+  await searchTickets.fill("xxxxaucunticketxxxx");
+  assert.match(await page.locator(".d3-count").innerText(),/^0 ticket affiché sur [1-9]/);
+  await searchTickets.fill("");
   await click("Accès au poste PC01");
   const requester=page.getByRole("button",{name:/^Demandeur :/});
+  const qualification=page.locator(".d3-qualification-form");
+  const kind=qualification.locator("select").nth(1);
+  const targetKind=(await kind.inputValue())==="Incident"?"Demande":"Incident";
+  await kind.selectOption(targetKind);
   await requester.click();
   await page.getByRole("textbox",{name:"Rechercher demandeur"}).fill("julie");
   await visible(page.getByRole("button",{name:/julie\.accueil@example\.test/}));
@@ -130,6 +150,10 @@ try {
   await desc.press("Control+a");
   await page.locator(".d3-signal-form .ql-bold").click();
   await click("Enregistrer le signalement");
+  assert.equal(await kind.inputValue(),targetKind);
+  await qualification.locator("button[type=submit]").click();
+  await visible(qualification.getByText("Enregistré.",{exact:true}));
+  await visible(page.getByRole("button",{name:/^Équipement : MOBILE01/}));
   await visible(page.locator(".d3-signal-form .ql-editor strong").getByText("Diagnostic enrichi",{exact:true}));
   await click(/Prendre en charge/);
   const note=page.locator(".d3-note-add");
@@ -197,7 +221,7 @@ try {
   await click(/M’attribuer le ticket/);
   await click(/Prendre en charge/);
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Occupé",1,2));
+  assert.deepEqual(await techCells("user-6"),techExpected("Petit Lina",2,"Occupé",1,2));
   await nav("Tickets");await click("Recette N2 au niveau 1");
   const escalation=selectFor("Technicien attribué");
   await visible(escalation);
@@ -208,8 +232,8 @@ try {
   await escalation.selectOption("user-5");await click("Escalader");
   await visible(page.locator(".d3-history-event .d3-history-header strong").filter({hasText:/^•\s*Escalade N2$/}));
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Disponible",1));
-  assert.deepEqual(await techCells("user-5"),techExpected("Noa Leroy",2,"Occupé",0,2));
+  assert.deepEqual(await techCells("user-6"),techExpected("Petit Lina",2,"Disponible",1));
+  assert.deepEqual(await techCells("user-5"),techExpected("Leroy Noa",2,"Occupé",0,2));
   await page.getByLabel("Rôle du banc").selectOption("user-5");
   await nav("Tickets");await click("Recette N2 au niveau 1");
   assert.equal(await page.getByRole("button",{name:/Le problème est réglé/}).count(),0);
@@ -223,7 +247,7 @@ try {
   await nav("Tickets");await click("Recette N2 au niveau 1");
   await click(/Le problème est réglé/);await click(/Clôturer/);
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Disponible",0));
+  assert.deepEqual(await techCells("user-6"),techExpected("Petit Lina",2,"Disponible",0));
   await noOverflow();
   // Reproduire le parcours enseignant F01 sur le banc, en passant par les liens E01/E02.
   await actor("user-4");await nav("Tickets");await click("＋ Nouveau ticket");
@@ -231,8 +255,8 @@ try {
   await selectFor("Technicien").selectOption("user-4");await click("Créer");await click(/Prendre en charge/);
   const a=selectFor("Technicien attribué");await a.selectOption("user-5");await click("Escalader");
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Disponible",1));
-  assert.deepEqual(await techCells("user-5"),techExpected("Noa Leroy",2,"Occupé",0,3));
+  assert.deepEqual(await techCells("user-4"),techExpected("Martin Camille",1,"Disponible",1));
+  assert.deepEqual(await techCells("user-5"),techExpected("Leroy Noa",2,"Occupé",0,3));
   await techRow("user-4").getByRole("link",{name:"Voir le ticket affecté"}).click();
   await visible(page.getByText("Tickets non clôturés affectés à Camille Martin",{exact:true}));
   assert.equal(await page.locator(".d3-table tbody tr").count(),1);
@@ -244,7 +268,7 @@ try {
   await actor("user-4");await nav("Tickets");await click("＋ Nouveau ticket");
   await page.getByLabel("Titre",{exact:true}).fill("Autre intervention");await selectFor("Technicien").selectOption("user-4");await click("Créer");await click(/Prendre en charge/);
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Occupé",2,4));
+  assert.deepEqual(await techCells("user-4"),techExpected("Martin Camille",1,"Occupé",2,4));
   await techRow("user-4").getByRole("link",{name:"Voir les 2 tickets"}).click();assert.equal(await page.locator(".d3-table tbody tr").count(),2);
   await actor("user-6");await nav("Techniciens");await techRow("user-6").getByRole("link",{name:"Voir le ticket 3"}).click();
   await selectFor("Technicien attribué").selectOption("user-4");await click("Restituer");
@@ -253,11 +277,11 @@ try {
   assert.equal(await page.getByText(/^Intervenant N2 :/).count(),0);
   await visible(page.getByText(/Technicien indisponible/));
   await nav("Techniciens");
-  assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Occupé",2,4));
-  assert.deepEqual(await techCells("user-6"),techExpected("Lina Petit",2,"Disponible",0));
+  assert.deepEqual(await techCells("user-4"),techExpected("Martin Camille",1,"Occupé",2,4));
+  assert.deepEqual(await techCells("user-6"),techExpected("Petit Lina",2,"Disponible",0));
   await actor("user-4");await nav("Techniciens");await techRow("user-4").getByRole("link",{name:"Voir le ticket 4"}).click();
   await click(/Le problème est réglé/);await click(/Clôturer/);await nav("Techniciens");
-  assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Disponible",1));
+  assert.deepEqual(await techCells("user-4"),techExpected("Martin Camille",1,"Disponible",1));
   await techRow("user-4").getByRole("link",{name:"Voir le ticket affecté"}).click();await click("Recette restitution occupé");
   await visible(page.locator(".d3-ticket-heading").getByText("En attente",{exact:true}));await click(/Reprendre/);
   await visible(page.locator(".d3-ticket-heading").getByText("En cours",{exact:true}));await click(/Le problème est réglé/);await click(/Clôturer/);
@@ -268,7 +292,7 @@ try {
   await nav("Tickets");await click("Recette restitution occupé");await visible(page.getByText("Titulaire : Camille Martin",{exact:true}));
   await nav("Utilisateurs");await page.getByLabel("Statut",{exact:true}).selectOption("inactive");await click("Martin Camille");await click("Réactiver");
   assert.equal(await page.getByLabel("Rôle du banc").locator('option[value="user-4"]').count(),1);
-  await nav("Techniciens");assert.deepEqual(await techCells("user-4"),techExpected("Camille Martin",1,"Disponible",0));
+  await nav("Techniciens");assert.deepEqual(await techCells("user-4"),techExpected("Martin Camille",1,"Disponible",0));
   await noOverflow();
   await actor("user-4");await nav("Tickets");
   const search=page.getByLabel("Rechercher un ticket",{exact:true});await visible(search);
