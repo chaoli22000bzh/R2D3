@@ -56,7 +56,7 @@ export function parcColumns(category,profiles){
 }
 function compatible(p,c){return !c||categoryOf({values:{},networkCapabilities:p.networkCapabilities??[]},p)===c;}
 function message(r){return r?.result?.message??r?.message??r?.code??"Action indisponible.";}
-export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}){
+export function mountParcTable({root,parc,category=null,observe,onOpen,onCreated=onOpen}){
  root.classList.add("parc-ui");root.replaceChildren();let search="",status="",key="name",direction=1;
  const notice=el("p");notice.setAttribute("role","status");
  const toolbar=el("div");toolbar.className="parc-toolbar";
@@ -103,21 +103,29 @@ export function mountParcTable({root,parc,category=null,onOpen,onCreated=onOpen}
  }
  closeCreation();draw();if(id)onCreated?.(id);
  };
- const searchLabel=label("Rechercher un équipement",searchInput);searchLabel.className="r2-search-label";searchInput.placeholder="Nom, modèle, IPv4…";const searchBox=el("span");searchBox.className="r2-search-box";const svg=document.createElementNS(svgNS,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","2");svg.setAttribute("aria-hidden","true");const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx","10.5");circle.setAttribute("cy","10.5");circle.setAttribute("r","6.5");const line=document.createElementNS(svgNS,"path");line.setAttribute("d","M16 16l5 5");svg.append(circle,line);searchBox.append(svg,searchInput);searchLabel.append(searchBox);toolbar.append(searchLabel);const filters=el("div");filters.className="r2-table-filters";filters.append(count,label("Statut",statusInput));root.append(toolbar,creation,direct,notice,filters,wrap);
+ const searchLabel=label("Rechercher un équipement",searchInput);searchLabel.className="r2-search-label";searchInput.placeholder="Nom, modèle, IPv4, MAC, n° de série…";const searchBox=el("span");searchBox.className="r2-search-box";const svg=document.createElementNS(svgNS,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","2");svg.setAttribute("aria-hidden","true");const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx","10.5");circle.setAttribute("cy","10.5");circle.setAttribute("r","6.5");const line=document.createElementNS(svgNS,"path");line.setAttribute("d","M16 16l5 5");svg.append(circle,line);searchBox.append(svg,searchInput);searchLabel.append(searchBox);toolbar.append(searchLabel);const filters=el("div");filters.className="r2-table-filters";filters.append(count,label("Statut",statusInput));root.append(toolbar,creation,direct,notice,filters,wrap);
+ let matches=[];
+ function report(){
+  if(!root.isConnected||(!search.trim()&&!status))return;
+  observe?.("ui.asset.search",{members:[...(search.trim()?["search"]:[]),...(status?["status"]:[])],count:matches.length,rows:matches.slice(0,100)});
+ }
+ searchInput.onchange=report;
  function draw(){
  const source=parc.rows(category),details=new Map(source.map(r=>[r.id,parc.detail(r.id)]));
  const ps=category?parc.profiles().filter(p=>compatible(p,category)):[],cols=parcColumns(category,ps);
  if(!cols.some(c=>c[0]===key)){key="name";direction=1;}
- const projected=source.map(r=>{const d=details.get(r.id),out={...r};for(const f of d?.profile?.fields??[])out["field:"+f.key]=d.asset.values?.[f.key];return out;});
- const rows=sortRows(filterRows(projected,search).filter(r=>!status||r.status===status),key,direction);
- count.textContent=rows.length+" / "+source.length+" équipements";
+ const projected=source.map(r=>{const d=details.get(r.id),out={...r};for(const f of d?.profile?.fields??[])out["field:"+f.key]=d.asset.values?.[f.key];out.networkTerms=[...(d?.interfaces??[]),...(d?.asset?.ports??[])].flatMap(p=>[p.ipv4?.address,p.macAddress,p.macAddress?.replace(/[:-]/g,"")]).filter(Boolean).join(" ");
+ return out;});
+ const term=/^(?:[a-f0-9]{2}[:-]){2,5}[a-f0-9]{2}$/i.test(search.trim())?search.trim().replace(/[:-]/g,""):search;
+ const rows=sortRows(filterRows(projected,term).filter(r=>!status||r.status===status),key,direction);
+ matches=rows.map(r=>r.id);count.textContent=rows.length+" / "+source.length+" équipements";
  const head=el("thead"),tr=el("tr"),body=el("tbody");
  for(const [k,t] of cols){const th=el("th");th.scope="col";th.setAttribute("aria-sort",k===key?(direction===1?"ascending":"descending"):"none");th.append(button(t+(k===key?(direction===1?" ↑":" ↓"):""),()=>{direction=key===k?-direction:1;key=k;draw();}));tr.append(th);}head.append(tr);
  for(const r of rows){const row=el("tr");for(const [k] of cols){const td=el("td");td.dataset.column=k;if(k==="name"){const d=details.get(r.id),b=el("a",r.name);b.href="#equipement";b.className="parc-asset-link";b.onclick=e=>{e.preventDefault();onOpen?.(r.id);};if(d)b.prepend(parcIcon(assetIcon(d.asset,d.profile)));td.append(b);}else if(k==="status"){const pill=el("span",displayValue(r[k]));pill.className="parc-status";pill.dataset.status=r[k];td.append(pill);}else td.textContent=displayValue(r[k]);row.append(td);}body.append(row);}
  if(!rows.length){const row=el("tr"),td=el("td","Aucun équipement");td.colSpan=cols.length;row.append(td);body.append(row);}
  table.replaceChildren(head,body);
  }
- searchInput.oninput=()=>{search=searchInput.value;draw();};statusInput.onchange=()=>{status=statusInput.value;draw();};draw();
+ searchInput.oninput=()=>{search=searchInput.value;draw();};statusInput.onchange=()=>{status=statusInput.value;draw();report();};draw();
  const unsubscribe=parc.subscribe(draw);return {canLeave:()=>!creationDirty||confirmC2("Abandonner la saisie de cet équipement ?",root.ownerDocument,"Abandonner"),refresh:draw,destroy(){directHandle?.destroy();unsubscribe?.();root.replaceChildren();}};
 }
 function placePath(places,p){const names=[],seen=new Set();while(p&&!seen.has(p.id)){seen.add(p.id);names.unshift(p.name);p=places.find(x=>x.id===p.parentId);}return names.join(" / ");}
@@ -180,6 +188,21 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  }
  function refreshTech(d){
   if(!techTable)return;
+  const panel=techTable.closest(".parc-scroll").previousElementSibling;
+  if(panel?.classList.contains("r294-network")){
+   panel.replaceChildren();
+   for(const port of d.asset.ports??[]){
+    const nic=d.interfaces?.find(x=>(x.id??x.portId)===port.id);
+    if(!nic||!["ethernet-rj45","ethernet-fibre","wifi","rj45"].includes(port.type)||d.asset.routerConfig||d.asset.boxConfig||d.asset.managementConfig)continue;
+    const ip=nic.ipv4??{},prefix=ip.prefix;
+    const mask=Number.isInteger(prefix)&&prefix>=0&&prefix<=32?[0,8,16,24].map(offset=>256-2**(8-Math.max(0,Math.min(8,prefix-offset)))).join("."):"";
+    const card=el("section"),list=el("dl");
+    card.append(el("strong",(port.name??port.label??port.id)+" · "+(port.type==="wifi"?"Wi-Fi":"Ethernet")),list);
+    const pairs=[["IPv4",ip.address||"Non attribuée"],["Masque",ip.address&&mask],["Passerelle",ip.gateway],["DNS",ip.dns?.join(", ")],["DHCP",ip.mode==="dhcp"?"Oui":ip.mode==="static"?"Non":"—"],["MAC",nic.macAddress??port.macAddress]];
+    for(const [k,v] of pairs)list.append(el("dt",k),el("dd",v||"—"));
+    panel.append(card);
+   }
+  }
   const a=d.asset,body=el("tbody"),interfaces=d.interfaces??[],ports=(a.ports??[]).filter(p=>!a.boxConfig?.internalPortIds?.includes(p.id));
   for(const [i,p] of ports.entries()){
    const iface=interfaces.find(x=>(x.id??x.portId)===p.id);
@@ -267,7 +290,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   date.addEventListener("input",refresh);months.addEventListener("input",refresh);refresh();wg.append(label("Fin de garantie",end));warranty.append(wg);blocks.push(warranty);
   if(!date.disabled)group("Garantie",[date,months,type],()=>({purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}),v=>parc.warranty(id,v));
   const tech=block("Technique");if(networkFamily(a)?.startsWith("switch-")){const specs=el("dl");specs.className="netlib-specs";specs.append(el("dt","PoE"),el("dd",a.poe?"Oui":"Non"));tech.append(specs);}
-  const wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
+  const panel=el("div");panel.className="r294-network";tech.append(panel);const wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
   const head=el("thead"),tr=el("tr");for(const t of ["Port","Type d'interface","Adresse MAC","IPv4/CIDR","État"]){const th=el("th",t);th.scope="col";tr.append(th);}head.append(tr);techTable.append(head);wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
   if(parc.addExtension&&parc.removeExtension){
    const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
@@ -290,15 +313,15 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  build();const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});
  return {canLeave,refresh:()=>{if(!dirty())build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();root.replaceChildren();}};
 }
-export function mountParcView({root,parc,views={},administration,users,technical,onNavigate,extraAdministration=[],extraAssistance=[],available=()=>true,initial="Parc"}){
+export function mountParcView({root,parc,observe,views={},administration,users,technical,onNavigate,extraAdministration=[],extraAssistance=[],available=()=>true,initial="Parc"}){
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;
  const assistance=[...new Set([...(views.Techniciens?["Techniciens"]:[]),...extraAssistance])];
  const release=()=>{handle?.destroy?.();main.replaceChildren();};
  async function openPort(portId){if(!available("Câblage"))return false;const ok=await choose("Câblage");return ok?handle?.selectPort?.(portId)??false:false;}
- function show(id,confirmed=false){if(!available("Parc")||!parc.detail(id))return false;if(!confirmed){const currentHandle=handle,ok=handle?.canLeave?.();if(ok?.then)return ok.then(yes=>yes&&handle===currentHandle?show(id,true):false);if(ok===false)return false;}if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current)||assistance.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onOpenPort:openPort,onClose:()=>choose(current,true)});return true;}
+ function show(id,confirmed=false){if(!available("Parc")||!parc.detail(id))return false;if(!confirmed){const currentHandle=handle,ok=handle?.canLeave?.();if(ok?.then)return ok.then(yes=>yes&&handle===currentHandle?show(id,true):false);if(ok===false)return false;}if(external.has(current)&&!categories.includes(current)||extraAdministration.includes(current)||assistance.includes(current))current="Parc";navigation.select(current);release();onNavigate?.({section:"Parc",page:current,asset:parc.detail(id)?.asset.name??""});handle=mountParcDetail({root:main,parc,id,administration,users,technical,onOpenPort:openPort,onClose:()=>choose(current,true)});observe?.("ui.asset.open",{},id);return true;}
  function choose(name,confirmed=false){if(name==="Câbles"||name==="Équipements passifs")name="Câblage";if(!available(name))return false;if(!confirmed){const currentHandle=handle,ok=handle?.canLeave?.();if(ok?.then){navigation.select(current);return ok.then(yes=>yes&&handle===currentHandle?choose(name,true):false);}if(ok===false){navigation.select(current);return false;}}current=name;release();navigation.select(name);const section=["Tickets","Techniciens","Diagnostic",...assistance].includes(name)?"Assistance":(["Utilisateurs","Lieux","Bibliothèque de profils",...extraAdministration].includes(name)?"Administration":"Parc");onNavigate?.({section,page:name});
  if(external.has(name)||extraAdministration.includes(name)||assistance.includes(name)){const mount=views[name]??(name==="Câblage"?(views["Câbles"]??views["Équipements passifs"]):null);if(mount)handle=mount({root:main,parc,onOpen:show});else main.append(el("p","Raccordement "+name+" indisponible."));}
- else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,category:name==="Parc"?null:name,onOpen:show});}return true;}
+ else{const heading=el("h2",name),target=el("div");main.append(heading,target);handle=mountParcTable({root:target,parc,observe,category:name==="Parc"?null:name,onOpen:show});}return true;}
  const navigation=mountParcNavigation({root:nav,onSelect:choose,extraAdministration,extraAssistance:assistance,available,initial});choose(initial);
  return {open:show,select:choose,destroy(){release();navigation.destroy();root.replaceChildren();}};
 }

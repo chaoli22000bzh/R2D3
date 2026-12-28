@@ -352,3 +352,22 @@ html[data-ctp-theme="dark"] .parc-ui{color-scheme:dark;--parc-good:#9ce3b9;--par
 .parc-ui .r2-admin-window.r2-admin-max{inset:0!important;width:100vw!important;height:100dvh!important;border-radius:0}
 .parc-ui .r2-admin-window.r2-admin-max .r2-admin-resize{display:none}
 @media(max-width:720px){.parc-ui .r2-admin-titlebar button[aria-label="Maximiser"],.parc-ui .r2-admin-titlebar button[aria-label="Restaurer la taille"]{display:none}.parc-ui .r2-admin-titlebar{cursor:default}}
+
+/* V29.4 : consultation et administration, hors consoles Windows. */
+.r294-network{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem;margin-block:.6rem}
+.r294-network:empty,.r294-session:empty{display:none}
+.r294-network section{padding:.8rem;border:1px solid var(--parc-line);border-radius:.5rem;background:var(--parc-surface-alt);color:var(--parc-text)}
+.r294-network dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:.5rem 0 0;gap:.3rem .8rem}
+.r294-network dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.r294-network dt{font-weight:600}
+.r294-filters input{min-width:0;width:100%;box-sizing:border-box}
+.d3-technicians .d3-filter-bar{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.75rem}
+.d3-technicians .d3-filter-bar input{flex:1 1 16rem;min-width:0}
+.r294-session{padding:.45rem .7rem;border-inline-start:4px solid var(--parc-accent);color:inherit}
+.r294-session[data-success=false]{border-color:#dc6942}
+.r2-admin-content .app-service-admin .parc-block:has(>[data-server-role]){container-type:inline-size}
+.r2-admin-content .app-service-admin div.park-fields[data-server-role]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:.5rem 1rem;align-items:center;padding:.65rem 0;margin:0}
+.r2-admin-content .app-service-admin [data-server-role]+[data-server-role]{border-top:1px solid var(--parc-line)}
+.r2-admin-content .app-service-admin [data-server-role]>button{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:2.4rem;max-width:100%}
+@container(max-width:26rem){.r2-admin-content .app-service-admin div.park-fields[data-server-role]{grid-template-columns:minmax(0,1fr)}}
+.r2-admin-content nav.device-tabs[aria-label="Administration de l’ordinateur"]{background:transparent!important;color:inherit;gap:.5rem;padding:.4rem 0}

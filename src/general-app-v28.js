@@ -381,6 +381,12 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   }
   return {destroy(){disposed=true;handle?.destroy();diagnosticKey=null;root.replaceChildren();}};
  }
+ // Les consultations explicites n'exécutent aucune commande métier.
+ // Ne stocker ni la recherche libre ni le contenu des colonnes.
+ const observe=(action,request,targetId=null)=>{
+  if(!pedagogical||!assembly.traceOperation)return;
+  assembly.traceOperation({source:"assembly",action,request,targetId},()=>({success:true,changed:false}));
+ };
  const views = {
   "Diagnostic":mountDiagnosticPage,
   "Techniciens":({root})=>mountD3Technicians(root,{core:tickets,
@@ -389,7 +395,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   }),
   "Tickets":({root})=>{
    const navigation=ticketNavigation??{};ticketNavigation=null;
-   return mountD3(root,{core:tickets,adapters,...d3,...navigation,getContext:bank.context,mountEditor:mountC2Editor,
+   return mountD3(root,{observe,core:tickets,adapters,...d3,...navigation,getContext:bank.context,mountEditor:mountC2Editor,
     canAct:(action,payload)=>permits("d3."+action,payload),
     canOpenDiagnostic:id=>diagnostic.list({ticketId:id}).length>0,onOpenDiagnostic:openTicketDiagnostic,
     onNavigate:name=>breadcrumb({section:"Assistance",page:"Tickets",asset:name})});
@@ -504,7 +510,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   view?.destroy();
   refreshActor();
   view=mountParcView({
-   root,parc,views,initial,available,onNavigate:breadcrumb,extraAssistance:diagnostic.list().length?["Diagnostic"]:[],extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().identity?["Accès aux équipements"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
+   root,parc,observe,views,initial,available,onNavigate:breadcrumb,extraAssistance:diagnostic.list().length?["Diagnostic"]:[],extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().identity?["Accès aux équipements"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
    users:{
     list:()=>users.listUsers(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),

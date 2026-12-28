@@ -2,8 +2,9 @@ import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {statuses,priority} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
-export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null,canOpenDiagnostic=()=>false,onOpenDiagnostic}){
+export function mountD3(root,{core,adapters,observe,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null,canOpenDiagnostic=()=>false,onOpenDiagnostic}){
  let selected=initialTicketId,assigneeFilter=initialAssigneeId,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
+ let reportRows;
  const ctx=()=>getContext(), name=id=>core.getActor(id)?.label??id??'Non attribué';
  const technicians=()=>{const list=core.listTechnicians();return list.map(a=>({...a,label:a.label+' (N'+a.supportLevel+')'+(list.some(b=>b.id!==a.id&&b.label===a.label&&b.supportLevel===a.supportLevel)?' · '+a.id:'')}));};
  const ordinary=(id,t)=>{const a=core.getActor(id);return a?.active&&[1,2].includes(a.supportLevel)&&t?.escalation?.n2!==id;};
@@ -99,21 +100,29 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
   const refLabel=(adapter,id)=>{const x=adapter.get(id);return x?(x.available?x.label:'Référence indisponible ('+x.id+')'):'Non renseigné'};
   if(!t){
    const counters=el('div');counters.className='d3-counters';root.append(counters);
-   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',async()=>{if(await canLeave()){filter=value;delete columnFilters.status;render()}});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>inScope(x)&&(!value||x.status===value)).length)));counters.append(b)}
+   for(const [i,s] of ['Tous',...statuses].entries()){const value=i?s:'';const b=button('',async()=>{if(await canLeave()){filter=value;delete columnFilters.status;render();reportRows?.()}});const label=el('span');const pict=el('span',['▦','＋','▶','Ⅱ','✓','■'][i]);pict.className='d3-counter-icon';pict.setAttribute('aria-hidden','true');label.append(pict,document.createTextNode(s));b.append(label);b.className='d3-counter d3-counter-'+i;b.setAttribute('aria-pressed',String(filter===value));b.append(el('strong',String(state.tickets.filter(x=>inScope(x)&&(!value||x.status===value)).length)));counters.append(b)}
    const toolbar=el('div');toolbar.className='d3-toolbar';root.append(toolbar);
    if(assigneeFilter){const scopeLabel=el('p','Tickets non clôturés affectés à '+name(assigneeFilter));scopeLabel.className='d3-assignee-scope';root.append(scopeLabel);}
    if(canAct('create',{},ctx())){const add=button('＋ Nouveau ticket',async()=>{if(await canLeave()){creating=!creating;render()}});add.className='d3-add';toolbar.append(add)}
-   const search=field(toolbar,'Rechercher un ticket',input(query));search.type='search';search.placeholder='Titre, demandeur, n° du ticket…';search.setAttribute('aria-label','Rechercher un ticket');const searchLabel=search.parentElement;searchLabel.className='d3-search-label';const searchBox=el('span');searchBox.className='d3-search-box';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');const circle=document.createElementNS(svg.namespaceURI,'circle');circle.setAttribute('cx','10.5');circle.setAttribute('cy','10.5');circle.setAttribute('r','6.5');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M16 16l5 5');svg.append(circle,path);searchBox.append(svg,search);searchLabel.append(searchBox);search.oninput=()=>{query=search.value;renderRows()};
+   const search=field(toolbar,'Rechercher un ticket',input(query));search.type='search';search.placeholder='Titre, demandeur, n° du ticket…';search.setAttribute('aria-label','Rechercher un ticket');const searchLabel=search.parentElement;searchLabel.className='d3-search-label';const searchBox=el('span');searchBox.className='d3-search-box';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');const circle=document.createElementNS(svg.namespaceURI,'circle');circle.setAttribute('cx','10.5');circle.setAttribute('cy','10.5');circle.setAttribute('r','6.5');const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M16 16l5 5');svg.append(circle,path);searchBox.append(svg,search);searchLabel.append(searchBox);search.oninput=()=>{query=search.value;renderRows()};search.onchange=()=>reportRows?.();
    const filterBar=el('div');filterBar.className='d3-filter-bar';
    const toggle=button(filtersOpen?'Masquer les filtres':'Filtres par colonne',()=>{filtersOpen=!filtersOpen;filters.hidden=!filtersOpen;toggle.textContent=filtersOpen?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(filtersOpen))});toggle.setAttribute('aria-expanded',String(filtersOpen));filterBar.append(toggle);
    filterBar.append(button('Effacer les filtres',async()=>{if(await canLeave()){query='';filter='';columnFilters={};assigneeFilter=null;render()}}));
    if(creating&&canAct('create',{},ctx())){const f=form(root,'Nouveau ticket',()=>run('create',{title:title.value,description:desc(),source:source.value||null,previous:previous.value||null,assignee:a.value||null}));const title=field(f,'Titre',input());title.required=true;const desc=rich(f,'Signalement');const source=field(f,'Source',select(opt(state.catalogs.source)));const a=field(f,'Technicien',select(opt(technicians())));const previous=field(f,'Ticket précédent',select([['','Aucun'],...state.tickets.filter(x=>x.status==='Clôturé').map(x=>[x.id,'#'+x.number+' '+x.title])]));submit(f,'Créer');f.append(button('Annuler',()=>{creating=false;render()}))}
    const columns=[['number','N°',x=>String(x.number),x=>x.number],['title','Titre',x=>x.title],['status','État',x=>x.status],['updatedAt','Dernière modification',x=>showDate(x.updatedAt),x=>x.updatedAt],['createdAt','Date d’ouverture',x=>showDate(x.createdAt),x=>x.createdAt],['priority','Priorité',x=>priorities[x.priority??0],x=>x.priority??0],['requester','Demandeur',x=>refLabel(adapters.users,x.requester)],['assignee','Technicien',x=>name(x.assignee)],['category','Catégorie',x=>catalogLabel('category',x.category)]];
    const wrap=el('div');wrap.className='d3-table-wrap';root.append(filterBar,wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
-   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),async()=>{if(await canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
+   for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),async()=>{if(await canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render();reportRows?.()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};f.onchange=()=>reportRows?.();cell.append(f);filters.append(cell)}
    const normalize=x=>String(x??'').toLocaleLowerCase('fr');
    const total=el('p');total.className='d3-count';total.setAttribute('role','status');root.append(total);
-   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>inScope(x)&&(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));total.textContent=rows.length+(rows.length<=1?' ticket affiché sur ':' tickets affichés sur ')+state.tickets.length;const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,async()=>{if(await canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
+   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>inScope(x)&&(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));total.textContent=rows.length+(rows.length<=1?' ticket affiché sur ':' tickets affichés sur ')+state.tickets.length;const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});
+    reportRows=()=>{
+     if(!body.isConnected)return;
+     const members=Object.keys(columnFilters).filter(k=>columnFilters[k]);
+     if(query.trim())members.push("search");
+     if(assigneeFilter)members.push("technician");
+     observe?.("ui.ticket.list",{members,status:filter,field:sortKey,direction,count:rows.length,rows:rows.slice(0,100).map(t=>t.number)});
+    };
+    for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,async()=>{if(await canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
    renderRows();
   }else{
    function bind(f,key,read){
@@ -257,7 +266,16 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
 // D11 : projection de consultation. Aucun état de disponibilité n'est stocké.
 export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
  const section=el('section');section.className='parc-block d3-technicians';
- let column=0,direction=1;
+ let column=0,direction=1,expanded=false;
+ const terms=['','','','',''];
+ const fold=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const search=el('input');search.type='search';search.placeholder='Nom, niveau, disponibilité, ticket…';
+ search.setAttribute('aria-label','Rechercher un technicien');
+ const filters=el('div');filters.className='d3-filter-bar';
+ const toggle=el('button'),clear=el('button','Effacer les filtres'),total=el('p');
+ toggle.type=clear.type='button';total.setAttribute('role','status');
+ filters.append(search,toggle,clear);
+ 
  const collator=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
  const names=p=>[p.lastName||p.label,p.firstName||''];
  const byName=(a,b)=>collator.compare(names(a)[0],names(b)[0])||collator.compare(names(a)[1],names(b)[1])||a.id.localeCompare(b.id);
@@ -278,7 +296,25 @@ export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
    sort.onclick=()=>{direction=column===i?-direction:1;column=i;render();section.querySelector('th[aria-sort] button').focus()};
    cell.append(sort);row.append(cell);
   });
-  head.append(row);
+  const inputs=el('tr');inputs.className='r294-filters';
+  const refresh=()=>{
+   let n=0;
+   for(const tr of body.rows){
+    const values=Array.from(tr.cells,c=>fold(c.textContent));
+    tr.hidden=!values.some(v=>v.includes(fold(search.value)))||!terms.every((v,i)=>values[i].includes(fold(v)));
+    if(!tr.hidden)n++;
+   }
+   total.textContent=n+' / '+people.length+' techniciens';
+  };
+  const display=()=>{inputs.hidden=!expanded;toggle.textContent=expanded?'Masquer les filtres':'Filtres par colonne';toggle.setAttribute('aria-expanded',String(expanded))};
+  toggle.onclick=()=>{expanded=!expanded;display()};display();
+  search.oninput=refresh;
+  columns.forEach((name,i)=>{
+   const th=el('th'),input=el('input');input.type='search';input.placeholder='Filtrer';input.value=terms[i];input.setAttribute('aria-label','Filtrer '+name);
+   input.oninput=()=>{terms[i]=input.value;refresh()};th.append(input);inputs.append(th);
+  });
+  clear.onclick=()=>{terms.fill('');search.value='';inputs.querySelectorAll('input').forEach(e=>e.value='');refresh()};
+  head.append(row,inputs);
   const records=people.map(person=>({person,count:core.assignedCount(person.id),busy:core.isBusy(person.id),ticket:core.currentTicket(person.id)}));
   const value=r=>[0,r.person.supportLevel,Number(r.busy),r.count,r.ticket?.number??0][column];
   records.sort((a,b)=>direction*(column?value(a)-value(b):byName(a.person,b.person))||byName(a.person,b.person));
@@ -293,7 +329,7 @@ export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
    tr.append(linkCell(ticket?'Voir le ticket '+ticket.number:'Aucun',ticket&&onCurrent?()=>onCurrent(ticket.id):null));
    body.append(tr);
   }
-  table.append(head,body);surface.append(table);section.replaceChildren(title,surface);
+  table.append(head,body);surface.append(table);section.replaceChildren(title,filters,total,surface);refresh();
  }
  root.replaceChildren(section);
  const unsubscribe=core.subscribe(render);render();

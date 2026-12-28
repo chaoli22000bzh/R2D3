@@ -236,6 +236,10 @@ export function qualified(assembly,assetId,a){
  return (name||(local?'Ordinateur local':'Domaine'))+String.fromCharCode(92)+a.login
 }
 const failures={
+ domain_status_unknown:'État du domaine indéterminé. Impossible de joindre un contrôleur disponible.',
+ domain_not_configured:'Aucun domaine configuré.',account_not_found:'Compte introuvable.',
+ machine_not_found:'Ordinateur introuvable.',actor_session_invalid:'La session a expiré. Sélectionnez une session active.',
+ actor_session_required:'Ouvrez une session Windows.',
  session_opened:"Session ouverte.",session_closed:"Session fermée.",share_insufficient_permission:"Accès au partage refusé.",ntfs_insufficient_permission:"Accès au dossier refusé.",
  credential_rejected:'Code fictif incorrect.',account_locked:'Ce compte est verrouillé.',
  account_disabled:'Ce compte est désactivé.',identity_not_recognized:'Ce compte n’est pas reconnu sur cet ordinateur.',
@@ -257,7 +261,8 @@ export function mountAssemblyIdentitySession({root,assembly,assetId,commandId,on
  account.name="identity-account";secret.name="credential-revision";secret.type="password";secret.inputMode="numeric";secret.required=false;secret.autocomplete="off";sessions.name="identity-session";close.type="button";notice.setAttribute("role","status");
  const label=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
  form.append(label("Compte sélectionné",account),label("Code fictif",secret),submit);
- root.replaceChildren(el("h3","Session Windows"),form,label("Sessions disponibles",sessions),close,notice,profile,drives);
+ notice.setAttribute("role","status");notice.className="r294-session";notice.setAttribute("aria-live","polite");
+ root.replaceChildren(el("h3","Session Windows"),form,notice,label("Sessions disponibles",sessions),close,profile,drives);
  let selected="",last=null,first=true,shown=''
  function read(){
   const asset=assembly.query({type:"asset.get",targetId:assetId}).asset
@@ -301,12 +306,12 @@ export function mountAssemblyIdentitySession({root,assembly,assetId,commandId,on
   if(last!==key){last=key;onSession(session?{...session,label:name(session.accountId)}:null)}
  }
  function command(request){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=outcome(result);notice.dataset.success=String(result.success===true);return result;}
- form.onsubmit=e=>{e.preventDefault();
+ form.onsubmit=e=>{e.preventDefault();notice.dataset.success='false';
  const id=account.value,{valid,active}=read(),same=active.filter(s=>s.accountId===id)
  if(!valid(id)||shown!==JSON.stringify(same.map(s=>s.id))){secret.value='';refresh();notice.textContent='La liste des sessions a changé.';return}
  if(same.length){
   if(same.length>1){notice.textContent='Sélectionnez la session à reprendre.';sessions.focus();return}
-  selected=same[0].id;notice.textContent='Session reprise.';refresh();return
+  selected=same[0].id;notice.dataset.success='true';notice.textContent='Session reprise.';refresh();return
  }
  const raw=secret.value;secret.value="";if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))){notice.textContent="Code fictif invalide.";return;}const r=command({type:"session.open",params:{machineId:assetId,accountId:account.value,credentialRevision:Number(raw)}});if(r.success){selected=r.data.session.id;refresh();}};
  sessions.onchange=()=>{selected=sessions.value;notice.textContent='';refresh();};
