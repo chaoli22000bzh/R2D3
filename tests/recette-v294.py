@@ -58,6 +58,57 @@ with sync_playwright() as pw:
    n=check_total(parc)
    assert n>1
    check_total(parc,(n,n))
+   table23=p.locator('.parc-inventory-table')
+   fields23=table23.locator('.r2-column-filters input')
+   def column(label):return table23.get_by_label('Filtrer '+label,exact=True)
+   for section in ['Ordinateurs','Matériels réseau','Imprimantes','Caméras IP','Écrans','Parc']:
+    nav(section)
+    assert not fields23.first.is_visible()
+    full=check_total(parc)
+    btn('Filtres par colonne').click()
+    assert fields23.count()==table23.locator('th[scope=col]').count()-1
+    assert fields23.first.is_visible()
+    first=table23.locator('.parc-asset-link').first.inner_text()
+    column('Nom').fill(first.lower())
+    assert table23.locator('.parc-asset-link').first.inner_text()==first
+    column('Nom').fill('zzzz-introuvable-023')
+    check_total(parc,(0,full))
+    btn('Effacer les filtres').click()
+    check_total(parc,(full,full))
+    if section=='Ordinateurs':
+     column('Nom').press_sequentially('pc')
+     assert column('Nom').input_value()=='pc'
+     column('IPv4/CIDR').fill('192.168.10.20/')
+     check_total(parc,(1,full))
+     assert table23.locator('.parc-asset-link').first.inner_text()=='PC01'
+     ram=table23.locator('td[data-column^="field:"]').all_text_contents()
+     i=next(i for i,v in enumerate(ram) if v.strip())
+     field=fields23.nth(8+i)
+     field.fill(ram[i])
+     check_total(parc,(1,full))
+     field.fill('absent-023')
+     check_total(parc,(0,full))
+   column('Nom').fill('PC')
+   names=table23.locator('.parc-asset-link')
+   before=names.all_inner_texts()
+   assert len(before)>1
+   sort=table23.locator('th button').first
+   sort.click()
+   assert names.all_inner_texts()==before[::-1]
+   sort.click()
+   assert names.all_inner_texts()==before
+   search.fill('192.168.10.20')
+   check_total(parc,(1,n))
+   btn('Masquer les filtres').click()
+   assert fields23.first.is_hidden()
+   search.fill('')
+   assert names.all_inner_texts()==before
+   p.locator('.r2-table-filters select').select_option('En service')
+   assert all(v=='En service' for v in table23.locator('.parc-status').all_text_contents())
+   btn('Effacer les filtres').click()
+   check_total(parc,(n,n))
+   assert search.input_value()=='' and not any(fields23.evaluate_all('fs=>fs.map(f=>f.value)'))
+   print('PASS EVO-023',browser,theme,flush=True)
    p.locator(parc+' th button').first.click()
    check_total(parc,(n,n))
    assert p.locator(parc+' .r2-table-filters select').is_visible()

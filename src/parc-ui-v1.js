@@ -103,13 +103,63 @@ export function mountParcTable({root,parc,category=null,observe,onOpen,onCreated
  }
  closeCreation();draw();if(id)onCreated?.(id);
  };
- const searchLabel=label("Rechercher un équipement",searchInput);searchLabel.className="r2-search-label";searchInput.placeholder="Nom, modèle, IPv4, MAC, n° de série…";const searchBox=el("span");searchBox.className="r2-search-box";const svg=document.createElementNS(svgNS,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","2");svg.setAttribute("aria-hidden","true");const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx","10.5");circle.setAttribute("cy","10.5");circle.setAttribute("r","6.5");const line=document.createElementNS(svgNS,"path");line.setAttribute("d","M16 16l5 5");svg.append(circle,line);searchBox.append(svg,searchInput);searchLabel.append(searchBox);toolbar.append(searchLabel);const filters=el("div");filters.className="r2-table-filters";filters.append(label("Statut",statusInput));
+ const searchLabel=label("Rechercher un équipement",searchInput);searchLabel.className="r2-search-label";searchInput.placeholder="Nom, modèle, IPv4, MAC, n° de série…";const searchBox=el("span");searchBox.className="r2-search-box";const svg=document.createElementNS(svgNS,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","2");svg.setAttribute("aria-hidden","true");const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx","10.5");circle.setAttribute("cy","10.5");circle.setAttribute("r","6.5");const line=document.createElementNS(svgNS,"path");line.setAttribute("d","M16 16l5 5");svg.append(circle,line);searchBox.append(svg,searchInput);searchLabel.append(searchBox);toolbar.append(searchLabel);const filters=el("div");filters.className="r2-table-filters";const terms=new Map();
+ const toggle=button("Filtres par colonne",()=>{fields.hidden=!fields.hidden;syncToggle();});
+ const reset=button("Effacer les filtres",()=>{
+  search=searchInput.value=status=statusInput.value="";
+  terms.clear();
+  for(const field of fields.querySelectorAll("input"))field.value="";
+  syncToggle();draw();
+ });
+ filters.append(label("Statut",statusInput),toggle,reset);
+ const head=el("thead"),titles=el("tr"),fields=el("tr"),body=el("tbody");
+ fields.className="r2-column-filters";fields.hidden=true;
+ head.append(titles,fields);table.append(head,body);
+ function syncToggle(){
+  toggle.setAttribute("aria-expanded",String(!fields.hidden));
+  toggle.textContent=fields.hidden?"Filtres par colonne"+(terms.size?" ("+terms.size+")":""):"Masquer les filtres";
+ }
+ syncToggle();
+ const fold=value=>String(value??"").trim().toLocaleLowerCase("fr");
+ let schema="";
+ function syncHead(cols){
+  const next=JSON.stringify(cols);
+  if(schema!==next){
+   schema=next;titles.replaceChildren();fields.replaceChildren();
+   const keys=new Set(cols.map(([k])=>k));
+   for(const k of terms.keys())if(!keys.has(k))terms.delete(k);
+   for(const [k,t] of cols){
+    const th=el("th"),cell=el("th");th.scope="col";
+    th.append(button(t,()=>{direction=key===k?-direction:1;key=k;draw();}));
+    titles.append(th);
+    // Le sélecteur Statut est déjà accessible dans la barre au-dessus du tableau.
+    if(k!=="status"){
+     const field=input(terms.get(k)??"","search");
+     field.size=5;field.placeholder="Filtrer";field.setAttribute("aria-label","Filtrer "+t);
+     field.oninput=()=>{
+      const value=fold(field.value);
+      if(value)terms.set(k,value);else terms.delete(k);
+      syncToggle();draw();
+     };
+     field.onchange=report;
+     cell.append(field);
+    }
+    fields.append(cell);
+   }
+   syncToggle();
+  }
+  cols.forEach(([k,t],i)=>{
+   const th=titles.cells[i];
+   th.setAttribute("aria-sort",k===key?(direction===1?"ascending":"descending"):"none");
+   th.firstChild.textContent=t+(k===key?(direction===1?" ↑":" ↓"):"");
+  });
+ }
  count.className="r2-list-total";
  root.append(toolbar,creation,direct,notice,filters,wrap,count);
  let matches=[];
  function report(){
-  if(!root.isConnected||(!search.trim()&&!status))return;
-  observe?.("ui.asset.search",{members:[...(search.trim()?["search"]:[]),...(status?["status"]:[])],count:matches.length,rows:matches.slice(0,100)});
+  if(!root.isConnected||(!search.trim()&&!terms.size&&!status))return;
+  observe?.("ui.asset.search",{members:[...(search.trim()||terms.size?["search"]:[]),...(status?["status"]:[])],count:matches.length,rows:matches.slice(0,100)});
  }
  searchInput.onchange=report;
  function draw(){
@@ -119,13 +169,15 @@ export function mountParcTable({root,parc,category=null,observe,onOpen,onCreated
  const projected=source.map(r=>{const d=details.get(r.id),out={...r};for(const f of d?.profile?.fields??[])out["field:"+f.key]=d.asset.values?.[f.key];out.networkTerms=[...(d?.interfaces??[]),...(d?.asset?.ports??[])].flatMap(p=>[p.ipv4?.address,p.macAddress,p.macAddress?.replace(/[:-]/g,"")]).filter(Boolean).join(" ");
  return out;});
  const term=/^(?:[a-f0-9]{2}[:-]){2,5}[a-f0-9]{2}$/i.test(search.trim())?search.trim().replace(/[:-]/g,""):search;
- const rows=sortRows(filterRows(projected,term).filter(r=>!status||r.status===status),key,direction);
+ syncHead(cols);
+ const active=[...terms];
+ const rows=sortRows(filterRows(projected,term).filter(r=>
+  (!status||r.status===status)&&active.every(([k,q])=>fold(displayValue(r[k])).includes(q))
+ ),key,direction);
  matches=rows.map(r=>r.id);count.textContent=rows.length+" / "+source.length+" équipements";
- const head=el("thead"),tr=el("tr"),body=el("tbody");
- for(const [k,t] of cols){const th=el("th");th.scope="col";th.setAttribute("aria-sort",k===key?(direction===1?"ascending":"descending"):"none");th.append(button(t+(k===key?(direction===1?" ↑":" ↓"):""),()=>{direction=key===k?-direction:1;key=k;draw();}));tr.append(th);}head.append(tr);
+ body.replaceChildren();
  for(const r of rows){const row=el("tr");for(const [k] of cols){const td=el("td");td.dataset.column=k;if(k==="name"){const d=details.get(r.id),b=el("a",r.name);b.href="#equipement";b.className="parc-asset-link";b.onclick=e=>{e.preventDefault();onOpen?.(r.id);};if(d)b.prepend(parcIcon(assetIcon(d.asset,d.profile)));td.append(b);}else if(k==="status"){const pill=el("span",displayValue(r[k]));pill.className="parc-status";pill.dataset.status=r[k];td.append(pill);}else td.textContent=displayValue(r[k]);row.append(td);}body.append(row);}
  if(!rows.length){const row=el("tr"),td=el("td","Aucun équipement");td.colSpan=cols.length;row.append(td);body.append(row);}
- table.replaceChildren(head,body);
  }
  searchInput.oninput=()=>{search=searchInput.value;draw();};statusInput.onchange=()=>{status=statusInput.value;draw();report();};draw();
  const unsubscribe=parc.subscribe(draw);return {canLeave:()=>!creationDirty||confirmC2("Abandonner la saisie de cet équipement ?",root.ownerDocument,"Abandonner"),refresh:draw,destroy(){directHandle?.destroy();unsubscribe?.();root.replaceChildren();}};
