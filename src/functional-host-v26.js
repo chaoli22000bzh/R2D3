@@ -66,7 +66,21 @@ export function createFunctionalHost({
   const p=current.native.query({type:"profile.list"}).profiles.find(x=>x.id===a.profileId);
   return !!p&&categoryOf(a,p)==="Ordinateurs";
  };
- const permits = (action, target) => {if(action==="storage.raid.rebuild.tick")return false;const ctx=context();if(action==="users.associate"&&(lockedActor||[1,2].includes(current?.tickets.getActor(ctx.actorId)?.supportLevel))&&!assignable(target))return false;return (!current||current.tickets.getActor(ctx.actorId)?.active===true)&&(!lockedActor||current&&actorAllowed(current.tickets,ctx)&&!action.startsWith("save.")&&(!action.startsWith("users.")||action==="users.associate")&&action!=="identity.agdlp")&&(can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true);};
+ const permits = (action, target) => {
+  if(action==="storage.raid.rebuild.tick")return false;
+  const ctx=context();
+  if(current&&!current.tickets.getActor(ctx.actorId)?.active)return false;
+  if(lockedActor&&(!current||!actorAllowed(current.tickets,ctx)||action.startsWith("save.")||
+    action.startsWith("users.")&&action!=="users.associate"||action==="identity.agdlp"))return false;
+  // La permission globale (cible nulle) reste celle du scénario autonome.
+  // Une séance verrouillée ou une permission limitée à la fiche exige un ordinateur.
+  if(action==="users.associate"){
+   if(lockedActor)return assignable(target)&&can(action,target,ctx)===true;
+   if(can(action,target,ctx)!==true)return false;
+   return target==null||can(action,null,ctx)===true||assignable(target);
+  }
+  return can(action,target,ctx)===true||storageV29&&usbAction(action)&&canUseUsb(action,target,getContext(),current?.native)===true;
+ };
 
  function build(saved, seed, candidateDefinition=definition) {
   const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});

@@ -129,10 +129,23 @@ async function hostedCycle(u,n,id){
  await button(row,"Désinstaller").click();await u.confirm("Désinstaller");await button(row,"Installer "+title).waitFor();
  await u.closeAdmin();
 }
-async function restrictions(u,t,n){
+async function restrictions(u,t,n,initial){
  await u.userReadOnly(t.firstName,t.lastName);
  const f=u.page.locator(".users-form");for(const label of ["Associer un compte","Associer un équipement","Dissocier"])assert.equal(await button(f,new RegExp("^"+label)).count(),0,label);
- await u.open(n);assert.equal(await u.page.getByRole("checkbox",{name:new RegExp(t.firstName+"|"+t.lastName)}).count(),0,"Association Users depuis la fiche parc interdite");
+ // P16 autorise le lien depuis Ordinateurs. Le référentiel Users reste en lecture seule.
+ await u.open(n);
+ const fiche=u.page.locator(".parc-detail");
+ await field(fiche,"Rechercher un utilisateur").fill(t.firstName);
+ const lien=fiche.getByRole("checkbox",{name:new RegExp(t.firstName+" .*"+t.lastName)});
+ await unique(lien,"Une seule affectation pour le technicien ciblé");
+ assert.equal(await lien.isChecked(),initial,"État initial du lien");
+ await lien.click();
+ assert.equal(await lien.isChecked(),!initial,"Modification locale du lien P16");
+ const actions=u.page.locator(".parc-actions");
+ assert.ok(await button(actions,"Enregistrer").isEnabled(),"Affectation enregistrable");
+ await button(actions,"Annuler").click();
+ assert.equal(await lien.isChecked(),initial,"Annulation sans modification du rattachement");
+ assert.ok(await button(actions,"Enregistrer").isDisabled(),"Aucun changement résiduel");
  const nav=u.page.getByRole("navigation",{name:"Navigation principale"});
  assert.equal(await button(nav,"Sauvegardes").count(),0,"Sauvegardes réservées à l'administration");
  await unique(button(nav,"Configuration des services"),"Administration technique autorisée");
@@ -177,7 +190,7 @@ export async function c04s(u){
  await u.page.locator('#demo-role option[value='+JSON.stringify(inactive.id)+']').waitFor({state:"detached"});
  const expectedUsers=(await u.save()).users;
  for(const t of [n1,n2]){
-  await u.actor(t.id);await restrictions(u,t,server);
+  await u.actor(t.id);await restrictions(u,t,server,false);
   await u.ticket("Service N"+t.supportLevel);await busyGuard(u,"Second N"+t.supportLevel);
   // Même intervention pour les deux niveaux, sans habilitation individuelle.
   for(const id of ["dhcp","dns"])await hostedCycle(u,server,id);
@@ -226,7 +239,7 @@ export async function acl(u){
  let sessionId;
  for(const t of techs){
   const row=expected.users.find(x=>x.id===t.id);assert.deepEqual(row.accountRefs,[{engine:"identity-access",context:account.ownerId,id:account.id}]);assert.deepEqual(row.assetIds,[asset(initial,client).id]);
-  await u.actor(t.id);await restrictions(u,t,client);
+  await u.actor(t.id);await restrictions(u,t,client,true);
   // Même une session Windows administrative réelle ne change pas le droit
   // de l'acteur pédagogique au raccourci AGDLP réservé.
   const desk=await u.admin(server,"desktop");
