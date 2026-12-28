@@ -11,14 +11,53 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
  const drafts=new Set();
  const canLeave=()=>!drafts.size||confirmC2('Abandonner les modifications non enregistrées ?',root.ownerDocument,'Abandonner');
  const report=e=>{error=e.message;alert.textContent=error;};
- const run=async(action,p={})=>{
-  if([...drafts].some(form=>form!==submitting)&&!await canLeave())return;
+ // Les écritures partielles ne remplacent ni les autres formulaires ni leurs éditeurs.
+ const feedback=(box,message,failed=false)=>{
+  if(!box)return;
+  let out=box.querySelector(':scope > .d3-feedback');
+  if(!out){out=el('small');out.className='d3-feedback';box.append(out)}
+  out.setAttribute('role',failed?'alert':'status');
+  out.textContent=message;
+ };
+ const run=async(action,p={},box=submitting)=>{
+  if(running)return;
+  const partial=action==='qualify';
+  const keepNotes=action==='note.add'||action==='note.edit';
+  if(!partial&&!keepNotes&&[...drafts].some(form=>form!==box)&&!await canLeave())return;
   running=true;
   try {
+   // Lors d'un ajout de suivi, restaurer les autres brouillons sur cette seule fiche.
+   const pending=new Map();
+   if(keepNotes)for(const f of drafts)if(f!==box&&f.isConnected){
+    pending.set(f.dataset.section,f.readDraft());
+   }
+   if(partial&&box?.lastSaved===JSON.stringify(p)){
+    const current=core.observe().tickets.find(x=>x.id===p.ticketId);
+    if(current&&Object.keys(p).every(k=>k==='ticketId'||JSON.stringify(current[k])===JSON.stringify(p[k]))){
+     drafts.delete(box);feedback(box,'Déjà enregistré.');return true;
+    }
+   }
    const t=core.command(action,p,ctx());
+   error='';alert.textContent='';
+   if(partial){
+    drafts.delete(box);
+    box.lastSaved=JSON.stringify(p);
+    if(p.title!==undefined)box.querySelector('input').value=t.title;
+    const heading=root.querySelector('.d3-ticket-heading');
+    const title='#'+t.number+' '+t.title;
+    heading.querySelector('h2').textContent=title;
+    onNavigate?.(title);
+    const badge=heading.querySelector('[class*="d3-priority-"]');
+    badge.textContent=priorities[t.priority??0];
+    badge.className='d3-chip d3-priority-'+(t.priority??0);
+    feedback(box,'Enregistré.');
+    return true;
+   }
    if(t){selected=t.id;creating=false;}
-   error='';render();
-  } catch(e) { report(e); }
+   render(pending);
+   if(keepNotes)feedback(root.querySelector('.d3-note-add')||root.querySelector('.d3-timeline'),'Suivi enregistré.');
+   return true;
+  } catch(e) { if(box)feedback(box,e.message,true);else report(e);return false; }
   finally { running=false; }
  };
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b};
@@ -33,22 +72,22 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
   const box=el('div');box.className='d3-rich';
   if(!readOnly)box.append(el('span',label));
   const target=el('div');box.append(target);parent.append(box);
-  const handle=mountEditor({root:target,value,label,readOnly,onChange:()=>{const form=target.closest('form');if(form)drafts.add(form);}});
+  const handle=mountEditor({root:target,value,label,readOnly,onChange:()=>{const form=target.closest('form');if(form){drafts.add(form);form.querySelector('.d3-feedback')?.remove();}}});
   editors.push(handle);
   return ()=>handle.getValue();
  }
  const select=(options,value)=>{const s=el('select');for(const [v,l] of options){const o=el('option',l);o.value=v??'';s.append(o)}s.value=value??'';return s};
  const form=(parent,title,submit)=>{
-  const f=el('form');f.oninput=()=>drafts.add(f);
+  const f=el('form');f.oninput=()=>{drafts.add(f);f.querySelector('.d3-feedback')?.remove()};
   if(title)f.append(el('h3',title));
-  f.onsubmit=e=>{e.preventDefault();submitting=f;try{submit(f);}catch(error){report(error);}finally{submitting=null;}};
+  f.onsubmit=e=>{e.preventDefault();submitting=f;try{submit(f);}catch(error){feedback(f,error.message,true);}finally{submitting=null;}};
   parent.append(f);return f;
  };
  const submit=(f,label)=>{const b=el('button',label);b.type='submit';f.append(b)};
  const opt=(items)=>[['','Non renseigné'],...items.map(x=>[x.id,x.label])];
  const showDate=d=>d?new Date(d).toLocaleString('fr-FR'):'';
  const action=(parent,label,a,p={})=>{if(canAct(a,p,ctx()))parent.append(button(label,()=>run(a,p)))};
- function render(){
+ function render(pending=new Map()){
   for(const editor of editors)editor.destroy();editors=[];drafts.clear();
   const state=core.observe(), t=state.tickets.find(x=>x.id===selected), who=ctx().actorId;
   const inScope=x=>!assigneeFilter||(x.assignee===assigneeFilter&&x.status!=='Clôturé');
@@ -73,9 +112,15 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
    const wrap=el('div');wrap.className='d3-table-wrap';root.append(filterBar,wrap);const table=el('table');table.className='d3-table';wrap.append(table);const head=el('thead'),headers=el('tr'),filters=el('tr'),body=el('tbody');filters.className='d3-column-filters';filters.hidden=!filtersOpen;head.append(headers,filters);table.append(head,body);
    for(const [key,label] of columns){const th=el('th');th.scope='col';const sortable=key!=='priority'||prioritySort;if(sortable){th.setAttribute('aria-sort',sortKey===key?(direction===1?'ascending':'descending'):'none');th.append(button(label+(sortKey===key?(direction===1?' ▲':' ▼'):''),async()=>{if(await canLeave()){direction=sortKey===key?-direction:1;sortKey=key;render()}}))}else th.textContent=label;headers.append(th);const cell=el('th');const f=input(columnFilters[key]??'');f.placeholder='Filtrer';f.setAttribute('aria-label','Filtrer '+label);f.oninput=()=>{columnFilters[key]=f.value;renderRows()};cell.append(f);filters.append(cell)}
    const normalize=x=>String(x??'').toLocaleLowerCase('fr');
-   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>inScope(x)&&(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,async()=>{if(await canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
+   const total=el('p');total.className='d3-count';total.setAttribute('role','status');root.append(total);
+   function renderRows(){body.replaceChildren();let rows=state.tickets.filter(x=>inScope(x)&&(!filter||x.status===filter)&&columns.some(col=>normalize(col[2](x)).includes(normalize(query)))&&columns.every(col=>normalize(col[2](x)).includes(normalize(columnFilters[col[0]]))));total.textContent=rows.length+(rows.length<=1?' ticket affiché sur ':' tickets affichés sur ')+state.tickets.length;const col=columns.find(x=>x[0]===sortKey);const val=col[3]??col[2];rows.sort((a,b)=>{if(sortKey==='priority'&&(a.priority==null||b.priority==null)&&a.priority!==b.priority)return a.priority==null?1:-1;const v=val(a),w=val(b);return direction*(typeof v==='number'?v-w:String(v).localeCompare(String(w),'fr',{numeric:true}))||(sortKey==='priority'?a.createdAt.localeCompare(b.createdAt):0)||a.number-b.number});for(const x of rows){const tr=el('tr');for(const [key,label,display] of columns){const td=el('td');td.dataset.label=label;if(key==='title'){const b=button(x.title,async()=>{if(await canLeave()){selected=x.id;referenceQueries={requester:'',asset:''};render()}});b.className='d3-title-link';td.append(b)}else if(key==='status'||key==='priority'){const badge=el('span',display(x));badge.className='d3-chip '+(key==='status'?'d3-state-'+statuses.indexOf(x.status):'d3-priority-'+(x.priority??0));td.append(badge)}else td.textContent=display(x);tr.append(td)}body.append(tr)}if(!rows.length){const tr=el('tr'),td=el('td','Aucun ticket');td.colSpan=columns.length;tr.append(td);body.append(tr)}}
    renderRows();
   }else{
+   function bind(f,key,read){
+    f.dataset.section=key;f.readDraft=read;
+    if(pending.has(key))drafts.add(f);
+    return pending.get(key);
+   }
    const iconButton=(label,symbol,kind,fn)=>{const b=button('',fn);b.className='d3-treatment-button d3-treatment-'+kind;const i=el('span',symbol);i.setAttribute('aria-hidden','true');b.append(i,document.createTextNode(label));return b};
    const chip=(label,cls)=>{const b=el('span',label);b.className='d3-chip '+cls;return b};
    const heading=el('div');heading.className='d3-toolbar d3-ticket-heading';heading.append(button('Retour aux tickets',async()=>{if(await canLeave()){selected=null;error='';render()}}),el('h2','#'+t.number+' '+t.title),chip(t.status,'d3-state-'+statuses.indexOf(t.status)),chip(priorities[t.priority??0],'d3-priority-'+(t.priority??0)));root.append(heading);
@@ -106,11 +151,11 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
     const header=el('div');header.className='d3-history-header';const label=el('strong'),mark=el('span',item.initial?'▤':item.note?'✎':'•');mark.setAttribute('aria-hidden','true');label.append(mark,document.createTextNode(item.label));header.append(label,el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')));article.append(header);
     if(item.text)rich(article,'Suivi',item.text,true);timeline.append(article);
     if(item.initial){
-     if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc()}));f.className='d3-signal-form';const title=field(f,'Titre',input(t.title)),desc=rich(f,'Description',t.description);title.required=true;submit(f,'Enregistrer le signalement')}
+     if(editable){const f=form(article,'',()=>run('qualify',{...p,title:title.value,description:desc()}));f.className='d3-signal-form';const d=bind(f,'signal',()=>({title:title.value,description:desc()}))??t;const title=field(f,'Titre',input(d.title)),desc=rich(f,'Description',d.description);title.required=true;submit(f,'Enregistrer le signalement')}
      else if(t.description)rich(article,'Description',t.description,true);
     }
     const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));
-    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const v=rich(f,'Suivi',n.text);submit(f,'Enregistrer la modification')}
+    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const key='edit:'+n.id;const d=bind(f,key,()=>v());edit.open=pending.has(key);const v=rich(f,'Suivi',d??n.text);submit(f,'Enregistrer la modification')}
    }
    if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,async()=>{if(await canLeave()){selected=old.id;render()}}))}
    const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
@@ -128,6 +173,7 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
    if(options.length){
     const f=form(actorsPanel,'',()=>{const destination=a.value||null,route=routeFor(destination);if(!route)throw Error('Sélectionner un technicien autorisé');run('assign.menu',{...p,assignee:destination,expectedAction:route.action})});f.className='d3-inline-form';
     const a=field(f,'Technicien attribué',select([[effective??'',effective?name(effective)+' (actuel)':'Non attribué'],...options],effective));
+    const draft=bind(f,'assignment',()=>a.value);if(draft!==undefined)a.value=draft;
     submit(f,'Attribuer');const send=f.querySelector('button[type=submit]');send.disabled=true;
     const updateAssignment=()=>{const route=routeFor(a.value||null);send.disabled=!route;send.textContent=route?.action==='return'?'Restituer':route?.action==='escalate'?(t.escalation?'Transmettre':'Escalader'):'Attribuer';};
     a.addEventListener('change',updateAssignment);updateAssignment();
@@ -141,20 +187,24 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
     const popup=el('div');popup.className='d3-picker-popup';popup.hidden=true;box.append(popup);
     const q=input();q.placeholder='Rechercher…';q.setAttribute('aria-label','Rechercher '+label.toLowerCase());const results=el('div');results.className='d3-picker-results';popup.append(q,results);
     let value=id??null;
-    function refresh(){results.replaceChildren();const items=lookup(q.value);const option=(text,id)=>{const b=button(text,()=>{value=id;chosen.textContent=refText(adapter.get(id))+' ▾';chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));popup.hidden=true;chosen.setAttribute('aria-expanded','false');onPick?.(id);if(chosen.isConnected)chosen.focus()});b.setAttribute('aria-pressed',String(value===id));results.append(b)};option('Non renseigné',null);for(const x of items)option(refText(x),x.id);if(!items.length)results.append(el('small','Aucun résultat'));if(value&&!items.some(x=>x.id===value))results.append(el('small','Sélection actuelle hors résultats'))}
+    function refresh(){results.replaceChildren();const items=lookup(q.value);const option=(text,id)=>{const b=button(text,async()=>{
+      popup.hidden=true;chosen.setAttribute('aria-expanded','false');
+      if(value===id||!await onPick(id,box)){chosen.focus();return}
+      value=id;q.value='';chosen.textContent=refText(adapter.get(id))+' ▾';chosen.setAttribute('aria-label',label+' : '+refText(adapter.get(id)));if(chosen.isConnected)chosen.focus()});b.setAttribute('aria-pressed',String(value===id));results.append(b)};option('Non renseigné',null);for(const x of items)option(refText(x),x.id);if(!items.length)results.append(el('small','Aucun résultat'));if(value&&!items.some(x=>x.id===value))results.append(el('small','Sélection actuelle hors résultats'))}
     q.oninput=refresh;box.onkeydown=e=>{if(e.key==='Escape'){popup.hidden=true;chosen.setAttribute('aria-expanded','false');chosen.focus()}};
     return {get value(){return value},refresh};
    }
    if(editable){
-    const requester=picker(actorsPanel,'Demandeur',adapters.users,t.requester,q=>adapters.users.search(q),id=>run('qualify',{...p,requester:id}));
+    const requester=picker(actorsPanel,'Demandeur',adapters.users,t.requester,q=>adapters.users.search(q),(id,box)=>run('qualify',{...p,requester:id},box));
     const mode=field(assetPanel,'Périmètre',select([['user','Éléments du demandeur'],['all','Tous les éléments']],assetMode));
     if(!adapters.assets.supportsUserAssets)assetPanel.append(el('small','Association au demandeur non disponible dans ce scénario.'));
-    const asset=picker(assetPanel,'Équipement',adapters.assets,t.asset,q=>mode.value==='user'?adapters.assets.searchByUser(requester.value,q):adapters.assets.search(q),id=>run('qualify',{...p,asset:id}));
+    const asset=picker(assetPanel,'Équipement',adapters.assets,t.asset,q=>mode.value==='user'?adapters.assets.searchByUser(requester.value,q):adapters.assets.search(q),(id,box)=>run('qualify',{...p,asset:id},box));
     mode.onchange=()=>{assetMode=mode.value;asset.refresh()};
     const f=form(qualPanel,'',()=>run('qualify',{...p,source:source.value||null,type:type.value||null,category:cat.value||null,urgency:urg.value?Number(urg.value):null,impact:imp.value?Number(imp.value):null}));f.className='d3-qualification-form';
+    const d=bind(f,'qualification',()=>({source:source.value,type:type.value,category:cat.value,urgency:urg.value,impact:imp.value}))??t;
     const pair=()=>{const row=el('div');row.className='d3-field-pair';f.append(row);return row};
-    const first=pair(),source=field(first,'Source',select(opt(state.catalogs.source),t.source)),type=field(first,'Type',select([['','Non renseigné'],['Incident','Incident'],['Demande','Demande']],t.type)),cat=field(f,'Catégorie',select(opt(state.catalogs.category),t.category));
-    const second=pair(),urg=field(second,'Urgence',select([['','Non renseignée'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],t.urgency)),imp=field(second,'Impact',select([['','Non renseigné'],[1,'Limité'],[2,'Important'],[3,'Général']],t.impact));
+    const first=pair(),source=field(first,'Source',select(opt(state.catalogs.source),d.source)),type=field(first,'Type',select([['','Non renseigné'],['Incident','Incident'],['Demande','Demande']],d.type)),cat=field(f,'Catégorie',select(opt(state.catalogs.category),d.category));
+    const second=pair(),urg=field(second,'Urgence',select([['','Non renseignée'],[1,'Faible'],[2,'Moyenne'],[3,'Élevée']],d.urgency)),imp=field(second,'Impact',select([['','Non renseigné'],[1,'Limité'],[2,'Important'],[3,'Général']],d.impact));
     const pr=el('p');pr.className='d3-priority-display';f.append(pr);const preview=()=>{const value=urg.value&&imp.value?priority(Number(urg.value),Number(imp.value)):0;pr.replaceChildren(document.createTextNode('Priorité calculée : '),chip(priorities[value],'d3-priority-'+value))};urg.onchange=preview;imp.onchange=preview;preview();submit(f,'Enregistrer');
    }else{
     actorsPanel.append(el('p','Demandeur : '+refText(adapters.users.get(t.requester))));
@@ -166,7 +216,15 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
    const bar=el('div');bar.className='d3-treatment-bar';actions.append(bar);const extra=el('div');extra.className='d3-treatment-extra';actions.append(extra);
    let opened=null,activeToggle=null;
    const direct=(label,symbol,kind,a)=>{if(canAct(a,p,ctx()))bar.append(iconButton(label,symbol,kind,()=>run(a,p)))};
-   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,async()=>{const was=opened===a;const previousForm=extra.querySelector('form');if(previousForm&&drafts.has(previousForm)&&!await canLeave())return;drafts.delete(previousForm);extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');build(extra);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b)};
+   function buildExtra(a,build){
+    build(extra);
+    const f=extra.querySelector('form'),reason=f.querySelector('input');
+    const value=bind(f,'extra:'+a,()=>reason.value);
+    if(value!==undefined)reason.value=value;
+   }
+   const reveal=(label,symbol,kind,a,build)=>{if(!canAct(a,p,ctx()))return;const b=iconButton(label,symbol,kind,async()=>{const was=opened===a;const previousForm=extra.querySelector('form');if(previousForm&&drafts.has(previousForm)&&!await canLeave())return;drafts.delete(previousForm);extra.replaceChildren();if(activeToggle)activeToggle.setAttribute('aria-expanded','false');opened=null;activeToggle=null;if(!was){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');buildExtra(a,build);extra.querySelector('input,select,textarea')?.focus()}});b.setAttribute('aria-expanded','false');bar.append(b);
+    if(pending.has('extra:'+a)){opened=a;activeToggle=b;b.setAttribute('aria-expanded','true');buildExtra(a,build)}
+   };
    const cancel=f=>f.append(button('Annuler',()=>{drafts.delete(f);extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
    if(current&&!closed){
     if(t.status==='Nouveau')direct('Prendre en charge','▶','primary','start');
@@ -179,7 +237,7 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
    }
    if(t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
    if(!bar.children.length)actions.remove();
-   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v()}));f.className='d3-note-add';const v=rich(f,'Suivi');submit(f,'Ajouter un suivi')}
+   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v()}));f.className='d3-note-add';const d=bind(f,'note',()=>v());const v=rich(f,'Suivi',d??'');submit(f,'Ajouter un suivi')}
 
   }
   if(!t&&['catalog.add','catalog.rename','catalog.remove','catalog.move'].some(a=>canAct(a,{},ctx()))){const catalogs=el('details');catalogs.className='d3-catalogs';catalogs.open=catalogsOpen;catalogs.ontoggle=()=>{catalogsOpen=catalogs.open};catalogs.append(el('summary','Catalogues'));root.append(catalogs);
@@ -199,25 +257,39 @@ export function mountD3(root,{core,adapters,getContext,prioritySort=false,allowI
 // D11 : projection de consultation. Aucun état de disponibilité n'est stocké.
 export function mountD3Technicians(root,{core,onAssigned,onCurrent}){
  const section=el('section');section.className='parc-block d3-technicians';
+ let column=0,direction=1;
+ const collator=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
+ const names=p=>[p.lastName||p.label,p.firstName||''];
+ const byName=(a,b)=>collator.compare(names(a)[0],names(b)[0])||collator.compare(names(a)[1],names(b)[1])||a.id.localeCompare(b.id);
  function render(){
-  const state=core.observe();
-  const people=core.listTechnicians().sort((a,b)=>a.label.localeCompare(b.label,'fr')||a.id.localeCompare(b.id));
+  const people=core.listTechnicians();
   const title=el('h2','Techniciens');
   if(!people.length){section.replaceChildren(title,el('p','Aucun technicien actif.'));return;}
   const surface=el('div');surface.className='parc-scroll';
   const table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
-  for(const label of ['Nom','Niveau','Disponibilité','Tickets affectés','Ticket en cours']){
-   const cell=el('th',label);cell.scope='col';row.append(cell);
-  }
+  const columns=['Nom','Niveau','Disponibilité','Tickets affectés','Ticket en cours'];
+  columns.forEach((label,i)=>{
+   const cell=el('th');cell.scope='col';
+   const sort=el('button',label);sort.type='button';
+   if(column===i){
+    cell.setAttribute('aria-sort',direction===1?'ascending':'descending');
+    const arrow=el('span',direction===1?' ▲':' ▼');arrow.setAttribute('aria-hidden','true');sort.append(arrow);
+   }
+   sort.onclick=()=>{direction=column===i?-direction:1;column=i;render();section.querySelector('th[aria-sort] button').focus()};
+   cell.append(sort);row.append(cell);
+  });
   head.append(row);
-  for(const person of people){
+  const records=people.map(person=>({person,count:core.assignedCount(person.id),busy:core.isBusy(person.id),ticket:core.currentTicket(person.id)}));
+  const value=r=>[0,r.person.supportLevel,Number(r.busy),r.count,r.ticket?.number??0][column];
+  records.sort((a,b)=>direction*(column?value(a)-value(b):byName(a.person,b.person))||byName(a.person,b.person));
+  for(const {person,count,busy,ticket} of records){
    const tr=el('tr');tr.dataset.userId=person.id;
-   const name=person.label+(people.some(a=>a.id!==person.id&&a.label===person.label)?' · '+person.id:'');
-   const count=core.assignedCount(person.id);
-   for(const value of [name,'Niveau '+person.supportLevel,core.isBusy(person.id)?'Occupé':'Disponible'])tr.append(el('td',value));
+   const name=names(person).join(' ').trim()+(people.some(a=>a.id!==person.id&&a.label===person.label)?' · '+person.id:'');
+
+   for(const value of [name,'Niveau '+person.supportLevel,busy?'Occupé':'Disponible'])tr.append(el('td',value));
    const linkCell=(label,fn)=>{const td=el('td');if(fn){const a=el('a',label);a.href='#tickets';a.className='d3-tech-link';a.onclick=e=>{e.preventDefault();fn()};td.append(a);}else td.textContent=label;return td;};
    tr.append(linkCell(count===0?'Aucun':count===1?'Voir le ticket affecté':'Voir les '+count+' tickets',count&&onAssigned?()=>onAssigned(person.id):null));
-   const ticket=core.currentTicket(person.id);
+
    tr.append(linkCell(ticket?'Voir le ticket '+ticket.number:'Aucun',ticket&&onCurrent?()=>onCurrent(ticket.id):null));
    body.append(tr);
   }

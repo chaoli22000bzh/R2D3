@@ -138,3 +138,10 @@
 .d3-home .d3-filter-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.45rem;margin:.5rem 0 .25rem}
 .d3-home .d3-filter-bar button{margin:0;min-height:38px;padding:6px 12px;font-weight:650}
 @media(max-width:700px){.d3-home .d3-toolbar .d3-search-label{flex-basis:100%}.d3-home .d3-filter-bar button{min-height:44px}}
+
+.d3 .d3-feedback{display:block;flex-basis:100%;margin-top:.35rem;font-weight:600;color:var(--ctp-text,inherit)}
+.d3 .d3-feedback[role="alert"]{color:var(--parc-bad,#b42318)}
+.d3 .d3-count{margin:.65rem 0;text-align:right;font-variant-numeric:tabular-nums}
+.d3-technicians th button{background:transparent;color:inherit;font:inherit;border:0;padding:.3em;white-space:normal;cursor:pointer;text-align:left}
+.d3-technicians th button:hover{text-decoration:underline}
+.d3-technicians th button:focus-visible{outline:2px solid currentColor}

@@ -21,6 +21,6 @@ export function createD3ActorSource(users,systemActors=[]){
  const project=u=>({id:u.id,label:[u.firstName,u.lastName].join(" "),kind:"user",active:u.active,supportLevel:u.supportLevel});
  return Object.freeze({
   get(id){if(id==null)return null;if(systems.has(id))return {...systems.get(id)};try{return project(users.getUser(id))}catch{return null}},
-  listTechnicians(){return users.listUsers({status:"active"}).filter(u=>[1,2].includes(u.supportLevel)).map(project)}
+  listTechnicians(){return users.listUsers({status:"active"}).filter(u=>[1,2].includes(u.supportLevel)).map(u=>({...project(u),firstName:u.firstName,lastName:u.lastName}))}
  });
 }
