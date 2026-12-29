@@ -66,10 +66,18 @@ export function createFunctionalHost({
   const p=current.native.query({type:"profile.list"}).profiles.find(x=>x.id===a.profileId);
   return !!p&&categoryOf(a,p)==="Ordinateurs";
  };
+ // P17 est réservé aux fiches ordinaires du service pédagogique explicite.
+ const serviceP17=pedagogicalLaunch?.state?.users?.services?.find(s=>s.name==="TP-P17")?.id;
+ const ordinary=u=>!!serviceP17&&u?.supportLevel===0&&u.accountRefs.length===0&&
+  u.serviceIds.length===1&&u.serviceIds[0]===serviceP17;
  const permits = (action, target) => {
   if(action==="storage.raid.rebuild.tick")return false;
   const ctx=context();
   if(current&&!current.tickets.getActor(ctx.actorId)?.active)return false;
+  if(lockedActor&&["users.addUser","users.updateUser","users.setActive"].includes(action)){
+   return !!serviceP17&&!!current&&actorAllowed(current.tickets,ctx)&&can(action,target,ctx)===true&&
+    (action==="users.addUser"||ordinary(current.users.getUser(target))&&current.users.getUser(target).active);
+  }
   if(lockedActor&&(!current||!actorAllowed(current.tickets,ctx)||action.startsWith("save.")||
     action.startsWith("users.")&&action!=="users.associate"||action==="identity.agdlp"))return false;
   // La permission globale (cible nulle) reste celle du scénario autonome.
@@ -177,6 +185,9 @@ export function createFunctionalHost({
   const trace=createPedagogicalTrace({
    read295:(kind,id,portId)=>{
     // Lecture locale seulement lors d’une commande Outlook, jamais au rafraîchissement.
+    if(kind==="user298")return users.getUser(id);
+    if(kind==="admin298")return native.exportState().modules.identity.administratorAssignments.some(a=>
+     a.principalId===id.principalId&&a.scope===id.scope&&a.machineId===id.machineId);
     if(kind==="mail297")return Object.fromEntries(Object.entries(native.exportState().modules.mail)
      .map(([server,m])=>[server,m.events.length]));
     if(kind==="vpn297"){
@@ -305,6 +316,15 @@ export function createFunctionalHost({
  for (const method of writeUsers) users[method] = (...args) => current.trace.run({source:"users",action:"users."+method,targetId:typeof args[0]==="string"?args[0]:null,
   request:typeof args[0]==="object"?args[0]:typeof args[1]==="object"?args[1]:{value:args[1]}},()=>{
   if (!permits("users."+method, args[0])) throw Error("Action non autorisée.");
+  if(lockedActor&&["addUser","updateUser","setActive"].includes(method)){
+   if(method==="setActive"){
+    if(args[1]!==false)throw Error("Seule la désactivation est autorisée.");
+   }else{
+    const before=method==="addUser"?{supportLevel:0,accountRefs:[]} : current.users.getUser(args[0]);
+    const patch=method==="addUser"?args[0]:args[1];
+    if(!ordinary({...before,...patch}))throw Error("Choisissez uniquement TP-P17, sans compte ni niveau de support.");
+   }
+  }
   if ((method === "addUser" || method === "updateUser") && !permits("users.associate", null)) {
    const patch = method === "addUser" ? args[0] : args[1];
    const before = method === "updateUser" ? current.users.getUser(args[0]) : {};

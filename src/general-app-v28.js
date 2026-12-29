@@ -174,7 +174,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   can:(action,target,ctx)=>{
    if(action==="pedagogical.submit")return !!pedagogical&&canOperate(ctx.actorId);
    if(pedagogical)return ctx.actorId===pedagogical.actorId&&(!bank||canOperate(ctx.actorId))&&
-    !action.startsWith("save.")&&(!action.startsWith("users.")||action==="users.associate"&&!!target)&&action!=="identity.agdlp"&&action!=="radio.plan.set";
+    !action.startsWith("save.")&&(!action.startsWith("users.")||["users.addUser","users.updateUser","users.setActive"].includes(action)||action==="users.associate"&&!!target)&&action!=="identity.agdlp"&&action!=="radio.plan.set";
    // Le plan relève de la préparation du parc. Les autres actions
    // héritent des permissions existantes, sans ouvrir de nouveau rôle.
    if(action==="radio.plan.set")return ctx.actorId===administratorId&&hostOptions.can("place.create","registry",ctx);
