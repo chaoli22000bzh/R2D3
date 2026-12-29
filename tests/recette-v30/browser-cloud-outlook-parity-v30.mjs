@@ -54,8 +54,9 @@ async function run(colorScheme,viewport,lab){
  const storagePanel=async()=>{await open(pc);await page.locator("summary").filter({hasText:/^Stockage$/}).click();const panel=page.locator(".storage-panel-v29:visible");await panel.waitFor();return panel;};
  const choices=async(expected,attach=false)=>{
   const d=await admin(pc);await d.locator('[data-computer-admin="desktop"]').click();
-  const desktop=d.locator('[data-computer-admin-panel="desktop"]:visible'),active=desktop.locator('select[name="identity-session"]:visible');
-  await active.selectOption(source.sessionId);
+  const desktop=d.locator('[data-computer-admin-panel="desktop"]:visible'),active=desktop.locator('select[name="identity-session"]');
+  if(await desktop.locator('[name="identity-session"]').isHidden())await button(desktop,"Gérer les sessions").click();
+  await active.waitFor({state:"visible"});await active.selectOption(source.sessionId);
   assert.equal(await active.inputValue(),source.sessionId);
   await desktop.getByText(/^Session active · .+\\lea$/i).waitFor();
   await desktop.locator('.c2win-icons [data-app="outlook"]:visible').click();const outlook=desktop.locator(".ou-app:visible");await outlook.waitFor();
