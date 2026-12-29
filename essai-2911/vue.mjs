@@ -91,8 +91,8 @@ export function mountD3(root,opts){
 export async function acceptPedagogicalLaunch(start){
  if(!session){document.body.textContent='Ouvre cette vue depuis la page de l’essai.';return}
  try{
-  document.title=n?'R2D3 • Fenêtre '+n:'Moteur de l’essai';
-  document.querySelector('.parc-version').textContent='Essai 29.11 · '+n;
+  document.title=n?'Parc '+n+' • C²':'Moteur de l’essai';
+  document.querySelector('.parc-version').textContent='Parc '+n;
   await start(session.launch);
   session.ready();
   if(n){

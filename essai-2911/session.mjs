@@ -10,25 +10,25 @@ function release(n){for(const [id,v] of locks)if(v===n)locks.delete(id)}
 function status(){
  for(const [n,w] of slots)if(w.closed){release(n);slots.delete(n)}
  const list=windows();
- el('both').hidden=list.length>0;
- for(const n of [1,2])el(n===1?'a':'b').classList.toggle('primary',list.length===1&&!list.includes(n));
- el('status').textContent=list.length===2?'Les deux fenêtres sont ouvertes.':list.length?'Fenêtre '+list[0]+' ouverte.':'';
- for(const n of [1,2])el(n===1?'a':'b').textContent=(list.includes(n)?'Afficher':'Ouvrir')+' la fenêtre '+n;
+ for(const n of [1,2]){
+  const button=el(n===1?'a':'b');
+  button.classList.toggle('open',list.includes(n));
+  button.title=(list.includes(n)?'Afficher':'Ouvrir')+' Parc '+n;
+ }
+ const label=list.length===2?'Les deux fenêtres sont ouvertes.':list.length?'Parc '+list[0]+' est ouvert.':'Aucune fenêtre ouverte.';
+ if(el('status').textContent!==label)el('status').textContent=label;
 }
 function openView(n){
  status();
  const existing=slots.get(n);
  if(existing){existing.focus();return true}
- const w=window.open('./vue.html?mode=pedagogical&vue='+n,'_blank','popup,width=1120,height=820,left='+(n===1?20:140)+',top='+(n===1?30:80)+',resizable=yes,scrollbars=yes');
+ const w=window.open('./vue.html?v=3&mode=pedagogical&vue='+n,'_blank','popup,width=1120,height=820,left='+(n===1?20:140)+',top='+(n===1?30:80)+',resizable=yes,scrollbars=yes');
  if(w)slots.set(n,w);
  status();return !!w;
 }
-function launch(ids){
- const blocked=ids.filter(n=>!openView(n));
- 
- if(blocked.length)el('status').textContent='Ouverture bloquée. Clique sur « Ouvrir la fenêtre '+blocked[0]+' » ou autorise les fenêtres de ce site.';
-}
-el('both').onclick=()=>launch([1,2]);el('a').onclick=()=>launch([1]);el('b').onclick=()=>launch([2]);
+for(const n of [1,2])el(n===1?'a':'b').onclick=()=>{
+ if(!openView(n))say('Ouverture de Parc '+n+' bloquée. Autorise les fenêtres de ce site puis réessaie.');
+};
 el('file').onchange=async()=>{
  el('who').hidden=true;
  try{
@@ -93,7 +93,7 @@ function prepare(state,id,notes=[]){
  el('name').textContent=tech.firstName+' '+tech.lastName+' · N'+tech.supportLevel;
  el('load').hidden=true;say('Ouverture du parc…');
  engine=document.createElement('iframe');engine.hidden=true;
- engine.src='./vue.html?mode=pedagogical&vue=0';document.body.append(engine);
+ engine.src='./vue.html?v=3&mode=pedagogical&vue=0';document.body.append(engine);
 }
 el('start').onclick=()=>{
  if(sessionStorage.getItem(key)&&!confirm('Remplacer la sauvegarde locale de cet essai ?'))return;
