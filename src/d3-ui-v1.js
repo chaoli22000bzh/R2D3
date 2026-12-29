@@ -1,5 +1,5 @@
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
-import {statuses,priority} from './d3-core-v1.js';
+import {statuses,priority,ticketDialogue} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
 export function mountD3(root,{core,adapters,observe,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null,canOpenDiagnostic=()=>false,onOpenDiagnostic}){
@@ -29,7 +29,9 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
   try {
    // Lors d'un ajout de suivi, restaurer les autres brouillons sur cette seule fiche.
    const pending=new Map();
-   if(keepNotes)for(const f of drafts)if(f!==box&&f.isConnected){
+   const before=partial?core.observe():null;
+   const priorFlow=before?.dialogues&&ticketDialogue(before,before.tickets.find(t=>t.id===p.ticketId));
+   if(keepNotes||before?.dialogues)for(const f of drafts)if(f!==box&&f.isConnected){
     pending.set(f.dataset.section,f.readDraft());
    }
    if(partial&&box?.lastSaved===JSON.stringify(p)){
@@ -42,6 +44,9 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
    error='';alert.textContent='';
    if(partial){
     drafts.delete(box);
+    if(before?.dialogues&&priorFlow?.script!==ticketDialogue(core.observe(),t)?.script){
+     render(pending);return true;
+    }
     box.lastSaved=JSON.stringify(p);
     if(p.title!==undefined)box.querySelector('input').value=t.title;
     const heading=root.querySelector('.d3-ticket-heading');
@@ -56,7 +61,7 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
    }
    if(t){selected=t.id;creating=false;}
    render(pending);
-   if(keepNotes)feedback(root.querySelector('.d3-note-add')||root.querySelector('.d3-timeline'),'Suivi enregistré.');
+   if(keepNotes)feedback(root.querySelector('.d3-note-add')||root.querySelector('.d3-timeline'),p.sendToRequester?'Réponse envoyée.':'Suivi enregistré.');
    return true;
   } catch(e) { if(box)feedback(box,e.message,true);else report(e);return false; }
   finally { running=false; }
@@ -142,6 +147,7 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
    const timeline=el('div');timeline.className='d3-timeline';detail.append(timeline);
    const initial=state.events.find(e=>e.ticketId===t.id&&e.action==='create')?.details;
    const editable=!closed&&n1&&canAct('qualify',p,ctx());
+   const flow=ticketDialogue(state,t);
    const entries=[{at:t.createdAt,order:0,label:'Signalement initial',author:name(t.creator),text:catalogLabel('source',initial?.source??t.source),initial:true}];
    const eventLabels={assign:'Affectation',start:'Prise en charge',wait:'Mise en attente',resume:'Reprise',escalate:'Transmission N2',return:'Restitution au titulaire',resolve:'Le problème est réglé',impossible:'Je ne peux pas régler le problème',reject:'La panne persiste',close:'Clôture'};
    // Reconstituer la nature de l'opération à partir de l'historique, y compris les anciens JSON V2.
@@ -154,7 +160,8 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
     if(e.action==='close')escalated=false;
     entries.push({at:e.at,order:e.revision,label,author:name(e.actor),text:value,provenance:e.provenance});
    }
-   for(const n of t.notes){const event=state.events.find(e=>e.action==='note.add'&&e.details?.noteId===n.id);entries.push({at:n.createdAt,order:event?.revision??0,label:'Suivi',author:name(n.author),text:n.text,provenance:n.provenance,note:n})}
+   if(flow)for(const m of flow.messages)entries.push({...m,author:refLabel(adapters.users,t.requester)});
+   for(const n of t.notes){const event=state.events.find(e=>e.action==='note.add'&&e.details?.noteId===n.id);entries.push({at:n.createdAt,order:event?.revision??0,sent:!!event?.exchange,label:event?.exchange?'Réponse au demandeur':'Suivi',author:name(n.author),text:n.text,provenance:n.provenance,note:n})}
    for(const item of entries.sort((a,b)=>a.at.localeCompare(b.at)||a.order-b.order)){
     const article=el('article');article.className='d3-history-item'+(item.initial?' d3-history-initial':item.note?' d3-history-note':' d3-history-event');
     const header=el('div');header.className='d3-history-header';const label=el('strong'),mark=el('span',item.initial?'▤':item.note?'✎':'•');mark.setAttribute('aria-hidden','true');label.append(mark,document.createTextNode(item.label));header.append(label,el('small',showDate(item.at)+' · '+item.author+(item.provenance==='simulated'?' · Simulé':'')));article.append(header);
@@ -164,7 +171,7 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
      else if(t.description)rich(article,'Description',t.description,true);
     }
     const n=item.note;if(n?.modifiedAt)article.append(el('small','Modifié le '+showDate(n.modifiedAt)));
-    if(n&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const key='edit:'+n.id;const d=bind(f,key,()=>v());edit.open=pending.has(key);const v=rich(f,'Suivi',d??n.text);submit(f,'Enregistrer la modification')}
+    if(n&&!item.sent&&!closed&&n.author===who&&canAct('note.edit',p,ctx())){const edit=el('details');edit.className='d3-note-edit';edit.append(el('summary','Modifier le suivi'));article.append(edit);const f=form(edit,'',()=>run('note.edit',{...p,noteId:n.id,text:v()}));const key='edit:'+n.id;const d=bind(f,key,()=>v());edit.open=pending.has(key);const v=rich(f,'Suivi',d??n.text);submit(f,'Enregistrer la modification')}
    }
    if(t.previous){const old=state.tickets.find(x=>x.id===t.previous);if(old)detail.append(button('Ticket précédent n° '+old.number,async()=>{if(await canLeave()){selected=old.id;render()}}))}
    const panel=(symbol,label)=>{const box=el('section');box.className='d3-side-panel';const h=el('h3'),i=el('span',symbol);i.setAttribute('aria-hidden','true');i.className='d3-panel-icon';h.append(i,document.createTextNode(label));box.append(h);side.append(box);return box};
@@ -237,16 +244,27 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
    const cancel=f=>f.append(button('Annuler',()=>{drafts.delete(f);extra.replaceChildren();activeToggle?.setAttribute('aria-expanded','false');activeToggle?.focus();opened=null;activeToggle=null}));
    if(current&&!closed){
     if(t.status==='Nouveau')direct('Prendre en charge','▶','progress','start');
-    if(t.status==='En attente')direct('Reprendre','▶','progress','resume');
+    if(t.status==='En attente'&&!flow?.ready)direct('Reprendre','▶','progress','resume');
     if(t.status==='En cours'){
      reveal('Mettre en attente','Ⅱ','warning','wait',parent=>{const f=form(parent,'Interrompre',()=>run('wait',{...p,reason:reason.value}));const reason=field(f,'Motif',input());reason.required=true;submit(f,'Mettre en attente');cancel(f)});
-     if(n1||allowN2Finish){direct('Le problème est réglé','✓','success','resolve');if(allowImpossible)reveal('Je ne peux pas régler le problème','!','danger','impossible',parent=>{const f=form(parent,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème');cancel(f)})}
+     if((n1||allowN2Finish)&&(!flow||flow.sent&&flow.requiresResolution)){direct(flow?'Marquer comme résolu':'Le problème est réglé','✓','success','resolve');if(!flow&&allowImpossible)reveal('Je ne peux pas régler le problème','!','danger','impossible',parent=>{const f=form(parent,'',()=>run('impossible',{...p,reason:reason.value}));const reason=field(f,'Motif si suivi nécessaire',input());submit(f,'Je ne peux pas régler le problème');cancel(f)})}
     }
-    if((n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))direct('Clôturer','■','neutral','close');
+    if((!flow||flow.confirmed)&&(n1||allowN2Finish)&&(t.status==='Résolu'||t.issue==='impossible'))direct('Clôturer','■','neutral','close');
    }
-   if(t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
+   if(!flow&&t.status==='Résolu')direct('La panne persiste','↻','warning','reject');
    if(!bar.children.length)actions.remove();
-   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v()}));f.className='d3-note-add';const d=bind(f,'note',()=>v());const v=rich(f,'Suivi',d??'');submit(f,'Ajouter un suivi')}
+   if(flow&&current&&!closed&&!t.escalation&&ctx().provenance==='student'){
+    const block=el('section');block.className='d3-dialogue';detail.append(block);
+    block.append(el('strong','Échanges avec le demandeur · J+'+flow.day));
+    if(flow.ready&&canAct('dialogue.advance',p,ctx())){
+     block.append(button(flow.due===flow.day?'Consulter la réponse':'Avancer à J+'+flow.due+' et consulter la réponse',()=>run('dialogue.advance',p)));
+    }else if(flow.confirmed)block.append(el('p','Le demandeur a confirmé la résolution.'));
+    else if(flow.sent)block.append(el('p',t.status==='En attente'?'Reprenez le ticket.':flow.requiresResolution?'Marquez la demande comme résolue pour obtenir la réponse.':'Mettez le ticket en attente de la réponse.'));
+    else if(t.status==='En cours')block.append(el('p','Utilisez le champ Suivi ci-dessous pour répondre. Un suivi interne ne déclenche aucun échange.'));
+   }
+   if(current&&['En cours','En attente','Résolu'].includes(t.status)&&canAct('note.add',p,ctx())){const f=form(detail,'',()=>run('note.add',{...p,text:v()}));f.className='d3-note-add';const d=bind(f,'note',()=>v());const v=rich(f,'Suivi',d??'');submit(f,'Ajouter un suivi')
+    if(flow&&current&&ctx().provenance==='student'&&!t.escalation&&!flow.sent&&!flow.confirmed&&t.status==='En cours')
+     f.append(button('Répondre au demandeur',()=>run('note.add',{...p,text:v(),sendToRequester:true},f)))}
 
   }
   if(!t&&['catalog.add','catalog.rename','catalog.remove','catalog.move'].some(a=>canAct(a,{},ctx()))){const catalogs=el('details');catalogs.className='d3-catalogs';catalogs.open=catalogsOpen;catalogs.ontoggle=()=>{catalogsOpen=catalogs.open};catalogs.append(el('summary','Catalogues'));root.append(catalogs);

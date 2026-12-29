@@ -6,6 +6,73 @@ const sources = ['Téléphone','Courriel','Chat','En personne','Supervision','Po
 const fail = m => { throw new Error(m); };
 const required = x => typeof x === 'string' && x.trim() ? x.trim() : fail('Texte obligatoire');
 const level = x => x == null ? null : [1,2,3].includes(x) ? x : fail('Niveau invalide');
+// Les échanges sont attachés à la révision D3 qui les déclenche.
+// La date réelle reste intacte. Le jour pédagogique est relatif au ticket.
+function validateDialogues(s,actor){
+ if(s.dialogues===undefined){
+  if(s.events.some(e=>e.exchange||e.action==='dialogue.advance'))fail("Dialogue manquant");
+  return;
+ }
+ if(!Array.isArray(s.dialogues)||s.dialogues.length>32)fail("Scénarios D3 invalides");
+ const keys=new Set();
+ for(const d of s.dialogues){
+  if(!d||typeof d.requester!=='string'||typeof d.asset!=='string'||!/^user-\d+$/.test(d.requester)||!actor(d.requester)||!['Demande','Incident'].includes(d.type)||
+     !/^asset-\d+$/.test(d.asset)||!Array.isArray(d.steps)||!d.steps.length||d.steps.length>20)
+   fail("Cible ou étapes du dialogue invalides");
+  const target=d.ticketId?s.tickets.find(t=>t.id===d.ticketId):null;
+  if(d.ticketId!==undefined?(!target||!matches(d,target)):(!Number.isSafeInteger(d.afterRevision)||d.afterRevision<0||d.afterRevision>s.revision))
+   fail("Ticket ou révision du dialogue invalide");
+  const key=d.ticketId??[d.requester,d.asset,d.type].join('/');
+  if(keys.has(key))fail("Dialogue ambigu");
+  keys.add(key);
+  for(const [i,x] of d.steps.entries()){
+   if(!x||!['question','dispute','confirm'].includes(x.kind)||!Number.isInteger(x.days)||x.days<0||x.days>31||
+      typeof x.text!=='string'||!x.text.trim()||x.text.length>1500||(x.kind==='confirm')!==(i===d.steps.length-1))
+    fail("Réponse simulée invalide");
+  }
+ }
+ for(const e of s.events){
+  if(e.action==='dialogue.advance'&&!e.exchange)fail("Retour sans scénario");
+  if(e.exchange&&(!e.ticketId||!Number.isInteger(e.exchange.script)||!s.dialogues[e.exchange.script]))fail("Scénario absent");
+ }
+ for(const t of s.tickets)ticketDialogue(s,t);
+}
+const matches=(d,t)=>d.requester===t.requester&&d.asset===t.asset&&d.type===t.type;
+export function ticketDialogue(s,t){
+ if(!s.dialogues?.length)return null;
+ const history=s.events.filter(e=>e.ticketId===t.id);
+ const created=history.find(e=>e.action==='create')?.revision;
+ const script=s.dialogues.findIndex(d=>d.ticketId===t.id||(!d.ticketId&&created>d.afterRevision&&matches(d,t)));
+ const events=history.filter(e=>e.exchange);
+ if(script<0){
+  if(events.length)fail("La cible de l’échange ne peut plus être modifiée.");
+  return null;
+ }
+ const d=s.dialogues[script];
+ if(!matches(d,t))fail("Demandeur, matériel et type imposés par le scénario.");
+ let index=0,day=0,sent=false,confirmed=false;
+ const messages=[];
+ for(const e of events){
+  const x=e.exchange,step=d.steps[index];
+  if(!step||x.script!==script||x.index!==index||e.provenance!=='student')fail("Progression du dialogue invalide");
+  if(e.action==='note.add'){
+   const note=t.notes.find(n=>n.id===e.details.noteId);
+   if(sent||!note||note.author!==e.actor||note.provenance!=='student'||note.modifiedAt||e.status!=='En cours')fail("Réponse envoyée incohérente");
+   sent=true;
+  }else if(e.action==='dialogue.advance'&&sent){
+   const expected={question:'En attente',dispute:'En cours',confirm:'Résolu'}[step.kind];
+   if(e.status!==expected)fail("Statut du dialogue incohérent");
+   day+=step.days;
+   messages.push({at:e.at,order:e.revision,label:({question:'Question',dispute:'Contestation',confirm:'Confirmation'})[step.kind]+' · J+'+day,
+    author:null,text:step.text,provenance:'simulated'});
+   confirmed=step.kind==='confirm';index++;sent=false;
+  }else fail("Étape de dialogue inattendue");
+ }
+ const step=d.steps[index];
+ return {script,index,day,sent,confirmed,messages,requiresResolution:!!step&&step.kind!=='question',
+  due:step?day+step.days:null,ready:sent&&t.status===(step.kind==='question'?'En attente':'Résolu')};
+}
+
 export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},clock=()=>new Date().toISOString(),authorize=()=>false,allowImpossible=false,allowN2Finish=false,canClose=()=>true,guard=()=>true,prioritySort=false,initialTickets=[],scope=null}={}) {
  const instanceScope=copy(scope), actor=id=>actorSource.get(id);
  const blank={version:2,scope:copy(instanceScope),next:1,revision:0,catalogs:{source:sources.map((label,i)=>({id:'s'+(i+1),label})),category:[]},tickets:[],events:[]};
@@ -57,6 +124,23 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
   const status=(...allowed)=>{if(!allowed.includes(t.status))fail('Transition interdite')};
   const finish=()=>{current();if(t.escalation&&!allowN2Finish)fail('Fin réservée au N1')};
   const change=v=>{t.status=v;t.updatedAt=now};
+  const flow=t&&ticketDialogue(s,t);
+  let exchange;
+  if(flow){
+   const outbound=action==='note.add'&&p.sendToRequester===true;
+   if(outbound||action==='dialogue.advance'){
+    current();
+    if(t.escalation||ctx.provenance!=='student'||flow.confirmed)fail('Échange indisponible');
+    exchange={script:flow.script,index:flow.index};
+    if(outbound&&(flow.sent||t.status!=='En cours'))fail('Réponse déjà envoyée ou ticket à reprendre');
+   }
+   if(action==='note.edit'&&s.events.some(e=>e.exchange&&e.details?.noteId===p.noteId))fail('Réponse déjà envoyée');
+   if(action==='close'&&!flow.confirmed)fail('Confirmation du demandeur attendue');
+   if(action==='resolve'&&(!flow.sent||!flow.requiresResolution))fail('Terminez les échanges avant la résolution');
+   if(['reject','impossible'].includes(action))fail('Le scénario pilote la réponse du demandeur');
+   if(action==='resume'&&flow.sent&&!flow.requiresResolution)fail('Consultez la réponse du demandeur avant de reprendre');
+   if(action==='escalate'&&(flow.sent||flow.confirmed))fail('Échange en cours avec le demandeur');
+  }else if(action==='dialogue.advance'||(action==='note.add'&&p.sendToRequester))fail('Aucun dialogue pour ce ticket');
   const qualify=()=>{for(const k of ['type','category','urgency','impact','source','requester','asset','description','title'])if(Object.hasOwn(p,k)){
    let v=p[k]; if(k==='type'&&v!=null&&!['Incident','Demande'].includes(v))fail('Type invalide');
    if(k==='category'||k==='source')v=ref(k,v);
@@ -99,6 +183,12 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
       t.escalations.push({...previous,returnedAt:now});t.escalation=null;
       if(t.status!=='Résolu'&&busy(s,t.assignee,t.id)){t.waitReason='Technicien indisponible';change('En attente');}
      }break;
+    case 'dialogue.advance':{
+     if(!flow.ready)fail('Réponse indisponible à cette étape');
+     if(s.dialogues[flow.script].steps[flow.index].kind==='dispute'){
+      available(who.id);t.issue=null;change('En cours');
+     }
+    }break;
     case 'note.add':current();status('En cours','En attente','Résolu');t.notes.push({id:'N'+id(),text:validateC2EditorContent(p.text,{required:true}),author:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,createdAt:now,modifiedAt:null});break;
     case 'note.edit':{const n=t.notes.find(n=>n.id===p.noteId);if(!n||n.author!==who.id)fail('Suivi non modifiable');// Conserver seulement le texte déjà enregistré, sans image ni HTML.
      if(ctx.provenance==='student'&&n.provenance==='student'){
@@ -118,6 +208,8 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
    t.updatedAt=now;
   }
   s.revision++;s.events.push({revision:s.revision,action,ticketId:t?.id??null,actor:who.id,provenance:ctx.provenance??'actor',step:ctx.step??null,at:now,status:t?.status??null,issue:t?.issue??null,details:action.startsWith('note.')?{noteId:action==='note.add'?t.notes.at(-1).id:p.noteId,...(previousText!==undefined?{previousText}:{})}:action==='return'?{...copy(p),assignee:t.assignee,...(t.status==='En attente'?{reason:t.waitReason}: {})}:copy(p)});
+  if(exchange)s.events.at(-1).exchange=exchange;
+  if(t&&s.dialogues)ticketDialogue(s,t);
   state=s;emit();return t?copy(t):null;
  }
  function restore(raw){
@@ -145,7 +237,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
    for(const n of t.notes){unique(n.id,'N');if(!actor(n.author)||!date(n.createdAt)||!optionalDate(n.modifiedAt)||!provenance(n.provenance))fail('Suivi invalide');validateC2EditorContent(n.text,{required:true})}
    if(![null,'fixed','impossible'].includes(t.issue)||t.status==='Résolu'&&t.issue!=='fixed'||t.status==='Clôturé'&&!t.issue)fail('Issue invalide');
   }
-  const actions=['create','qualify','assign','start','wait','resume','escalate','return','note.add','note.edit','resolve','impossible','reject','close','catalog.add','catalog.rename','catalog.remove','catalog.move'];
+  const actions=['dialogue.advance','create','qualify','assign','start','wait','resume','escalate','return','note.add','note.edit','resolve','impossible','reject','close','catalog.add','catalog.rename','catalog.remove','catalog.move'];
   if(s.next<=max||s.revision!==s.events.length||s.events.some((e,i)=>e.revision!==i+1||!actions.includes(e.action)||!actor(e.actor)||!provenance(e.provenance)||!date(e.at)||e.ticketId!==null&&!ids.has(e.ticketId)))fail('Révision invalide');
   for(const event of s.events){
    if(event.details?.previousText!==undefined&&(event.action!=='note.edit'||typeof event.details.previousText!=='string'||event.details.previousText.length>4096))fail('Version de suivi invalide');
@@ -153,6 +245,7 @@ export function createD3({actorSource={get:()=>null,listTechnicians:()=>[]},cloc
    if(['assign','create'].includes(event.action)&&event.details?.assignee!=null)historicalTech(event.details.assignee);
    if(event.action==='escalate')historicalTech(event.details?.n2);
   }
+  validateDialogues(s,actor);
   state=s;emit();
  }
  for(const entry of initialTickets)command('create',entry.payload,entry.context);
