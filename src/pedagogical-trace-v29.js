@@ -234,6 +234,23 @@ function capture295(spec,read){
   return ()=>packet({...before,after:read("service296",id,before)});
  }
  if(source!=="assembly")return null;
+ // Références techniques uniquement. Les événements sont résolus lors de la remise.
+ if(action==="outlook.operation"&&["validate","send","read"].includes(p.operation)){
+  const before=read("mail297");
+  return ()=>{
+   const moves=Object.entries(read("mail297")).filter(([k,n])=>n>before[k]);
+   if(moves.length!==1)return packet({lot297:"mail",event:null});
+   const [server,last]=moves[0];
+   return packet({lot297:"mail",server,event:before[server]+1,last});
+  };
+ }
+ if(action==="network.vpn.remote.connect"||action==="network.vpn.remote.disconnect"){
+  const before=read("vpn297",id);
+  return ()=>packet({lot297:"vpn",before,after:read("vpn297",id)});
+ }
+ if(action==="storage.volume.layout"&&p.action==="create")
+  return r=>packet({lot297:"volume",volume:r.result.volume.id,support:p.info.supportId});
+
  if(["print.submit","print.advance","print.retry","print.release"].includes(action)){
   return r=>{
    const job=r.result.job;

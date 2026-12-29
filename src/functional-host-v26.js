@@ -176,6 +176,16 @@ export function createFunctionalHost({
   const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
   const trace=createPedagogicalTrace({
    read295:(kind,id,portId)=>{
+    // Lecture locale seulement lors d’une commande Outlook, jamais au rafraîchissement.
+    if(kind==="mail297")return Object.fromEntries(Object.entries(native.exportState().modules.mail)
+     .map(([server,m])=>[server,m.events.length]));
+    if(kind==="vpn297"){
+     const v=native.query({type:"network.vpn.remote.status",clientId:id});
+     if(!v.success||!v.connected)return null;
+     const {routerId,sessionId,serverAddress,vpnAddress}=v.session;
+     return {routerId,sessionId,serverAddress,vpnAddress};
+    }
+
     if(kind==="printer296")return native.query({type:"print.status",targetId:id}).printer;
     if(kind==="usb296")return native.query({type:"storage.usb.list"}).spaces;
     if(kind==="files296")return native.query({type:"storage.files",targetId:id,letter:portId}).files;
