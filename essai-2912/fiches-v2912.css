@@ -131,3 +131,32 @@
 #parc .v12-assigned .v12-person>button{margin-left:auto;font-size:.8rem;color:var(--parc-muted)!important}
 .v12-results p{padding:12px}
 @media(max-width:520px){.parc-ui .v12-results label{gap:7px;flex-wrap:wrap}.v12-results label>span:last-child{max-width:100%}.v12-person{flex-wrap:wrap}}
+
+/* Annuaires du parc et de l’assistance */
+#parc .v12-directory{max-width:100%;overflow:auto;min-width:0}
+#parc .v12-grid{table-layout:auto;width:100%;border-collapse:collapse;font-size:.9rem}
+#parc .v12-grid :is(th,td){padding:6px 10px;text-align:left;vertical-align:middle;white-space:nowrap;width:auto;border-bottom:1px solid var(--parc-line)}
+#parc .v12-grid :is(th,td):first-child{width:48px;text-align:center}
+#parc .v12-grid :is(img,td:first-child span){display:inline-grid;place-items:center;vertical-align:middle;border-radius:50%;width:32px;height:32px;object-fit:cover;background:var(--parc-surface-alt);font-weight:600}
+#parc .v12-grid th button{color:inherit!important;font-size:inherit!important;font-weight:650;white-space:nowrap}
+#parc .v12-grid th[aria-sort=ascending] button:after{content:" ▲";font-size:.75em}
+#parc .v12-grid th[aria-sort=descending] button:after{content:" ▼";font-size:.75em}
+#parc .v12-grid :is(input,select){width:100%;min-width:68px;box-sizing:border-box;padding:5px;font:inherit}
+#parc .v12-grid select{min-width:88px}
+#parc .v12-grid tr[hidden]{display:none}
+#parc .v12-grid tbody tr:hover{background:var(--parc-surface-alt)}
+#parc .v12-grid .v12-ok:before,#parc .v12-grid .v12-other:before{content:"";display:inline-block;width:8px;height:8px;background:#1ab180;border-radius:50%;margin-right:7px}
+#parc .v12-grid .v12-other:before{background:#d58b23}
+#parc .v12-directory .r2-list-total{margin:8px 12px;color:var(--parc-muted)}
+#parc :is(.users-toolbar,.d3-filter-bar) input[type=search]{width:min(300px,100%)}
+@media(max-width:1350px){
+ #parc .v12-grid :is(th,td){padding:5px 6px}
+ #parc .d3-technicians .v12-grid :is(th,td):nth-child(3),#parc .d3-technicians .v12-grid :is(th,td):last-child,#parc .v12-grid .d3-tech-link{white-space:normal}
+ #parc .v12-grid .d3-tech-link{display:block;min-width:85px}
+}
+#parc .d3-technicians .v12-grid td:last-child{overflow-wrap:normal;word-break:normal;min-width:85px}
+@media(max-width:1350px){
+ #parc .users-module>.users-toolbar{gap:6px}
+ #parc .users-module>.users-toolbar button{font-size:.875rem;padding:8px}
+ #parc .users-module>.users-toolbar :is(input,select),#parc .users-module .v12-grid :is(input,select){min-height:34px;height:34px;padding:5px}
+}
