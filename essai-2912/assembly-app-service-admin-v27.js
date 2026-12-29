@@ -1,5 +1,4 @@
-/* Interfaces enseignant contextualisées sur le serveur, d'après le laboratoire
- * C2-Lab mail-server (domaine actif, boîtes, paramètres) et CloudCore V1.
+/* Variante de test de src/assembly-app-service-admin-v27.js, voir la provenance dans ce fichier.
  * Les opérations sont exécutées par l'hôte fonctionnel, jamais par un moteur local.
  */
 import {hostedServer} from "../src/asset-profiles.js";
