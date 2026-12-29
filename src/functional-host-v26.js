@@ -64,7 +64,7 @@ export function createFunctionalHost({
   const a=current.native.query({type:"asset.get",targetId:target}).asset;
   if(!a||a.boxConfig||a.wifiConfig||a.vlanConfig||a.routerConfig)return false;
   const p=current.native.query({type:"profile.list"}).profiles.find(x=>x.id===a.profileId);
-  return !!p&&categoryOf(a,p)==="Ordinateurs";
+  return !!p&&["Ordinateurs","Écrans"].includes(categoryOf(a,p));
  };
  // P17 est réservé aux fiches ordinaires du service pédagogique explicite.
  const serviceP17=pedagogicalLaunch?.state?.users?.services?.find(s=>s.name==="TP-P17")?.id;
@@ -81,7 +81,7 @@ export function createFunctionalHost({
   if(lockedActor&&(!current||!actorAllowed(current.tickets,ctx)||action.startsWith("save.")||
     action.startsWith("users.")&&action!=="users.associate"||action==="identity.agdlp"))return false;
   // La permission globale (cible nulle) reste celle du scénario autonome.
-  // Une séance verrouillée ou une permission limitée à la fiche exige un ordinateur.
+  // Une séance verrouillée ou une permission limitée à la fiche exige un ordinateur ou un écran.
   if(action==="users.associate"){
    if(lockedActor)return assignable(target)&&can(action,target,ctx)===true;
    if(can(action,target,ctx)!==true)return false;
