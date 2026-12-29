@@ -151,3 +151,18 @@
 .d3-technicians th button{background:transparent;color:inherit;font:inherit;border:0;padding:.3em;white-space:normal;cursor:pointer;text-align:left}
 .d3-technicians th button:hover{text-decoration:underline}
 .d3-technicians th button:focus-visible{outline:2px solid currentColor}
+
+/* Trois origines identifiables aussi sans couleur. */
+.d3-fiche .d3-dialogue{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+.d3-fiche .d3-dialogue p{margin:0}
+.d3-fiche .d3-compose{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+.d3-fiche .d3-compose .d3-internal,.d3-fiche .d3-history-item.d3-internal{--tone:#955005}
+.d3-fiche .d3-compose .d3-reply,.d3-fiche .d3-history-item.d3-reply{--tone:#165bb3}
+.d3-fiche .d3-history-item.d3-incoming{--tone:#087461}
+.d3-fiche .d3-timeline article:is(.d3-internal,.d3-reply,.d3-incoming){border-inline-start:4px solid var(--tone);background:color-mix(in srgb,var(--tone) 9%,var(--ctp-panel,var(--d3-bg)))}
+.d3-fiche .d3-compose button:is(.d3-internal,.d3-reply){--ctp-accent:var(--tone);--ctp-accent-text:white;display:inline-flex;align-items:center;gap:7px;background:var(--tone);border:1px solid var(--tone);color:white;border-radius:6px}
+.d3-fiche .d3-compose button:hover{filter:brightness(.88)}
+.d3-fiche .d3-compose button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.d3-fiche .d3-compose .d3-help{--ctp-accent:var(--d3-panel);--ctp-accent-text:var(--d3-fg);position:relative;min-width:36px;border-radius:50%;background:var(--ctp-panel,var(--d3-bg));color:inherit;border:1px solid var(--d3-border)}
+.d3-help [role=tooltip]{display:none;position:absolute;inset:auto 0 100% auto;z-index:5;width:min(240px,55vw);padding:10px;border-radius:6px;text-align:left;background:var(--d3-fg);color:var(--d3-bg);white-space:normal;font-weight:400}
+.d3-help:is(:hover,:focus):not([data-dismiss]) [role=tooltip]{display:block}

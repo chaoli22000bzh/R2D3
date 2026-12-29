@@ -157,7 +157,7 @@ try {
   await visible(page.locator(".d3-signal-form .ql-editor strong").getByText("Diagnostic enrichi",{exact:true}));
   await click(/Prendre en charge/);
   const note=page.locator(".d3-note-add");
-  const followup=note.getByRole("textbox",{name:"Suivi",exact:true});
+  const followup=note.getByRole("textbox",{name:"Message",exact:true});
   await followup.fill("Suivi vérifié");
   // L'éditeur reçoit une vraie image locale via le même champ que sa barre d'outils.
   await note.locator("input[type=file]").setInputFiles(png);
@@ -170,7 +170,7 @@ try {
   });
   assert.equal(await note.locator('.ql-editor img').count(),1);
   assert.equal(await note.locator('.ql-editor a').count(),0);
-  await click("Ajouter un suivi");
+  await click("Ajouter une note technique");
   await visible(page.locator(".c2-editor-readonly .ql-editor img"));
   await click(/Mettre en attente/);
   await page.getByLabel("Motif",{exact:true}).fill("Pièce attendue");
@@ -178,7 +178,7 @@ try {
   await click(/Reprendre/);
   await click(/Le problème est réglé/);
   await click(/Clôturer/);
-  assert.equal(await page.getByRole("button",{name:/Modifier le suivi/}).count(),0);
+  assert.equal(await page.getByRole("button",{name:/Modifier la note technique/}).count(),0);
   await noOverflow();
 
   await nav("Sauvegardes");

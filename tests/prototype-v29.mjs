@@ -62,7 +62,7 @@ try{
    await btn(heading,"Diagnostic").click();
    assert.equal(page.context().pages().length,2);
    await page.locator(".d3-note-add [contenteditable=true],.d3-note-add textarea").first().fill("Note parallèle");
-   await btn(page,"Ajouter un suivi").click();
+   await btn(page,"Ajouter une note technique").click();
    const pc=child.locator(".diagnostic-target.diagnostic-selected");
    await pc.getByRole("button",{name:"Sur place",exact:true}).click();
    await pc.locator('[data-app="ip-scanner"]:visible').first().click();
