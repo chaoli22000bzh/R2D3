@@ -66,7 +66,9 @@ export function mountD3(root,opts){
   if(action==='note.add'&&current)session.write(current,null);
   activity();return r;
  }};
+ const message=value=>value.ops.every(op=>typeof op.insert==='string'&&!op.insert.trim())?null:value;
  return tickets(root,{...opts,core,
+  saveMessageDraft:value=>!readonly&&number&&session.confirmDraft(number,message(value)),
   onNavigate(title){
    number=title?.match(/^#(\d+)/)?.[1];
    claim(number?'t'+number:null);
@@ -80,9 +82,7 @@ export function mountD3(root,opts){
    const editor=opts.mountEditor({...config,value:session.draft(id)??config.value,
     onChange(...args){
      config.onChange?.(...args);
-     const value=editor.getValue();
-     const empty=value.ops.every(op=>typeof op.insert==='string'&&!op.insert.trim());
-     session.write(id,empty?null:value);
+     session.write(id,message(editor.getValue()));
     }});
    return editor;
   }

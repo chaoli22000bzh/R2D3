@@ -122,6 +122,14 @@ window.joinTrial=(w,n)=>{
   },
   draft:id=>structuredClone(drafts.get(id)),
   write(id,value){if(locks.get('t'+id)!==n)return;if(value)drafts.set(id,structuredClone(value));else drafts.delete(id);schedule()},
+  async confirmDraft(id,value){
+   const owns=()=>slots.get(n)===w&&locks.get('t'+id)===n;
+   if(!owns())return false;
+   this.write(id,value);
+   await save();
+   const stored=new Map(saved()?.drafts).get(id)??null;
+   return owns()&&JSON.stringify(stored)===JSON.stringify(value);
+  },
   // Compteur de l'essai, hors du format de correction V29.10.
   consulted(){el('visits').textContent='Ouvertures de Techniciens pendant cet essai : '+(++visits)+' (hors notation)'},
   schedule,

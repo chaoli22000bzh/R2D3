@@ -2,7 +2,7 @@ import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {statuses,priority,ticketDialogue} from './d3-core-v1.js';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n};
 const priorities=['Non déterminée','Faible','Moyenne','Élevée'];
-export function mountD3(root,{core,adapters,observe,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,initialTicketId=null,initialAssigneeId=null,canOpenDiagnostic=()=>false,onOpenDiagnostic}){
+export function mountD3(root,{core,adapters,observe,getContext,prioritySort=false,allowImpossible=false,allowN2Finish=false,canAct=()=>true,mountEditor,onNavigate,saveMessageDraft,initialTicketId=null,initialAssigneeId=null,canOpenDiagnostic=()=>false,onOpenDiagnostic}){
  let selected=initialTicketId,assigneeFilter=initialAssigneeId,query='',filter='',error='',creating=false,filtersOpen=false,catalogsOpen=false,assetMode='all',sortKey='createdAt',direction=-1,columnFilters={},referenceQueries={requester:'',asset:''};
  let reportRows;
  const ctx=()=>getContext(), name=id=>core.getActor(id)?.label??id??'Non attribué';
@@ -10,7 +10,20 @@ export function mountD3(root,{core,adapters,observe,getContext,prioritySort=fals
  const ordinary=(id,t)=>{const a=core.getActor(id);return a?.active&&[1,2].includes(a.supportLevel)&&t?.escalation?.n2!==id;};
  let editors=[],running=false,alert,submitting;
  const drafts=new Set();
- const canLeave=()=>!drafts.size||confirmC2('Abandonner les modifications non enregistrées ?',root.ownerDocument,'Abandonner');
+ const confirmLoss=()=>confirmC2('Abandonner les modifications non enregistrées ?',root.ownerDocument,'Abandonner');
+ const canLeave=()=>{
+  if(!drafts.size)return true;
+  const note=saveMessageDraft&&[...drafts].find(f=>f.dataset.section==='note');
+  if(!note)return confirmLoss();
+  return (async()=>{
+   try{
+    const value=note.readDraft();
+    if(await saveMessageDraft(value)&&note.isConnected&&drafts.size===1&&drafts.has(note)
+       &&JSON.stringify(value)===JSON.stringify(note.readDraft()))return true;
+   }catch{/* En cas de doute, conserver la confirmation habituelle. */}
+   return confirmLoss();
+  })();
+ };
  const report=e=>{error=e.message;alert.textContent=error;};
  // Les écritures partielles ne remplacent ni les autres formulaires ni leurs éditeurs.
  const feedback=(box,message,failed=false)=>{
