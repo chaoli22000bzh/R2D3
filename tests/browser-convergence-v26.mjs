@@ -149,7 +149,7 @@ try {
   await desc.fill("Diagnostic enrichi");
   await desc.press("Control+a");
   await page.locator(".d3-signal-form .ql-bold").click();
-  await click("Enregistrer le signalement");
+  await click("Enregistrer le titre et la description");
   assert.equal(await kind.inputValue(),targetKind);
   await qualification.locator("button[type=submit]").click();
   await visible(qualification.getByText("Enregistré.",{exact:true}));
@@ -302,7 +302,7 @@ try {
   assert.ok(await page.evaluate(()=>{const b=document.querySelector(".d3-add").getBoundingClientRect(),s=document.querySelector(".d3-search-box").getBoundingClientRect();return b.right<=s.left+1||b.bottom<=s.top+1;}));
   await search.fill("Recette restitution occupé");assert.equal(await page.locator(".d3-table tbody tr").count(),1);
   await click("＋ Nouveau ticket");assert.equal(await page.getByLabel("Titre",{exact:true}).inputValue(),"");
-  const draftEditor=page.getByRole("textbox",{name:"Signalement",exact:true});await draftEditor.fill("Lien de recette");await draftEditor.press("Control+a");
+  const draftEditor=page.getByRole("textbox",{name:"Description",exact:true});await draftEditor.fill("Lien de recette");await draftEditor.press("Control+a");
   await page.locator(".d3 form .ql-link").click();await visible(modal);await modal.getByLabel("Adresse du lien",{exact:true}).fill("javascript:alert(1)");await modal.getByRole("button",{name:"Insérer",exact:true}).click();await visible(modal.getByText("Adresse de lien invalide."));
   await modal.getByLabel("Adresse du lien",{exact:true}).fill("https://example.test/fiche");await confirm("Insérer");await visible(page.locator(".d3 form .ql-editor a[href=\"https://example.test/fiche\"]"));
   await page.locator(".d3 form").getByRole("button",{name:"Annuler",exact:true}).click();
