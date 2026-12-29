@@ -16,12 +16,13 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
  const toolbar=el("div");toolbar.className="users-toolbar";toolbar.append(field("Recherche (nom, prénom, login)",search),field("Statut",filter), );
  if(can("users.addUser"))toolbar.append(button("Ajouter un utilisateur",async()=>{if(await canLeave())edit()}));
  if(can("users.addService")||can("users.renameService")||can("users.removeService"))toolbar.append(button("Gérer les services",async()=>{if(await canLeave())services()}));
+ list.className="v12-directory";
  root.classList.add("users-module");root.replaceChildren(el("h2","Utilisateurs"),toolbar,notice,list,panel);
  function refresh(){
   list.replaceChildren();const names=new Map(engine.listServices().map(s=>[s.id,s.name]));
   const users=engine.listUsers({search:search.value,status:filter.value}).sort((a,b)=>a.lastName.localeCompare(b.lastName,"fr")||a.firstName.localeCompare(b.firstName,"fr"));
   if(!users.length)list.append(el("p","Aucun utilisateur."));
-  for(const u of users){const row=el("div");row.className="users-row";const photo=el("div");photo.className="users-row-photo";if(u.photo){const img=el("img");img.src=u.photo;img.alt="Photo de "+u.firstName+" "+u.lastName;photo.append(img)}else{const icon=el("span","👤");icon.setAttribute("role","img");icon.setAttribute("aria-label","Sans photo : "+u.firstName+" "+u.lastName);photo.append(icon)}row.append(button(u.lastName+" "+u.firstName,async()=>{if(await canLeave())edit(u.id)}),photo,el("span",u.serviceIds.map(id=>names.get(id)).join(", ")||"Sans service"),el("span",u.active?"Actif":"Inactif"));list.append(row)}
+  for(const u of users){const row=el("div");row.className="users-row";const photo=el("div");photo.className="users-row-photo";if(u.photo){const img=el("img");img.src=u.photo;img.alt="Photo de "+u.firstName+" "+u.lastName;photo.append(img)}else{const icon=el("span","👤");icon.setAttribute("role","img");icon.setAttribute("aria-label","Sans photo : "+u.firstName+" "+u.lastName);photo.append(el("strong",(u.firstName[0]||"")+(u.lastName[0]||"")))}row.append(button(u.lastName+" "+u.firstName,async()=>{if(await canLeave())edit(u.id)}),photo,el("span",u.serviceIds.map(id=>names.get(id)).join(", ")||"Sans service"),el("span",u.active?"Actif":"Inactif"));list.append(row)}
  }
  function checks(title,options,selected,k,label){
   const fs=el("fieldset");fs.append(el("legend",title));const map=new Map(options.map(x=>[k(x),x]));
@@ -93,14 +94,43 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   const saveError=errorNotice(),statusError=errorNotice();
   const actions=el("div");actions.className="users-form-actions";const save=el("button","Enregistrer");save.type="submit";if(editable)actions.append(save);
   else for(const control of form.querySelectorAll("input,select,button,fieldset"))control.disabled=true;
-  actions.append(button("Annuler",()=>{dirty=false;panel.replaceChildren();onNavigate?.(null)}));form.append(actions);if(editable)form.append(saveError);
+  actions.append(button("Annuler",async()=>{if(await canLeave()){if(id)edit(id);else back()}}));form.append(actions);if(editable)form.append(saveError);
   form.onsubmit=e=>{e.preventDefault();if(pending)return;guard(()=>{const p=Object.fromEntries(Object.entries(fields).map(([k,n])=>[k,n.value]));Object.assign(p,{supportLevel:Number(support.value),photo,serviceIds:s.values().map(x=>x.id),assetIds:a.values().map(x=>x.id),accountRefs:c.values().map(({engine,context,id})=>({engine,context,id}))});const uid=id?(engine.updateUser(id,p),id):engine.addUser(p);refresh();edit(uid);notice.textContent="Fiche enregistrée."},saveError)};
-  panel.replaceChildren(el("h3",id?"Fiche utilisateur":"Nouvel utilisateur"),form);
-  if(id){if(can("users.setActive",id)){const statusActions=el("div");statusActions.className="users-status-actions";statusActions.append(button(u.active?"Désactiver":"Réactiver",async()=>{if(!await canLeave())return;engine.setActive(id,!u.active);refresh();edit(id);notice.textContent="Statut modifié."},statusError),statusError);panel.append(statusActions);}
-   if(openAsset)for(const id of u.assetIds){
-    const asset=aa.find(a=>a.id===id);
-    if(asset)panel.append(button("Ouvrir "+asset.label,()=>openAsset(id)));
+  const head=el("div"),body=el("div"),links=el("div");
+  head.className="v12-userhead";body.className="v12-userbody";links.className="v12-links";
+  function back(){dirty=false;panel.replaceChildren();onNavigate?.(null);search.focus()}
+  head.append(button("Retour aux utilisateurs",async()=>{if(await canLeave())back()}),el("h3",id?u.firstName+" "+u.lastName:"Nouvel utilisateur"));
+  if(id){
+   const state=el("span",u.active?"Actif":"Inactif");state.className="parc-status";state.dataset.status=u.active?"En service":"Hors service";head.append(state);
+   const contacts=el("section"),assets=el("section"),services=el("section"),accounts=el("section");
+   const profile=el("div");profile.className="v12-profile";
+   if(u.photo){const img=el("img");img.src=u.photo;img.alt="Photo de "+u.firstName+" "+u.lastName;profile.append(img)}
+   profile.append(el("h3",u.firstName+" "+u.lastName));contacts.append(profile);
+   const dl=el("dl");
+   for(const [k,v] of [["Courriel",u.email],["Téléphone fixe",u.phone],["Mobile",u.mobile],["Support",support.selectedOptions[0]?.textContent]])dl.append(el("dt",k),el("dd",v||"Non renseigné"));
+   contacts.append(dl);assets.append(el("h3","Équipements et logiciels associés"),links);
+   services.append(el("h3","Services"),el("p",u.serviceIds.map(id=>ss.find(s=>s.id===id)?.name??id).join(", ")||"Sans service"));
+   accounts.append(el("h3","Comptes informatiques associés"));
+   if(!u.assetIds.length)links.append(el("p","Aucun élément associé."));
+   for(const aid of u.assetIds){
+    const asset=aa.find(x=>x.id===aid);
+    links.append(openAsset&&asset?button("Ouvrir "+asset.label,()=>openAsset(aid)):el("p",asset?.label??aid));
    }
+   if(!u.accountRefs.length)accounts.append(el("p","Aucun compte associé."));
+   for(const ref of u.accountRefs){
+    const item=cc.find(x=>key(x)===key(ref));
+    accounts.append(el("p",item?[item.label,item.context].filter(Boolean).join(" · "):ref.context+" / "+ref.id));
+   }
+   const left=el("div"),right=el("div");left.append(assets,accounts);right.append(contacts,services);body.append(left,right);
+   form.hidden=true;
+   if(editable){
+    const modify=button("Modifier",()=>{form.hidden=false;body.hidden=true;modify.hidden=true;fields.lastName.focus()});
+    modify.className="parc-primary";head.append(modify);
+   }
+  }else body.hidden=true;
+  panel.replaceChildren(head,body,form);
+  doc.defaultView.scrollTo(0,0);
+  if(id){if(can("users.setActive",id)){const statusActions=el("div");statusActions.className="users-status-actions";statusActions.append(button(u.active?"Désactiver":"Réactiver",async()=>{if(!await canLeave())return;engine.setActive(id,!u.active);refresh();edit(id);notice.textContent="Statut modifié."},statusError),statusError);panel.append(statusActions);}
    for(const r of u.accountRefs){const account=cc.find(x=>key(x)===key(r));if(account&&engine.canOpenAgdlp(r))panel.append(button("Consulter AGDLP : "+account.label,async()=>{if(await canLeave()){const result=engine.openAgdlp(r);openAgdlp?.(result);}}))}
   }
  }

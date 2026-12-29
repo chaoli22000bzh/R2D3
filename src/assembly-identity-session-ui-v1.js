@@ -262,7 +262,13 @@ export function mountAssemblyIdentitySession({root,assembly,assetId,commandId,on
  const label=(title,node)=>{const l=el("label",title+" ");l.append(node);return l;};
  form.append(label("Compte sélectionné",account),label("Code fictif",secret),submit);
  notice.setAttribute("role","status");notice.className="r294-session";notice.setAttribute("aria-live","polite");
- root.replaceChildren(el("h3","Session Windows"),form,notice,label("Sessions disponibles",sessions),close,profile,drives);
+ const manage=el("button","Gérer les sessions"),box=el("div"),bar=el("div");
+ manage.type="button";box.className="v12-login";bar.className="v12-session";root.classList.add("v12-sessions");
+ function expand(value){box.hidden=!value;manage.setAttribute("aria-expanded",String(value));}
+ manage.onclick=()=>expand(box.hidden);
+ box.append(form,label("Sessions disponibles",sessions),drives);
+ bar.append(el("h3","Session Windows"),profile,manage,close);
+ root.replaceChildren(bar,notice,box);
  let selected="",last=null,first=true,shown=''
  function read(){
   const asset=assembly.query({type:"asset.get",targetId:assetId}).asset
@@ -303,7 +309,7 @@ export function mountAssemblyIdentitySession({root,assembly,assetId,commandId,on
   profile.textContent=session?'Session active · '+title(session):'Aucune session sélectionnée.'
   drives.replaceChildren(...(session?.mappedDrives??[]).map(d=>el('li',d.letter+':')))
   const key=JSON.stringify(session?[session.id,session.accountId,name(session.accountId)]:null)
-  if(last!==key){last=key;onSession(session?{...session,label:name(session.accountId)}:null)}
+  if(last!==key){expand(!session);last=key;onSession(session?{...session,label:name(session.accountId)}:null)}
  }
  function command(request){const r=assembly.dispatch({commandVersion:1,id:commandId(),type:"identity.command",targetId:"identity",params:{request},expectedRevision:assembly.getSnapshot().revision});const result=r.status==="applied"?r.result:r;notice.textContent=outcome(result);notice.dataset.success=String(result.success===true);return result;}
  form.onsubmit=e=>{e.preventDefault();notice.dataset.success='false';

@@ -191,16 +191,17 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  const header=el("div"),heading=el("h2"),notice=el("div"),form=el("div"),adminRoot=el("div"),actions=el("div");
  notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.className="parc-feedback";
  form.className="parc-detail";actions.className="parc-actions";adminRoot.hidden=true;
+ let selectedPort,editing=false;
  let open=false,adminHandle,adminWindow,adminKey,technicalHandle,technicalKey,disposed=false,saving=false,groups=[],techTable,techSummary,adminButton,technicalTarget,portInfo;
  const back=onClose?button("Retour au parc",async()=>{if(await canLeave())onClose();}):null;
  if(back)back.className="parc-back";
- const save=button("Enregistrer",saveAll),cancel=button("Annuler",()=>{notice.replaceChildren();build();});
+ const save=button("Enregistrer",saveAll),cancel=button("Annuler",()=>{notice.replaceChildren();editing=false;build();root.ownerDocument.defaultView.scrollTo(0,0);});
  save.className="parc-primary btn";const remove=button("Supprimer",removeAsset);remove.className="parc-danger";
  actions.append(save,cancel);if(parc.can("asset.remove",id))actions.append(remove);
  header.className="r2-detail-header";if(back)header.append(back);header.append(heading);root.append(header,notice,adminRoot,form,actions);
  function changed(g){return !same(g.read(),g.baseline);}
  function dirty(){return groups.some(changed);}
- function syncActions(){const pending=dirty();save.disabled=saving||!pending;cancel.disabled=saving||!pending;remove.disabled=saving;}
+ function syncActions(){const pending=dirty();save.disabled=saving||!pending;cancel.disabled=saving;remove.disabled=saving;}
  async function canLeave(){if(adminHandle?.canLeave&&!await adminHandle.canLeave())return false;return !dirty()||confirmC2("Abandonner les modifications non enregistrées ?",root.ownerDocument,"Abandonner");}
  function setAdmin(next){open=next;adminButton?.setAttribute("aria-expanded",String(open));if(open){if(!adminWindow){adminKey=administration.key?.(parc.detail(id));adminRoot.hidden=false;adminWindow=mountAdminWindow({root:adminRoot,title:"Administration · "+parc.detail(id).asset.name,opener:adminButton,onClose:()=>setAdmin(false)});adminHandle=administration.mount({root:adminWindow.content,id,detail:parc.detail(id)})??{};}adminWindow.show();}else adminWindow?.hide();}
  function openPort(p){const d=parc.detail(id);if(!d)return;const a=d.asset,eth=["ethernet-rj45","ethernet-fibre"].includes(p.type);if(p.connector!=null&&p.type!=="wifi"&&onOpenPort){onOpenPort(p.id);return;}
@@ -242,8 +243,8 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  }
  function refreshTech(d){
   if(!techTable)return;
-  const covered=new Set();
-  const panel=techTable.closest(".parc-scroll").previousElementSibling;
+  const covered=new Set(),cards=new Map();
+  const panel=techTable.closest(".parc-block").querySelector(":scope > .r294-network");
   if(panel?.classList.contains("r294-network")){
    panel.replaceChildren();
    for(const port of d.asset.ports??[]){
@@ -255,7 +256,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
     card.append(el("strong",(port.name??port.label??port.id)+" · "+(port.type==="wifi"?"Wi-Fi":"Ethernet")),list);
     const pairs=[["IPv4",ip.address||"Non attribuée"],["Masque",ip.address&&mask],["Passerelle",ip.gateway],["DNS",ip.dns?.join(", ")],["DHCP",ip.mode==="dhcp"?"Oui":ip.mode==="static"?"Non":"—"],["MAC",nic.macAddress??port.macAddress]];
     for(const [k,v] of pairs)list.append(el("dt",k),el("dd",v||"—"));
-    panel.append(card);
+    cards.set(port.id,card);panel.append(card);
     covered.add(port.id);
    }
   }
@@ -265,15 +266,25 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    const iface=interfaces.find(x=>(x.id??x.portId)===p.id);
    return {port:p,mac:iface?.macAddress??p.macAddress,ipv4:portIpv4(a,p,iface)};
   });
-  const showMac=!covered.size||data.some(x=>!covered.has(x.port.id)&&x.mac);
-  const showIp=!covered.size||data.some(x=>!covered.has(x.port.id)&&x.ipv4!=="Sans objet");
-  const labels=["Port","Type d'interface"];
+  const showMac=data.some(x=>!covered.has(x.port.id)&&x.mac);
+  const showIp=data.some(x=>!covered.has(x.port.id)&&x.ipv4!=="Sans objet");
+  const labels=["Port","Interface"];
   if(showMac)labels.push("Adresse MAC");
   if(showIp)labels.push("IPv4/CIDR");
-  labels.push("État");
+  labels.push("État","Câble");
   const head=el("thead"),header=el("tr");
   for(const text of labels){const th=el("th",text);th.scope="col";header.append(th);}
   head.append(header);
+  if(!cards.has(selectedPort))selectedPort=cards.keys().next().value;
+  function showInterface(portId){
+   selectedPort=portId;
+   for(const [key,card] of cards)card.hidden=key!==portId;
+   for(const row of body.rows){
+    const active=row.dataset.nic===portId&&portId!=null;
+    row.classList.toggle("v12-selected",active);
+    row.querySelector(".v12-show")?.setAttribute("aria-pressed",String(active));
+   }
+  }
   for(const [i,{port:p,mac,ipv4}] of data.entries()){
    const type=portTypes[p.type]??p.type?.replaceAll("-"," ")??"Port";
    const mobile=p.type==="cellular",sim=a.cellularConfig?.[p.id]?.sim;
@@ -281,18 +292,28 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    const cell=el("td"),portName=(p.name??p.label??("Port "+(i+1)))+(a.boxConfig?.internalPortIds?.includes(p.id)?" (interne)":"");const link=button(portName,()=>openPort(p));link.className="r2-port-link";cell.append(link);const state=p.connectedCableIds?.length?"Raccordé":p.type==="wifi"?"Wi-Fi":mobile?"Mobile":"Libre";tr.append(cell,el("td",type+(mobile&&sim?" ("+sim+")":"")));
    if(showMac)tr.append(el("td",mac??(mobile?"Sans objet":"Non renseignée")));
    if(showIp)tr.append(el("td",ipv4));
-   tr.append(el("td",state));
+   const cable=el("td"),stateCell=el("td",state);
+   if(p.connectedCableIds?.length)stateCell.className="v12-connected";
+   const links=d.cables.filter(c=>c.ends.some(e=>e?.portId===p.id));
+   cable.textContent=links.map(c=>c.name||"Câble "+(d.cables.indexOf(c)+1)).join(", ")||(p.type==="wifi"?"Sans objet":"Aucun");
+   if(cards.has(p.id)){
+    tr.dataset.nic=p.id;
+    const show=button("⌄",()=>showInterface(p.id));show.className="v12-show";
+    show.setAttribute("aria-label","Détails "+portName);cable.append(show);
+    tr.onclick=e=>{if(!e.target.closest("button"))showInterface(p.id);};
+   }
+   tr.append(stateCell,cable);
    body.append(tr);
   }
   if(!ports.length){const tr=el("tr"),td=el("td","Aucun port");td.colSpan=labels.length;tr.append(td);body.append(tr);}
-  techTable.replaceChildren(head,body);
+  techTable.replaceChildren(head,body);showInterface(selectedPort);
   const names=(d.cables??[]).map((c,i)=>c.name||"Câble "+(i+1));
   techSummary.textContent=names.length?"Câbles raccordés : "+names.join(", "):"Aucun câble raccordé";
  }
  function saveAll(){
   if(saving||disposed)return;
   const pending=groups.filter(changed);
-  for(const g of pending)for(const c of g.controls)if(!c.disabled&&!c.reportValidity())return;
+  for(const g of pending)for(const c of g.controls)if(!c.disabled&&!c.validity.valid){const section=c.closest("details");if(section)section.open=true;c.reportValidity();return;}
   const applied=[],failed=[];saving=true;syncActions();
   try{
    for(const g of pending){
@@ -309,7 +330,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    setNotice([...(applied.length?["Enregistré : "+applied.join(", ")+"."]:[]),"Non enregistré : "+failed.join(" ; ")+".","Les brouillons refusés sont conservés. Corrigez-les ou annulez les modifications restantes."],true);
    syncActions();
   }else{
-   build();setNotice([applied.length?"Modifications enregistrées.":"Aucune modification." ]);
+   editing=false;build();root.ownerDocument.defaultView.scrollTo(0,0);setNotice([applied.length?"Modifications enregistrées.":"Aucune modification." ]);
   }
  }
  async function removeAsset(){
@@ -369,7 +390,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(!date.disabled)group("Garantie",[date,months,type],()=>({purchaseDate:date.value||null,warrantyMonths:months.value===""?null:Number(months.value),warrantyTypeId:type.value||null}),v=>parc.warranty(id,v));
   const tech=block("Technique");if(networkFamily(a)?.startsWith("switch-")){const specs=el("dl");specs.className="netlib-specs";specs.append(el("dt","PoE"),el("dd",a.poe?"Oui":"Non"));tech.append(specs);}
   const panel=el("div");panel.className="r294-network";tech.append(panel);const wrap=el("div");wrap.className="parc-scroll";techTable=el("table");techTable.className="parc-ports";
-  wrap.append(techTable);tech.append(wrap);techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
+  wrap.append(techTable);tech.prepend(wrap);tech.prepend(tech.querySelector("h3"));techSummary=el("p");techSummary.className="parc-muted";tech.append(techSummary);portInfo=el("section");portInfo.className="r2-port-info";portInfo.hidden=true;tech.append(portInfo);refreshTech(d);
   if(parc.addExtension&&parc.removeExtension){
    const extensionAction=(fn)=>{if(dirty()){setNotice(["Enregistrez ou annulez les modifications de la fiche avant de modifier les extensions."],true);return;}const r=fn();setNotice([message(r)],r.status!=="applied");};
    renderAssetExtensions({root:tech,asset:a,canAdd:parc.can("asset.extension.add",id),canRemove:parc.can("asset.extension.remove",id),add:g=>extensionAction(()=>parc.addExtension(id,g)),remove:extensionId=>extensionAction(()=>parc.removeExtension(id,extensionId))});
@@ -378,6 +399,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   if(technical?.mount){
    const key=technical.key?.(d);
    if(technicalTarget&&technical.key&&technicalKey!==key){technicalHandle?.destroy?.();technicalTarget=null;}
+   if(technicalTarget){for(const node of form.querySelectorAll(".v12-tech > h3 > button,.v12-more > details[data-tool]"))technicalTarget.append(node);}
    if(!technicalTarget){technicalKey=key;technicalTarget=el("div");technicalHandle=technical.mount({root:technicalTarget,id,detail:d});}
    tech.append(technicalTarget);
   }
@@ -386,9 +408,68 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
    if(!adminButton){adminButton=button("Administration",()=>setAdmin(!open));adminButton.className="parc-primary btn";adminButton.setAttribute("aria-expanded",String(open));}
    header.append(adminButton);
   }else if(adminButton){adminButton.remove();}
-  blocks.push(tech);form.replaceChildren(...blocks);actions.hidden=false;form.hidden=false;syncActions();
+  // La vue de consultation partage les contrôles d'origine avec le mode édition.
+  const layout=el("div"),side=el("aside"),summary=block("Identification"),assignment=block("Affectation");
+  layout.className="v12-layout";side.className="v12-side";tech.classList.add("v12-tech");
+  function title(node,text,icon){
+   const h=node.querySelector("h3");h.replaceChildren(parcIcon(icon),document.createTextNode(text));
+  }
+  title(tech,"Connexions","panel");title(summary,"Identification","device");title(assignment,"Affectation","group");
+  const values=el("dl");summary.append(values);
+  for(const [k,v] of [["Type",a.values?.type_ordinateur||p?.name],["Fabricant",a.manufacturer],["Modèle",a.model],["N° de série",a.serialNumber],["Lieu",place.selectedOptions[0]?.textContent],["Réservable",a.reservable?"Oui":"Non"]]){
+   values.append(el("dt",k),el("dd",v||"Non renseigné"));
+  }
+  const who=identity.querySelector(".parc-actions");
+  if(who)assignment.append(who);
+  else assignment.append(el("p",d.users.map(personName).join(", ")||"Aucun utilisateur associé"));
+  const search=identity.querySelector('input[type="search"]');
+  const more=el("div");more.className="v12-more";
+  function fold(node,label){
+   const section=el("details"),caption=el("summary",label);
+   node.querySelector(":scope > h3")?.remove();section.append(caption,node);return section;
+  }
+  for(const node of blocks.slice(1)){
+   const caption=node===warranty?"Achat et garantie":"Caractéristiques";
+   more.append(fold(node,caption));
+  }
+  const tools=technicalTarget;
+  if(tools){
+   const cable=tools.querySelector(":scope > button");
+   if(cable)tech.firstElementChild.append(cable);
+   for(const node of tools.querySelectorAll(":scope > details")){
+    if(node.firstElementChild.textContent!=="Interfaces réseau"){node.dataset.tool="";more.insertBefore(node,more.lastElementChild);}
+    else if(!d.interfaces.length&&!a.ports.some(port=>/ethernet|wifi|cellular|rj45/.test(port.type)))node.hidden=true;
+   }
+  }
+  const extension=tech.querySelector(":scope > .parc-block");
+  if(extension)tech.append(fold(extension,"Extensions matérielles"));
+  const editBox=el("div");editBox.className="v12-editor";editBox.hidden=true;
+  const toggle=button("Modifier",()=>startEdit(false));
+  function startEdit(focusUser){
+   editing=true;editBox.hidden=false;actions.hidden=false;toggle.hidden=true;
+   summary.hidden=assignment.hidden=true;
+   for(const section of more.children)if(section.querySelector(".parc-fields"))section.open=true;
+   for(const label of more.querySelectorAll(".v12-value"))label.remove();
+   more.classList.remove("v12-reading");
+   const control=focusUser?search:identity.querySelector("input:enabled,select:enabled");
+   (control||more.querySelector("input:enabled,select:enabled"))?.focus();
+  }
+  if(search)assignment.append(button("Modifier l’affectation",()=>startEdit(true)));
+  for(const label of more.querySelectorAll(".parc-fields > label")){
+   const control=label.querySelector("input,select,output");
+   if(control)label.append(Object.assign(el("span",control.selectedOptions?.[0]?.textContent||control.value||"Non renseigné"),{className:"v12-value"}));
+  }
+  more.classList.add("v12-reading");
+  editBox.append(identity);side.append(summary,assignment,editBox,more);
+  layout.append(tech,side);form.replaceChildren(layout);
+  header.querySelector(".v12-edit")?.remove();
+  toggle.className="v12-edit";if(groups.length)header.insertBefore(toggle,adminButton?.parentElement===header?adminButton:null);
+  const badge=el("span",a.status);badge.className="parc-status";badge.dataset.status=a.status;
+  heading.append(badge,el("small",[a.manufacturer,a.model].filter(Boolean).join(" ")));
+  actions.hidden=true;form.hidden=false;syncActions();
+  if(editing)startEdit(false);
  }
- build();const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});
+ build();root.ownerDocument.defaultView.scrollTo(0,0);const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});
  return {canLeave,refresh:()=>{if(!dirty())build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();root.replaceChildren();}};
 }
 export function mountParcView({root,parc,observe,views={},administration,users,technical,onNavigate,extraAdministration=[],extraAssistance=[],available=()=>true,initial="Parc"}){

@@ -28,7 +28,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   if(!area||!identityEnabled)return
   const top=area.getBoundingClientRect().top
   const bottom=doc.defaultView.innerHeight
-  const room=panel?Math.max(150,Math.min(panel.clientHeight,bottom)-52):Math.max(150,Math.floor(bottom-Math.max(0,top)))
+  const room=panel?Math.max(150,Math.floor(Math.min(panel.getBoundingClientRect().bottom,bottom)-top-panel.scrollTop-14)):Math.max(150,Math.floor(bottom-Math.max(0,top)))
   area.style.maxHeight=room+'px'
  }
  const fit=new ResizeObserver(fitDesktop)

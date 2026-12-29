@@ -30,7 +30,7 @@ export function serverRoles({assembly,bank,assetId}){
 }
 export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConfigure,commandId}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const container=el("div"),notice=el("p");container.className="app-service-admin";notice.setAttribute("role","status");root.replaceChildren(container,notice);
+ const frame=el("div"),menu=el("aside"),container=el("div"),notice=el("p");frame.className="app-service-admin v12-roles";container.className="v12-role";notice.setAttribute("role","status");frame.append(menu,container);root.replaceChildren(frame,notice);
  let disposed=false,pending=false,activeDomain="",selectedCloudAccount="",activeWebPort="",activeRole=null,nativeHandle=null;
  const field=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
  const input=(value="",type="text")=>{const n=el("input");n.value=value;n.type=type;n.required=true;n.autocomplete="off";return n;};
@@ -66,7 +66,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   row.append(el("strong",label),el("span",state),button("Démarrer",()=>execute({...operation,service,enabled:true},port.value)),button("Arrêter",()=>execute({...operation,service,enabled:false},port.value)));section.append(row);
  }
  function identityConsole(section,role){
-  const login=el("div"),admin=el("div");section.append(login,admin);let handle=null;
+  const login=el("div"),admin=el("div");frame.prepend(login);admin.className="v12-consoles";section.append(el("h4","Outils d’administration"),admin);let handle=null;
   const sessionHandle=mountAssemblyIdentitySession({root:login,assembly,assetId,commandId,onSession:session=>{
    handle?.destroy();handle=mountAssemblyIdentityAdmin({root:admin,assembly,assetId,commandId,session,role,protectedLocalObjects:protectedFor(bank.serviceDefinitions().identity)});
   }});
@@ -89,19 +89,22 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   }finally{pending=false;}
  }
  function render(){
-  if(disposed)return;nativeHandle?.destroy();nativeHandle=null;container.replaceChildren();
+  if(disposed)return;nativeHandle?.destroy();nativeHandle=null;frame.replaceChildren(menu,container);menu.replaceChildren();container.replaceChildren();
   if(!canConfigure()){container.append(el("p","Configuration réservée à l’administrateur."));return;}
   const defs=bank.serviceDefinitions(),identity=defs.identity?.machines.find(m=>m.assetId===assetId),mail=defs.mail?.servers.find(s=>s.assetId===assetId),cloud=defs.cloud?.services.find(s=>s.assetId===assetId);
   const roles=serverRoles({assembly,bank,assetId});
   for(const installed of [true,false]){
    const list=section(installed?"Rôles installés":"Rôles disponibles"),entries=roles.filter(r=>r.installed===installed);
    if(!entries.length)list.append(el("p","Aucun rôle."));
+   menu.append(list);
    for(const role of entries){
     const row=el("div");row.className="park-fields";row.dataset.serverRole=role.id;row.dataset.installed=String(installed);
     const hosted=["dhcp","dns"].includes(role.id);
     const open=button((installed?"Administrer ":"Installer ")+role.title,()=>{if(hosted&&!installed)return lifecycle(role.id,"install");activeRole=role.id;render();});
     open.disabled=!installed&&!role.installable;open.setAttribute("aria-expanded",String(activeRole===role.id));
-    row.append(el("strong",role.title),open);
+    open.setAttribute("aria-label",open.textContent);open.textContent=installed?role.title:"Installer";
+    if(!installed)row.append(el("strong",role.title));
+    row.append(open);
     if(hosted&&installed){
      const asset=assembly.query({type:"asset.get",targetId:assetId}).asset;
      const running=asset[role.id+"ServerConfig"].enabled;
@@ -120,7 +123,7 @@ export function mountApplicationServiceAdmin({root,assembly,bank,assetId,canConf
   }
   const role=roles.find(r=>r.id===activeRole);
   if(!role||!role.installed&&!role.installable)return;
-  container.append(button("Fermer le rôle",()=>{activeRole=null;render();}));
+  const close=button("Fermer le rôle",()=>{activeRole=null;render();});close.className="v12-close";container.append(close);
   if(["dns","dhcp"].includes(role.id)){
    const nativeRoot=el("div");container.append(nativeRoot);
    nativeHandle=mountAssemblyStandaloneServices({root:nativeRoot,assembly,assetId,commandId,role:role.id});return;

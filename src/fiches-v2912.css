@@ -1,0 +1,108 @@
+/* EVO-027 et EVO-028. Palette du thème du parc. */
+.parc-ui :is(.v12-layout,.v12-editor,.v12-side,.v12-userbody,.v12-login,.users-form,.parc-actions,.r294-network section)[hidden],
+.users-module:has(.users-detail:not(:empty)) > :is(.v12-directory,.users-toolbar,h2){display:none!important}
+.parc-ui :is(.r2-detail-header,.v12-userhead,.v12-session,.v12-userbody section,.v12-more,.v12-role:not(:empty)){
+ background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:9px;padding:14px 16px;min-width:0}
+.parc-ui :is(.r2-detail-header,.v12-userhead,.v12-session,.v12-profile){display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.parc-ui .r2-detail-header h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:1.35rem}
+.parc-ui .r2-detail-header h2 small{flex-basis:100%;font-size:.875rem;color:var(--parc-muted);font-weight:450}
+.parc-ui .r2-detail-header .v12-edit,.parc-ui .v12-session button,.parc-ui .v12-close,.parc-ui .v12-roles [data-server-role] button{
+ width:auto;min-width:0;margin:0;padding:7px 12px;color:var(--parc-text);background:var(--parc-surface-alt);border:1px solid var(--parc-line);border-radius:6px}
+.v12-layout,.v12-userbody{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(320px,1fr);align-items:start;gap:14px}
+.v12-layout>*,.v12-userbody>*{min-width:0}
+.v12-side,.v12-userbody>div,.v12-links,.v12-roles>aside{display:grid;gap:14px;min-width:0}
+.parc-ui .v12-layout .parc-block{padding:15px}
+.parc-ui :is(.v12-layout,.v12-userbody) h3,.v12-roles>aside h3{display:flex;align-items:center;gap:9px;font-size:1rem;margin:0 0 10px;padding-bottom:13px;border-bottom:1px solid var(--parc-line)}
+.v12-layout h3 svg{color:var(--parc-accent)}
+.parc-ui .v12-tech>h3 button,.parc-ui .v12-side>.parc-block button,.parc-ui .v12-links button,.parc-ui .v12-directory button,.parc-ui .v12-show{
+ border:none;background:transparent;color:var(--parc-accent);padding:3px 0;width:auto;text-align:left;min-height:0;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.parc-ui .v12-tech>h3 button{margin-left:auto}
+.parc-ui .v12-layout .parc-ports :is(th,td){padding:12px 8px;white-space:nowrap;font-size:.86rem}
+.v12-tech>.parc-scroll{max-height:300px;overflow:auto}
+.v12-tech>.parc-scroll th{position:sticky;top:0;background:var(--parc-surface-alt);z-index:1}
+.v12-tech tr[data-nic]{cursor:pointer}
+.parc-ui .v12-layout table .v12-selected td{background:var(--parc-active)}
+.v12-selected td:first-child{box-shadow:inset 3px 0 var(--parc-accent)}
+.parc-ui .v12-layout .v12-show{margin-left:10px;padding:0 6px;font-size:16px;line-height:1}
+.v12-connected{color:var(--parc-good);font-weight:650}
+.parc-ui .v12-tech .r294-network{display:block;margin:16px 0}
+.parc-ui .v12-tech .r294-network:empty,.v12-tech>.parc-muted{display:none}
+.parc-ui .v12-tech .r294-network section{padding:16px}
+.parc-ui :is(.v12-side,.v12-userbody,.v12-tech .r294-network) dl{display:grid;grid-template-columns:37% minmax(0,1fr);gap:0 8px;align-items:center;margin:0}
+.parc-ui :is(.v12-side,.v12-userbody,.v12-tech .r294-network) :is(dt,dd){padding:9px 0;overflow-wrap:anywhere;margin:0;font-size:.88rem;font-weight:500}
+.parc-ui :is(.v12-side,.v12-userbody,.v12-tech .r294-network) dt{color:var(--parc-muted);font-weight:400}
+.parc-ui .v12-tech .r294-network dl{grid-template-columns:45% 1fr;margin-top:12px;gap:0}
+.parc-ui .v12-tech .r294-network dl>*{border-top:1px solid var(--parc-line);padding:11px 0}
+.parc-ui .v12-tech .r294-network dd:first-of-type{font-weight:700}
+.parc-ui .v12-more{padding:0}
+.v12-more>details+details{border-top:1px solid var(--parc-line)}
+.v12-more>details[open]{padding:0 12px 12px;overflow:auto}
+.v12-more>details>.parc-block{border:0}
+.parc-ui .v12-more>details>summary,.parc-ui .v12-tech>details>summary{cursor:pointer;padding:15px;font-weight:600;color:var(--parc-text)}
+.parc-ui .v12-reading .parc-fields label>:is(input,select,output){display:none}
+.v12-value{display:block;font-weight:600;overflow-wrap:anywhere}
+.parc-ui .v12-editor .parc-fields{display:grid;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.parc-ui .v12-editor .parc-fields>label{grid-column:1!important;min-width:0}
+.parc-ui .v12-editor .parc-field-check{font-size:.85rem}
+.parc-detail:has(.v12-layout)+.parc-actions{position:sticky;bottom:0;padding:10px;background:var(--parc-surface);z-index:3}
+@container(max-width:760px){.v12-layout{grid-template-columns:minmax(0,1fr)}.v12-layout:has(.v12-editor:not([hidden])) .v12-side{grid-row:1}}
+/* Administration */
+.r2-admin-content{container-type:inline-size}
+.parc-ui .r2-admin-content [data-computer-admin]{background:transparent;color:var(--parc-muted);border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px}
+.parc-ui .r2-admin-content [data-computer-admin][aria-pressed=true]{color:var(--parc-accent);border-color:currentColor}
+.v12-roles{display:grid;grid-template-columns:minmax(315px,36%) minmax(0,1fr);gap:14px;align-items:start}
+.v12-roles:not(:has(.v12-role:not(:empty))){grid-template-columns:1fr}
+.v12-roles>.v12-sessions{grid-column:1/-1}
+.v12-roles .v12-role:empty{display:none}
+.r2-admin-content .v12-roles.app-service-admin div.park-fields[data-server-role]{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:7px 0}
+.parc-ui .v12-roles [data-server-role]>strong{flex:1 1 145px}
+.parc-ui .v12-roles [data-server-role] button:first-child{width:100%;text-align:left;border:none}
+.parc-ui .v12-roles [data-server-role] button[aria-expanded=true],.parc-ui .v12-roles [data-server-role] button:hover,.parc-ui .v12-session button:hover{background:var(--parc-active);color:var(--parc-accent)}
+.parc-ui .v12-role>.parc-block{border:0;padding:5px}
+.v12-role>.parc-block>h3{margin:0 135px 18px 0}
+.v12-role .v12-close{float:right}
+.v12-roles .v12-role{overflow:auto}
+.parc-ui .v12-session{margin:10px 0}
+.parc-ui .v12-session :is(h3,p){margin:0;font-size:.93rem}
+.parc-ui .v12-session p{margin-right:auto;overflow-wrap:anywhere}
+.v12-login,.v12-login>form{display:flex;align-items:end;flex-wrap:wrap;gap:10px;padding-bottom:6px}
+.v12-login>form{padding:0}
+.parc-ui .v12-login :is(select,input,button){width:auto;max-width:100%}
+.v12-login label{min-width:0}
+@container(max-width:820px){.v12-roles{grid-template-columns:minmax(0,1fr)}.v12-roles>.v12-role{grid-row:1}.v12-roles:has(.v12-sessions)>.v12-role{grid-row:2}}
+/* Annuaire et fiche */
+.users-module .v12-directory{background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:9px}
+.users-module .v12-directory .users-row{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr) 80px;gap:10px;margin:0;padding:9px 16px;align-items:center;overflow-wrap:anywhere}
+.v12-directory .users-row-photo{grid-area:1/1}
+.v12-directory .users-row-photo img,.v12-profile img{border-radius:50%;object-fit:cover}
+.v12-profile img{width:70px;height:70px}
+.v12-userhead h3{margin:0}
+.parc-ui .v12-userhead button{width:auto}
+.v12-userhead .parc-primary{margin-left:auto}
+.users-module .users-detail:has(.v12-userhead){max-width:none;margin:0;padding:0;border:0}
+.users-module .users-detail:empty{display:none}
+.v12-userbody{margin:14px 0;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.v12-links button:hover,.v12-directory button:hover,.v12-side button:hover{text-decoration:underline}
+.users-module .users-form:not([hidden]){margin:12px 0;padding:12px;background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:9px}
+@media(max-width:900px){.v12-userbody{grid-template-columns:100%}.users-module .v12-directory .users-row{grid-template-columns:40px minmax(0,1fr) 55px}.v12-directory .users-row span:nth-child(3){grid-column:2;grid-row:2}}
+/* Le thème commun marque les boutons d'action. Distinguer liens et actions secondaires. */
+#parc :is(.v12-tech>h3,.v12-side>.parc-block,.v12-links,.v12-directory) button,#parc .v12-show{
+ background:transparent!important;color:var(--parc-accent)!important;border:0!important;padding:3px 4px!important;min-height:0!important}
+#parc :is(.v12-edit,.v12-session button,.v12-close,.v12-roles [data-server-role] button){
+ background:var(--parc-surface-alt)!important;color:var(--parc-text)!important;border:1px solid var(--parc-line)!important;font-size:.86rem;padding:7px 10px!important;min-height:0!important}
+#parc .v12-roles [data-server-role] button:is([aria-expanded=true],:hover),#parc :is(.v12-session button,.v12-close,.v12-edit):hover{
+ background:var(--parc-active)!important;color:var(--parc-accent)!important}
+#parc .v12-links button{justify-self:start}
+#parc .v12-directory .users-row{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 80px}
+#parc .v12-directory .users-row-photo img{width:42px;height:42px;border-radius:50%}
+@media(max-width:900px){#parc .v12-directory .users-row{grid-template-columns:52px minmax(0,1fr) 55px}}
+.v12-consoles>div:not(.identity-admin-surface),.v12-consoles>details{margin:10px 0;padding:16px;background:var(--parc-surface-alt);border:1px solid var(--parc-line);border-radius:8px}
+.v12-consoles>details>summary{font-weight:600;cursor:pointer}
+.v12-role>section>h4{margin:22px 0 10px}
+.v12-roles .v12-sessions .r294-session{margin:4px 0;padding:4px 8px}
+.v12-role>.parc-block>label select{margin-top:7px}
+.v12-roles>.v12-role>.parc-block{overflow:visible}
+#parc .v12-side>.parc-block .parc-actions{margin:0;padding:0;border:0}
+#parc .v12-side>.parc-block p{margin:10px 0}
+#parc .v12-layout .v12-more>details>summary{padding:13px 15px}
+#parc .v12-editor .parc-fields input[type=checkbox]{flex-shrink:0}
