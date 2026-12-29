@@ -1,3 +1,4 @@
+import {directory} from "./annuaire-v2912.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
 import {compressUsersPhoto} from "./users-photo-v1.js";
 import {accountReferenceKey as key} from "./users-core-v1.js";
@@ -13,17 +14,13 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
  const notice=el("p");notice.setAttribute("role","status");notice.className="users-notice";
  const panel=el("section"),list=el("div"),search=input("", "search"),filter=el("select");panel.className="users-detail";
  for(const [v,t] of [["active","Actifs"],["inactive","Inactifs"],["all","Tous"]]){const o=el("option",t);o.value=v;filter.append(o)}
- const toolbar=el("div");toolbar.className="users-toolbar";toolbar.append(field("Recherche (nom, prénom, login)",search),field("Statut",filter), );
+ const toolbar=el("div");toolbar.className="users-toolbar";toolbar.append(field("Rechercher un utilisateur",search),field("Statut",filter), );
  if(can("users.addUser"))toolbar.append(button("Ajouter un utilisateur",async()=>{if(await canLeave())edit()}));
  if(can("users.addService")||can("users.renameService")||can("users.removeService"))toolbar.append(button("Gérer les services",async()=>{if(await canLeave())services()}));
  list.className="v12-directory";
  root.classList.add("users-module");root.replaceChildren(el("h2","Utilisateurs"),toolbar,notice,list,panel);
- function refresh(){
-  list.replaceChildren();const names=new Map(engine.listServices().map(s=>[s.id,s.name]));
-  const users=engine.listUsers({search:search.value,status:filter.value}).sort((a,b)=>a.lastName.localeCompare(b.lastName,"fr")||a.firstName.localeCompare(b.firstName,"fr"));
-  if(!users.length)list.append(el("p","Aucun utilisateur."));
-  for(const u of users){const row=el("div");row.className="users-row";const photo=el("div");photo.className="users-row-photo";if(u.photo){const img=el("img");img.src=u.photo;img.alt="Photo de "+u.firstName+" "+u.lastName;photo.append(img)}else{const icon=el("span","👤");icon.setAttribute("role","img");icon.setAttribute("aria-label","Sans photo : "+u.firstName+" "+u.lastName);photo.append(el("strong",(u.firstName[0]||"")+(u.lastName[0]||"")))}row.append(button(u.lastName+" "+u.firstName,async()=>{if(await canLeave())edit(u.id)}),photo,el("span",u.serviceIds.map(id=>names.get(id)).join(", ")||"Sans service"),el("span",u.active?"Actif":"Inactif"));list.append(row)}
- }
+ search.placeholder="Nom, login, service, courriel…";
+ const refresh=directory({engine,list,toolbar,search,filter,onUser:id=>guard(async()=>{if(await canLeave())edit(id)})});
  function checks(title,options,selected,k,label){
   const fs=el("fieldset");fs.append(el("legend",title));const map=new Map(options.map(x=>[k(x),x]));
   for(const x of selected)if(!map.has(k(x)))map.set(k(x),x);
@@ -140,6 +137,6 @@ export function mountUsers({root,engine,can=()=>true,initialUserId,openAsset,ope
   for(const s of engine.listServices()){const n=input(s.name),r=el("div");r.className="users-toolbar";r.append(field("Nom du service",n));n.disabled=!can("users.renameService",s.id);if(!n.disabled)r.append(button("Renommer",()=>{engine.renameService(s.id,n.value);refresh();services()}));if(can("users.removeService",s.id))r.append(button("Retirer le service",()=>{engine.removeService(s.id);refresh();services()}));panel.append(r)}
   panel.append(button("Fermer",()=>{panel.replaceChildren();onNavigate?.(null)}));
  }
- search.oninput=()=>guard(refresh);filter.onchange=()=>guard(refresh);refresh();if(initialUserId)guard(()=>edit(initialUserId));
+ refresh();if(initialUserId)guard(()=>edit(initialUserId));
  return {canLeave,refresh(){if(!dirty)refresh()},destroy(){root.replaceChildren();root.classList.remove("users-module")}};
 }

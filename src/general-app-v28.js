@@ -19,7 +19,8 @@ import {mountAssemblyMailInbox} from "./assembly-mail-inbox-ui-v1.js";
 import {createConvergence} from "./functional-host-v26.js";
 import {mountParcView} from "./parc-ui-v1.js";
 import {mountUsers} from "./users-ui-v1.js";
-import {mountD3,mountD3Technicians} from "./d3-ui-v1.js";
+import {mountD3Technicians} from "./annuaire-v2912.js";
+import {mountD3} from "./d3-ui-v1.js";
 import {mountC2Editor} from "./c2-editor-v1.js";
 import {mountParkView} from "./assembly-park-ui-v1.js";
 import {mountAssemblyCabling} from "./assembly-cabling-ui-v1.js";
@@ -389,7 +390,8 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
  };
  const views = {
   "Diagnostic":mountDiagnosticPage,
-  "Techniciens":({root})=>mountD3Technicians(root,{core:tickets,
+  "Techniciens":({root})=>mountD3Technicians(root,{core:tickets,users,
+   onUser:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;},
    onAssigned:async id=>{ticketNavigation={initialAssigneeId:id};if(!await view.select("Tickets"))ticketNavigation=null;},
    onCurrent:async id=>{ticketNavigation={initialTicketId:id};if(!await view.select("Tickets"))ticketNavigation=null;}
   }),
