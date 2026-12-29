@@ -27,22 +27,43 @@ with sync_playwright() as pw:
  nav('Sauvegardes')
  b.locator('input[type=file]').first.set_input_files(dict(name='test.json',mimeType='application/json',buffer=Path(sys.argv[2]).read_bytes()))
  click('Restaurer');b.wait_for_timeout(550);nav('Parc')
+ cards=b.locator('.v12-overview button')
+ def check_cards(target,n):
+  assert cards.count()==n
+  for i in range(n):
+   card=cards.nth(i);card.click()
+   assert card.get_attribute("aria-pressed")=="true"
+   assert target.count()==int(card.locator("strong").inner_text()),card.inner_text()
+  cards.first.click()
+  for width in [390,1160,1820]:
+   b.set_viewport_size(dict(width=width,height=820))
+   assert b.evaluate("document.body.scrollWidth<=innerWidth+1")
+   assert cards.evaluate_all("a=>a.every(x=>x.scrollWidth<=x.clientWidth+1)")
+  b.set_viewport_size(dict(width=1160,height=820))
  for theme in ['pure','dark']:
   b.select_option('#demo-theme',theme)
+  nav('Parc')
+  assets=b.locator('a.parc-asset-link')
+  check_cards(assets,6)
+  cards.last.click()
+  b.locator('.r2-table-filters select').select_option(label="En stock")
+  assert set(assets.all_inner_texts())=={'ECRAN30','ECRAN31','ECRAN32','ECRAN33','ECRAN34'}
+  click('Effacer les filtres')
+  assert assets.count()==int(cards.first.locator('strong').inner_text())
   nav('Utilisateurs')
   rows=b.locator('.v12-grid tbody tr[data-user-id]')
-  rows.first.wait_for()
+  rows.first.wait_for();check_cards(rows,5)
   print(theme,rows.count(),rows.first.inner_text(),b.evaluate('[document.body.scrollWidth,document.querySelector(".v12-grid").offsetWidth]'))
   assert rows.count()==50
   click('Filtres par colonne')
   b.get_by_label('Filtrer Nom et prénom',exact=True).fill('emilie')
   assert rows.count()==1
-  click('MASSON Émilie');click('Retour aux utilisateurs')
+  click('MASSON Émilie');assert not cards.first.is_visible();click('Retour aux utilisateurs')
   click('Effacer les filtres')
   assert rows.count()==50
   click('Nom et prénom')
   assert b.locator('th[aria-sort=descending]').count()==1
-  nav('Techniciens');rows.first.wait_for()
+  nav('Techniciens');rows.first.wait_for();check_cards(rows,5)
   assert b.evaluate("document.body.scrollWidth<=innerWidth")
   click('Filtres par colonne')
   b.get_by_label('Filtrer Niveau',exact=True).select_option('N2')

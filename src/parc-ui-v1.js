@@ -1,3 +1,4 @@
+import {overview} from "./annuaire-v2912.js";
 import {legacyServer} from "./asset-profiles.js";
 import {mountAdminWindow} from "./r2-admin-window-v1.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
@@ -105,7 +106,9 @@ export function mountParcTable({root,parc,category=null,observe,onOpen,onCreated
  };
  const searchLabel=label("Rechercher un équipement",searchInput);searchLabel.className="r2-search-label";searchInput.placeholder="Nom, modèle, IPv4, MAC, n° de série…";const searchBox=el("span");searchBox.className="r2-search-box";const svg=document.createElementNS(svgNS,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","2");svg.setAttribute("aria-hidden","true");const circle=document.createElementNS(svgNS,"circle");circle.setAttribute("cx","10.5");circle.setAttribute("cy","10.5");circle.setAttribute("r","6.5");const line=document.createElementNS(svgNS,"path");line.setAttribute("d","M16 16l5 5");svg.append(circle,line);searchBox.append(svg,searchInput);searchLabel.append(searchBox);toolbar.append(searchLabel);const filters=el("div");filters.className="r2-table-filters";const terms=new Map();
  const toggle=button("Filtres par colonne",()=>{fields.hidden=!fields.hidden;syncToggle();});
+ let selectedCategory=null;
  const reset=button("Effacer les filtres",()=>{
+  selectedCategory=null;
   search=searchInput.value=status=statusInput.value="";
   terms.clear();
   for(const field of fields.querySelectorAll("input"))field.value="";
@@ -156,14 +159,20 @@ export function mountParcTable({root,parc,category=null,observe,onOpen,onCreated
  }
  count.className="r2-list-total";
  root.append(toolbar,creation,direct,notice,filters,wrap,count);
+ const types=[null,...categories.slice(0,5)];
+ const summary=category?null:overview(toolbar,"Catégories du parc",
+  types.map((name,i)=>[name||"Tous",i?parcIcon(categoryIcons[i-1]):"▦",i]),
+  i=>{selectedCategory=types[i];draw();report()});
  let matches=[];
  function report(){
-  if(!root.isConnected||(!search.trim()&&!terms.size&&!status))return;
-  observe?.("ui.asset.search",{members:[...(search.trim()||terms.size?["search"]:[]),...(status?["status"]:[])],count:matches.length,rows:matches.slice(0,100)});
+  if(!root.isConnected||(!search.trim()&&!terms.size&&!status&&!selectedCategory))return;
+  observe?.("ui.asset.search",{members:[...(search.trim()||terms.size||selectedCategory?["search"]:[]),...(status?["status"]:[])],count:matches.length,rows:matches.slice(0,100)});
  }
  searchInput.onchange=report;
  function draw(){
- const source=parc.rows(category),details=new Map(source.map(r=>[r.id,parc.detail(r.id)]));
+ const all=parc.rows(category);
+ summary?.(types.map(c=>c?all.filter(r=>r.category===c).length:all.length),types.indexOf(selectedCategory));
+ const source=selectedCategory?all.filter(r=>r.category===selectedCategory):all,details=new Map(source.map(r=>[r.id,parc.detail(r.id)]));
  const ps=category?parc.profiles().filter(p=>compatible(p,category)):[],cols=parcColumns(category,ps);
  if(!cols.some(c=>c[0]===key)){key="name";direction=1;}
  const projected=source.map(r=>{const d=details.get(r.id),out={...r};for(const f of d?.profile?.fields??[])out["field:"+f.key]=d.asset.values?.[f.key];out.networkTerms=[...(d?.interfaces??[]),...(d?.asset?.ports??[])].flatMap(p=>[p.ipv4?.address,p.macAddress,p.macAddress?.replace(/[:-]/g,"")]).filter(Boolean).join(" ");
@@ -405,7 +414,7 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   }finally{saving=false;}
   if(failed.length){
    // Les commandes validées ne sont pas rejouées ; les valeurs refusées restent dans les contrôles.
-   const d=parc.detail(id);if(d){heading.replaceChildren(parcIcon(assetIcon(d.asset,d.profile)),document.createTextNode(d.asset.name));refreshTech(d);}
+   const d=parc.detail(id);if(d){heading.setAttribute("aria-label",d.asset.name);heading.replaceChildren(parcIcon(assetIcon(d.asset,d.profile)),document.createTextNode(d.asset.name));refreshTech(d);}
    setNotice([...(applied.length?["Enregistré : "+applied.join(", ")+"."]:[]),"Non enregistré : "+failed.join(" ; ")+".","Les brouillons refusés sont conservés. Corrigez-les ou annulez les modifications restantes."],true);
    syncActions();
   }else{
@@ -423,8 +432,8 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
  }
  function build(){
   if(disposed)return;const d=parc.detail(id);groups=[];
-  if(!d){heading.textContent="Actif indisponible";form.replaceChildren();actions.hidden=true;adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();adminRoot.hidden=true;return;}
-  const a=d.asset,p=d.profile;heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
+  if(!d){heading.removeAttribute("aria-label");heading.textContent="Actif indisponible";form.replaceChildren();actions.hidden=true;adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();adminRoot.hidden=true;return;}
+  const a=d.asset,p=d.profile;heading.setAttribute("aria-label",a.name);heading.replaceChildren(parcIcon(assetIcon(a,p)),document.createTextNode(a.name));
   const identity=block("Identification"),g=grid(),n=input(a.name);g.classList.add("r2-identification");n.required=true;
   const common=[["name","Nom",n],["manufacturer","Fabricant",input(a.manufacturer)],["model","Modèle",input(a.model)],["serialNumber","N° de série",input(a.serialNumber)],["status","Statut",select(["En service","Hors service","En stock"].map(x=>[x,x]),a.status)]];
   {const reserve=input("","checkbox");reserve.checked=!!a.reservable;common.push(["reservable","Réservable",reserve]);}

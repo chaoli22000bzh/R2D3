@@ -160,3 +160,23 @@
  #parc .users-module>.users-toolbar button{font-size:.875rem;padding:8px}
  #parc .users-module>.users-toolbar :is(input,select),#parc .users-module .v12-grid :is(input,select){min-height:34px;height:34px;padding:5px}
 }
+
+/* Récapitulatifs partagés avec les tickets */
+#parc .v12-overview.d3{padding:0;background:transparent;container-type:inline-size}
+#parc .v12-overview .d3-counters{grid-template-columns:repeat(5,minmax(0,1fr))}
+#parc .v12-overview .d3-counters:has(>:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}
+#parc .v12-overview .d3-counter{color:var(--parc-text);background:var(--parc-surface);width:100%;min-width:0;white-space:normal;line-height:1.2}
+#parc .v12-overview .d3-counter[aria-pressed=true]{background:var(--parc-surface-alt)}
+#parc .v12-overview .d3-counter:hover{border-color:var(--counter)}
+#parc .v12-overview .d3-counter-icon{flex:none}
+#parc .v12-overview .parc-icon{width:18px;height:18px;color:inherit;margin:0}
+.users-module:has(.users-detail:not(:empty))>.v12-overview{display:none}
+@container(max-width:940px){
+ #parc .v12-overview .d3-counters:has(>:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(max-width:730px){
+ #parc .v12-overview .d3-counters{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(max-width:450px){
+ #parc .v12-overview .d3-counters,#parc .v12-overview .d3-counters:has(>:nth-child(6)){grid-template-columns:repeat(2,minmax(0,1fr))}
+}

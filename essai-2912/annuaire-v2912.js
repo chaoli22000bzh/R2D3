@@ -9,6 +9,23 @@ function el(tag,text){
 function button(label,fn){
  const b=el("button",label);b.type="button";b.onclick=fn;return b;
 }
+// Les totaux décrivent le périmètre complet. Les recherches restent cumulables.
+export function overview(toolbar,title,items,choose){
+ const box=el("div"),bar=el("div");
+ box.className="v12-overview d3 d3-home";bar.className="d3-counters";
+ bar.setAttribute("role","group");bar.setAttribute("aria-label",title);
+ box.append(bar);toolbar.before(box);
+ const cards=items.map(([label,icon,color],i)=>{
+  const card=button("",()=>choose(i)),caption=el("span"),symbol=el("span"),number=el("strong");
+  card.className="d3-counter d3-counter-"+color;
+  symbol.className="d3-counter-icon";symbol.setAttribute("aria-hidden","true");symbol.append(icon);
+  caption.append(symbol,label);card.append(caption,number);bar.append(card);
+  return {card,number};
+ });
+ return (counts,active)=>cards.forEach(({card,number},i)=>{
+  number.textContent=String(counts[i]);card.setAttribute("aria-pressed",String(i===active));
+ });
+}
 export function directory({list,toolbar,search,engine,filter,onUser,core,onAssigned,onCurrent}){
  const columns=[
   ["name","Nom et prénom"],["service","Service"],
@@ -49,12 +66,27 @@ export function directory({list,toolbar,search,engine,filter,onUser,core,onAssig
  }
  search.oninput=show;
  if(filter)filter.onchange=show;
+ const groups=core?
+  [["Tous","▦",0],["Disponibles","✓",4],["Occupés","Ⅱ",3],["Niveau 1","1",1],["Niveau 2","2",2]]:
+  [["Tous","▦",0],["Actifs","✓",4],["Inactifs","■",5],["Support N1","1",1],["Support N2","2",2]];
+ const summary=overview(toolbar,core?"Techniciens":"Utilisateurs",groups,i=>{
+  fields.get("level").value=i>=3?"N"+(i-2):"";
+  if(core)fields.get("availability").value=["","Disponible","Occupé"][i]||"";
+  else filter.value=i===0?"all":i===2?"inactive":"active";
+  show();
+ });
  function show(){
   if(filter)fields.get("status").value=({active:"Actif",inactive:"Inactif",all:""})[filter.value];
   for(const th of labels.cells){
    if(th.dataset.key===sort)th.setAttribute("aria-sort",direction===1?"ascending":"descending");
    else th.removeAttribute("aria-sort");
   }
+  const level=fields.get("level").value;
+  const state=core?["","Disponible","Occupé"].indexOf(fields.get("availability").value):["all","active","inactive"].indexOf(filter.value);
+  const scope=core?rows:rows.filter(r=>r.u.active);
+  const n=core?rows.filter(r=>r.availability==="Disponible").length:scope.length;
+  summary([rows.length,n,rows.length-n,...["N1","N2"].map(v=>scope.filter(r=>r.level===v).length)],
+   !level?state:level==="Non"||state!==(core?0:1)?-1:level==="N1"?3:4);
   const terms=fold(search.value).split(/\s+/);
   const visible=rows.filter(r=>terms.every(t=>r.index.includes(t))&&columns.every(([k,,options])=>{
    const term=fold(fields.get(k).value);

@@ -135,17 +135,25 @@ async function restrictions(u,t,n,initial){
  // P16 autorise le lien depuis Ordinateurs. Le référentiel Users reste en lecture seule.
  await u.open(n);
  const fiche=u.page.locator(".parc-detail");
- await field(fiche,"Rechercher un utilisateur").fill(t.firstName);
- const lien=fiche.getByRole("checkbox",{name:new RegExp(t.firstName+" .*"+t.lastName)});
- await unique(lien,"Une seule affectation pour le technicien ciblé");
- assert.equal(await lien.isChecked(),initial,"État initial du lien");
- await lien.click();
- assert.equal(await lien.isChecked(),!initial,"Modification locale du lien P16");
- const actions=u.page.locator(".parc-actions");
+ const name=t.firstName+" "+t.lastName;
+ const linked=fiche.locator(".v12-assigned .v12-person").filter({hasText:name});
+ assert.equal(await linked.count(),Number(initial),"État initial du lien");
+ if(initial)await button(linked,"Dissocier "+name).click();
+ else{
+  await button(fiche,"Ajouter un utilisateur").click();
+  const picker=u.page.getByRole("dialog",{name:"Ajouter un utilisateur"});
+  await picker.getByRole("searchbox").fill(name);
+  const choice=picker.getByRole("checkbox");
+  await unique(choice,"Une seule affectation pour le technicien ciblé");
+  await choice.check();await button(picker,"Ajouter").click();
+ }
+ assert.equal(await linked.count(),Number(!initial),"Modification locale du lien P16");
+ const actions=u.page.locator(".parc-detail + .parc-actions");
  assert.ok(await button(actions,"Enregistrer").isEnabled(),"Affectation enregistrable");
  await button(actions,"Annuler").click();
- assert.equal(await lien.isChecked(),initial,"Annulation sans modification du rattachement");
- assert.ok(await button(actions,"Enregistrer").isDisabled(),"Aucun changement résiduel");
+ assert.equal(await linked.count(),Number(initial),"Annulation sans modification du rattachement");
+ assert.ok(await actions.isHidden());
+ assert.ok(await actions.getByRole("button",{name:"Enregistrer",includeHidden:true}).isDisabled(),"Aucun changement résiduel");
  const nav=u.page.getByRole("navigation",{name:"Navigation principale"});
  assert.equal(await button(nav,"Sauvegardes").count(),0,"Sauvegardes réservées à l'administration");
  await unique(button(nav,"Configuration des services"),"Administration technique autorisée");
@@ -228,7 +236,7 @@ export async function acl(u){
  const techs=initial.users.users.filter(x=>[1,2].includes(x.supportLevel));assert.equal(techs.length,2);
  const admin=await u.page.locator("#demo-role").inputValue();
  for(const t of techs){
-  await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();const form=u.page.locator(".users-form");
+  await u.nav("Utilisateurs");await button(u.page,t.lastName+" "+t.firstName).click();await button(u.page,"Modifier").click();const form=u.page.locator(".users-form");
   await button(form,"Associer un compte").click();await form.getByRole("searchbox",{name:"Rechercher un compte"}).fill("adminrecette");
   await form.locator(".users-association-option").filter({hasText:"adminrecette"}).click();
   await button(form,"Associer un équipement").click();await form.getByRole("searchbox",{name:"Rechercher un équipement"}).fill(client);
@@ -243,6 +251,7 @@ export async function acl(u){
   // Même une session Windows administrative réelle ne change pas le droit
   // de l'acteur pédagogique au raccourci AGDLP réservé.
   const desk=await u.admin(server,"desktop");
+  if(await desk.locator('[name="identity-session"]').isHidden())await button(desk,"Gérer les sessions").click();
   await desk.locator('[name="identity-account"]').selectOption(account.id);
   const secret=desk.locator('[name="credential-revision"]'),active=desk.locator('[name="identity-session"]');
   if(!sessionId){
@@ -301,7 +310,7 @@ export async function techAdmin(u){
  await u.start();await u.newUser("Camille","TechnicienRecette",1);
  const first=await u.save(),person=first.users.users.find(x=>x.lastName==="TechnicienRecette");assert.ok(person);
  const admin=await u.page.locator("#demo-role").inputValue(),option=u.page.locator('#demo-role option[value='+JSON.stringify(person.id)+']');
- const edit=async()=>{await u.nav("Utilisateurs");const filter=u.page.locator(".users-toolbar select");await unique(filter,"Filtre Statut Users");await filter.selectOption("all");assert.equal(await filter.inputValue(),"all");await button(u.page,"TechnicienRecette Camille").click();assert.equal(await button(u.page,/^Supprimer(?: l’utilisateur| la fiche)?$/i).count(),0,"Pas de suppression physique de personne");return u.page.locator(".users-form");};
+ const edit=async()=>{await u.nav("Utilisateurs");const filter=u.page.locator(".users-toolbar select");await unique(filter,"Filtre Statut Users");await filter.selectOption("all");assert.equal(await filter.inputValue(),"all");await button(u.page,"TechnicienRecette Camille").click();await button(u.page,"Modifier").click();assert.equal(await button(u.page,/^Supprimer(?: l’utilisateur| la fiche)?$/i).count(),0,"Pas de suppression physique de personne");return u.page.locator(".users-form");};
  const level=async(value)=>{
   const f=await edit();await field(f,"Technicien support").selectOption(String(value));await button(f,"Enregistrer").click();
   await u.page.getByText("Fiche enregistrée.",{exact:true}).waitFor();if(value===0)await option.waitFor({state:"detached"});else await option.waitFor({state:"attached"});
@@ -315,7 +324,7 @@ export async function techAdmin(u){
  await u.actor(admin);
  for(const target of [2,0]){
   const f=await edit();await field(f,"Technicien support").selectOption(String(target));await button(f,"Enregistrer").click();
-  await u.page.getByRole("alert").filter({hasText:/Modification du niveau impossible.*ticket non clôturé|escalade active/i}).waitFor();await button(f,"Annuler").click();
+  await u.page.getByRole("alert").filter({hasText:/Modification du niveau impossible.*ticket non clôturé|escalade active/i}).waitFor();await button(f,"Annuler").click();await u.confirm("Abandonner");
   saved=await u.save();assert.equal(saved.users.users[0].supportLevel,1);
  }
  await edit();await button(u.page,"Désactiver").click();await u.page.getByRole("alert").filter({hasText:/Désactivation impossible.*ticket non clôturé|escalade active/i}).waitFor();
