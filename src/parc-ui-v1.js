@@ -186,6 +186,85 @@ function placePath(places,p){const names=[],seen=new Set();while(p&&!seen.has(p.
 const portTypes={"ethernet-rj45":"Ethernet RJ45","ethernet-fibre":"Ethernet fibre (LC)",wifi:"Wi-Fi",bluetooth:"Bluetooth",cellular:"Réseau mobile","usb-a":"USB-A","usb-b":"USB-B","usb-c":"USB-C",hdmi:"HDMI",displayport:"DisplayPort","mini-displayport":"Mini DisplayPort",vga:"VGA",dvi:"DVI",db9:"DB9 (série)",audio:"Audio","rj45":"RJ45"};
 const personName=u=>[u.firstName,u.lastName].filter(Boolean).join(" ")||u.name||"Utilisateur";
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Les identifiants sélectionnés restent locaux jusqu'à l'enregistrement de la fiche.
+function mountAssignments({assignment,users,d,allowed,register,changed}){
+ const names=new Map((users?.services?.()??[]).map(s=>[s.id,s.name]));
+ const services=u=>(u.serviceIds??[]).map(id=>names.get(id)).filter(Boolean).join(", ");
+ const eligible=u=>u.active||!users.locked;
+ const normalize=s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
+ const directory=new Map(d.users.map(u=>[u.id,u]));
+ const selected=new Set(directory.keys());
+ const list=el("div");list.className="v12-assigned";assignment.append(list);
+ const add=button("Ajouter un utilisateur",openPicker);
+ add.className="v12-add";add.setAttribute("aria-haspopup","dialog");
+ if(allowed){
+  register(()=>[...selected].sort());
+  assignment.append(add);
+ }
+ function portrait(u){
+  const node=el("span");node.className="v12-avatar";node.setAttribute("aria-hidden","true");
+  if(u.photo){const img=el("img");img.src=u.photo;img.alt="";img.loading="lazy";node.append(img);}
+  else node.textContent=((u.firstName?.[0]||"")+(u.lastName?.[0]||"")).toUpperCase()||"?";
+  return node;
+ }
+ function render(){
+  list.replaceChildren();
+  if(!selected.size)list.append(el("p","Aucun utilisateur associé"));
+  for(const id of selected){
+   const u=directory.get(id),row=el("div"),name=personName(u);
+   row.className="v12-person";
+   const text=el("div");
+   text.append(users?.open?button(name,()=>users.open(id)):el("strong",name));
+   if(services(u))text.append(el("small",services(u)));
+   row.append(portrait(u),text);
+   if(allowed&&eligible(u)){
+    const remove=button("Dissocier",()=>{selected.delete(id);render();changed();add.focus();});
+    remove.setAttribute("aria-label","Dissocier "+name);row.append(remove);
+   }
+   list.append(row);
+  }
+ }
+ function openPicker(){
+  const dialog=el("dialog"),query=input("","search"),results=el("div"),footer=el("div");
+  const pending=new Set(),count=el("span"),title=el("h3","Ajouter un utilisateur");
+  dialog.className="v12-picker";dialog.setAttribute("aria-label",title.textContent);
+  query.placeholder="Nom, prénom, service ou courriel";query.setAttribute("aria-label",query.placeholder);
+  const candidates=users.list().filter(u=>!selected.has(u.id)&&eligible(u))
+   .sort((a,b)=>a.lastName.localeCompare(b.lastName,"fr")||a.firstName.localeCompare(b.firstName,"fr"));
+  const indexed=candidates.map(u=>{
+   directory.set(u.id,u);
+   return [u,normalize([personName(u),u.email,services(u)].join(" "))];
+  });
+  const apply=button("Ajouter",()=>{
+   for(const id of pending)selected.add(id);
+   dialog.close();render();changed();add.focus();
+  });
+  apply.className="parc-primary";
+  function update(){
+   apply.disabled=!pending.size;
+   count.textContent=pending.size>1?pending.size+" personnes sélectionnées":pending.size===1?"1 personne sélectionnée":"Aucune sélection";
+  }
+  function search(){
+   const terms=normalize(query.value).split(/\s+/);
+   results.replaceChildren();results.scrollTop=0;
+   for(const [u,key] of indexed){
+    if(!terms.every(t=>key.includes(t)))continue;
+    const line=el("label"),check=input("","checkbox"),text=el("span");
+    check.checked=pending.has(u.id);
+    check.onchange=()=>{if(check.checked)pending.add(u.id);else pending.delete(u.id);update();};
+    text.append(el("strong",personName(u)),el("small",u.email||u.id));
+    line.append(check,portrait(u),text,el("span",services(u)||"Sans service"));results.append(line);
+   }
+   if(!results.childElementCount)results.append(el("p","Aucun autre utilisateur trouvé."));
+  }
+  results.className="v12-results";footer.className="v12-picker-actions";
+  count.setAttribute("role","status");footer.append(count,button("Annuler",()=>dialog.close()),apply);
+  query.oninput=search;dialog.append(title,query,results,footer);
+  dialog.onclose=()=>dialog.remove();assignment.append(dialog);search();update();dialog.showModal();query.focus();
+ }
+ render();
+}
+
 export function mountParcDetail({root,parc,id,administration,users,technical,onClose,onOpenPort}){
  root.classList.add("parc-ui");root.replaceChildren();
  const header=el("div"),heading=el("h2"),notice=el("div"),form=el("div"),adminRoot=el("div"),actions=el("div");
@@ -354,23 +433,6 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   place.parentElement.classList.add("r2-place-wide");identity.append(g);
   if(parc.can("asset.update",id))group("Identification",common.map(x=>x[2]),()=>Object.fromEntries(common.map(([k,,c])=>[k,c.type==="checkbox"?c.checked:c.value])),(v,old)=>parc.update(id,Object.fromEntries(Object.entries(v).filter(([k,x])=>x!==old[k]))));
   if(!place.disabled)group("Lieu",[place],()=>place.value,v=>parc.move(id,v||null));
-  const associated=el("p","Utilisateurs du parc : "+(d.users.map(personName).join(", ")||"Aucun utilisateur associé"));associated.className="parc-muted";identity.append(associated);const associationHelp=el("p","Association facultative à des personnes du parc, distincte des comptes Identity Access. Un matériel partagé ou d’infrastructure peut rester sans utilisateur.");associationHelp.className="parc-muted";identity.append(associationHelp);
-  if(users?.open&&d.users.length){
-   const links=el("div");links.className="parc-actions";
-   for(const user of d.users)links.append(button(personName(user),()=>users.open(user.id)));
-   identity.append(links);
-  }
-  if(users?.list&&parc.can("users.associate",id)&&!networkFamily(a)&&!a.boxConfig&&!a.routerConfig&&!a.wifiConfig&&!a.vlanConfig){
-   const ug=grid(),checks=[];for(const u of users.list()){const c=input("","checkbox");c.checked=d.users.some(x=>x.id===u.id);checks.push([u.id,c]);addField(ug,users.label?.(u)??personName(u),c,u.active||!users.locked);}
-   const search=input("","search");
-   search.placeholder="Nom, prénom ou courriel";
-   search.addEventListener("input",()=>{
-    const q=search.value.trim().toLocaleLowerCase("fr");
-    for(const [,c] of checks)c.parentElement.style.display=c.parentElement.textContent.toLocaleLowerCase("fr").includes(q)?"":"none";
-   });
-   ug.style.maxHeight="12rem";ug.style.overflowY="auto";
-   identity.append(label("Rechercher un utilisateur",search),ug);group("Utilisateurs",checks.map(x=>x[1]),()=>checks.filter(x=>x[1].checked).map(x=>x[0]),v=>parc.setUsers(id,v));
-  }
   const blocks=[identity];
   if(p?.fields?.length){
    const characteristics=block("Caractéristiques"),cg=grid();
@@ -419,10 +481,11 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   for(const [k,v] of [["Type",a.values?.type_ordinateur||p?.name],["Fabricant",a.manufacturer],["Modèle",a.model],["N° de série",a.serialNumber],["Lieu",place.selectedOptions[0]?.textContent],["Réservable",a.reservable?"Oui":"Non"]]){
    values.append(el("dt",k),el("dd",v||"Non renseigné"));
   }
-  const who=identity.querySelector(".parc-actions");
-  if(who)assignment.append(who);
-  else assignment.append(el("p",d.users.map(personName).join(", ")||"Aucun utilisateur associé"));
-  const search=identity.querySelector('input[type="search"]');
+  mountAssignments({assignment,users,d,
+   allowed:!!(users?.list&&parc.can("users.associate",id)&&!networkFamily(a)&&!a.boxConfig&&!a.routerConfig&&!a.wifiConfig&&!a.vlanConfig),
+   register:read=>group("Utilisateurs",[],read,v=>parc.setUsers(id,v)),
+   changed(){actions.hidden=!editing&&!dirty();syncActions();}
+  });
   const more=el("div");more.className="v12-more";
   function fold(node,label){
    const section=el("details"),caption=el("summary",label);
@@ -444,33 +507,33 @@ export function mountParcDetail({root,parc,id,administration,users,technical,onC
   const extension=tech.querySelector(":scope > .parc-block");
   if(extension)tech.append(fold(extension,"Extensions matérielles"));
   const editBox=el("div");editBox.className="v12-editor";editBox.hidden=true;
-  const toggle=button("Modifier",()=>startEdit(false));
-  function startEdit(focusUser){
+  const toggle=button("Modifier",()=>startEdit());
+  function startEdit(){
    editing=true;editBox.hidden=false;actions.hidden=false;toggle.hidden=true;
-   summary.hidden=assignment.hidden=true;
+   summary.hidden=true;
    for(const section of more.children)if(section.querySelector(".parc-fields"))section.open=true;
    for(const label of more.querySelectorAll(".v12-value"))label.remove();
    more.classList.remove("v12-reading");
-   const control=focusUser?search:identity.querySelector("input:enabled,select:enabled");
+   const control=identity.querySelector("input:enabled,select:enabled");
    (control||more.querySelector("input:enabled,select:enabled"))?.focus();
   }
-  if(search)assignment.append(button("Modifier l’affectation",()=>startEdit(true)));
+
   for(const label of more.querySelectorAll(".parc-fields > label")){
    const control=label.querySelector("input,select,output");
    if(control)label.append(Object.assign(el("span",control.selectedOptions?.[0]?.textContent||control.value||"Non renseigné"),{className:"v12-value"}));
   }
   more.classList.add("v12-reading");
-  editBox.append(identity);side.append(summary,assignment,editBox,more);
+  editBox.append(identity);side.append(summary,editBox,assignment,more);
   layout.append(tech,side);form.replaceChildren(layout);
   header.querySelector(".v12-edit")?.remove();
-  toggle.className="v12-edit";if(groups.length)header.insertBefore(toggle,adminButton?.parentElement===header?adminButton:null);
+  toggle.className="parc-primary btn v12-edit";if(groups.length)header.insertBefore(toggle,adminButton?.parentElement===header?adminButton:null);
   const badge=el("span",a.status);badge.className="parc-status";badge.dataset.status=a.status;
   heading.append(badge,el("small",[a.manufacturer,a.model].filter(Boolean).join(" ")));
   actions.hidden=true;form.hidden=false;syncActions();
-  if(editing)startEdit(false);
+  if(editing)startEdit();
  }
- build();root.ownerDocument.defaultView.scrollTo(0,0);const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||!dirty())build();else refreshTech(d);});
- return {canLeave,refresh:()=>{if(!dirty())build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();root.replaceChildren();}};
+ build();root.ownerDocument.defaultView.scrollTo(0,0);const unsubscribe=parc.subscribe(()=>{if(disposed||saving)return;const d=parc.detail(id);if(!d||(!dirty()&&!form.querySelector("dialog[open]")))build();else refreshTech(d);});
+ return {canLeave,refresh:()=>{if(!dirty()&&!form.querySelector("dialog[open]"))build();else{const d=parc.detail(id);if(d)refreshTech(d);}},destroy(){disposed=true;unsubscribe?.();adminHandle?.destroy?.();adminWindow?.destroy();technicalHandle?.destroy?.();root.replaceChildren();}};
 }
 export function mountParcView({root,parc,observe,views={},administration,users,technical,onNavigate,extraAdministration=[],extraAssistance=[],available=()=>true,initial="Parc"}){
  root.classList.add("parc-ui","parc-layout");const nav=el("nav"),main=el("div");main.className="parc-main";root.replaceChildren(nav,main);let handle,current=initial;

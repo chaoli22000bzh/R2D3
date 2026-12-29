@@ -45,9 +45,29 @@ with sync_playwright() as pw:
  click('Retour au parc');asset('PC01');b.locator('.r2-detail-header').get_by_text('Administration',exact=True).click();shot('pc')
  assert b.locator('.c2win-desktop').is_visible();shot('desktop')
  b.get_by_role('button',name='Fermer l’administration',exact=True).click()
- nav('Écrans');asset('ECRAN30');click('Modifier l’affectation');shot('edit')
- b.locator('.v12-editor input[type=search]').fill('Masson')
- b.locator('.v12-editor label').filter(has_text='MASSON').locator('input').check()
+ nav('Écrans');asset('ECRAN30')
+ def picker():
+  click('Ajouter un utilisateur')
+  return b.locator('.v12-picker input[type=search]')
+ def check(q,name):
+  q.fill(name)
+  assert b.locator('.v12-results label').count()==1
+  b.locator('.v12-results input').check()
+ def count(n):assert b.locator('.v12-assigned .v12-person').count()==n
+ def save():b.locator('.parc-detail + .parc-actions').get_by_text('Enregistrer',exact=True).click()
+ def undo():b.locator('.parc-detail + .parc-actions').get_by_text('Annuler',exact=True).click()
+ q=picker();shot('picker');check(q,'emilie');q.fill('direction')
+ assert b.locator('.v12-results input:checked').count()==1
+ check(q,'maryam');shot('many');b.keyboard.press('Escape');count(0)
+ q=picker();check(q,'masson');check(q,'ali maryam');click('Ajouter');count(2);undo();count(0)
+ q=picker();check(q,'masson');check(q,'maryam');click('Ajouter');save();count(2)
+ assert b.locator('.v12-assigned img').count()==2
+ shot('saved');click('Retour au parc');asset('ECRAN30');count(2)
+ b.select_option('#demo-theme','pure')
+ q=picker();q.fill('logistique');shot('service');b.locator('.v12-picker').get_by_text('Annuler',exact=True).click()
+ count(2)
+ click('Modifier')
+ b.get_by_role('button',name='Dissocier Maryam ALI').click();count(1)
  b.locator('.v12-editor select[aria-label=Statut]').select_option(label='En service')
  b.locator('.parc-detail + .parc-actions').get_by_text('Enregistrer',exact=True).click()
  shot('after')

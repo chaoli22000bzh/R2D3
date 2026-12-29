@@ -512,7 +512,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
   view=mountParcView({
    root,parc,observe,views,initial,available,onNavigate:breadcrumb,extraAssistance:diagnostic.list().length?["Diagnostic"]:[],extraAdministration:["Types de garantie","Services réseau",...(scenario.storage?["Stockage","Configuration des services"]:[]),...(bank.serviceDefinitions().identity?["Accès aux équipements"]:[]),...(bank.serviceDefinitions().mail?["Messagerie"]:[]),...(bank.serviceDefinitions().cloud?["Cloud"]:[]),"Sauvegardes"],
    users:{
-    locked:!!pedagogical,list:()=>users.listUsers(),
+    locked:!!pedagogical,list:()=>users.listUsers(),services:()=>users.listServices(),
     label:u=>[u.firstName,u.lastName,u.email||u.id].join(" · "),
     open:async id=>{userToOpen=id;if(!await view.select("Utilisateurs"))userToOpen=null;}
    },

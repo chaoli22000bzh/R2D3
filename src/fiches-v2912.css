@@ -6,7 +6,7 @@
 .parc-ui :is(.r2-detail-header,.v12-userhead,.v12-session,.v12-profile){display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .parc-ui .r2-detail-header h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:1.35rem}
 .parc-ui .r2-detail-header h2 small{flex-basis:100%;font-size:.875rem;color:var(--parc-muted);font-weight:450}
-.parc-ui .r2-detail-header .v12-edit,.parc-ui .v12-session button,.parc-ui .v12-close,.parc-ui .v12-roles [data-server-role] button{
+.parc-ui .v12-session button,.parc-ui .v12-close,.parc-ui .v12-roles [data-server-role] button{
  width:auto;min-width:0;margin:0;padding:7px 12px;color:var(--parc-text);background:var(--parc-surface-alt);border:1px solid var(--parc-line);border-radius:6px}
 .v12-layout,.v12-userbody{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(320px,1fr);align-items:start;gap:14px}
 .v12-layout>*,.v12-userbody>*{min-width:0}
@@ -14,7 +14,7 @@
 .parc-ui .v12-layout .parc-block{padding:15px}
 .parc-ui :is(.v12-layout,.v12-userbody) h3,.v12-roles>aside h3{display:flex;align-items:center;gap:9px;font-size:1rem;margin:0 0 10px;padding-bottom:13px;border-bottom:1px solid var(--parc-line)}
 .v12-layout h3 svg{color:var(--parc-accent)}
-.parc-ui .v12-tech>h3 button,.parc-ui .v12-side>.parc-block button,.parc-ui .v12-links button,.parc-ui .v12-directory button,.parc-ui .v12-show{
+.parc-ui .v12-tech>h3 button,.parc-ui .v12-side>.parc-block .v12-person button,.parc-ui .v12-links button,.parc-ui .v12-directory button,.parc-ui .v12-show{
  border:none;background:transparent;color:var(--parc-accent);padding:3px 0;width:auto;text-align:left;min-height:0;font-weight:600;white-space:normal;overflow-wrap:anywhere}
 .parc-ui .v12-tech>h3 button{margin-left:auto}
 .parc-ui .v12-layout .parc-ports :is(th,td){padding:12px 8px;white-space:nowrap;font-size:.86rem}
@@ -86,11 +86,11 @@
 .users-module .users-form:not([hidden]){margin:12px 0;padding:12px;background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:9px}
 @media(max-width:900px){.v12-userbody{grid-template-columns:100%}.users-module .v12-directory .users-row{grid-template-columns:40px minmax(0,1fr) 55px}.v12-directory .users-row span:nth-child(3){grid-column:2;grid-row:2}}
 /* Le thème commun marque les boutons d'action. Distinguer liens et actions secondaires. */
-#parc :is(.v12-tech>h3,.v12-side>.parc-block,.v12-links,.v12-directory) button,#parc .v12-show{
+#parc :is(.v12-tech>h3,.v12-side>.parc-block .v12-person,.v12-links,.v12-directory) button,#parc .v12-show{
  background:transparent!important;color:var(--parc-accent)!important;border:0!important;padding:3px 4px!important;min-height:0!important}
-#parc :is(.v12-edit,.v12-session button,.v12-close,.v12-roles [data-server-role] button){
+#parc :is(.v12-session button,.v12-close,.v12-roles [data-server-role] button){
  background:var(--parc-surface-alt)!important;color:var(--parc-text)!important;border:1px solid var(--parc-line)!important;font-size:.86rem;padding:7px 10px!important;min-height:0!important}
-#parc .v12-roles [data-server-role] button:is([aria-expanded=true],:hover),#parc :is(.v12-session button,.v12-close,.v12-edit):hover{
+#parc .v12-roles [data-server-role] button:is([aria-expanded=true],:hover),#parc :is(.v12-session button,.v12-close):hover{
  background:var(--parc-active)!important;color:var(--parc-accent)!important}
 #parc .v12-links button{justify-self:start}
 #parc .v12-directory .users-row{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 80px}
@@ -106,3 +106,28 @@
 #parc .v12-side>.parc-block p{margin:10px 0}
 #parc .v12-layout .v12-more>details>summary{padding:13px 15px}
 #parc .v12-editor .parc-fields input[type=checkbox]{flex-shrink:0}
+/* Affectations. Les cases du sélecteur restent temporaires jusqu’à Ajouter. */
+.parc-ui .v12-picker{box-sizing:border-box;width:min(650px,95vw);max-height:92dvh;background:var(--parc-surface);color:var(--parc-text);padding:20px;border:1px solid var(--parc-line);border-radius:12px;box-shadow:0 12px 50px #0004}
+.v12-picker::backdrop{background:#07122688}
+.parc-ui .v12-picker input[type=search]{width:100%;margin:5px 0 12px}
+.v12-results,.v12-assigned{max-height:min(45vh,390px);overflow:auto;overscroll-behavior:contain}
+.v12-results{border:1px solid var(--parc-line);border-radius:7px;min-height:8rem}
+.parc-ui .v12-results label,.v12-person,.v12-picker-actions{display:flex;align-items:center;gap:12px}
+.parc-ui .v12-results label{flex-direction:row;padding:10px 12px;cursor:pointer;margin:0;font-size:.88rem}
+.v12-results label+label,.v12-person+.v12-person{border-top:1px solid var(--parc-line)}
+.v12-results label:hover,.v12-results label:has(:checked){background:var(--parc-active)}
+.v12-results label:focus-within{outline:2px solid var(--parc-accent);outline-offset:-2px}
+.parc-ui .v12-results input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:var(--parc-accent)}
+.v12-results label>span:last-child{margin-left:auto;text-align:right;max-width:34%;color:var(--parc-muted)}
+.v12-results span,.v12-person>div{min-width:0;overflow-wrap:anywhere}
+.v12-results small,.v12-person small{display:block;color:var(--parc-muted);font-size:.8rem;margin-top:3px}
+.v12-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:var(--parc-active);font-weight:600}
+.v12-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.v12-picker-actions{margin-top:16px;flex-wrap:wrap}
+.v12-picker-actions span{margin-right:auto;font-size:.85rem}
+.parc-ui .v12-picker-actions button,.parc-ui .v12-side .v12-add{width:auto;margin:0}
+.parc-ui .v12-side .v12-add{margin-top:10px;font-size:.9rem}
+.v12-person{padding:9px 0;gap:8px}
+#parc .v12-assigned .v12-person>button{margin-left:auto;font-size:.8rem;color:var(--parc-muted)!important}
+.v12-results p{padding:12px}
+@media(max-width:520px){.parc-ui .v12-results label{gap:7px;flex-wrap:wrap}.v12-results label>span:last-child{max-width:100%}.v12-person{flex-wrap:wrap}}
