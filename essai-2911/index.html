@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R2D3 • Essai double fenêtre</title><style>
+:root{color-scheme:light dark;--paper:#fff;--line:#d7e1eb;--ink:#172b44;--sub:#47617d;background:#edf3f9;color:var(--ink);font:16px/1.5 system-ui}
+@media(prefers-color-scheme:dark){:root{background:#101622;--paper:#1d2736;--line:#41526a;--ink:#f2f6ff;--sub:#bdcce1}}
+main{max-width:740px;margin:6vh auto;padding:18px}h1{font-size:clamp(23px,5vw,32px);margin:8px 0}p{color:var(--sub);margin:6px 0 16px}
+strong{color:var(--sub);font-size:14px;letter-spacing:1px}section{border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--paper);margin:18px 0}
+button,select,input{font:inherit;max-width:100%;margin:5px 5px 5px 0}
+button,select{padding:10px 15px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+button{cursor:pointer;font-weight:600}button:hover{border-color:#428aff}button.primary{color:white;background:#165cb9;border-color:#165cb9}button:disabled{opacity:.55;cursor:default}
+label{display:block;font-weight:600;margin-top:8px}#msg{font-weight:600;color:var(--ink)}#proof{font-variant-numeric:tabular-nums}summary{cursor:pointer}
+</style></head>
+<body><main><strong>R2D3 &nbsp; / &nbsp; V29.11 &nbsp; · &nbsp; ESSAI LOCAL</strong>
+<h1>Deux fenêtres, un seul parc</h1>
+<p>Garde cette page ouverte. Tu peux changer de menu dans chaque fenêtre.</p>
+<section id="load">
+<label for="file">Parc CyberNet</label><input id="file" type="file" accept=".json,application/json">
+<div id="who" hidden><label for="actor">Technicien</label><select id="actor"></select>
+<button id="start" class="primary">Préparer le parc</button></div>
+<button id="resume" hidden>Reprendre l’essai de cet onglet</button>
+</section>
+<section id="panel" hidden>
+<strong id="name"></strong>
+<p>Au départ, la fenêtre 1 affiche les tickets et la fenêtre 2 affiche le parc.</p>
+<button class="primary" id="both">Détacher les deux fenêtres</button>
+<div><button id="a">Ouvrir la fenêtre 1</button><button id="b">Ouvrir la fenêtre 2</button></div>
+<p id="status" role="status"></p>
+<hr><p id="proof"></p><p id="visits"></p>
+<button id="save">Enregistrer maintenant</button>
+<button id="export">Exporter le parc avec les traces</button>
+<details><summary>Dernières actions enregistrées</summary><ol id="actions"></ol></details>
+</section>
+<p id="msg" role="status">Choisis le fichier JSON sur ton ordinateur.</p>
+<p>Essai indépendant de C², sans remise ni notation réelle. Les changements validés et les brouillons du champ Message des tickets restent dans cet onglet après actualisation. Enregistre les autres formulaires avant de fermer une fenêtre. L’export exclut les brouillons.</p>
+</main><script type="module" src="./session.mjs"></script></body></html>
