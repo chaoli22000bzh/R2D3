@@ -176,6 +176,29 @@ export function createFunctionalHost({
   const radio=createWifiRadioController({assembly:native,can:permits,commandId,saved:saved?.wifiRadio});
   const trace=createPedagogicalTrace({
    read295:(kind,id,portId)=>{
+    // Lecture locale seulement lors d’une commande Outlook, jamais au rafraîchissement.
+    if(kind==="mail297")return Object.fromEntries(Object.entries(native.exportState().modules.mail)
+     .map(([server,m])=>[server,m.events.length]));
+    if(kind==="vpn297"){
+     const v=native.query({type:"network.vpn.remote.status",clientId:id});
+     if(!v.success||!v.connected)return null;
+     const {routerId,sessionId,serverAddress,vpnAddress}=v.session;
+     return {routerId,sessionId,serverAddress,vpnAddress};
+    }
+
+    if(kind==="printer296")return native.query({type:"print.status",targetId:id}).printer;
+    if(kind==="usb296")return native.query({type:"storage.usb.list"}).spaces;
+    if(kind==="files296")return native.query({type:"storage.files",targetId:id,letter:portId}).files;
+    if(kind==="service296"){
+     const p=portId;
+     if(p.service==="dns"||p.service==="dhcp"){
+      const a=native.query({type:"asset.get",targetId:id}).asset;
+      const config=a[p.service+"ServerConfig"];
+      return !config?"absent":a[p.service+"RestartAt"]?"restarting":config.enabled?"available":"unavailable";
+     }
+     return native.query({type:"network.applicationService",targetId:id,portId:p.portId,service:p.service}).status;
+    }
+
     if(kind==="links")return users.usersForAsset(id).map(u=>u.id);
     if(kind==="linksNTFS")return native.exportState().modules.identity.groupMemberships;
     if(kind==="asset295")return native.query({type:"asset.get",targetId:id}).asset;
@@ -456,6 +479,13 @@ export function createFunctionalHost({
     const diagnosticState=current.diagnostic.exportState();
     const before={assembly:current.native.exportState(),users:current.users.exportState(),d3:current.tickets.export(),
      ...radioSave(), pedagogicalTrace:source.trace.exportState(), ...(diagnosticState.sessions.length?{diagnostic:diagnosticState}:{})};
+    // Le candidat est reconstruit avant application. Lire l'état initial sur l'ancien hôte.
+    if(["mail.service.set","http.service.set","cloud.service.set","identity.smb.enable"].includes(operation.type)){
+     const service=operation.type==="identity.smb.enable"?"smb":operation.type==="cloud.service.set"?"https":operation.service??"http";
+     const portId=operation.portId;
+     const before=source.native.query({type:"network.applicationService",targetId:operation.assetId,portId,service}).status;
+     spec.measure296={portId,service,before};
+    }
     const change=prepareServiceChange({scenario:definition,state:before.assembly,assembly,operation});
     candidate=build({...before,assembly:change.state},false,change.scenario);
     const result=candidate.trace.run({...spec,revisionBefore:source.native.getSnapshot().revision},()=>{
