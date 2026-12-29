@@ -21,7 +21,7 @@ const errors=Object.freeze({
  usb_storage_error:"Le document ne peut pas être enregistré sur la clé USB.",
  scan_completed:"Document enregistré sur la clé USB.",
  cloud_completed:"Document enregistré dans le Cloud.",cloud_invalid_url:"Adresse du service Cloud incorrecte.",cloud_service_unavailable:"Service Cloud indisponible.",cloud_network_unreachable:"Service Cloud inaccessible.",cloud_network_unknown:"Connectivité non vérifiée.",cloud_dns_failed:"Résolution DNS impossible.",cloud_auth_failed:"Identifiant ou mot de passe incorrect.",cloud_account_disabled:"Compte désactivé.",cloud_session_invalid:"Connexion utilisateur requise.",cloud_folder_not_found:"Dossier de destination introuvable.",cloud_invalid_file:"Nom de fichier invalide.",cloud_file_exists:"Un fichier de ce nom existe déjà.",cloud_transfer_error:"Dépôt Cloud impossible.",
- smtp_completed:"Document envoyé par e-mail.",smtp_unreachable:"Serveur SMTP inaccessible.",smtp_unavailable:"Service SMTP indisponible.",smtp_auth_failed:"Identifiant ou mot de passe SMTP incorrect.",smtp_invalid_config:"Configuration SMTP incorrecte.",smtp_invalid_recipient:"Adresse du destinataire incorrecte.",smtp_dns_failed:"Résolution DNS impossible.",smtp_transfer_error:"Envoi SMTP impossible.",
+ smtp_completed:"Document envoyé par e-mail.",smtp_unreachable:"Serveur SMTP inaccessible.",smtp_unavailable:"Service SMTP indisponible.",smtp_auth_failed:"Identifiant ou mot de passe SMTP incorrect.",smtp_invalid_config:"Configuration SMTP incorrecte.",smtp_invalid_recipient:"Adresse du destinataire incorrecte.",smtp_mailbox_missing:"Boîte de réception introuvable.",smtp_dns_failed:"Résolution DNS impossible.",smtp_transfer_error:"Envoi SMTP impossible.",
  smb_completed:"Document enregistré dans le dossier réseau.",smb_invalid_unc:"Chemin UNC invalide.",smb_server_not_found:"Serveur introuvable.",smb_share_not_found:"Partage introuvable.",smb_credential_rejected:"Identifiant ou mot de passe incorrect.",smb_identity_not_recognized:"Identité non reconnue.",smb_server_unreachable:"Serveur inaccessible.",smb_service_unavailable:"Service SMB indisponible.",smb_network_status_unknown:"État du réseau inconnu.",smb_service_status_unknown:"État du service SMB inconnu.",smb_domain_controller_unavailable:"Contrôleur de domaine inaccessible.",smb_domain_status_unknown:"État du domaine inconnu.",smb_share_insufficient_permission:"Droits de partage insuffisants.",smb_ntfs_insufficient_permission:"Droits NTFS insuffisants.",smb_invalid_file:"Document déjà existant ou nom invalide.",smb_transfer_error:"Dépôt SMB impossible."
 });
 const fail=(code,message=errors[code])=>({success:false,code,message});
@@ -93,6 +93,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
  function submit(request={}){
   if(!request||typeof request!=="object"||Array.isArray(request))return fail("invalid_request","Demande de numérisation invalide.");
   const {document,destination}=request;
+  let delivery;
   if(!validType(destination))return fail("invalid_destination","Destination inconnue.");
   const name=typeof document==="string"?document.trim():document;
   if(!validDocument(name))return fail("invalid_document","Nom de document PDF invalide.");
@@ -105,11 +106,11 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
    if(!code){const r=storage.writeFile({assetId:mfcAssetId,letter:mount().letter,file:name});code=r.success?"scan_completed":r.code==="file_exists"?"usb_file_exists":"usb_storage_error";}
   }
   if(code==="destination_not_implemented"&&destination==="smb"&&smbClient?.deposit){
-   const r=smbClient.deposit(request.config,name);
+   const r=smbClient.deposit(request.config,name);delivery=r.delivery;
    code=r.success&&r.code==="smb_file_created"?"smb_completed":smbErrors.includes("smb_"+r.code)?"smb_"+r.code:"smb_transfer_error";
   }
   if(code==="destination_not_implemented"&&destination==="smtp"&&smtpClient?.send){
-   const r=smtpClient.send(request.config,request.to,name);
+   const r=smtpClient.send(request.config,request.to,name);delivery=r.delivery;
    code=r.success?"smtp_completed":smtpErrors.includes(r.code)?r.code:"smtp_transfer_error";
   }
   if(code==="destination_not_implemented"&&destination==="cloud"&&cloudClient?.deposit){
@@ -120,7 +121,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
   const success=["scan_completed","smb_completed","smtp_completed","cloud_completed"].includes(code),message=errors[code];if(success)code="scan_completed";
   const attempt={id:"scan-"+state.nextScanId++,document:name,destination,status:success?"termine":"erreur",code,message,timestamp:now().toISOString(),...(author?{author}:{})};
   state.attempts.push(attempt);
-  return {success,code,message,attempt:copy(attempt)};
+  return {success,code,message,attempt:copy(attempt),...(success&&delivery?{delivery}:{})};
  }
  return {submit,insertUsbKey,removeUsbKey,getUsbKey,getAttempts:()=>copy(state.attempts),getStorage:()=>storage,getUsbSpaceId:()=>keyId,exportState:()=>copy(shared?state:{...state,storage:storage.exportState()})};
 }

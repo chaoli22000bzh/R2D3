@@ -155,7 +155,15 @@ export function createAssemblyMail({assembly,definition,savedMail,savedSmtp}){
    const engine=make(server,candidate.get(key).exportState());
    const client=createAssemblySmtpClient({assembly,mailEngine:engine,source:sources.get(id),target:server,hostNames:server.hostNames,requireDns:true});
    const result=client.send(c,to,document);
-   if(result.success){validateState(key,engine.exportState());candidate.set(key,engine);}
+   // Le serveur de simulation ne relaie pas les messages vers Internet.
+   // Le moteur candidat reste isolé si une seule boîte manque.
+   if(result.success){
+    const count=new Set(to.split(/[;,]/).map(norm)).size;
+    if(!count||result.receivedIds?.length!==count)
+     return {success:false,code:"smtp_mailbox_missing"};
+    validateState(key,engine.exportState());candidate.set(key,engine);
+    return {...result,delivery:{serverId:key,messageIds:result.receivedIds}};
+   }
    return result;
   }};},
   validate,

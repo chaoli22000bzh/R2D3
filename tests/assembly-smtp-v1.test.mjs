@@ -110,6 +110,12 @@ test("A3.5b : deux serveurs et deux MFC, configuration libre, transaction et res
  assert.equal(replay.code,"duplicate_command");assert.deepEqual(h.exportState(),before);
  configure(mfc1,configs[1]);ok(scan(mfc1,recipients[1]));
  assert.equal(messages(mail2).length,3);assert.equal(messages(mail1).length,2);
+ // Aucun faux succès ni livraison partielle si un destinataire est absent.
+ const savedMail=h.exportState().modules.mail;
+ for(const to of ["absent@absent.test",recipients[1]+";absent@absent.test"]){
+  assert.equal(scan(mfc1,to).code,"smtp_mailbox_missing");
+  assert.deepEqual(h.exportState().modules.mail,savedMail);
+ }
  const current=h.exportState();assert.ok(!JSON.stringify(current.modules.scan).includes("fictif-"));
  h=createAssembly({scenario,savedState:current});assert.deepEqual(h.exportState(),current);
  const reject=(type,targetId,params)=>{const saved=h.exportState();assert.equal(cmd(type,targetId,params).status,"rejected");assert.deepEqual(h.exportState(),saved);};

@@ -51,6 +51,16 @@ function cleanOutcome(spec,result,status){
  if(spec.source==="radio")v=safe({success:result?.success,code:result?.code,roaming:result?.roaming})??{};
  if(spec.source==="assembly"&&obj(v.result?.asset))v.result.asset=safe({id:result.result.asset.id,name:result.result.asset.name,profileId:result.result.asset.profileId});
  if(spec.source==="assembly"&&/^(?:identity\.command|outlook\.|mail\.|cloud\.|scan\.(?:smb|smtp)\.)/.test(spec.action))v=safe({status:result?.status,code:result?.code,changed:result?.changed,revision:result?.revision,result:{success:result?.result?.success,code:result?.result?.code}})??{};
+ // Uniquement les références techniques émises par le moteur, jamais les adresses ou secrets.
+ if(spec.source==="assembly"&&spec.action==="scan.submit"&&v.result){
+  const {attempt,delivery}=result?.result??{};
+  if(/^scan-[1-9]\d*$/.test(attempt?.id)){
+   v.result.scanId=attempt.id;
+   if(delivery?.serverId&&Array.isArray(delivery.messageIds)&&delivery.messageIds.length<=32)
+    v.result.delivery={serverId:delivery.serverId,messageIds:[...delivery.messageIds]};
+   if(delivery?.fileId)v.result.delivery={shareId:delivery.shareId,folderId:delivery.folderId,fileId:delivery.fileId};
+  }
+ }
  const state=status??(result===false||result?.code==="forbidden"||result?.status==="rejected"?"refusee":result?.status==="unavailable"?"impossible":result?.cancelled||result?.stale?"annulee":result?.success===false||result?.result?.success===false||result?.status==="error"?"echouee":"reussie");
  if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)!=="commande_non_reconnue"&&typeof result?.output==="string")v.output=result.output;
  if(spec.source==="windows.command"&&traceWindowsCommand(spec.request?.command)==="commande_non_reconnue")v.code="unknown_command";
