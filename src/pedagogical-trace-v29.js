@@ -33,6 +33,8 @@ export function traceWindowsCommand(command){
 }
 function cleanRequest(spec){
  const request=safe(spec.request)??{};
+ if(spec.source==="assembly"&&spec.action==="print.submit"&&request.params&&/^asset-[0-9]+$/.test(spec.request.params.sourceAssetId))
+  request.params.sourceAssetId=spec.request.params.sourceAssetId;
  if(spec.source==="assembly"&&/^(?:identity\.command|outlook\.|mail\.|cloud\.|scan\.(?:smb|smtp)\.)/.test(spec.action)){
   // Les formulaires d'authentification et leurs réponses ne sont pas
   // copiés. Conserver des références et le type d'opération seulement.
@@ -225,7 +227,56 @@ function capture295(spec,read){
   const before=read("links",id);
   return ()=>({v:1,detail295:{before,after:read("links",id)}});
  }
+ // Mesures ponctuelles. Ne jamais copier les travaux bruts, fichiers, PIN ou identifiants.
+ const packet=detail295=>({v:1,detail295});
+ if(source==="services"&&spec.measure296){
+  const before=spec.measure296;
+  return ()=>packet({...before,after:read("service296",id,before)});
+ }
  if(source!=="assembly")return null;
+ if(["print.submit","print.advance","print.retry","print.release"].includes(action)){
+  return r=>{
+   const job=r.result.job;
+   return packet({jobId:job.id,sourceAssetId:job.sourceAssetId,pages:job.pages,mode:job.printMode,
+    status:job.status,protected:!!job.security,released:job.security?.released===true});
+  };
+ }
+ if(action==="print.setConsumables"||action==="print.setEnabled"){
+  const measure=()=>{
+   const state=read("printer296",id);
+   if(action==="print.setEnabled")return state.enabled;
+   return Object.fromEntries(["toner","cyan","magenta","yellow","drum"]
+    .filter(k=>Number.isFinite(state.consumables[k])).map(k=>[k,state.consumables[k]]));
+  };
+  const before=measure();
+  return ()=>packet({before,after:measure()});
+ }
+ if(["storage.usb.mount","storage.usb.remove","storage.file.write"].includes(action)){
+  const write=action==="storage.file.write";
+  const find=()=>read("usb296",id).find(s=>s.type==="usb"&&(write?
+   s.mount?.assetId===id&&s.mount?.letter===p.letter:s.id===p.spaceId));
+  const before=find();
+  if(!before)return null;
+  const count=()=>read("files296",id,p.letter)?.length;
+  const n=write?count():0;
+  return ()=>{
+   const after=find(),m=after?.mount??before.mount;
+   const proof={spaceId:before.id,letter:m.letter,portId:m.portId,
+    before:!!before.mount,after:!!after?.mount};
+   if(write){
+    const files=read("files296",id,p.letter);
+    if(files.length!==n+1||files[n]!==p.file||before.id!==after.id)throw Error("Fichier non confirmé");
+    proof.position=n+1;
+   }
+   return packet(proof);
+  };
+ }
+ if(["network.setApplicationService","network.hosted"].includes(action)){
+  const measure=()=>read("service296",id,p);
+  const before=measure();
+  return ()=>packet({service:p.service,before,after:measure(),...(p.portId?{portId:p.portId}:{operation:p.action})});
+ }
+
  if(action==="identity.query"&&q?.type==="ntfs.effectivePermission"){
   const {folderId,accountId}=q.params;
   return result=>{
@@ -271,11 +322,12 @@ function capture295(spec,read){
    const a=x.association;
    return {ssid:x.ssid,security:x.security,...(a?{apId:a.apId,ssidId:a.ssidId}:{})};
   };
-  const before=snapshot();
+  const before=snapshot(),prior=read("association295",id,p.portId);
+  const wasConnected=!!(before?.apId&&prior?.success&&prior.apId===before.apId&&prior.ssidId===before.ssidId);
   return ()=>{
    const after=snapshot(),actual=read("association295",id,p.portId);
    const connected=!!(after?.apId&&actual?.success&&actual.apId===after.apId&&actual.ssidId===after.ssidId);
-   return {v:1,detail295:{portId:p.portId,before,after,connected}};
+   return {v:1,detail295:{portId:p.portId,before,after,wasConnected,connected}};
   };
  }
  return null;
