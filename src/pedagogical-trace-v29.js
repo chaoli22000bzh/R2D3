@@ -32,6 +32,12 @@ export function traceWindowsCommand(command){
  return "commande_non_reconnue";
 }
 function cleanRequest(spec){
+ const admin=spec.request?.params?.request;
+ if(spec.source==="assembly"&&spec.action==="identity.command"&&["administrator.grant","administrator.revoke"].includes(admin?.type)){
+  const {principalId,scope,machineId}=admin.params??{};
+  if(/^(account|group)-[0-9]{1,12}$/.test(principalId)&&["domain","machine"].includes(scope))
+   return {params:{request:{type:admin.type,params:{principalId,scope,...(scope==="machine"&&/^asset-[0-9]+$/.test(machineId)?{machineId}:{})}}}};
+ }
  const request=safe(spec.request)??{};
  if(spec.source==="assembly"&&spec.action==="print.submit"&&request.params&&/^asset-[0-9]+$/.test(spec.request.params.sourceAssetId))
   request.params.sourceAssetId=spec.request.params.sourceAssetId;
@@ -223,6 +229,21 @@ export function extractPedagogicalEvidence(raw){
 function capture295(spec,read){
  if(!read)return null;
  const {source,action,targetId:id}=spec,p=spec.request?.params??{},q=p.request;
+ if(source==="users"&&["users.addUser","users.updateUser","users.setActive"].includes(action)){
+  const before=id?read("user298",id):null;
+  return result=>{
+   const userId=id??result,after=read("user298",userId);
+   const fields=["firstName","lastName","email","phone","mobile","photo","serviceIds","active"]
+    .filter(k=>JSON.stringify(before?.[k])!==JSON.stringify(after[k]));
+   return {v:1,detail298:{userId,fields,before:before?.active??null,after:after.active}};
+  };
+ }
+ if(source==="assembly"&&action==="identity.command"&&["administrator.grant","administrator.revoke"].includes(q?.type)){
+  const {principalId,scope,machineId}=q.params;
+  const key={principalId,scope,...(scope==="machine"?{machineId}:{})};
+  const before=read("admin298",key);
+  return ()=>({v:1,detail298:{...key,before,after:read("admin298",key)}});
+ }
  if(source==="users"&&action==="users.associate"){
   const before=read("links",id);
   return ()=>({v:1,detail295:{before,after:read("links",id)}});
