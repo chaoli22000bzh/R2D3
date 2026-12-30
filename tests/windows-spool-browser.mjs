@@ -74,13 +74,37 @@ try{
  await page.evaluate(()=>showPrinter());
  await spool("network");await page.locator('[data-spool^="preview:"]').first().click();
  assert.match(await page.locator("article").last().innerText(),/IP_ancienne/);
+ await page.evaluate(()=>{
+  const d=state().state.devices[0],ports=state().state.ports;
+  window.props=(driver,number)=>send("properties",{id:d.id,port:d.port,driver,ports:ports.map(x=>({...x,number}))});
+  send("service",{action:"stop"});send("test",{id:1});send("service",{action:"start"});
+ });
+ const facts=()=>page.evaluate(async({pc,imp})=>{
+  const {readPrintEvidence}=await import("/src/windows-print-evidence-v1.js");
+  return readPrintEvidence(bank.exportState().pedagogicalTrace,{pc:pc.id,id:1,printerId:imp.id,requireFailure:true});
+ },{pc,imp});
+ assert.equal((await facts()).afterCorrection,false);
+ const incompatible=await page.evaluate(()=>{
+  props("Canon imageRUNNER ADVANCE DX C3826i",9100);
+  return send("test",{id:1}).result;
+ });
+ assert.equal(incompatible.code,"incompatible_driver");
+ assert.equal(await page.evaluate(()=>physical().jobs.length),1);
+ await page.evaluate(()=>{props("Pilote générique PCL 6",9101);send("test",{id:1})});
+ await page.waitForFunction(()=>state().spool.jobs.at(-1).status==="blocked");
+ await page.evaluate(()=>props("Pilote générique PCL 6",9100));
+ await page.waitForFunction(()=>physical().jobs.length===2,null,{timeout:15000});
+ assert.equal((await facts()).afterCorrection,false);
+ await page.evaluate(()=>send("test",{id:1}));
+ await page.waitForFunction(()=>physical().jobs.length===3,null,{timeout:15000});
+ assert.equal((await facts()).afterCorrection,true);
  const stored=await page.evaluate(()=>{const s=bank.exportState();bank.restore(s);return s.pedagogicalTrace.entries});
  const proofs=stored.filter(e=>e.action.startsWith("winprint.")).map(e=>e.r2.detail033);
  assert.ok(proofs.some(d=>d.scope==="individual"));
  assert.ok(proofs.some(d=>d.scope==="collective"));
  assert.ok(proofs.some(d=>d.operation==="advance"&&d.after?.status==="printed"&&d.nativeId));
  assert.ok(proofs.some(d=>d.operation==="preview"));
- assert.equal(await page.evaluate(()=>physical().jobs.length),1);
+ assert.equal(await page.evaluate(()=>physical().jobs.length),3);
  await page.evaluate(()=>bank.destroy());
  assert.deepEqual(errors,[]);console.log("PASS lot B",name,dark?"sombre":"clair");await page.close();
  }

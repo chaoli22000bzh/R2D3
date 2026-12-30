@@ -110,7 +110,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   const menu=doc.createElement("div");menu.className="c2win-start";
   const run=doc.createElement("button");run.type="button";run.textContent="Exécuter";run.dataset.app="run";
   menu.append(run);surface.querySelector(".c2win-desktop").append(menu);
-  menu.addEventListener("focusout",()=>menu.remove());run.focus();
+  menu.addEventListener("focusout",()=>queueMicrotask(()=>menu.remove()),{once:true});run.focus();
   run.onkeydown=e=>{if(e.key==="Escape")menu.remove()};
   run.onclick=e=>{e.stopPropagation();menu.remove();desktop.openApp("run")};
  }
