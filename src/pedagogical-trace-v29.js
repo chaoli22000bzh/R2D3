@@ -32,6 +32,8 @@ export function traceWindowsCommand(command){
  return "commande_non_reconnue";
 }
 function cleanRequest(spec){
+ if(spec.source==="assembly"&&spec.action==="identity.query")
+  return {params:{request:{type:spec.request.params.request.type}}};
  const admin=spec.request?.params?.request;
  if(spec.source==="assembly"&&spec.action==="identity.command"&&["administrator.grant","administrator.revoke"].includes(admin?.type)){
   const {principalId,scope,machineId}=admin.params??{};
@@ -82,22 +84,22 @@ function checkSafe(v,depth=0){
  if(obj(v))return Object.entries(v).every(([k,x])=>!sensitive.test(k)&&checkSafe(x,depth+1));
  return v===null||typeof v==="boolean"||typeof v==="string"||typeof v==="number"&&Number.isFinite(v);
 }
-export function createPedagogicalTrace({read295,scope,scenario,clock,getContext,getRevision,getTicket=()=>null,saved,legacy=false,workspaceId=uid()}){
+export function createPedagogicalTrace({read295,readR2,scope,scenario,clock,getContext,getRevision,getTicket=()=>null,saved,legacy=false,workspaceId=uid()}){
  const fixed={studentId:scope.studentId,tpId:scope.tpId};
  const definition={scenarioId:scenario.scenarioId,scenarioVersion:scenario.scenarioVersion};
  const generation=scope.generation??null;
  if(generation!==null&&(!Number.isSafeInteger(generation)||generation<1))throw Error("Génération pédagogique invalide.");
  let identity=scope.copyId??workspaceId,coverage=legacy?"since-import":"since-start",entries=[],sequence=0,completion=0,disposed=false,active=null;
  if(!str(identity))throw Error("Identifiant de copie pédagogique invalide.");
- let size295=0;const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
- const ids=new Set(),pending=new Set(),completionIds=new Set();
+ const segments=new WeakMap();
+ let c2Bytes=0; const c2Size=x=>new TextEncoder().encode(JSON.stringify(x)).length; const ids=new Set(),pending=new Set(),completionIds=new Set();
  if(saved!==undefined){
   if(!obj(saved)||saved.format!=="r2d3-pedagogical-trace"||saved.schemaVersion!==1||saved.scope?.studentId!==fixed.studentId||saved.scope?.tpId!==fixed.tpId||
    saved.definition?.scenarioId!==definition.scenarioId||saved.definition?.scenarioVersion!==definition.scenarioVersion||
    !str(saved.workspaceId)||scope.copyId!=null&&saved.workspaceId!==scope.copyId||scope.generation!=null&&saved.generation!==scope.generation||
    !(saved.generation===null||Number.isSafeInteger(saved.generation)&&saved.generation>=1)||!["since-start","since-import"].includes(saved.coverage)||!Array.isArray(saved.entries))throw Error("Traçabilité incompatible avec la copie.");
   identity=saved.workspaceId;coverage=saved.coverage;
-  for(const e of saved.entries){if(e.r2)size295+=bytes(e.r2);
+  for(const e of saved.entries){if(e.r2)c2Bytes+=c2Size(e.r2);
    if(!obj(e)||e.sequence!==sequence+1||!str(e.operationId)||ids.has(e.operationId)||!sources.has(e.source)||!str(e.action)||!validContext(e.context)||!statuses.has(e.outcome?.status)||!rev(e.revisionBefore)||!rev(e.revisionAfter)||!str(e.at)||!str(e.completedAt)||!rev(e.completionSequence)||e.completionSequence<1||completionIds.has(e.completionSequence)||!Array.isArray(e.effects)||!checkSafe(e))throw Error("Trace pédagogique invalide ou dupliquée.");
    if(e.ref!==undefined&&(!obj(e.ref)||!["d3","chat","diagcore","observation"].includes(e.ref.source)))throw Error("Référence pédagogique invalide.");
    sequence=e.sequence;ids.add(e.operationId);completionIds.add(e.completionSequence);completion=Math.max(completion,e.completionSequence);
@@ -130,7 +132,8 @@ export function createPedagogicalTrace({read295,scope,scenario,clock,getContext,
   if(!rev(e.revisionBefore)||!str(e.at))throw Error("Révision de trace invalide.");
   sequence=e.sequence;ids.add(operationId);entries.push(e);pending.add(e);
   let capture;
-  try{capture=capture295(spec,read295)}catch{capture=()=>({v:1,limite:true})}
+  try{capture=capture295(spec,read295)??c2R2Begin(spec,readR2);}catch{capture=()=>({v:1,limite:true});}
+  if(capture?.enter)segments.set(e,capture);
   let done=false;
   const stillValid=()=>!disposed&&(!spec.guardActor||getContext().actorId===e.context.actorId&&
    (e.context.ticketBinding==="explicit"||(getTicket(e.context.actorId)?.id??null)===e.context.ticketId))&&(!spec.valid||spec.valid()===true);
@@ -138,11 +141,8 @@ export function createPedagogicalTrace({read295,scope,scenario,clock,getContext,
    if(done||disposed)return result;
    const o=cleanOutcome(spec,result,status);
    e.outcome=o;e.revisionAfter=getRevision();e.completedAt=String(clock());e.completionSequence=++completion;if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
-   if(capture&&o.status==="reussie"){
-    try{const packet=capture(result),cost=bytes(packet);
-     if(cost>8192||size295+cost>49152)e.r2={v:1,limite:true};
-     else{e.r2=packet;size295+=cost}
-    }catch{e.r2={v:1,limite:true}}
+   if(capture&&(o.status==='reussie'||capture.smbAttempt)){
+    try{const packet=capture(result),cost=c2Size(packet); if(packet.detail295&&cost>8192||c2Bytes+cost>49152)e.r2={v:1,limite:true};else{e.r2=packet;c2Bytes+=cost;}}catch{e.r2={v:1,limite:true};}
    }
    pending.delete(e);done=true;
    if(obj(result))outcomes.set(result,e.operationId);
@@ -165,9 +165,12 @@ export function createPedagogicalTrace({read295,scope,scenario,clock,getContext,
    }
    const parent=active;
    const effect={source:spec.source,action:spec.action,provenance:spec.provenance??"system",targetId:str(spec.targetId)?spec.targetId:null,request:cleanRequest(spec),...(str(spec.operationId)?{operationId:spec.operationId}:{})};
+   const segment=segments.get(parent);
+   segment?.enter(parent.effects.length);
    parent.effects.push(effect);
    try{const r=fn();effect.outcome=cleanOutcome(spec,r,typeof options.status==="function"?options.status(r):options.status);if(obj(r))outcomes.set(r,effect.operationId??parent.operationId);return r;}
    catch(error){effect.outcome={status:options.errorStatus??"echouee",result:{code:errorCode(error)}};throw error;}
+   finally{segment?.leave();}
   }
   const op=start(spec);if(!op)return duplicate();
   const finish=r=>op.finish(r,{status:typeof options.status==="function"?options.status(r):options.status,ref:options.ref?.(r)});
@@ -222,6 +225,222 @@ export function extractPedagogicalEvidence(raw){
  }
  for(const e of events)if(!referenced.has("d3:"+e.revision))unsequenced.push({source:"d3",revision:e.revision});
  return clone({format:"r2d3-pedagogical-evidence",schemaVersion:1,scope:raw.scope,workspaceId:trace?.workspaceId??null,generation:trace?.generation??null,identityAuthority:"not-authenticated-by-json",coverage:trace?.coverage??"legacy",timeline,controls,unsequenced,diagnostic:sessions,d3:raw.d3??null});
+}
+
+// Adaptateur C² R2 v1. Uniquement les objets métier modifiés par une commande ciblée.
+// Projection temporaire. Seules les différences entre les deux lectures sont conservées.
+function collectIdentityRows(i,cmd,args,put){
+ const groups=new Map(i.groups.map(g=>[g.id,g]));
+ if(cmd==="group.addMember"||cmd==="group.removeMember"){
+  const {groupId,memberType,memberId}=args;
+  const edge=i.groupMemberships.find(x=>x.groupId===groupId&&x.memberType===memberType&&x.memberId===memberId);
+  if(!edge)return;
+  const groupKind=groups.get(groupId).kind;
+  const ref=groupId+"/"+memberId;
+  if(memberType==="account")put("membre",ref,edge,"groupId memberId",{groupKind});
+  if(memberType==="group")put("imbrication",ref,edge,"groupId memberId",{groupKind,memberKind:groups.get(memberId).kind});
+  return;
+ }
+ if(cmd==="ou.assignObject"){
+  const {kind,objectId}=args;
+  const target=kind==="account"?i.accounts.find(x=>x.id===objectId&&x.kind==="domain"):
+   kind==="group"?i.groups.find(x=>x.id===objectId&&x.kind!=="machine-local"):
+   kind==="machine"?i.machineMemberships.find(x=>x.machineId===objectId&&x.joined):null;
+  if(target)put("affectation_ou",objectId,{kind,ouId:target.ouId??null},"kind ouId");
+  return;
+ }
+ if(cmd.startsWith("ou.")){
+  for(const x of i.organizationalUnits){
+   if(cmd==="ou.create"||x.id===args.ouId)put("ou",x.id,x,"name",{parentId:x.parentId??null});
+  }
+  return;
+ }
+ if(cmd.startsWith("account.")){
+  for(const x of i.accounts){
+   if(cmd==="account.create"||x.id===args.accountId)
+    put("compte",x.id,x,"ownerId enabled kind",cmd==="account.create"&&x.ouId?{ouId:x.ouId}:{});
+  }
+  return;
+ }
+ if(cmd.startsWith("group.")){
+  for(const x of i.groups){
+   if(cmd==="group.create"||x.id===args.groupId)
+    put("groupe",x.id,x,"ownerId name kind",x.ouId?{ouId:x.ouId}:{});
+  }
+  return;
+ }
+ collectNtfsRows(i,cmd,args,put);
+}
+// Ne retenir que les droits stockés par le moteur. Une entrée convertie peut
+// coexister avec l'entrée directe du même principal sur le même dossier.
+function collectNtfsRows(i,cmd,args,put){
+ const creation=cmd==="folder.create";
+ const inheritance=cmd==="ntfs.disableInheritance"||cmd==="ntfs.enableInheritance";
+ const principals=new Map();
+ for(const x of i.accounts)principals.set(x.id,{accountKind:x.kind});
+ for(const x of i.groups)principals.set(x.id,{groupKind:x.kind});
+ for(const folder of i.folders){
+  if(!creation&&folder.id!==args.folderId)continue;
+  if(creation)put("dossier",folder.id,folder,"machineId parentId name");
+  if(inheritance){
+   const mode=cmd==="ntfs.enableInheritance"?"enable":args.mode;
+   put("heritage_ntfs",folder.id,folder,"inheritanceEnabled",{mode});
+  }
+  for(const entry of folder.acl??[]){
+   if(!creation&&!inheritance&&entry.principalId!==args.principalId)continue;
+   const principal=principals.get(entry.principalId);
+   if(!principal)throw Error("Identité NTFS absente");
+   const source=entry.converted===true?"converted":"explicit";
+   const ref=folder.id+"/"+entry.principalId+(source==="converted"?"/converted":"");
+   put("droit",ref,entry,"principalId level inheritable",{folderId:folder.id,...principal,source});
+  }
+ }
+}
+
+function c2R2Begin(spec,read) {
+ if(!read||spec.source!=="assembly")return null;
+ const p=spec.request?.params??{},a=spec.action,id=spec.targetId,op=p.operation;
+ const req=p.request,cmd=req?.type,args=req?.params??{};
+ // Les accès explicites ne modifient pas nécessairement la configuration.
+ const simulation=a==="identity.query"&&cmd==="access.evaluateSmb"&&["read","write"].includes(args.operation);
+ if(simulation||(a==="identity.query"&&/^smb\.(folderBrowse|fileRead)$/.test(cmd))||
+    (a==="identity.command"&&/^smb\.(folder(Create|Delete|Rename)|file(Create|Update|Delete|Rename))$/.test(cmd))){
+  const i=read("local").identity,actor=i.sessions.find(x=>x.id===req.actorSessionId&&x.active);
+  if(!actor)return null;
+  const share=i.shares.find(x=>x.id===args.shareId);
+  const target={machineId:actor.machineId,accountId:actor.accountId,networkAccountId:args.credentialAccountId||actor.accountId,
+   serverId:share?.machineId,shareId:args.shareId,folderId:args.folderId,fileId:args.fileId};
+  if(simulation)target.simulation=args.operation;
+  return Object.assign(result=>{
+   const f=result?.result?.data?.file;
+   if(cmd==='smb.fileCreate'&&result?.result?.success&&f?.id){
+    target.fileId=f.id;
+    target.folderId=f.folderId;
+   }
+   return {v:1,access:target};
+  },{smbAttempt:true});
+ }
+ if(a==="identity.command"&&cmd==="session.open")return result=>{
+  const ses=result?.result?.data?.session;
+  if(!ses?.active||!Array.isArray(ses.mappedDrives))return {v:1,limite:true};
+  const rows=ses.mappedDrives.map((d,n)=>({type:"montage",ref:ses.id+"/"+n,avant:null,
+   apres:{accountId:ses.accountId,machineId:ses.machineId,letter:d.letter,shareId:d.shareId}}));
+  const packet={v:1,rows};
+  return rows.length<=96&&new TextEncoder().encode(JSON.stringify(packet)).length<=8192?packet:{v:1,limite:true};
+ };
+ // Une opération sur un composant est liée au matériel ciblé et à une seule pièce.
+ if(['component.add','component.update','component.remove'].includes(a)&&['cpu','ram','disk'].includes(p.kind)){
+  const list={cpu:'processors',ram:'ramModules',disk:'disks'}[p.kind];
+  const snapshot=()=>new Map((read('local').registry.assets.find(x=>x.id===id)?.[list]??[]).map(x=>{
+   const v={};
+   for(const k of ['quantite','capaciteGo','frequenceMHz','coeurs','threads','type','interface','marque','modele'])
+    if(x[k]!=null)v[k]=x[k];
+   return [x.id,v];
+  }));
+  const before=snapshot();
+  return ()=>{
+   const after=snapshot();
+   const refs=[...new Set([...before.keys(),...after.keys()])].filter(key=>JSON.stringify(before.get(key))!==JSON.stringify(after.get(key)));
+   if(!refs.length)return {v:1,rows:[]};
+   if(refs.length!==1||a!=='component.add'&&refs[0]!==p.componentId)return {v:1,limite:true};
+   const key=refs[0];
+   return {v:1,component:{id:key,kind:p.kind,before:before.get(key)??null,after:after.get(key)??null}};
+  };
+ }
+ const groups={setAssetVlanConfig:"vlan",updateAssetVlanDefinition:"vlan",removeAssetVlanDefinition:"vlan",setAssetRoutingConfig:"vlan",setAssetIpHelperConfig:"vlan",setAssetDhcpServerConfig:"dhcp"};
+ let kind=a==="network.admin.configure"&&Object.hasOwn(groups,op)?groups[op]:
+  a==="network.dhcp.configure"?"dhcp":
+  ["network.ipv4.set","network.dhcp.request","network.dhcp.release"].includes(a)?"ipv4":
+  a==="identity.command"&&/^(share\.(create|rename|delete|setPermission|removePermission)|driveRule\.(create|update|delete))$/.test(cmd)?"smb":
+  a==="identity.command"&&/^(account\.(create|setEnabled)|group\.(create|rename|delete|addMember|removeMember)|ou\.(create|rename|move|delete|assignObject)|folder\.create|ntfs\.(setPermission|removePermission|disableInheritance|enableInheritance))$/.test(p.request?.type)?"local":null;
+ if(!kind)return null;
+ function collect(){
+  const m=read(kind),rows=new Map();
+  function put(type,key,source,keys,add={}){
+   const value={};
+   for(const k of keys.split(' '))if(source?.[k]!==undefined)value[k]=source[k];
+   rows.set(type+'|'+key,{type,key:String(key),value:{...value,...add}});
+  }
+  if(kind==="smb"){
+   for(const x of m.identity.shares){
+    put("partage",x.id,x,"machineId folderId name");
+    for(const ace of x.acl)put("droit_smb",x.id+"/"+ace.principalId,ace,"principalId level",{shareId:x.id});
+   }
+   for(const x of m.identity.driveMappingRules)put("regle_lecteur",x.id,x,"principalId shareId letter");
+   return rows;
+  }
+  if(kind==="local"){
+   collectIdentityRows(m.identity,cmd,args,put);
+   return rows;
+  }
+  const asset=m.registry.assets.find(x=>x.id===id);
+  if(!asset)return rows;
+  if(kind==="ipv4"){
+   const k=p.portId,ip=asset.interfaceIpv4?.[k],lease=m.network?.objectsById?.[id+'/interface/'+k]?.config?.ipv4?.lease;
+   if(ip)put("interface",k,ip,"mode status address prefix gateway dns");
+   if(lease)put("bail",k,lease,"serverId poolId start expires");
+  }else if(kind==="dhcp"){
+   const cfg=asset.dhcpServerConfig;
+   if(cfg)put("service",id,cfg,"enabled");
+   for(const pool of cfg?.pools??[]){
+    put("plage",pool.id,pool,"portId vlanNumber scope start end prefix gateway dns leaseSeconds exclusions");
+    for(const item of pool.reservations??[])put("reservation",pool.id+'/'+item.mac,item,"mac address",{poolId:pool.id});
+   }
+  }else{
+   const vlans=asset.vlanConfig?.vlans??[],num=v=>vlans.find(y=>y.id===v)?.number;
+   for(const v of vlans)put("vlan",v.id,v,"number name");
+   for(const [k,v]of Object.entries(asset.vlanConfig?.ports??{}))
+    put("port",k,v,"mode",{vlans:(v.mode==="trunk"?v.allowedVlanIds:[v.vlanId]).map(num).filter(Number.isInteger).sort((a,b)=>a-b)});
+   if(asset.routingConfig)put("routage",id,asset.routingConfig,"routingEnabled");
+   for(const [k,v]of Object.entries(asset.routingConfig?.interfaces??{}))put("interface_vlan",k,v,"address prefix enabled");
+   for(const [k,v]of Object.entries(asset.ipHelperConfig?.helpers??{}))put("relais",k,v,"serverAddress enabled");
+  }
+  return rows;
+ }
+ if(kind==="smb")return smbSegments(collect);
+ const before=collect();
+ return ()=>{
+  const after=collect(),rows=[];
+  for(const key of new Set([...before.keys(),...after.keys()])){
+   const x=before.get(key),y=after.get(key);
+   if(JSON.stringify(x)===JSON.stringify(y)&&kind!=="ipv4")continue;
+   const {type,key:ref}=x??y;
+   rows.push({type,ref,avant:x?.value??null,apres:y?.value??null});
+   if(rows.length>96)return {v:1,limite:true};
+  }
+  const proof={v:1,rows};
+  return new TextEncoder().encode(JSON.stringify(proof)).length<=8192?proof:{v:1,limite:true};
+ };
+}
+
+// Le moteur notifie ses abonnés après mutation. Un abonné peut lancer
+// une deuxième commande avant le retour de la première, même sur la même ACL.
+function smbSegments(collect){
+ let previous=collect(),failed=false;
+ const rows=[],stack=[];
+ function boundary(){
+  if(failed)return;
+  try{
+   const next=collect(),index=stack.at(-1);
+   for(const key of new Set([...previous.keys(),...next.keys()])){
+    const x=previous.get(key),y=next.get(key);
+    if(JSON.stringify(x)===JSON.stringify(y))continue;
+    const {type,key:ref}=x??y;
+    rows.push({type,ref,avant:x?.value??null,apres:y?.value??null,
+     ...(index===undefined?{}:{effectIndex:index})});
+    if(rows.length>96){failed=true;break;}
+   }
+   previous=next;
+  }catch{failed=true;}
+ }
+ function finish(){
+  boundary();
+  const proof={v:1,rows};
+  return failed||new TextEncoder().encode(JSON.stringify(proof)).length>8192?{v:1,limite:true}:proof;
+ }
+ finish.enter=index=>{boundary();stack.push(index);};
+ finish.leave=()=>{boundary();stack.pop();};
+ return finish;
 }
 
 // V29.5. Observer uniquement les opérations explicites, sans relire un parc

@@ -215,7 +215,7 @@ export function createFunctionalHost({
     if(kind==="asset295")return native.query({type:"asset.get",targetId:id}).asset;
     return native.query({type:"network.wifi.association",targetId:id,portId});
    },
-   scope,scenario:candidateDefinition,clock,getContext:context,getRevision:()=>native.getSnapshot().revision,
+   readR2:kind=>kind==="vlan"||kind==="dhcp"?native.getSnapshot():native.exportState().modules,scope,scenario:candidateDefinition,clock,getContext:context,getRevision:()=>native.getSnapshot().revision,
    getTicket:actorId=>tickets.currentTicket(actorId),saved:saved?.pedagogicalTrace,legacy:!seed});
   diagnostic=createDiagnosticHost({assembly:diagnosticAssembly,scope:instanceScope,clock,getContext:context,trace,
    resolveDefinition,canInteract:canDiagnostic,engines:diagnosticOptions.engines??globalThis,
