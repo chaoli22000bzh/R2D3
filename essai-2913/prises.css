@@ -11,9 +11,10 @@
   background:var(--socket-base);color:var(--socket-ink);
   padding:8px 12px 10px 26px;border:1px solid var(--parc-line,#cad5e1);border-radius:11px;
 }
-.cf-board .cf-device-head {flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;overflow-wrap:anywhere}
+.cf-board .cf-device-head {justify-content:flex-start;align-items:baseline;flex-wrap:wrap;gap:3px 9px;margin:0;padding:0;overflow-wrap:anywhere}
 .cf-board .cf-device-name {font-size:16px;min-width:0;color:inherit;white-space:normal}
-.cf-board .cf-device-kind {font-size:13px;color:var(--parc-muted,#506077);opacity:1}
+.cf-board .cf-device-kind {min-width:0;font-size:13px;color:var(--parc-muted,#506077);opacity:1}
+.cf-board .cf-device-kind:not(:empty)::before {content:"·";margin-right:9px;font-weight:700}
 .cf-board .cf-device:has(.cf-port) .cf-device-head {
   border-bottom:1px solid var(--parc-line,#cad5e1);padding-bottom:6px;margin-bottom:8px;
 }
