@@ -7,8 +7,8 @@ const str=x=>typeof x==="string"&&x.length>0;
 const copy=x=>structuredClone(x);
 const digits=x=>typeof x==="string"&&/^[0-9 ]+$/.test(x)?x.replace(/ /g,""):null;
 const physical=new Set(["cable.detach","cable.attach","cable.connect","cable.remove","cable.update","storage.usb.mount","storage.usb.remove","component.add","component.update","component.remove","asset.move"]);
-const normal=new Set(["winprint.view","winprint.probe","winprint.default","winprint.automatic","winprint.preferences","cloud.authenticate","cloud.disconnect","storage.file.write","network.arpLearn","network.dns.clientResolve","network.wifi.connect","network.wifi.disconnect","outlook.profile.save","outlook.operation","mail.markRead"]);
-const privileged=new Set(["winprint.install","winprint.remove","winprint.properties","network.arpClear","network.dns.flushCache","network.ipv4.set","network.dhcp.request","network.dhcp.release","network.dhcp.configure","network.dns.configure","network.setApplicationService","network.admin.configure","network.wifi.set","network.vpn.remote.connect","network.vpn.remote.disconnect","storage.volume.setReader"]);
+const normal=new Set(["winprint.inspect","winprint.job","winprint.all","winprint.test","winprint.document","winprint.pause","winprint.view","winprint.probe","winprint.default","winprint.automatic","winprint.preferences","cloud.authenticate","cloud.disconnect","storage.file.write","network.arpLearn","network.dns.clientResolve","network.wifi.connect","network.wifi.disconnect","outlook.profile.save","outlook.operation","mail.markRead"]);
+const privileged=new Set(["winprint.service","winprint.install","winprint.remove","winprint.properties","network.arpClear","network.dns.flushCache","network.ipv4.set","network.dhcp.request","network.dhcp.release","network.dhcp.configure","network.dns.configure","network.setApplicationService","network.admin.configure","network.wifi.set","network.vpn.remote.connect","network.vpn.remote.disconnect","storage.volume.setReader"]);
 export function createAssemblyRemoteAccess({assembly,commandId,source,targets,can=()=>false}={}){
  if(!assembly?.query||!assembly?.dispatch||!assembly?.subscribe||typeof commandId!=="function"||!Array.isArray(targets)||typeof can!=="function")throw Error("Contexte accès distant invalide");
  const configurations=new Map(),accesses=new Map(),grants=new Map(),attempts=new Map(),listeners=new Set();
@@ -173,6 +173,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   return Object.freeze({
    query:q=>{
     if(!active())return {status:"unavailable",success:false,code:"access_unavailable"};
+    if(["winprint.pending","winprint.output"].includes(q.type))return reject("target_forbidden");
     if(q.type==="identity.query"&&q.request?.sessionId&&q.request.sessionId!==a.sessionId)return reject("session_context_forbidden");
     if(q.type.startsWith("outlook.")&&q.sessionId!==a.sessionId)return reject("session_context_forbidden");
     if(q.sourceId&&q.sourceId!==id||q.targetId&&["winprint.state","winprint.discovery","storage.files","storage.readers","outlook.profile","outlook.messages","cloud.status","cloud.folders","cloud.files"].includes(q.type)&&q.targetId!==id)return reject("target_forbidden");

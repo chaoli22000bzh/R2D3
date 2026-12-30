@@ -1,3 +1,4 @@
+import {fresh,operate,queueHead,restoreSpool} from "./windows-spool-v1.js";
 import {empty,editPrinters,restorePrinters,validPort} from "./windows-printers-v1.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {legacyServer} from "./asset-profiles.js";
@@ -192,7 +193,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(s.schemaVersion>=6){
    const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
    if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
-      !exact(s.modules,[...(own(s.modules,"windowsPrinters")?["windowsPrinters"]:[]),"registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
+      !exact(s.modules,[...(own(s.modules,"windowsSpool")?["windowsSpool"]:[]),...(own(s.modules,"windowsPrinters")?["windowsPrinters"]:[]),"registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
    if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
       !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
        (own(a,"timestamp")&&typeof a.timestamp!=="string")||
@@ -376,13 +377,17 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  if(Object.keys(scanState).length)scanVersion=true;
  let windowsPrinters=restorePrinters(savedState?.modules?.windowsPrinters,registry);
  let printState=printStateFor(registry,restoredPrint);
+ let spoolState=restoreSpool(savedState?.modules?.windowsSpool,windowsPrinters,registry,printState);
+ function output(printerId){
+  return Object.entries(spoolState.pcs).flatMap(([pc,s])=>s.jobs.filter(j=>j.receipt?.printerId===printerId).map(j=>({...j,pc})));
+ }
  if(Object.keys(printState).length)printVersion=true;
  let busy=false;
  const reject=(code,message)=>({status:"rejected",code,message,revision});
  const getSnapshot=()=>({revision,registry:registry.exportState()});
  const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:outlookEnabled?9:cloudEnabled?8:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{...(Object.keys(windowsPrinters).length?{windowsPrinters:copy(windowsPrinters)}:{}),registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled||cloudEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
+  modules:{...(Object.keys(spoolState.pcs).length||spoolState.emptyTrays.length?{windowsSpool:copy(spoolState)}:{}),...(Object.keys(windowsPrinters).length?{windowsPrinters:copy(windowsPrinters)}:{}),registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled||cloudEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function commonReach(source,target,options){
@@ -500,10 +505,23 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   if(storageV29){const storageResult=queryStorageV29(registry,q);if(storageResult)return storageResult;}
   switch(q.type){
+   case "winprint.pending":{
+    const items=[];
+    for(const [pc,s] of Object.entries(spoolState.pcs))if(windowsPC(pc))
+     for(const id of new Set(s.jobs.map(j=>j.id))){
+      const job=queueHead(s,id);
+      if(job)items.push({pc,id,jobId:job.jobId,status:job.status});
+     }
+    return {status:"ok",items};
+   }
+   case "winprint.output":{
+    if(!own(printState,q.targetId))return {status:"unavailable"};
+    return {status:"ok",paper:!spoolState.emptyTrays.includes(q.targetId),jobs:copy(output(q.targetId))};
+   }
    case "winprint.state":{
     if(!windowsPC(q.targetId))return {status:"unavailable",code:"pc_unavailable"};
     const state=copy(windowsPrinters[q.targetId]??empty());
-    return {status:"ok",state,revision,devices:state.devices.map(d=>identifyPrinter(q.targetId,state.ports.find(t=>t.name===d.port)).device??null)};
+    return {status:"ok",state,revision,spool:copy(spoolState.pcs[q.targetId]??fresh()),devices:state.devices.map(d=>identifyPrinter(q.targetId,state.ports.find(t=>t.name===d.port)).device??null)};
    }
    case "winprint.discovery":{
     if(!windowsPC(q.targetId))return {status:"unavailable",code:"pc_unavailable"};
@@ -782,8 +800,71 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   let run;
   if((c.type==="storage.raid.rebuild.tick"||c.id.startsWith("raid-tick/"))&&!internalStorageTick)return reject("forbidden","Progression RAID réservée à l’ordonnanceur.");
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
-  let outlookCandidate,windowsCandidate;
+  let outlookCandidate,windowsCandidate,spoolCandidate;
   switch(c.type){
+   case "winprint.network":
+   case "winprint.preview":
+   case "winprint.paper":{
+    if(!own(printState,target))break;
+    run=()=>{
+     const operation=c.type.slice(9),a=registry.getAsset(target);
+     if(a.poweredOn===false||a.status!=="En service")return {success:false,code:"printer_offline",message:"Imprimante indisponible."};
+     if(operation==="network"){
+      const addresses=projection.mapping.filter(m=>m.assetId===target).map(m=>assemblyInterfaceIp(registry,m)?.address).filter(Boolean);
+      return {success:true,code:"network_viewed",detail033:{operation,printerId:target,addresses,changed:false}};
+     }
+     if(operation==="preview"){
+      const j=output(target).find(x=>x.pc===p.pc&&x.jobId===p.jobId&&x.test);
+      if(!j)return {success:false,code:"missing_page",message:"Page de test indisponible."};
+      return {success:true,code:"page_viewed",detail033:{operation,printerId:target,pc:j.pc,id:j.id,jobId:j.jobId,nativeId:j.receipt.nativeId,changed:false}};
+     }
+     const before=!spoolState.emptyTrays.includes(target);
+     if(typeof p.available!=="boolean")return {success:false,code:"invalid_paper"};
+     if(before!==p.available)spoolCandidate={...spoolState,emptyTrays:p.available?spoolState.emptyTrays.filter(x=>x!==target):[...spoolState.emptyTrays,target]};
+     return {success:true,code:"paper_status",detail033:{operation,printerId:target,before,after:p.available,changed:before!==p.available}};
+    };break;
+   }
+   case "winprint.service":
+   case "winprint.inspect":
+   case "winprint.test":
+   case "winprint.document":
+   case "winprint.job":
+   case "winprint.all":
+   case "winprint.pause":
+   case "winprint.advance":{
+    if(!windowsPC(target))break;
+    run=()=>{
+     const local=windowsPrinters[target]??empty(),op=c.type.slice(9);
+     const state=spoolState.pcs[target]??fresh();
+     // Transaction unique. Ne jamais avancer le travail d’un autre poste.
+     function deliver(link,j,d){
+      const printer=link.device.assetId;
+      if(spoolState.emptyTrays.includes(printer))return {success:false,code:"paper_empty"};
+      const engine=printEngine(printer,printState[printer],()=>({status:"ok",success:link.success}));
+      if(engine.getJobs().some(x=>x.status==="en_cours"||x.status==="en_attente"&&x.security?.released!==false))
+       return {success:false,code:"printer_busy"};
+      const added=engine.submit({sourceAssetId:target,document:j.name,pages:j.pages,printMode:!j.test&&d.prefs.mode==="Couleur"?"color":"mono"});
+      if(!added.success)return added;
+      const start=engine.advance();
+      if(!start.success)return start;
+      const end=engine.advance();
+      if(end.code!=="job_printed"||end.job?.id!==added.job.id)return {success:false,code:"not_printed"};
+      printCandidate={...printState,[printer]:engine.exportState()};
+      return end;
+     }
+     const {state:next,...r}=operate({state,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
+      computer:registry.getAsset(target).name,now:new Date().toISOString()});
+     if(r.detail033.changed){
+      spoolCandidate={...spoolState,pcs:{...spoolState.pcs,[target]:next}};
+      if(r.code==="windows_queued"){
+       const defaultId=local.auto?p.id:local.defaultId;
+       r.detail033.lastUse={before:{defaultId:local.defaultId,lastId:local.lastId},after:{defaultId,lastId:p.id}};
+       windowsCandidate={...windowsPrinters,[target]:{...local,lastId:p.id,defaultId}};
+      }
+     }
+     return r;
+    };break;
+   }
    case "winprint.view":
    case "winprint.probe":
    case "winprint.install":
@@ -808,7 +889,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const identification=probe(p.endpoint);
       return {...identification,detail033:{operation:op,endpoint:p.endpoint,identification}};
      }
+     if(op==="remove"&&spoolState.pcs[target]?.jobs.some(j=>j.id===p.id&&!["printed","cancelled"].includes(j.status)))
+      return {success:false,code:"queue_in_use",message:"Annulez les documents de la file avant de supprimer cette imprimante."};
      const {state:next,...r}=editPrinters(state,op,p,probe);
+     if(op==="remove"&&r.success&&spoolState.pcs[target]?.paused.includes(p.id)){
+      spoolCandidate=copy(spoolState);
+      const pc=spoolCandidate.pcs[target];pc.paused=pc.paused.filter(i=>i!==p.id);
+     }
      if(r.success&&r.changed)windowsCandidate={...windowsPrinters,[target]:next};
      return r;
     };break;
@@ -1266,7 +1353,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    let result,changed;
    try{
     result=run();
-    if(!result.success&&c.type!=="winprint.probe"&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
+    if(!result.success&&!result.detail033&&c.type!=="winprint.probe"&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
      if(identityTransaction)smb.rollback();
      if(mailTransaction)mail.rollback();
      if(cloudTransaction)cloud.rollback();
@@ -1289,7 +1376,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
     const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
-    changed=windowsCandidate!==undefined||outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    changed=spoolCandidate!==undefined||windowsCandidate!==undefined||outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -1356,6 +1443,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(outlookCandidate!==undefined)outlookState=outlookCandidate;
     if(cloudTransaction)cloud.commit();
     if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
+    if(spoolCandidate)spoolState=spoolCandidate;
+    if(c.type==="asset.remove"&&result.success){
+     delete spoolState.pcs[target];spoolState.emptyTrays=spoolState.emptyTrays.filter(id=>id!==target);
+    }
     if(windowsCandidate)windowsPrinters=windowsCandidate;
     if(c.type==="asset.remove"&&result.success)delete windowsPrinters[target];
    }catch(e){if(cloudTransaction)cloud.rollback();if(mailTransaction)mail.rollback();if(identityTransaction)smb.rollback();if(undoRemoval)undoRemoval();else registry=validateRegistry(before);network=previousNetwork;projection=previousProjection;printState=previousPrint;printVersion=previousPrintVersion;storageState=previousStorage;scanState=previousScan;scanVersion=previousScanVersion;return reject("network_projection_rejected",e.message);}

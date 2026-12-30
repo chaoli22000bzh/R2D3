@@ -116,3 +116,61 @@ test("EVO033 : aucune mutation sur sauvegarde incohérente et refus de port mal 
  }
  assert.equal(read().state.ports[0].number,9100);
 });
+
+function localQueue(){
+ const f=fixture(),assembly=createAssembly({scenario:f.scenario});
+ let n=0;
+ const send=(op,params={},targetId=f.pc.id)=>assembly.dispatch({commandVersion:1,id:"b-"+(++n),type:"winprint."+op,targetId,params}).result;
+ const read=()=>assembly.query({type:"winprint.state",targetId:f.pc.id}).spool;
+ const advance=()=>send("advance",{id:1,jobId:assembly.query({type:"winprint.pending"}).items[0]?.jobId});
+ const output=()=>assembly.query({type:"winprint.output",targetId:f.imp.id}).jobs;
+ ok(send("install",{name:"Bureau",driver:drivers[3],endpoint}));
+ return {...f,assembly,send,read,advance,output};
+}
+test("EVO033 B : file locale, portée, reprise, annulation et sortie physique",()=>{
+ const {send,advance,output,read,pc,pc2,assembly,scenario}=localQueue();
+ for(const name of ["Un","Deux"])ok(send("document",{id:1,name,pages:3}));
+ const action=(jobId,action)=>send("job",{id:1,jobId,action});
+ ok(action(1,"pause"));
+ assert.equal(send("all",{id:1,action:"pause"}).detail033.scope,"collective");
+ assert.equal(send("all",{id:1,action:"resume"}).detail033.after.length,2);
+ assert.equal(action(2,"cancel").detail033.scope,"individual");
+ assert.equal(advance().code,"job_processing");assert.equal(output().length,0);
+ assert.equal(advance().code,"job_printed");
+ assert.deepEqual(read().jobs.map(j=>j.status),["printed","cancelled"]);
+ assert.equal(output().length,1);
+ assert.equal(assembly.query({type:"winprint.state",targetId:pc2.id}).spool.jobs.length,0);
+ const saved=assembly.exportState();
+ assert.deepEqual(createAssembly({scenario,savedState:saved}).exportState().modules.windowsSpool,saved.modules.windowsSpool);
+ saved.modules.windowsSpool.pcs[pc.id].jobs[0].receipt.nativeId="job-555";
+ assert.throws(()=>createAssembly({scenario,savedState:saved}));
+});
+test("EVO033 B : spouleur arrêté, mode désactivé, pause, papier et vraie page de test",()=>{
+ const {send,advance,output,imp,pc,read}=localQueue();
+ const service=(action,mode)=>send("service",{action,mode});
+ ok(service("stop"));ok(service("startup","disabled"));
+ assert.equal(service("start").success,false);
+ assert.equal(send("test",{id:1}).code,"spooler_stopped");
+ ok(service("startup","manual"));ok(service("start"));ok(service("restart"));
+ ok(send("pause",{id:1,paused:true}));ok(send("test",{id:1}));
+ assert.equal(advance().success,false);
+ ok(send("pause",{id:1,paused:false}));ok(send("paper",{available:false},imp.id));
+ ok(advance());assert.equal(advance().code,"paper_empty");assert.equal(output().length,0);
+ assert.equal(send("preview",{pc:pc.id,jobId:1},imp.id),undefined);
+ ok(send("paper",{available:true},imp.id));ok(advance());ok(advance());
+ assert.equal(read().jobs[0].receipt.printerId,imp.id);
+ assert.equal(send("preview",{pc:pc.id,jobId:1},imp.id).detail033.nativeId,output()[0].receipt.nativeId);
+});
+test("EVO033 B : mauvais TCP puis pilote incompatible, identification indépendante",()=>{
+ const {send,advance,output,imp}=localQueue();
+ const prop=(driver,number)=>send("properties",{id:1,driver,port:endpoint.name,ports:[{...endpoint,number}]});
+ ok(prop(drivers[2],9101));ok(send("test",{id:1}));
+ assert.equal(advance().code,"tcp_port_unavailable");
+ assert.ok(send("network",{},imp.id).detail033.addresses.includes(endpoint.ip));
+ ok(prop(drivers[2],9100));
+ assert.equal(advance().code,"incompatible_driver");
+ assert.equal(send("test",{id:1}).success,false);assert.equal(output().length,0);
+ ok(prop(drivers[3],9100));ok(advance());ok(advance());
+ assert.equal(output()[0].receipt.driver,drivers[3]);
+ assert.notEqual(output()[0].receipt.model,drivers[2]);
+});

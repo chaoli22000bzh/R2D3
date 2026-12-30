@@ -253,9 +253,10 @@ export function createFunctionalHost({
    return current.trace.run({source:"assembly",action:command.type,targetId:command.targetId,operationId:typeof command.id==="string"&&command.id?command.id:undefined,request:command},()=>dispatchNative(command));
   }
  };
- function dispatchNative(command){
+ function dispatchNative(command,automatic=false){
+   if(command?.type==="winprint.advance"&&!automatic)return forbidden();
    if(!command||command.type==="storage.raid.rebuild.tick")return forbidden();
-   const allowed=permits(command.type==="network.hosted"?"services.configure":command.type,command.targetId);
+   const allowed=automatic||permits(command.type==="network.hosted"?"services.configure":command.type,command.targetId);
    // Une autorisation USB ne donne aucun droit sur les volumes locaux,
    // les autres destinations du scanner, ni sur les services.
    const usbScoped=storageV29&&!allowed&&["storage.file.write","scan.submit"].includes(command.type)&&
@@ -477,11 +478,39 @@ export function createFunctionalHost({
   refreshContext(){current.diagnostic.refreshContext();},
   destroy(){current.destroyDiagnostic();}
  };
+ // Une progression est une conséquence système et ne donne aucun crédit de manipulation.
+ let printTimer=null;
+ const wake=new Set();
+ function schedulePrint(event){
+  if(destroyed)return;
+  if(event?.type==="convergence.restore"){clearTimeout(printTimer);printTimer=null;wake.clear()}
+  const waiting=current.native.query({type:"winprint.pending"}).items;
+  const key=j=>j.pc+"/"+j.jobId;
+  if(event&&event.type!=="winprint.advance")for(const j of waiting)if(j.status==="blocked")wake.add(key(j));
+  if(printTimer)return;
+  const ready=waiting.filter(j=>j.status!=="blocked"||wake.has(key(j)));
+  if(!ready.length)return;
+  printTimer=setTimeout(()=>{
+   printTimer=null;
+   if(destroyed)return;
+   for(const task of ready){
+    const {pc,id,jobId,status}=task;
+    if(!current.native.query({type:"winprint.pending"}).items.some(j=>j.pc===pc&&j.id===id&&j.jobId===jobId&&j.status===status))continue;
+    wake.delete(key(task));
+    const c={commandVersion:1,targetId:pc,type:"winprint.advance",params:{id,jobId},id:commandId()};
+    current.trace.run({source:"assembly",action:c.type,operationId:c.id,targetId:pc,request:c,provenance:"system",ticketId:null},()=>dispatchNative(c,true));
+   }
+   schedulePrint();
+  },2200);
+  printTimer.unref?.();
+ }
+ listeners.add(schedulePrint);
+ schedulePrint({type:"initial"});
  if(lockedActor){
   try{
    restoreState(pedagogicalLaunch.state);
    if(!actorAllowed(current.tickets,context()))throw Error("Technicien N1/N2 actif attendu.");
-  }catch(error){stopStorageClock();current.dispose();listeners.clear();throw error;}
+  }catch(error){clearTimeout(printTimer);stopStorageClock();current.dispose();listeners.clear();throw error;}
  }
  return {
   assembly, parc, users, tickets,radio,diagnostic,
@@ -490,7 +519,7 @@ export function createFunctionalHost({
    get assets() { return current.adapters.d3.assets; }
   },
   permits, context, exportState, restore, submitPedagogicalWork,
-  destroy(){destroyed=true;stopStorageClock();current.dispose();listeners.clear();},
+  destroy(){destroyed=true;clearTimeout(printTimer);stopStorageClock();current.dispose();listeners.clear();},
   ...(authoring?{configureServices(operation){
    const source=current, spec={source:"services",action:operation?.type??"services.invalid",targetId:operation?.assetId,request:{assetId:operation?.assetId,portId:operation?.portId}};
    let candidate;
