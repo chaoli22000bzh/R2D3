@@ -29,6 +29,7 @@ footer{justify-content:flex-end;margin-top:12px}.props{display:flex;flex-directi
 .port:first-child{background:var(--bg);font-weight:bold;cursor:default}.port.picked,.port:hover:not(:first-child){background:var(--tint)}.port.picked{box-shadow:inset 4px 0 var(--a)}
 .port input{width:16px;height:16px;margin:0;accent-color:var(--btn)}.mark{display:block;color:var(--ok);font-size:12px;font-weight:600}.selected{color:var(--a)}
 .actions button{font-size:13px;padding:6px 9px}.notice{padding:7px 10px;border-left:3px solid var(--a);background:var(--tint);font-size:13px;max-height:60px;overflow:auto;flex:none}.notice:empty{display:none}
+table{border-collapse:collapse;width:100%;margin-bottom:12px;font-size:13px}th,td{text-align:left;padding:5px;border:1px solid var(--bd)}tr[data-do]{cursor:pointer}.marked{background:#0067b6;color:white}
 @container(max-width:500px){.field{grid-template-columns:1fr;gap:3px}.port{grid-template-columns:19px 1fr 1fr}.port span:last-child{grid-column:2/-1}.port:first-child span:last-child{display:none}.tabs button,footer button{padding:6px;font-size:13px}.props,.classic,.sheet{padding:5px}.row{padding:8px}.path{font-size:12px}}
 `;
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -53,7 +54,7 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}
  const observer=new MutationObserver(theme);
  for(let n=host.parentElement;n;n=n.parentElement)observer.observe(n,{attributes:true,attributeFilter:["data-ctp-theme"]});
  theme();
- let expanded=false,page="list",data,id,draft,selected,proposal,items=[];
+ let serverPort=0,expanded=false,page="list",data,id,draft,selected,proposal,items=[];
  const query=type=>assembly.query({type:"winprint."+type,targetId:assetId});
  const read=()=>{data=query("state");return data.status==="ok"};
  const get=k=>shadow.getElementById(k),value=k=>get(k).value.trim();
@@ -93,6 +94,18 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}
     return '<div class="port '+(selected===j?'picked':'')+'" tabindex="0" data-do="pick:'+j+'"><input type="radio" name="port" aria-label="Utiliser '+esc(p.name)+'" data-do="use:'+j+'" '+(draft.port===p.name?'checked':'')+'><span>'+esc(p.name)+(p.name===active?'<span class="mark">✓ Utilisé</span>':'')+'</span><span>'+esc(p.ip)+'</span><span>'+esc(assigned.join(", ")||(pending?"":"Libre"))+(pending?'<span class="mark">À appliquer · '+esc(current().name)+'</span>':'')+(selected===j?'<span class="mark selected">Sélectionné</span>':'')+'</span></div>';
    }).join("")+'</div><div class="actions">'+button("Ajouter un port…","addPort")+button("Supprimer le port","deletePort")+button("Configurer le port…","configure")+'</div><small>Port sélectionné · '+esc(draft.ports[selected].name)+' · RAW TCP '+draft.ports[selected].number+'</small><div class="actions">'+button("Interroger le périphérique","probe")+'</div>';
  }
+ function server(s){
+  const tabs=[["forms","Formulaires"],["serverPorts","Ports"],["drivers","Pilotes"]];
+  const port=page==="serverPorts",forms=page==="forms";
+  const machine=assembly.query({type:"asset.get",targetId:assetId}).asset?.name??"";
+  const rows=port?s.ports.map((p,i)=>'<tr data-do="selectPort:'+i+'" class="'+(serverPort===i?'marked':'')+'"><td>'+esc(p.name)+'</td><td>Port TCP/IP standard</td><td>'+s.devices.filter(d=>d.port===p.name).map(d=>esc(d.name)).join(", ")+'</td></tr>').join(""):
+   [...new Set(s.devices.map(d=>d.driver))].map(x=>'<tr><td>'+esc(x)+'</td><td>x64</td><td>Type 3 - Mode utilisateur</td></tr>').join("");
+  const first=port?s.ports[serverPort]:null;
+  const body=forms?'<label>Formulaires sur :　'+esc(machine)+'<select id="form" size="5" style="width:100%"><option selected>A3</option><option>A4</option><option>A5</option><option>Lettre</option></select></label><p>Description de formulaire (unités de mesure)</p><p id="dimensions">29,70 × 42,00 cm</p>':
+   '<p>'+esc(machine)+'</p><hr><p>'+(port?"Ports sur ce serveur":"Pilotes d’imprimante installés :")+'</p><table><thead><tr>'+(port?"<th>Port</th><th>Description</th><th>Imprimante</th>":"<th>Nom</th><th>Processeur</th><th>Type</th>")+'</tr></thead><tbody>'+rows+'</tbody></table>'+
+   (first?button("Configurer le port…","serverConfigure"):"");
+  return '<div class="classic"><h1>Propriétés de : Serveur d’impression</h1><div class="tabs">'+tabs.map(([k,t])=>button(t,k,k===page?"active":"")).join("")+'<button disabled>Sécurité</button><button disabled>Avancé</button></div><div class="sheet">'+body+'</div><footer>'+button("OK","list")+button("Annuler","list")+'<button disabled>Appliquer</button></footer></div>';
+ }
  function properties(d){
   let body=page==="ports"?ports():page==="advanced"?select("Pilote","driver",drivers,draft.driver)+field("Modèle physique",label(device())):
    field("Nom sous Windows",d.name)+field("Modèle physique (enregistré)",label(device()))+field("Pilote",draft.driver)+field("Nom du port",draft.port)+button("Imprimer une page de test","test");
@@ -108,22 +121,25 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}
   if(!prop)draft=null;
   if(!draft&&!read()){main.textContent="Poste indisponible.";return}
   const s=data.state,d=current();
-  if(!d&&!["list","discover","manual","install"].includes(page))return render("list");
+  if(!d&&!["list","forms","drivers","serverPorts","discover","manual","install"].includes(page))return render("list");
   if(prop&&!draft){
    draft={id,driver:d.driver,port:d.port,ports:structuredClone(s.ports)};
    selected=s.ports.findIndex(p=>p.name===d.port);
   }
-  main.classList.toggle("props",prop);
+  const serverView=["forms","serverPorts","drivers"].includes(page);
+  main.classList.toggle("props",prop||serverView);
+  if(trace&&serverView)send("view",{page});
   if(trace&&["list","manage","general","ports","advanced","preferences","discover","configure"].includes(page))
    send("view",{page,id:d?.id});
   const path='<div class="path">Bluetooth et appareils › '+(page==="list"?"Imprimantes et scanners":button("Imprimantes et scanners","list"))+
    (prop||page==="preferences"?" › "+button(d.name,"manage"):"")+'</div>';
   let body="";
   switch(page){
+   case "forms":case "serverPorts":case "drivers":body=server(s);break;
    case "list":
     body='<div class="bar"><h1>Imprimantes et scanners</h1>'+button("+ Ajouter un appareil","discover","primary")+'</div><h2>Appareils installés ('+s.devices.length+')</h2>'+
      s.devices.map((x,i)=>row(x.name,label(data.devices[i]),"open:"+x.id,x.id===s.defaultId?"✓ Par défaut":"")).join("")+
-     '<h2>Préférences de l’imprimante</h2><label class="toggle"><span class="grow">Laisser Windows gérer mon imprimante par défaut</span><span class="sub">'+(s.auto?"Activé":"Désactivé")+'</span><input id="auto" type="checkbox" role="switch" '+(s.auto?"checked":"")+'></label>';
+     '<h2>Préférences de l’imprimante</h2><label class="toggle"><span class="grow">Laisser Windows gérer mon imprimante par défaut</span><span class="sub">'+(s.auto?"Activé":"Désactivé")+'</span><input id="auto" type="checkbox" role="switch" '+(s.auto?"checked":"")+'></label><h2>Paramètres associés</h2>'+row("Propriétés du serveur d’impression","","forms");
     break;
    case "manage":
     body='<div class="bar"><div><h1>'+esc(d.name)+'</h1><small>'+esc(label(device()))+'</small></div>'+
@@ -163,6 +179,13 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}
   if(!el||el.disabled)return;
   const [op,n]=el.dataset.do.split(":"),j=Number(n);
   switch(op){
+   case "selectPort":serverPort=j;return render("serverPorts",false);
+   case "serverConfigure":{
+    const port=data.state.ports[serverPort];
+    const d=data.state.devices.find(d=>d.port===port?.name)??data.state.devices[0];
+    if(!d)return;
+    id=d.id;render("ports");selected=serverPort;return render("configure");
+   }
    case "test":{
     const r=send("test",{id});
     if(r)notice.textContent=r.success?"Une page de test a été envoyée à l’imprimante.":r.message;
@@ -227,6 +250,7 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}
   if(e.target.id==="ip"&&get("portName")&&!get("portName").dataset.manual)get("portName").value="IP_"+value("ip");
  });
  main.addEventListener("change",e=>{
+  if(e.target.id==="form")get("dimensions").textContent=["29,70 × 42,00 cm","21,00 × 29,70 cm","14,80 × 21,00 cm","21,59 × 27,94 cm"][e.target.selectedIndex];
   if(e.target.id==="auto"){
    const enabled=e.target.checked;e.target.checked=!enabled;save("automatic",{enabled},"list");
   }

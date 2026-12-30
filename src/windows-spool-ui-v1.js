@@ -184,3 +184,22 @@ export function mountOutput({root,read,send}){
  refresh();
  return {refresh};
 }
+
+export function mountDocument({root,assembly,assetId,commandId,name,close,show}){
+ const frameUI=frame(root),{shadow,main,notice}=frameUI;
+ const q=assembly.query({type:"winprint.state",targetId:assetId});
+ if(!q.state?.devices.length){notice.textContent="Aucune imprimante installée.";return frameUI}
+ main.innerHTML='<div class="dialog"><h2>'+esc(name)+'</h2><label>Imprimante　<select id="destination">'+
+  q.state.devices.map(d=>'<option value="'+d.id+'" '+(q.state.defaultId===d.id?'selected':'')+'>'+esc(d.name)+'</option>').join("")+
+  '</select></label><p>Pages à imprimer　 Tout</p><footer>'+button("Imprimer","print")+button("Annuler","back")+'</footer></div>';
+ shadow.addEventListener("click",e=>{
+  const action=e.target.dataset.spool;
+  if(action==="back")return close();
+  if(action!=="print")return;
+  const id=Number(shadow.getElementById("destination").value);
+  const r=assembly.dispatch({type:"winprint.document",commandVersion:1,id:commandId(),targetId:assetId,params:{id,name,pages:1}});
+  if(!r.result?.success){notice.textContent=r.result?.message||"Impression impossible.";return}
+  close();show(id);
+ });
+ return frameUI;
+}

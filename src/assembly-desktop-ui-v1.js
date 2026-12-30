@@ -1,4 +1,4 @@
-import {mountSpool} from "./windows-spool-ui-v1.js";
+import {mountSpool,mountDocument} from "./windows-spool-ui-v1.js";
 import {mountWindowsPrinters} from "./windows-printers-ui-v1.js";
 import {desktopFrame,qualified} from "./assembly-identity-session-ui-v1.js";
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
@@ -35,7 +35,10 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  }
  const fit=new ResizeObserver(fitDesktop)
  if(identityEnabled){if(panel)fit.observe(panel);fit.observe(root);fit.observe(surface);doc.defaultView.addEventListener('resize',fitDesktop)}
+ let fileToPrint=null;
  function openApplication(id,host){
+  if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,name:fileToPrint,
+   close:()=>desktop.close(id),show:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
   if(!appMap.has(id)&&(id==="services"||id==="run"||id.startsWith("print-queue-")))
    return mountSpool({root:host,assembly,assetId,commandId,kind:id.startsWith("print-queue-")?"queue":id,
     initialId:Number(id.split("-").at(-1)),open:action=>{desktop.close(id);if(action==="services")desktop.openApp(action)}});
@@ -54,7 +57,9 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const readers=doc.createElement("div"),files=doc.createElement("div");
    const explorerRoot=doc.createElement("div");explorerRoot.className="r2-usb-reader";readers.dataset.usbReaders="";files.dataset.usbFiles="";explorerRoot.append(readers,files);host.append(explorerRoot);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
-   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
+    onPrint:environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.length?
+     name=>{fileToPrint=name;desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer")}:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
    const usbRoot=doc.createElement("div");
    const hasUsb=asset()?.ports.some(p=>p.type==="usb-a")&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve);
    let usbView=null;
@@ -99,6 +104,17 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   desktop=new window.C2Windows11(surface,{computer:a.name,apps:entries,host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled&&!fixedSessionId)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
+ function runMenu(e){
+  if(!desktop||!e.target.closest('[data-c2="start"]')||!desktop.app("run"))return;
+  e.preventDefault();
+  const menu=doc.createElement("div");menu.className="c2win-start";
+  const run=doc.createElement("button");run.type="button";run.textContent="Exécuter";run.dataset.app="run";
+  menu.append(run);surface.querySelector(".c2win-desktop").append(menu);
+  menu.addEventListener("focusout",()=>menu.remove());run.focus();
+  run.onkeydown=e=>{if(e.key==="Escape")menu.remove()};
+  run.onclick=e=>{e.stopPropagation();menu.remove();desktop.openApp("run")};
+ }
+ surface.addEventListener("contextmenu",runMenu);
  const unsubscribe=assembly.subscribe(refresh);refresh();
- return {destroy(){fit.disconnect();doc.defaultView.removeEventListener("resize",fitDesktop);unsubscribe();sessionView?.destroy();desktop?.destroy();root.replaceChildren();}};
+ return {destroy(){surface.removeEventListener("contextmenu",runMenu);fit.disconnect();doc.defaultView.removeEventListener("resize",fitDesktop);unsubscribe();sessionView?.destroy();desktop?.destroy();root.replaceChildren();}};
 }

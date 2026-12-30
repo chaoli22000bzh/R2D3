@@ -3,7 +3,7 @@
 export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[],requireNetwork=false,requireFailure=false,initialJobId=null}){
  const absent={coverage:"missing",procedure:null,test:null,afterCorrection:null,initialPrinted:null};
  if(!pc||!printerId||!Number.isSafeInteger(id)||!Array.isArray(trace?.entries))return absent;
- let correction=null,attempt=null,printed=null,initial=null,view=null,read=null,priorRead=null,failed=null,priorFailure=null,preview=null;
+ let correction=null,attempt=null,printed=null,initial=null,read=null,priorRead=null,failed=null,priorFailure=null,preview=null;
  const matches=[];
  for(const e of trace.entries){
   if(e.sequence<from||e.source!=="assembly"||!e.action.startsWith("winprint."))continue;
@@ -15,18 +15,20 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
   if(physical&&ok&&mine&&d.operation==="network")read={seq,addresses:d.addresses};
   if(physical&&ok&&mine&&d.operation==="preview"&&d.pc===pc&&d.id===id&&printed&&d.jobId===printed.jobId&&d.nativeId===printed.nativeId)preview=seq;
   const installation=d.after?.installation;
-  const route=local&&d.operation==="properties"&&installation?.id===id;
+  const old=d.before?.installation;
+  const route=local&&d.operation==="properties"&&installation?.id===id&&(!old||old.driver!==installation.driver||
+    JSON.stringify(old.endpoint)!==JSON.stringify(installation.endpoint));
   const shared=local&&d.operation==="properties"&&d.after?.ports?.length&&d.affectedIds?.includes(id);
   const scope=local&&(d.id===id||d.operation==="service"||route||shared);
   if(!scope&&!(physical&&d.operation==="paper"))continue;
   if(scope&&d.operation==="test"){
-   if(!ok){failed=seq;attempt=null;printed=null;preview=null}
+   if(!ok){if(mine&&e.outcome.status==="echouee")failed=seq;attempt=null;printed=null;preview=null}
    else if(mine&&d.changed){attempt={seq,jobId:d.jobId};printed=null;preview=null}
   }
   if(scope&&d.operation==="advance"&&d.after?.status==="blocked")failed=seq;
   if(ok&&d.changed&&(d.operation==="service"||d.operation==="pause"||d.operation==="paper"||route||shared)){
    correction=seq;attempt=null;printed=null;preview=null;
-   if(d.operation==="properties"){
+   if(d.operation==="properties"&&(!old||JSON.stringify(old.endpoint)!==JSON.stringify(installation.endpoint))){
     const address=d.identification?.address;
     priorRead=read&&read.addresses.includes(address)&&d.identification?.device?.assetId===printerId?read.seq:null;
     if(d.identification?.success&&d.identification.device.assetId===printerId)read=null;
@@ -41,7 +43,7 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
    if(d.test&&attempt?.jobId===d.jobId&&attempt.seq<seq)printed={seq,jobId:d.jobId,nativeId:d.nativeId};
   }
   const step=steps[matches.length];
-  if(mine&&step&&step.operation===d.operation&&(!step.scope||d.scope===step.scope)&&(!step.action||step.action===d.action)&&
+  if(mine&&!d.automatic&&step&&step.operation===d.operation&&(!step.scope||d.scope===step.scope)&&(!step.action||step.action===d.action)&&
     (step.jobId==null||Array.isArray(d.after)&&d.after.some(j=>j.jobId===step.jobId)))matches.push(seq);
  }
  const afterCorrection=!!(correction&&printed&&attempt.seq>correction);

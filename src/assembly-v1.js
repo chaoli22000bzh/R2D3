@@ -879,8 +879,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>{
      if(op==="view"){
       const d=state.devices.find(x=>x.id===p.id);
-      if(!["list","general","ports","advanced","preferences","manage","discover","configure"].includes(p.page)||
-       (!d&&!["list","discover"].includes(p.page)))return {success:false,code:"invalid_view"};
+      if(!["list","general","ports","advanced","preferences","manage","discover","configure","forms","serverPorts","drivers"].includes(p.page)||
+       (!d&&!["list","discover","forms","serverPorts","drivers"].includes(p.page)))return {success:false,code:"invalid_view"};
       const endpoint=d?state.ports.find(t=>t.name===d.port):null;
       return {success:true,code:"printer_viewed",detail033:{operation:op,page:p.page,installation:d??null,endpoint}};
      }

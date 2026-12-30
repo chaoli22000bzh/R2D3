@@ -51,10 +51,13 @@ try{
  const app=id=>page.locator('.c2win-icons [data-app="'+id+'"]').click();
  const click=id=>page.locator('[data-do="'+id+'"]').click();
  const spool=id=>page.locator('[data-spool="'+id+'"]:visible').first().click();
- await app("winprint");await click("open:1");await click("test");
+ await app("winprint");
+ await click("forms");await click("serverPorts");await click("drivers");await page.locator("footer [data-do=list]").first().click();
+ await click("open:1");await click("test");
  assert.match(await page.locator(".notice").first().innerText(),/Spouleur/);
  await page.locator('[data-hosted-window="winprint"] button[aria-label="Réduire"]').click();
- await app("run");await page.fill("#command","services.msc");await page.press("#command","Enter");
+ await page.locator('[data-c2="start"]').click({button:"right"});
+ await page.locator('.c2win-start:visible [data-app="run"]').click();await page.fill("#command","services.msc");await page.press("#command","Enter");
  await page.locator('[data-service="7"]').click({button:"right"});
  await spool("props");await page.selectOption("#startup","manual");await spool("apply");
  await spool("start");await spool("ok");
@@ -77,6 +80,8 @@ try{
  assert.ok(proofs.some(d=>d.scope==="collective"));
  assert.ok(proofs.some(d=>d.operation==="advance"&&d.after?.status==="printed"&&d.nativeId));
  assert.ok(proofs.some(d=>d.operation==="preview"));
+ assert.equal(await page.evaluate(()=>physical().jobs.length),1);
+ await page.evaluate(()=>bank.destroy());
  assert.deepEqual(errors,[]);console.log("PASS lot B",name,dark?"sombre":"clair");await page.close();
  }
  }finally{await browser.close()}

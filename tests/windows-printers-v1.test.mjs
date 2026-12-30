@@ -197,3 +197,41 @@ test("B6 B8 : ordre de consultation, dernière intervention et sortie native",()
  add("test",{jobId:3});complete(3);assert.equal(evidence().afterCorrection,true);
  trace.entries.at(-1).r2={v:1,limite:true};assert.equal(evidence().test,null);
 });
+
+test("EVO033 B : isolation des travaux existants, du PIN et des consommables",()=>{
+ const {send,advance,output,assembly,pc,imp,read}=localQueue();
+ let i=0;
+ const native=(op,params={})=>assembly.dispatch({type:"print."+op,commandVersion:1,id:"native-"+(++i),targetId:imp.id,params}).result;
+ const request={sourceAssetId:pc.id,sourcePortId:pc.ports[0].id,targetPortId:imp.ports[0].id,document:"Autre document",pages:1};
+ ok(native("submit",{...request,secure:true,pin:"1273"}));
+ ok(native("submit",request));ok(send("test",{id:1}));ok(advance());
+ assert.equal(advance().code,"printer_busy");
+ assert.equal(output().length,0);
+ assert.equal(assembly.query({type:"print.jobs",targetId:imp.id}).jobs[1].status,"en_attente");
+ ok(native("advance"));ok(native("advance"));
+ ok(native("setConsumables",{levels:{toner:0,drum:100}}));
+ ok(advance());assert.equal(advance().code,"consumable_empty");
+ assert.equal(output().length,0);
+ ok(native("setConsumables",{levels:{toner:100,drum:100}}));ok(advance());ok(advance());
+ const jobs=assembly.query({type:"print.jobs",targetId:imp.id}).jobs;
+ assert.equal(jobs.length,3);assert.equal(jobs[0].security.released,false);
+ assert.equal(output()[0].receipt.nativeId,jobs[2].id);
+ assert.ok(!JSON.stringify(read()).includes('"pin"'));
+});
+test("EVO033 B : ancienne copie, arrêt du service, travail conservé et refus de progression par l’élève",()=>{
+ const {bank,pc,send,read}=setup();
+ try{
+  const old=bank.exportState();assert.ok(!old.assembly.modules.windowsSpool);
+  send("install",{name:"Bureau",endpoint,driver:drivers[3]});
+  send("test",{id:1});
+  assert.equal(send("advance",{id:1,jobId:1}).status,"rejected");
+  send("service",{action:"stop"});
+  const saved=bank.exportState();bank.restore(saved);
+  assert.equal(read().spool.jobs.length,1);assert.equal(read().spool.running,false);
+  assert.equal(send("test",{id:1}).result.success,false);
+  const proof=bank.exportState().pedagogicalTrace.entries.at(-1);
+  assert.equal(proof.outcome.status,"echouee");assert.equal(proof.r2.detail033.test,true);
+  bank.restore(old);assert.equal(read().spool.jobs.length,0);
+  assert.ok(!bank.exportState().assembly.modules.windowsSpool);
+ }finally{bank.destroy()}
+});
