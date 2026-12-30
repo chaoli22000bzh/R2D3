@@ -2,6 +2,7 @@ import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
+import {mountOutput} from "./windows-spool-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
 import {createAssemblyAdminRegistry} from "./assembly-network-admin-v1.js?v=1.4.0";
 import {mountBoxAdmin} from "./box-admin-ui-v1.js";
@@ -47,6 +48,8 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    submit:req=>{if(!source.value||!destination.value)return {success:false,message:"Choisir les interfaces réseau."};const [sourceAssetId,sourcePortId]=JSON.parse(source.value);return send("print.submit",{...req,sourceAssetId,sourcePortId,targetPortId:destination.value});},
    advance:()=>send("print.advance"),release:(jobId,pin)=>send("print.release",{jobId,pin}),retry:jobId=>send("print.retry",{jobId}),setEnabled:enabled=>send("print.setEnabled",{enabled})};
   const printRegistry={...registry,setAssetPrinterConsumables:(id,levels)=>send("print.setConsumables",{levels},id),updateAsset:(id,info)=>send("asset.update",{info},id)};
+  const output=document.createElement("section");controls.append(output);
+  const tray=mountOutput({root:output,send,read:()=>query("winprint.output")});
   const isScan=query("scan.attempts").status==="ok";
   let mountedPrint,usbSelector;
   if(isScan){
@@ -88,10 +91,10 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
     controls.append(usbRoot);
     usbControls=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:a.id,controlsOnly:true,onMounted:spaceId=>{refreshKeys();usbSelector.value=spaceId;mountedPrint.refresh();},onRemoved:()=>{refreshKeys();mountedPrint.refresh();}});
    }
-   return {refresh(){refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
+   return {refresh(){tray.refresh();refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
   }
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
-  return {refresh(){refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
+  return {refresh(){tray.refresh();refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
  }
  let opening=false,pendingRefresh=false;
  function open(){

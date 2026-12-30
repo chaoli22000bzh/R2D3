@@ -1,3 +1,4 @@
+import {mountSpool} from "./windows-spool-ui-v1.js";
 import {mountWindowsPrinters} from "./windows-printers-ui-v1.js";
 import {desktopFrame,qualified} from "./assembly-identity-session-ui-v1.js";
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
@@ -35,6 +36,9 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  const fit=new ResizeObserver(fitDesktop)
  if(identityEnabled){if(panel)fit.observe(panel);fit.observe(root);fit.observe(surface);doc.defaultView.addEventListener('resize',fitDesktop)}
  function openApplication(id,host){
+  if(!appMap.has(id)&&(id==="services"||id==="run"||id.startsWith("print-queue-")))
+   return mountSpool({root:host,assembly,assetId,commandId,kind:id.startsWith("print-queue-")?"queue":id,
+    initialId:Number(id.split("-").at(-1)),open:action=>{desktop.close(id);if(action==="services")desktop.openApp(action)}});
   if(id==="explorer"&&identityEnabled)
    {
     fitDesktop()
@@ -68,7 +72,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    return {destroy(){unsub();usbView?.destroy();identityView?.destroy();host.replaceChildren();}};
   }
   if((id==="settings"||id==="winprint")&&environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&!appMap.has(id))
-   return mountWindowsPrinters({root:host,assembly,assetId,commandId});
+   return mountWindowsPrinters({root:host,assembly,assetId,commandId,openQueue:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
   const app=appMap.get(id);
   if(app)return app.mount({root:host,assembly,assetId,session,commandId,remote});
   host.textContent="Fonction non disponible dans ce scénario.";
@@ -88,6 +92,10 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   const entries=apps.map(({id,label,icon})=>({id,label,icon}));
   if(environment!=="windows-server"&&a.values?.type_ordinateur!=="Serveur"&&!appMap.has("winprint"))
    entries.push({id:"winprint",label:"Imprimantes et scanners",icon:"settings"});
+  if(environment!=="windows-server"&&a.values?.type_ordinateur!=="Serveur"){
+   if(!appMap.has("services"))entries.push({id:"services",label:"Services",icon:"settings"});
+   if(!appMap.has("run"))entries.push({id:"run",label:"Exécuter",icon:"command"});
+  }
   desktop=new window.C2Windows11(surface,{computer:a.name,apps:entries,host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled&&!fixedSessionId)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});

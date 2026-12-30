@@ -42,7 +42,7 @@ const label=device=>device?.model??"Matériel non identifié";
 const report=r=>r?.device?r.device.name+" · "+r.device.model:"Aucune réponse sur "+r.address+" · TCP "+r.port;
 const footer=(back,text,action)=>'<footer>'+button("Annuler",back)+button(text,action,"primary")+'</footer>';
 
-export function mountWindowsPrinters({root,assembly,assetId,commandId}){
+export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}){
  const doc=root.ownerDocument,host=doc.createElement("div");
  root.replaceChildren(host);
  const shadow=host.attachShadow({mode:"open"});
@@ -53,7 +53,7 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId}){
  const observer=new MutationObserver(theme);
  for(let n=host.parentElement;n;n=n.parentElement)observer.observe(n,{attributes:true,attributeFilter:["data-ctp-theme"]});
  theme();
- let page="list",data,id,draft,selected,proposal,items=[];
+ let expanded=false,page="list",data,id,draft,selected,proposal,items=[];
  const query=type=>assembly.query({type:"winprint."+type,targetId:assetId});
  const read=()=>{data=query("state");return data.status==="ok"};
  const get=k=>shadow.getElementById(k),value=k=>get(k).value.trim();
@@ -61,7 +61,12 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId}){
  const device=()=>data.devices[data.state.devices.findIndex(x=>x.id===id)];
  function send(action,params,write=false){
   const cmd={commandVersion:1,id:commandId(),targetId:assetId,type:"winprint."+action,params};
-  if(write)cmd.expectedRevision=data.revision;
+  if(write){
+   const latest=query("state");
+   // L’avancement automatique ne doit pas invalider un brouillon inchangé.
+   const config=s=>JSON.stringify([s?.ports,s?.devices]);
+   cmd.expectedRevision=latest.status==="ok"&&config(latest.state)===config(data.state)&&["properties","preferences"].includes(action)?latest.revision:data.revision;
+  }
   const r=assembly.dispatch(cmd);
   if(r.status!=="applied"){
    notice.textContent=r.code==="revision_conflict"?"Le parc a changé. Fermez puis rouvrez les propriétés.":r.message&&!/^[a-z_]+$/.test(r.message)?r.message:"Action indisponible ou non autorisée.";
@@ -90,7 +95,7 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId}){
  }
  function properties(d){
   let body=page==="ports"?ports():page==="advanced"?select("Pilote","driver",drivers,draft.driver)+field("Modèle physique",label(device())):
-   field("Nom sous Windows",d.name)+field("Modèle physique (enregistré)",label(device()))+field("Pilote",draft.driver)+field("Nom du port",draft.port);
+   field("Nom sous Windows",d.name)+field("Modèle physique (enregistré)",label(device()))+field("Pilote",draft.driver)+field("Nom du port",draft.port)+button("Imprimer une page de test","test");
   return '<div class="classic"><h1>Propriétés · '+esc(d.name)+'</h1><div class="tabs">'+[["general","Général"],["ports","Ports"],["advanced","Avancé"]].map(([k,t])=>button(t,k,k===page?"active":"")).join("")+'</div><div class="sheet">'+body+'</div><footer>'+button("OK","ok","primary")+button("Annuler","manage")+button("Appliquer","apply")+'</footer></div>';
  }
  function dirty(){
@@ -122,8 +127,12 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId}){
     break;
    case "manage":
     body='<div class="bar"><div><h1>'+esc(d.name)+'</h1><small>'+esc(label(device()))+'</small></div>'+
-     (s.defaultId===id?'<span class="tag">✓ Par défaut</span>':s.auto?"Choix géré par Windows":button("Définir par défaut","default"))+'</div><h2>Paramètres de l’imprimante</h2>'+
+     (s.defaultId===id?'<span class="tag">✓ Par défaut</span>':s.auto?"Choix géré par Windows":button("Définir par défaut","default"))+'</div><h2>'+esc(d.name)+' paramètres</h2>'+
+     row("Ouvrir la file d’attente d’impression",data.spool.paused.includes(id)?"En pause":"","queue")+
+     row("Imprimer une page de test","","test")+
      row("Propriétés de l’imprimante","Général, ports et pilote","general")+row("Préférences d’impression","Papier, orientation et recto verso","preferences")+
+     row("Paramètres de l’imprimante supplémentaire","Suspendre l’impression","extra")+
+     (expanded?'<div class="bar panel">Impression'+button(data.spool.paused.includes(id)?"Reprendre":"Pause","pause")+'</div>':"")+
      '<footer>'+button("Supprimer","remove")+'</footer>';break;
    case "remove":
     body='<h1>Supprimer '+esc(d.name)+' ?</h1><p>Cette imprimante sera retirée uniquement de ce poste.</p>'+footer("manage","Supprimer","confirm");break;
@@ -145,7 +154,7 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId}){
    case "manual":
     body='<h1>Ajouter par adresse IP</h1><div class="panel">'+field("Type de périphérique","Périphérique TCP/IP")+input("Adresse IP","ip")+input("Nom de l’imprimante","name")+input("Nom du port","portName")+'</div>'+footer("discover","Suivant","next");break;
    case "install":
-    body='<h1>Choisir un pilote</h1><div class="panel">'+field("Imprimante",proposal.name)+field("Modèle physique",label(proposal.device))+field("Nom du port",proposal.endpoint.name)+field("Adresse IP",proposal.endpoint.ip)+select("Pilote","driver",drivers,drivers.find(x=>proposal.device?.model.includes(x.split(" ").at(-1)))??drivers.at(-1))+'</div>'+footer("discover","Installer","finish");break;
+    body='<h1>Choisir un pilote</h1><div class="panel">'+field("Imprimante",proposal.name)+field("Modèle physique",label(proposal.device))+field("Nom du port",proposal.endpoint.name)+field("Adresse IP",proposal.endpoint.ip)+select("Pilote","driver",drivers,drivers.find(x=>proposal.device?.model.includes(x.split(" ").at(-1)))??drivers[3])+'</div>'+footer("discover","Installer","finish");break;
   }
   main.innerHTML=path+body;main.scrollTop=0;dirty();
  }
@@ -154,7 +163,19 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId}){
   if(!el||el.disabled)return;
   const [op,n]=el.dataset.do.split(":"),j=Number(n);
   switch(op){
-   case "open":id=j;return render("manage");
+   case "test":{
+    const r=send("test",{id});
+    if(r)notice.textContent=r.success?"Une page de test a été envoyée à l’imprimante.":r.message;
+    return;
+   }
+   case "queue":return openQueue?.(id);
+   case "extra":expanded=!expanded;return render("manage",false);
+   case "pause":{
+    const r=send("pause",{id,paused:!data.spool.paused.includes(id)});
+    if(r?.success)render("manage",false);else if(r)notice.textContent=r.message;
+    return;
+   }
+   case "open":expanded=false;id=j;return render("manage");
    case "default":return save("default",{id},"manage");
    case "confirm":return save("remove",{id},"list");
    case "ok":case "apply":return save("properties",draft,op==="ok"?"manage":page);
