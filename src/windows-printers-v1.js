@@ -95,6 +95,7 @@ export function editPrinters(before,op,p,probe){
  const changed=beforePorts.length+afterPorts.length>0||JSON.stringify(previous)!==JSON.stringify(next)||prior.auto!==s.auto||prior.defaultId!==s.defaultId;
  const detail033={operation:op,changed,before:{...prior,installation:previous,ports:beforePorts},
  after:{auto:s.auto,defaultId:s.defaultId,installation:next,ports:afterPorts}};
+ if(op==="properties")detail033.affectedIds=s.devices.filter(x=>afterPorts.some(t=>t.name===x.port)).map(x=>x.id);
  if(next)detail033.identification=probe(next.endpoint);
  return {success:true,code:changed?"printer_saved":"printer_unchanged",changed,state:s,detail033};
 }

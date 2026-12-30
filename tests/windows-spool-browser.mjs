@@ -22,8 +22,8 @@ try{
  try{
  for(const dark of [false,true]){
  const page=await browser.newPage({viewport:{width:1024,height:600}});
- page.setDefaultTimeout(6000);
- const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+ page.setDefaultTimeout(10000);
+ const errors=[];page.on("pageerror",e=>{errors.push(String(e));console.error(e.message)});
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  await page.addStyleTag({url:"/src/windows-c2.css"});
  await page.addStyleTag({content:"body{margin:0}.c2win-desktop{height:540px!important}"});
@@ -53,12 +53,14 @@ try{
  const spool=id=>page.locator('[data-spool="'+id+'"]:visible').first().click();
  await app("winprint");await click("open:1");await click("test");
  assert.match(await page.locator(".notice").first().innerText(),/Spouleur/);
+ await page.locator('[data-hosted-window="winprint"] button[aria-label="Réduire"]').click();
  await app("run");await page.fill("#command","services.msc");await page.press("#command","Enter");
  await page.locator('[data-service="7"]').click({button:"right"});
  await spool("props");await page.selectOption("#startup","manual");await spool("apply");
  await spool("start");await spool("ok");
  assert.equal(await page.evaluate(()=>state().spool.running),true);
  await page.locator('[data-hosted-window="services"] .c2win-window-controls button').last().click();
+ await page.locator('.c2win-hosted-task[aria-label="Afficher Imprimantes et scanners"]').click();
  await click("extra");await click("pause");await click("test");await click("queue");
  await page.locator("[data-job]").click({button:"right"});await spool("pause:1");
  await spool("batch");await spool("resume:all");

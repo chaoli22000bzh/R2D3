@@ -159,3 +159,41 @@ test("EVO033 B : mauvais TCP puis pilote incompatible, identification indépenda
  assert.equal(output()[0].receipt.driver,drivers[3]);
  assert.notEqual(output()[0].receipt.model,drivers[2]);
 });
+
+import {readPrintEvidence} from "../src/windows-print-evidence-v1.js";
+test("B9 : les commandes collectives ne prouvent jamais un geste individuel",()=>{
+ for(const mask of [0,1,2,3,4,7]){
+  const {bank,send,pc,imp,install}=setup();
+  try{
+   send("install",{name:"Bureau",endpoint,driver:drivers[3]});
+   for(const name of ["Un","Deux"])send("document",{id:1,name,pages:1});
+   send("job",{id:1,action:"pause",jobId:1});
+   const steps=["pause","resume","cancel"].map((action,i)=>({operation:"job",scope:"individual",jobId:[2,1,2][i],action}));
+   for(const [i,{action,jobId}] of steps.entries()){
+    if(mask&(1<<i))send("all",{id:1,action});else send("job",{id:1,jobId,action});
+   }
+   const trace=bank.exportState().pedagogicalTrace;
+   const facts=readPrintEvidence(trace,{pc:pc.id,id:1,printerId:imp.id,steps});
+   assert.equal(facts.procedure,mask===0);
+  }finally{bank.destroy()}
+ }
+});
+test("B6 B8 : ordre de consultation, dernière intervention et sortie native",()=>{
+ const pc="asset-1",printerId="asset-2",id=1,trace={entries:[]};
+ const evidence=()=>readPrintEvidence(trace,{pc,printerId,id,requireNetwork:true});
+ function add(operation,data,targetId=pc){
+  trace.entries.push({sequence:trace.entries.length+1,source:"assembly",action:"winprint."+operation,targetId,
+   outcome:{status:"reussie"},r2:{detail033:{operation,id,changed:true,...data}}});
+ }
+ const prop=()=>add("properties",{after:{installation:{id}},identification:{success:true,device:{assetId:printerId},address:"192.168.10.12"}});
+ const read=()=>add("network",{addresses:["192.168.10.12"],changed:false},printerId);
+ prop();read();assert.equal(evidence().procedure,false);
+ prop();assert.equal(evidence().procedure,true);
+ const complete=jobId=>add("advance",{automatic:true,jobId,test:true,after:{status:"printed"},device:{assetId:printerId},nativeId:"job-"+jobId});
+ add("test",{jobId:1});complete(1);assert.equal(evidence().afterCorrection,true);
+ add("service",{action:"stop"});add("service",{action:"start"});
+ assert.equal(evidence().afterCorrection,false);assert.equal(evidence().test,null);
+ add("test",{jobId:2});add("service",{action:"restart"});complete(2);assert.equal(evidence().afterCorrection,false);
+ add("test",{jobId:3});complete(3);assert.equal(evidence().afterCorrection,true);
+ trace.entries.at(-1).r2={v:1,limite:true};assert.equal(evidence().test,null);
+});

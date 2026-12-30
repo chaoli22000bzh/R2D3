@@ -1,0 +1,50 @@
+// Lecture pure d’une chronologie individuelle. Aucun barème ni identifiant de TP.
+// Les références sont les numéros de séquence de la copie, jamais des dates murales.
+export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[],requireNetwork=false,requireFailure=false,initialJobId=null}){
+ const absent={coverage:"missing",procedure:null,test:null,afterCorrection:null,initialPrinted:null};
+ if(!pc||!printerId||!Number.isSafeInteger(id)||!Array.isArray(trace?.entries))return absent;
+ let correction=null,attempt=null,printed=null,initial=null,view=null,read=null,priorRead=null,failed=null,priorFailure=null,preview=null;
+ const matches=[];
+ for(const e of trace.entries){
+  if(e.sequence<from||e.source!=="assembly"||!e.action.startsWith("winprint."))continue;
+  const d=e.r2?.detail033;
+  if(!d){if(e.targetId===pc||e.targetId===printerId)return absent;continue}
+  const seq=e.sequence,ok=e.outcome.status==="reussie",mine=!actorId||e.context.actorId===actorId;
+  const physical=e.targetId===printerId,local=e.targetId===pc;
+  if(!physical&&!local)continue;
+  if(physical&&ok&&mine&&d.operation==="network")read={seq,addresses:d.addresses};
+  if(physical&&ok&&mine&&d.operation==="preview"&&d.pc===pc&&d.id===id&&printed&&d.jobId===printed.jobId&&d.nativeId===printed.nativeId)preview=seq;
+  const installation=d.after?.installation;
+  const route=local&&d.operation==="properties"&&installation?.id===id;
+  const shared=local&&d.operation==="properties"&&d.after?.ports?.length&&d.affectedIds?.includes(id);
+  const scope=local&&(d.id===id||d.operation==="service"||route||shared);
+  if(!scope&&!(physical&&d.operation==="paper"))continue;
+  if(scope&&d.operation==="test"){
+   if(!ok){failed=seq;attempt=null;printed=null;preview=null}
+   else if(mine&&d.changed){attempt={seq,jobId:d.jobId};printed=null;preview=null}
+  }
+  if(scope&&d.operation==="advance"&&d.after?.status==="blocked")failed=seq;
+  if(ok&&d.changed&&(d.operation==="service"||d.operation==="pause"||d.operation==="paper"||route||shared)){
+   correction=seq;attempt=null;printed=null;preview=null;
+   if(d.operation==="properties"){
+    const address=d.identification?.address;
+    priorRead=read&&read.addresses.includes(address)&&d.identification?.device?.assetId===printerId?read.seq:null;
+    if(d.identification?.success&&d.identification.device.assetId===printerId)read=null;
+   }
+   if(d.operation!=="service"||["start","restart"].includes(d.action)){
+    priorFailure=failed;failed=null;
+   }else if(d.action==="stop"){failed=null;priorFailure=null}
+  }
+  if(!ok||!d.changed)continue;
+  if(scope&&d.operation==="advance"&&d.automatic&&d.after?.status==="printed"&&d.device?.assetId===printerId&&d.nativeId){
+   if(d.jobId===initialJobId)initial=seq;
+   if(d.test&&attempt?.jobId===d.jobId&&attempt.seq<seq)printed={seq,jobId:d.jobId,nativeId:d.nativeId};
+  }
+  const step=steps[matches.length];
+  if(mine&&step&&step.operation===d.operation&&(!step.scope||d.scope===step.scope)&&(!step.action||step.action===d.action)&&
+    (step.jobId==null||Array.isArray(d.after)&&d.after.some(j=>j.jobId===step.jobId)))matches.push(seq);
+ }
+ const afterCorrection=!!(correction&&printed&&attempt.seq>correction);
+ return {coverage:"observed",correction,attempt,test:printed,afterCorrection,initialPrinted:initial,preview,priorRead,priorFailure,matches,
+  procedure:steps.length||requireNetwork||requireFailure?matches.length===steps.length&&(!requireNetwork||!!priorRead)&&(!requireFailure||!!priorFailure):null};
+}
