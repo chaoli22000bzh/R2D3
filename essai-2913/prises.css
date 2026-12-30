@@ -9,13 +9,13 @@
 }
 .cf-board .cf-device {
   background:var(--socket-base);color:var(--socket-ink);
-  padding:12px 15px 14px 26px;border:1px solid var(--parc-line,#cad5e1);border-radius:11px;
+  padding:8px 12px 10px 26px;border:1px solid var(--parc-line,#cad5e1);border-radius:11px;
 }
 .cf-board .cf-device-head {flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;overflow-wrap:anywhere}
 .cf-board .cf-device-name {font-size:16px;min-width:0;color:inherit;white-space:normal}
 .cf-board .cf-device-kind {font-size:13px;color:var(--parc-muted,#506077);opacity:1}
 .cf-board .cf-device:has(.cf-port) .cf-device-head {
-  border-bottom:1px solid var(--parc-line,#cad5e1);padding-bottom:10px;margin-bottom:12px;
+  border-bottom:1px solid var(--parc-line,#cad5e1);padding-bottom:6px;margin-bottom:8px;
 }
 .cf-board .cf-bank:not(.cf-bank-paired) {
   display:flex;flex-wrap:wrap;gap:12px;width:100%;align-items:stretch;
@@ -23,8 +23,8 @@
 .cf-board .cf-bank .cf-port {
   display:flex;align-items:center;justify-content:center;flex-direction:column;
   background:var(--socket-field);color:var(--socket-ink);border:1px solid var(--socket-line);
-  border-radius:9px;font:inherit;min-height:104px;
-  max-width:100%;padding:8px 4px;gap:6px;box-shadow:none;
+  border-radius:9px;font:inherit;min-height:82px;
+  max-width:100%;padding:4px 8px;gap:2px;box-shadow:none;
 }
 .cf-board .cf-port .cf-port-label {color:inherit;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.2;max-width:100%}
 .cf-board .cf-port .cf-socket {
@@ -51,7 +51,7 @@
 .cf-board .cf-cord {stroke:var(--socket-teal);opacity:.5;stroke-width:2.5;filter:none}
 .cf-board .cf-cord-active {opacity:1;stroke-width:4;filter:drop-shadow(0 1px 1px #0003)}
 /* Cinq prises sur une ligne si le panneau dispose d'au moins 503 px. */
-.cf-board .cf-wide .cf-port {width:clamp(91px,calc(20% - 9.6px),154px)}
+.cf-board .cf-wide .cf-port {width:clamp(91px,calc(20% - 9.6px),96px)}
 .cf-board .cf-state {max-width:100%;overflow-wrap:anywhere}
 .cf-board .cf-dense .cf-port-label {overflow-wrap:anywhere}
 .cf-root .cf-status {background:var(--parc-active);color:var(--parc-text)}
