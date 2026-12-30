@@ -1,0 +1,59 @@
+/* EVO-029 • Styles réservés à la façade de câblage du parc. */
+.cf-root .cf-board {
+  --socket-ink:var(--parc-text,#182230);
+  --socket-line:var(--parc-field-line,#cad5e1);
+  --socket-teal:light-dark(#00796f,#59dece);
+  --socket-base:var(--parc-surface,#fff);
+  --socket-field:var(--parc-field,#f7f9fd);
+  gap:12px;grid-template-columns:minmax(0,1fr);
+}
+.cf-board .cf-device {
+  background:var(--socket-base);color:var(--socket-ink);
+  padding:12px 15px 14px 26px;border:1px solid var(--parc-line,#cad5e1);border-radius:11px;
+}
+.cf-board .cf-device-head {flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;overflow-wrap:anywhere}
+.cf-board .cf-device-name {font-size:16px;min-width:0;color:inherit;white-space:normal}
+.cf-board .cf-device-kind {font-size:13px;color:var(--parc-muted,#506077);opacity:1}
+.cf-board .cf-device:has(.cf-port) .cf-device-head {
+  border-bottom:1px solid var(--parc-line,#cad5e1);padding-bottom:10px;margin-bottom:12px;
+}
+.cf-board .cf-bank:not(.cf-bank-paired) {
+  display:flex;flex-wrap:wrap;gap:12px;width:100%;align-items:stretch;
+}
+.cf-board .cf-bank .cf-port {
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  background:var(--socket-field);color:var(--socket-ink);border:1px solid var(--socket-line);
+  border-radius:9px;font:inherit;min-height:104px;
+  max-width:100%;padding:8px 4px;gap:6px;box-shadow:none;
+}
+.cf-board .cf-port .cf-port-label {color:inherit;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.2;max-width:100%}
+.cf-board .cf-port .cf-socket {
+  width:70px;max-width:100%;height:35px;background:none;border:0;box-shadow:none;aspect-ratio:auto;
+}
+.cf-board .cf-socket svg {display:block;width:100%;height:100%}
+.cf-board .cf-state {line-height:1.3;font-size:12px;font-weight:600;color:var(--parc-muted,#506077)}
+.cf-board .cf-bank .cf-port.cf-occupied {
+  background:color-mix(in srgb,var(--socket-teal) 10%,var(--socket-base));
+  color:var(--socket-teal);border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor;
+}
+.cf-board .cf-occupied .cf-state,.cf-board .cf-selected .cf-state {color:inherit}
+.cf-board .cf-bank .cf-port:is(:hover,:focus-visible,.cf-selected,.cf-highlight) {
+  outline:2px solid var(--parc-accent,#1769e0);outline-offset:1px;
+  background:var(--parc-active,#e6effc);color:var(--parc-accent,#1769e0);
+}
+.cf-board .cf-dense .cf-bank:not(.cf-bank-paired) {gap:10px}
+.cf-board .cf-dense .cf-port {width:50px;min-height:54px;gap:2px;padding:4px 1px;border-radius:5px}
+.cf-board .cf-dense .cf-socket {width:48px;height:24px}
+.cf-board .cf-dense .cf-port-label {font-size:11px}
+.cf-board .cf-bank-paired .cf-port {width:var(--cf-port-width);min-height:32px;padding:1px 0}
+.cf-board .cf-bank-paired .cf-socket {width:100%;height:18px}
+.cf-board .cf-bank-paired .cf-upside-down {flex-direction:column-reverse}
+.cf-board .cf-cord {stroke:var(--socket-teal);opacity:.5;stroke-width:2.5;filter:none}
+.cf-board .cf-cord-active {opacity:1;stroke-width:4;filter:drop-shadow(0 1px 1px #0003)}
+/* Cinq prises sur une ligne si le panneau dispose d'au moins 503 px. */
+.cf-board .cf-wide .cf-port {width:clamp(91px,calc(20% - 9.6px),154px)}
+.cf-board .cf-state {max-width:100%;overflow-wrap:anywhere}
+.cf-board .cf-dense .cf-port-label {overflow-wrap:anywhere}
+.cf-root .cf-status {background:var(--parc-active);color:var(--parc-text)}
+.cf-root .cf-status[data-ok="0"] {background:var(--parc-bad-bg);color:var(--parc-bad)}
+.cf-root .cf-toolbar button[aria-pressed="true"] {background:var(--parc-accent);color:var(--parc-accent-text)}
