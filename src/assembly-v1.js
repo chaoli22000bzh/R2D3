@@ -1443,6 +1443,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(outlookCandidate!==undefined)outlookState=outlookCandidate;
     if(cloudTransaction)cloud.commit();
     if(smtpConfigCandidate!==undefined)mail.configure(target,smtpConfigCandidate);
+    if(c.type==="asset.power.set"&&registryChanged&&spoolState.pcs[target]){
+     spoolCandidate=copy(spoolState);
+     const service=spoolCandidate.pcs[target];
+     service.running=p.poweredOn&&["auto","delayed"].includes(service.startup);
+     for(const j of service.jobs)if(j.status==="processing")j.status="queued";
+    }
     if(spoolCandidate)spoolState=spoolCandidate;
     if(c.type==="asset.remove"&&result.success){
      delete spoolState.pcs[target];spoolState.emptyTrays=spoolState.emptyTrays.filter(id=>id!==target);

@@ -1,10 +1,11 @@
 // Lecture pure d’une chronologie individuelle. Aucun barème ni identifiant de TP.
 // Les références sont les numéros de séquence de la copie, jamais des dates murales.
-export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[],requireNetwork=false,requireFailure=false,initialJobId=null}){
+export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[],requireNetwork=false,requireFailure=false,requireRetest=requireFailure||requireNetwork,requirePreview=false,initialJobId=null}){
  const absent={coverage:"missing",procedure:null,test:null,afterCorrection:null,initialPrinted:null};
  if(!pc||!printerId||!Number.isSafeInteger(id)||!Array.isArray(trace?.entries))return absent;
  let correction=null,attempt=null,printed=null,initial=null,read=null,priorRead=null,failed=null,priorFailure=null,preview=null;
  const matches=[];
+ let evidenceSeen=false;
  for(const e of trace.entries){
   if(e.sequence<from||e.source!=="assembly"||!e.action.startsWith("winprint."))continue;
   const d=e.r2?.detail033;
@@ -21,11 +22,12 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
   const shared=local&&d.operation==="properties"&&d.after?.ports?.length&&d.affectedIds?.includes(id);
   const scope=local&&(d.id===id||d.operation==="service"||route||shared);
   if(!scope&&!(physical&&d.operation==="paper"))continue;
+  evidenceSeen=true;
   if(scope&&d.operation==="test"){
    if(!ok){if(mine&&e.outcome.status==="echouee")failed=seq;attempt=null;printed=null;preview=null}
    else if(mine&&d.changed){attempt={seq,jobId:d.jobId};printed=null;preview=null}
   }
-  if(scope&&d.operation==="advance"&&d.after?.status==="blocked")failed=seq;
+  if(scope&&d.operation==="advance"&&d.after?.status==="blocked"&&attempt?.jobId===d.jobId)failed=seq;
   if(ok&&d.changed&&(d.operation==="service"||d.operation==="pause"||d.operation==="paper"||route||shared)){
    correction=seq;attempt=null;printed=null;preview=null;
    if(d.operation==="properties"&&(!old||JSON.stringify(old.endpoint)!==JSON.stringify(installation.endpoint))){
@@ -34,7 +36,7 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
     if(d.identification?.success&&d.identification.device.assetId===printerId)read=null;
    }
    if(d.operation!=="service"||["start","restart"].includes(d.action)){
-    priorFailure=failed;failed=null;
+    priorFailure=mine?failed:null;failed=null;
    }else if(d.action==="stop"){failed=null;priorFailure=null}
   }
   if(!ok||!d.changed)continue;
@@ -46,7 +48,10 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
   if(mine&&!d.automatic&&step&&step.operation===d.operation&&(!step.scope||d.scope===step.scope)&&(!step.action||step.action===d.action)&&
     (step.jobId==null||Array.isArray(d.after)&&d.after.some(j=>j.jobId===step.jobId)))matches.push(seq);
  }
+ if(!evidenceSeen)return absent;
  const afterCorrection=!!(correction&&printed&&attempt.seq>correction);
  return {coverage:"observed",correction,attempt,test:printed,afterCorrection,initialPrinted:initial,preview,priorRead,priorFailure,matches,
-  procedure:steps.length||requireNetwork||requireFailure?matches.length===steps.length&&(!requireNetwork||!!priorRead)&&(!requireFailure||!!priorFailure):null};
+  procedure:steps.length||requireNetwork||requireFailure||requireRetest||requirePreview||initialJobId!=null?
+   matches.length===steps.length&&(!requireNetwork||!!priorRead)&&(!requireFailure||!!priorFailure)&&
+   (!requireRetest||afterCorrection)&&(!requirePreview||!!preview)&&(initialJobId==null||!!initial):null};
 }

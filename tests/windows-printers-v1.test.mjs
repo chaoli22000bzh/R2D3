@@ -188,9 +188,9 @@ test("B6 B8 : ordre de consultation, dernière intervention et sortie native",()
  const prop=()=>add("properties",{after:{installation:{id}},identification:{success:true,device:{assetId:printerId},address:"192.168.10.12"}});
  const read=()=>add("network",{addresses:["192.168.10.12"],changed:false},printerId);
  prop();read();assert.equal(evidence().procedure,false);
- prop();assert.equal(evidence().procedure,true);
+ prop();assert.ok(evidence().priorRead);assert.equal(evidence().procedure,false);
  const complete=jobId=>add("advance",{automatic:true,jobId,test:true,after:{status:"printed"},device:{assetId:printerId},nativeId:"job-"+jobId});
- add("test",{jobId:1});complete(1);assert.equal(evidence().afterCorrection,true);
+ add("test",{jobId:1});complete(1);assert.equal(evidence().afterCorrection,true);assert.equal(evidence().procedure,true);
  add("service",{action:"stop"});add("service",{action:"start"});
  assert.equal(evidence().afterCorrection,false);assert.equal(evidence().test,null);
  add("test",{jobId:2});add("service",{action:"restart"});complete(2);assert.equal(evidence().afterCorrection,false);
@@ -234,4 +234,29 @@ test("EVO033 B : ancienne copie, arrêt du service, travail conservé et refus d
   bank.restore(old);assert.equal(read().spool.jobs.length,0);
   assert.ok(!bank.exportState().assembly.modules.windowsSpool);
  }finally{bank.destroy()}
+});
+
+test("B6 : une reproduction sans nouvelle page ne démontre pas la démarche",()=>{
+ const pc="asset-1",printerId="asset-2",trace={entries:[]};
+ const check=()=>readPrintEvidence(trace,{pc,id:1,printerId,requireFailure:true});
+ const add=(operation,details={},status="reussie")=>trace.entries.push({sequence:trace.entries.length+1,source:"assembly",action:"winprint."+operation,targetId:pc,
+  outcome:{status},r2:{detail033:{operation,id:1,changed:status==="reussie",...details}}});
+ const print=jobId=>{add("test",{jobId});add("advance",{automatic:true,jobId,test:true,after:{status:"printed"},device:{assetId:printerId},nativeId:"job-"+jobId})};
+ assert.equal(check().procedure,null);
+ add("test",{},"echouee");add("service",{action:"start"});print(1);
+ assert.equal(check().procedure,true);
+ add("service",{action:"stop"});add("test",{},"echouee");add("service",{action:"start"});
+ assert.equal(check().procedure,false);assert.equal(check().test,null);
+ print(2);assert.equal(check().procedure,true);
+});
+
+test("EVO033 B : mode de démarrage au retour de l’alimentation",()=>{
+ const {pc,assembly,send,read}=localQueue();
+ let serial=0;
+ const power=poweredOn=>assert.equal(assembly.dispatch({commandVersion:1,id:"power-"+(++serial),targetId:pc.id,type:"asset.power.set",params:{poweredOn}}).status,"applied");
+ for(const mode of ["manual","disabled","auto","delayed"]){
+  ok(send("service",{action:"startup",mode}));
+  power(false);power(true);
+  assert.equal(read().running,mode==="auto"||mode==="delayed");
+ }
 });
