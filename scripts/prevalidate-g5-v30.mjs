@@ -40,7 +40,13 @@ for(const version of ["30.0.0","30.1.0"]){
   pinnedComments["distribution/portails/"+version+"/"+path]=pinnedComments[path];
  }
 }
+// 30.2.0 retains only these two exact historical comments.
+for(const path of ["src/storage-panel-v29.js","src/windows-dns-format-v27.js"]){
+ pinnedComments["distribution/portails/30.2.0/"+path]=pinnedComments[path];
+}
 const legacyManifests=new Set([
+ "scripts/portals-distribution-v30-2.json",
+ "distribution/portails/30.2.0/manifest.json",
  "scripts/portals-distribution-v30-1.json",
  "distribution/portails/30.0.0/manifest.json",
  "distribution/portails/30.1.0/manifest.json",
@@ -174,6 +180,9 @@ try{
  await run(["scripts/audit-portals-distribution-v30.mjs","--output",join(reportDir,"g6-static.json")]);
  await run(["scripts/build-portals-distribution.mjs"]);
  await run(["scripts/build-portals-distribution.mjs","--check"]);
+ await run(["scripts/build-portals-distribution.mjs","--check"],{env:{R2D3_DISTRIBUTION_SPEC:"scripts/portals-distribution-v30-2.json"}});
+ await run(["tests/recette-v30-2/check.mjs"]);
+ await run(["tests/recette-v30-2/browser.mjs"]);
  checkPairs();
  await nodeTests(["tests/assembly-smtp-v1.test.mjs","tests/smb-scan-client-v1.test.mjs","tests/evo024-smb.test.mjs","tests/scan-service-v1.test.mjs"]);
  await nodeTests([v30+"distribution-integrity-v30.test.mjs",v30+"portals-distribution-v30.test.mjs"]);

@@ -116,22 +116,53 @@ function sourceReader(sourceSha){
   return {blob:e.blob,bytes:git("cat-file","blob",e.blob)};
  };
 }
+// Expose the reviewed UI through the same module URLs for direct imports and HTML.
+function publicSources(read){
+ if(!spec.sources)return read;
+ return path=>{
+  const sourcePath=spec.sources[path]??path;
+  const entry=read(sourcePath);
+  if(!entry)return null;
+  let bytes=entry.bytes;
+  if(path==="index.html"){
+   let html=bytes.toString("utf8");
+   for(const extra of Object.values(spec.appendStyles??{})){
+    html=html.split("\n").filter(line=>!line.includes('href="./'+extra+'?')).join("\n");
+   }
+   for(const [to,from] of Object.entries(spec.sources))html=html.replaceAll("./"+from,"./"+to);
+   html=html.replace('title="Essai des prises de câblage">V29.13 RC4','title="Distribution publique">V'+spec.version);
+   check(!html.includes("./essai-")&&html.includes(">V"+spec.version+"<"),"Unresolved release entry");
+   bytes=Buffer.from(html);
+  }else if(sourcePath!==path&&path.endsWith(".js")){
+   const html=bytes.toString("utf8").replaceAll("../src/","./").replaceAll("../assembly-park-demo/shared/","./");
+   bytes=Buffer.from(html);
+  }
+  const extra=spec.appendStyles?.[path];
+  if(extra){
+   const style=read(extra);
+   check(style && !references(extra,style.bytes.toString("utf8")).length,"Unsafe CSS relocation "+extra);
+   bytes=Buffer.concat([bytes,Buffer.from("\n"),style.bytes]);
+   return {...entry,bytes,sourcePath,appended:{path:extra,blob:style.blob}};
+  }
+  return {...entry,bytes,sourcePath};
+ };
+}
 export function expectedDistribution(){
  check(versionOK(spec.version),"Invalid distribution version");
- const read=sourceReader(spec.sourceSha);
+ const read=publicSources(sourceReader(spec.sourceSha));
  const roots=[...Object.values(spec.entrypoints).map(x=>x.path),...Object.keys(spec.api),...spec.resources,...Object.values(spec.mapping),...Object.values(spec.mappingR2D3??{})];
  const {bytes,edges}=collectGraph(roots,read);
  const result=new Map(),files=[];
  for(const path of sorted(bytes.keys())){
   const entry=bytes.get(path);result.set(path,entry.bytes);
-  files.push({path,sourcePath:path,sourceBlob:entry.blob,sha256:sha256(entry.bytes),size:entry.bytes.length});
+  files.push({path,sourcePath:entry.sourcePath??path,sourceBlob:entry.blob,appended:entry.appended,sha256:sha256(entry.bytes),size:entry.bytes.length});
  }
  // ESM metadata is generated, not a second runtime source.
  const pkg=serial({name:"r2d3-portals-distribution",version:spec.version,private:true,type:"module"});
  result.set("package.json",pkg);files.push({path:"package.json",generated:true,sha256:sha256(pkg),size:pkg.length});
  files.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
  const manifest=serial({schema:spec.schema,version:spec.version,sourceSha:spec.sourceSha,
-  sourceDate:git("show","-s","--format=%cI",spec.sourceSha).toString().trim(),
+  sourceDate:spec.sources?new Date(git("show","-s","--format=%cI",spec.sourceSha).toString().trim()).toISOString():git("show","-s","--format=%cI",spec.sourceSha).toString().trim(),
   entrypoints:spec.entrypoints,api:spec.api,resources:spec.resources,licenses:spec.licenses,
   compatibility:spec.compatibility,legacyBase:spec.legacyBase,proposedBase:spec.proposedBase,mapping:spec.mapping,legacyR2D3Base:spec.legacyR2D3Base,mappingR2D3:spec.mappingR2D3,files,imports:edges});
  result.set("manifest.json",manifest);
