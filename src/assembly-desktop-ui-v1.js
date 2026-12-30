@@ -1,3 +1,4 @@
+import {mountWindowsPrinters} from "./windows-printers-ui-v1.js";
 import {desktopFrame,qualified} from "./assembly-identity-session-ui-v1.js";
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
 import "./windows-c2.js";
@@ -66,6 +67,8 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const identityView=identityEnabled?mountIdentityExplorer({root:identityRoot,assembly,assetId,session,commandId}):null;
    return {destroy(){unsub();usbView?.destroy();identityView?.destroy();host.replaceChildren();}};
   }
+  if((id==="settings"||id==="winprint")&&environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&!appMap.has(id))
+   return mountWindowsPrinters({root:host,assembly,assetId,commandId});
   const app=appMap.get(id);
   if(app)return app.mount({root:host,assembly,assetId,session,commandId,remote});
   host.textContent="Fonction non disponible dans ce scénario.";
@@ -82,7 +85,10 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   if(next===signature)return;
   signature=next;desktop?.destroy();desktop=null;
   if(!a||a.status!=="En service"||a.poweredOn===false||(fixedSessionId&&!session)){surface.textContent=!a?"Poste indisponible.":a.poweredOn===false?"Équipement éteint.":fixedSessionId&&!session?"Session indisponible.":a.name+" : "+a.status;return;}
-  desktop=new window.C2Windows11(surface,{computer:a.name,apps:apps.map(({id,label,icon})=>({id,label,icon})),host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
+  const entries=apps.map(({id,label,icon})=>({id,label,icon}));
+  if(environment!=="windows-server"&&a.values?.type_ordinateur!=="Serveur"&&!appMap.has("winprint"))
+   entries.push({id:"winprint",label:"Imprimantes et scanners",icon:"settings"});
+  desktop=new window.C2Windows11(surface,{computer:a.name,apps:entries,host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled&&!fixedSessionId)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
  const unsubscribe=assembly.subscribe(refresh);refresh();

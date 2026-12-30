@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createAssetRegistry,installDesktopProfile,installMonochromePrinterProfile,installColorPrinterProfile,installColorMfcProfile} from "../src/asset-profiles.js";
+import {createAssembly} from "../src/assembly-v1.js";
+import {createWifiAccessPoint,configureWifiAp} from "../src/wifi-ap-v1.js";
+import {addSwitchVlan,setSwitchAccessPort,setSwitchTrunkPort} from "../src/vlan-v1.js";
+import {mediaCases,addTestSwitchPorts,usePrinterMedium,wireTestPorts} from "./assembly-test-media.mjs";
+const ok=r=>assert.equal(r.success,true,JSON.stringify(r));
+function fixture(pcMedium="ethernet-rj45",printerMedium="ethernet-rj45"){
+ const r=createAssetRegistry(),pcProfile=installDesktopProfile(r).profile,swProfile=r.createProfile("Switch simple").profile;
+ ok(r.addPortGroup(pcProfile.id,{type:pcMedium,prefix:"LAN",start:1,count:2}));
+ addTestSwitchPorts(r,swProfile,[pcMedium,pcMedium,printerMedium,printerMedium]);
+ ok(r.setProfileNetworkCapability(swProfile.id,"ethernet-switching",true));
+ const pc=r.createAsset(pcProfile.id,{name:"PC01"}).asset,pc2=r.createAsset(pcProfile.id,{name:"PC02"}).asset;
+ for(const x of [pc,pc2])ok(r.setAssetField(x.id,"type_ordinateur","PC fixe"));
+ const imp=r.createAsset(usePrinterMedium(r,installMonochromePrinterProfile(r).profile,printerMedium).id,{name:"IMP01"}).asset;
+ const mfc=r.createAsset(usePrinterMedium(r,installColorMfcProfile(r).profile,printerMedium).id,{name:"MFC01"}).asset,sw=r.createAsset(swProfile.id,{name:"SW"}).asset;
+ const assets=[pc,pc2,imp,mfc],cables=assets.map((a,i)=>{
+  ok(r.setAssetInterfaceIpv4(a.id,a.ports[0].id,{mode:"static",status:"connected",address:"192.168.10."+(10+i),prefix:24,gateway:null,dns:[]}));
+  return wireTestPorts(r,a.ports[0],sw.ports[i]);
+ });
+ const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"a31a",scenarioVersion:"1",registry:r.exportState()};
+ return {scenario,pc,pc2,imp,mfc,cables};
+}
+import {createFunctionalHost} from "../src/functional-host-v26.js";
+import {drivers} from "../src/windows-printers-v1.js";
+import {initialUsers} from "./fixtures/diagnostic-product-v29.mjs";
+const endpoint={ip:"192.168.10.12",number:9100,name:"IP_ancienne"};
+function setup(){
+ const f=fixture(),{scenario,pc}=f;
+ let n=0,allow=true;
+ const bank=createFunctionalHost({scenario,scope:{studentId:"test",tpId:"test"},initialUsers,
+  can:action=>allow||action==="save.export",getContext:()=>({actorId:"user-1",provenance:"student"}),clock:()=>new Date().toISOString()});
+ const a=bank.assembly;
+ const send=(op,params={},targetId=pc.id,expectedRevision=a.getSnapshot().revision)=>a.dispatch({
+  type:"winprint."+op,commandVersion:1,targetId,params,id:"wp-"+(++n),expectedRevision});
+ const read=(targetId=pc.id)=>a.query({type:"winprint.state",targetId});
+ const install=(ep=endpoint,name="Laser")=>send("install",{endpoint:ep,name,driver:drivers[2]});
+ return {...f,bank,a,send,read,install,deny:()=>allow=false};
+}
+test("EVO033 : adresses, service TCP, mauvais pilote, identification sans impression",()=>{
+ const {install,a,imp,pc,read,send,bank}=setup();
+ assert.equal(a.query({type:"winprint.discovery",targetId:pc.id}).items.length,2);
+ const initial=bank.exportState().assembly.modules.print;
+ assert.equal(install({...endpoint,ip:"192.168.10.99"}).changed,true);
+ assert.equal(read().devices[0],null);
+ const config={id:1,driver:drivers[2],port:endpoint.name,ports:[endpoint]};
+ assert.equal(send("probe",{endpoint:{...endpoint,number:9101}}).result.success,false);
+ assert.equal(send("properties",config).changed,true);
+ assert.equal(read().devices[0].assetId,imp.id);
+ assert.equal(read().state.devices[0].driver,drivers[2]);
+ assert.equal(send("properties",config).changed,false);
+ assert.deepEqual(bank.exportState().assembly.modules.print,initial);
+ const rows=bank.exportState().pedagogicalTrace.entries;
+ assert.equal(rows[1].outcome.status,"echouee");
+ assert.equal(rows[1].r2.detail033.identification.port,9101);
+ assert.equal(rows[2].r2.detail033.before.installation.endpoint.ip,"192.168.10.99");
+ assert.equal(rows[2].r2.detail033.after.installation.endpoint.ip,endpoint.ip);
+ assert.equal(rows[3].r2.detail033.changed,false);
+ a.dispatch({commandVersion:1,id:"stop",type:"print.setEnabled",targetId:imp.id,params:{enabled:false}});
+ assert.equal(send("probe",{endpoint}).result.code,"service_disabled");
+ assert.equal(read().devices[0],null);
+});
+test("EVO033 : isolation, consultation, reprise, refus, anciennes copies",()=>{
+ const {install,read,pc2,pc,bank,send,deny}=setup();
+ const old=bank.exportState();
+ assert.equal(old.assembly.modules.windowsPrinters,undefined);
+ install();assert.equal(read(pc2.id).state.devices.length,0);
+ assert.equal(send("view",{id:1,page:"ports"}).changed,false);
+ const saved=bank.exportState();
+ assert.equal(saved.pedagogicalTrace.entries.at(-1).r2.detail033.endpoint.name,endpoint.name);
+ assert.equal(send("remove",{id:1},pc.id,0).code,"revision_conflict");
+ assert.equal(send("remove",{id:1}).changed,true);
+ bank.restore(saved);assert.equal(read().state.devices.length,1);
+ bank.restore(old);assert.equal(read().state.devices.length,0);
+ deny();assert.equal(install().code,"forbidden");
+});
+test("EVO033 : ports partagés, défaut automatique, préférences et validation",()=>{
+ const {install,read,send}=setup();
+ install();install(endpoint,"Laser 2");assert.equal(read().state.ports.length,1);
+ assert.equal(send("properties",{id:1,driver:drivers[1],port:"autre",ports:[]}).code,"port_in_use");
+ assert.equal(send("default",{id:2}).changed,true);
+ assert.equal(send("automatic",{enabled:true}).changed,true);
+ assert.equal(send("default",{id:1}).status,"rejected");
+ assert.equal(install({...endpoint,ip:"256.0.0.1"},"Erreur").status,"rejected");
+ const prefs={...read().state.devices[0].prefs,format:"A3"};
+ assert.equal(send("preferences",{id:1,prefs}).status,"rejected");
+ assert.equal(send("preferences",{id:1,prefs:{...prefs,format:"A4",orientation:"Paysage"}}).changed,true);
+});
+test("EVO033 : dernier usage unique, défaut manuel, absence de double attribution",()=>{
+ const {install,read,send,pc,imp,mfc,a,bank}=setup();
+ install();const ep={ip:"192.168.10.13",number:9100,name:"MFC"};
+ install(ep,"Multifonction");
+ let seq=0;
+ const use=x=>a.dispatch({type:"print.submit",commandVersion:1,id:"submit-"+(++seq),targetId:x.id,
+  params:{sourceAssetId:pc.id,sourcePortId:pc.ports[0].id,targetPortId:x.ports[0].id,document:"document.pdf",pages:1}});
+ assert.equal(use(mfc).result.code,"job_queued");
+ assert.equal(read().state.defaultId,1);
+ assert.equal(read().state.lastId,2);
+ send("automatic",{enabled:true});assert.equal(read().state.defaultId,2);
+ use(imp);assert.equal(read().state.defaultId,1);
+ const r=bank.exportState().pedagogicalTrace.entries.at(-1).r2;
+ assert.equal(r.detail033.after.defaultId,1);assert.equal(r.detail295.status,"en_attente");
+ install(ep,"Autre installation");use(mfc);assert.equal(read().state.defaultId,1);
+});
+test("EVO033 : aucune mutation sur sauvegarde incohérente et refus de port mal formé",()=>{
+ const {bank,install,read,send,pc}=setup();
+ install();
+ const bad=bank.exportState();
+ bad.assembly.modules.windowsPrinters[pc.id].devices[0].port="absent";
+ assert.throws(()=>bank.restore(bad));
+ assert.equal(read().state.devices[0].port,endpoint.name);
+ for(const number of [0,65536,1.5,"9100"]){
+  const r=send("properties",{id:1,port:endpoint.name,driver:drivers[0],ports:[{...endpoint,number}]});
+  assert.equal(r.status,"rejected");
+ }
+ assert.equal(read().state.ports[0].number,9100);
+});

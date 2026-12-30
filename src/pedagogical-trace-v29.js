@@ -32,6 +32,7 @@ export function traceWindowsCommand(command){
  return "commande_non_reconnue";
 }
 function cleanRequest(spec){
+ if(spec.source==="assembly"&&spec.action?.startsWith("winprint."))return {params:{id:Number.isSafeInteger(spec.request?.params?.id)?spec.request.params.id:null}};
  if(spec.source==="assembly"&&spec.action==="identity.query")
   return {params:{request:{type:spec.request.params.request.type}}};
  const admin=spec.request?.params?.request;
@@ -141,8 +142,8 @@ export function createPedagogicalTrace({read295,readR2,scope,scenario,clock,getC
    if(done||disposed)return result;
    const o=cleanOutcome(spec,result,status);
    e.outcome=o;e.revisionAfter=getRevision();e.completedAt=String(clock());e.completionSequence=++completion;if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
-   if(capture&&(o.status==='reussie'||capture.smbAttempt)){
-    try{const packet=capture(result),cost=c2Size(packet); if(packet.detail295&&cost>8192||c2Bytes+cost>49152)e.r2={v:1,limite:true};else{e.r2=packet;c2Bytes+=cost;}}catch{e.r2={v:1,limite:true};}
+   if(capture&&(o.status==='reussie'||capture.includeFailure||capture.smbAttempt)){
+    try{const packet=capture(result),cost=c2Size(packet); if((packet.detail295||packet.detail033)&&cost>8192||c2Bytes+cost>49152)e.r2={v:1,limite:true};else{e.r2=packet;c2Bytes+=cost;}}catch{e.r2={v:1,limite:true};}
    }
    pending.delete(e);done=true;
    if(obj(result))outcomes.set(result,e.operationId);
@@ -448,6 +449,11 @@ function smbSegments(collect){
 function capture295(spec,read){
  if(!read)return null;
  const {source,action,targetId:id}=spec,p=spec.request?.params??{},q=p.request;
+ if(source==="assembly"&&action.startsWith("winprint.")){
+  const capture=r=>r?.result?.detail033?{v:1,detail033:clone(r.result.detail033)}:{v:1,detail033:{operation:action.slice(9),changed:false}};
+  capture.includeFailure=true;
+  return capture;
+ }
  if(source==="users"&&["users.addUser","users.updateUser","users.setActive"].includes(action)){
   const before=id?read("user298",id):null;
   return result=>{
@@ -494,8 +500,10 @@ function capture295(spec,read){
  if(["print.submit","print.advance","print.retry","print.release"].includes(action)){
   return r=>{
    const job=r.result.job;
-   return packet({jobId:job.id,sourceAssetId:job.sourceAssetId,pages:job.pages,mode:job.printMode,
+   const measure=packet({jobId:job.id,sourceAssetId:job.sourceAssetId,pages:job.pages,mode:job.printMode,
     status:job.status,protected:!!job.security,released:job.security?.released===true});
+   if(action==="print.submit"&&r.result.detail033)measure.detail033=clone(r.result.detail033);
+   return measure;
   };
  }
  if(action==="print.setConsumables"||action==="print.setEnabled"){
