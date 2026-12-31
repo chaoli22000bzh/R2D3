@@ -106,11 +106,16 @@ async function run(mode,viewport){
   await nav("Parc");assert.equal(await button(page,/Nouvel équipement/).count(),0);
   await page.getByRole("link",{name:"PC-RAID",exact:true}).click();assert.equal(await page.locator("summary").filter({hasText:/^Stockage( USB)?$/}).count(),0);
   await nav("Parc");await page.getByRole("link",{name:"MFC-USB",exact:true}).click();await button(page.locator(".r2-detail-header"),"Administration").click();
-  const d=page.locator(".r2-admin-window:visible");await d.waitFor();await button(d,"Scanner").click();
+  const d=page.locator(".r2-admin-window:visible");await d.waitFor();
+  // RC3 : la clé se manipule sur l’appareil, la lecture démarre dans Scanner.
+  const physical=button(d,"Manipulations physiques");
+  await physical.click();
   await d.locator('select[name="usb-space"]').selectOption(freshKey);await selectFreePort(d);await button(d,"Insérer la clé USB").click();
+  await button(d,"Scanner").click();
   const scan=d.locator('[data-mfc-form="usb-scan"]');await field(scan,"Document").fill("mfc-v29.pdf");await button(scan,"Numériser").click();
   await d.locator("[data-mfc-files]").getByText("mfc-v29.pdf",{exact:true}).waitFor({timeout:15000});
   assert.doesNotMatch(await d.locator("[data-mfc-readers]").innerText(),/\b[A-Z]:/);
+  await physical.click();
   await button(d,"Retirer la clé USB").click();await closeAdmin();
   await nav("Parc");await page.getByRole("link",{name:"PC-USB",exact:true}).click();
   const summary=page.locator("summary").filter({hasText:/^Stockage USB$/});await summary.click();const usbPanel=summary.locator("..");
