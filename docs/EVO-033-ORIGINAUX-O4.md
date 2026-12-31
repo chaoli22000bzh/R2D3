@@ -45,3 +45,7 @@ Reproduire la règle sur `preuves_techniques.r2.details_chronologie` du projecte
 - `node --test tests/originals-evidence.test.mjs tests/originals.test.mjs tests/originals-delivery.test.mjs tests/canon.test.mjs` : quatre destinations, sauvegarde et réimport autonome, O7, O8, page blanche ultérieure, acteur, chronologie, ordre configurable, politique de confidentialité, anciennes copies et plage de preuves, saturation native.
 - `node tests/originals-o4-browser.mjs` : acquisition et gestes natifs, ouvertures et navigation dans Outlook assemblé, comparaison parmi deux essais, puis reçu blanc ; Firefox/Chromium et clair/sombre. `CHROMIUM_PATH` et `FIREFOX_PATH` sont facultatifs. Les gestes sont déclenchés par le banc via les commandes natives ; il ne s'agit pas d'une nouvelle recette graphique de leur placement.
 - `node tests/canon-browser.mjs` : non-régression graphique O3. Rejouer la suite générale et G5 sur le dépôt complet.
+
+### Correctif O15
+
+Si une acquisition est antérieure à `from`, un envoi ultérieur à la bonne destination peut être techniquement confirmé sans preuve documentaire dans le périmètre. Son verdict documentaire reste `null`, même après une fuite observée. La fuite reste enregistrée et bloque la démarche en mode strict. En l’absence de réception à la bonne destination, un envoi à une destination incorrecte conserve le verdict documentaire `false`. Le test O15 couvre les bornes, les politiques strict/report, la preuve complète et la restauration de copie.

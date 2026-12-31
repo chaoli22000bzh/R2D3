@@ -134,7 +134,8 @@ export function readOriginalsEvidence(trace, {
   const coverage=limited||unknownReceipt||trace.coverage==="since-import"?"partial":"observed";
   const uncertain=coverage==="partial";
   return {coverage,technical:latest?!!(latest.success&&latest.received&&latest.scanId):null,
-    documentary:unknownReceipt?null:current?.documentary??(deliveries.some(j=>j.right===false)?false:null),
+    // Un document reçu mais non déterminable ne doit pas hériter du verdict d’une fuite antérieure.
+    documentary:unknownReceipt?null:current?current.documentary:deliveries.some(j=>j.right===false)?false:null,
     procedure:confidentiality==="strict"&&confidentialityError?false:sequence&&!(confidentiality==="strict"&&unknownDisclosure)?true:uncertain?null:false,
     verified:unknownReceipt||!current?null:!!opened(current,current.sequence,Infinity,requireAllPages),disclosures,
     confidentialityError:confidentialityError?true:uncertain?null:false,confidentiality,
