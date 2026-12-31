@@ -165,7 +165,7 @@ function readDomainMachineMemberships(request, {query, machines, profileFor, exp
  return {success:true, code:"ok", data:{items}};
 }
 
-export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential,storageV29=false}={}){
+export function createAssembly({scenario,savedState,identityModule,resolveSmbCredential,storageV29=false,getScanActor=()=>null}={}){
  if(!obj(scenario)||scenario.format!=="r2d3-assembly-scenario"||scenario.schemaVersion!==1||
     !id(scenario.scenarioId)||!id(scenario.scenarioVersion)||!obj(scenario.registry))
   throw Error("Scénario assemblé invalide");
@@ -592,7 +592,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!items.some(x=>x.scanner===scanner))return {status:"unavailable",items};
     const s=local(center,q.targetId,scanner);
     const goal=ccConfig.stations?.find(x=>x.pc===q.targetId&&x.scanner===scanner)?.goal;
-    return {status:"ok",items,session:copy(s),assessment:assessment(s,originals(center,scanner,ccConfig),goal)};
+    return {status:"ok",items,session:copy(s),assessment:assessment(s,originals(center,scanner,ccConfig),goal,getScanActor())};
    }
    case "winprint.pending":{
     const items=[];
@@ -908,7 +908,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!id(scanner)||!scannerModel(scanner)||(pc&&!windowsPC(pc)))break;
     run=()=>{
      const state=copy(center);
-     const r=operateCenter({state,config:ccConfig,pc,scanner,op,p,online:pc&&scannerOnline(pc,scanner)});
+     const r=operateCenter({state,config:ccConfig,pc,scanner,op,p,actorId:getScanActor(),operationId:c.id,online:pc&&scannerOnline(pc,scanner)});
      if(r.detail033.changed)centerCandidate=state;
      return r;
     };
@@ -1477,7 +1477,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    const undoRemoval=c.type==="asset.remove"?registry.checkpointAssetRemoval(before):null;
    let result,changed;
    try{
-    const monitor=ccConfig.stations.filter(x=>x.goal?.failure==="offline"&&!local(center,x.pc,x.scanner).connected&&
+    const monitor=ccConfig.stations.filter(x=>(x.goal?.failure==="offline"||x.goal?.requireConnection)&&
      /^(asset|cable|network|winprint[.]webSave)/.test(c.type)&&!scannerOnline(x.pc,x.scanner));
     result=run();
     if(!result.success&&!result.detail033&&c.type!=="winprint.probe"&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
@@ -1570,7 +1570,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     }
     for(const {pc,scanner} of monitor)if(changed&&scannerOnline(pc,scanner)){
      centerCandidate??=copy(center);
-     connection(centerCandidate,pc,scanner);
+     const physical=c.type==="cable.attach"||c.type==="cable.connect";
+     connection(centerCandidate,pc,scanner,physical?{operationId:c.id,actorId:getScanActor()}:null);
     }
     if(printCandidate!==undefined){printState=printCandidate;if(Object.keys(printState).length)printVersion=true;}
     if(storageCandidate!==undefined)storageState=storageCandidate;

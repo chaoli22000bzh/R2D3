@@ -91,7 +91,13 @@ export function createFunctionalHost({
  };
 
  function build(saved, seed, candidateDefinition=definition) {
-  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29});
+  const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29,
+   // L'identité provient de l'hôte, jamais des paramètres d'une commande.
+   getScanActor:()=>{
+    const {actorId,provenance}=context();
+    return provenance==="actor"||provenance==="student"?actorId:null;
+   }
+  });
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;

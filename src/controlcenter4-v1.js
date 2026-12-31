@@ -118,7 +118,7 @@ export function centerConfig(config = {}) {
         !integer(g.color, 3) ||
         !integer(g.size, 2) ||
         !integer(g.folder, 3) ||
-        ("preview" in g && typeof g.preview !== "boolean"))
+        ["preview", "requirePlacement", "requireConnection"].some((k) => k in g && typeof g[k] !== "boolean"))
     )
       invalid();
   }
@@ -133,10 +133,17 @@ export function restoreCenter(raw, registry) {
   const pages = (a) =>
     Array.isArray(a) && a.length <= 50 && a.every((x) => ["bon", "blank", "1", "2"].includes(x));
   if (!raw || !Array.isArray(raw.devices) || !Array.isArray(raw.sessions)) reject();
+  const gesture = (g) =>
+    g == null ||
+    (typeof g.operationId === "string" &&
+      g.operationId.length > 0 &&
+      (g.actorId === null || typeof g.actorId === "string"));
   const keys = new Set();
   for (const d of raw.devices) {
     if (
       !d ||
+      !gesture(d.adfPlacement) ||
+      !gesture(d.platePlacement) ||
       keys.has(d.scanner) ||
       !registry.getAsset(d.scanner) ||
       typeof d.adf !== "boolean" ||
@@ -150,6 +157,7 @@ export function restoreCenter(raw, registry) {
     const key = JSON.stringify([s?.pc, s?.scanner]);
     if (
       !s ||
+      !gesture(s.connection) ||
       keys.has(key) ||
       !registry.getAsset(s.pc) ||
       !registry.getAsset(s.scanner) ||
@@ -164,6 +172,8 @@ export function restoreCenter(raw, registry) {
     for (const f of [...s.files, ...(s.job ? [s.job] : [])]) {
       if (
         !f ||
+        !gesture(f.placement) ||
+        !gesture(f.connection) ||
         !valid(f.cfg) ||
         !integer(f.id, s.serial, last + 1) ||
         !integer(f.rev, Number.MAX_SAFE_INTEGER) ||
@@ -210,12 +220,13 @@ function session(state, pc, scanner) {
   return s;
 }
 // L'ordre reste acquis même si la liaison est coupée de nouveau ou la copie rouverte.
-export function connection(state, pc, scanner) {
+export function connection(state, pc, scanner, gesture) {
   const s = session(state, pc, scanner);
   if (!s.connected && !s.offline) s.lateNetwork = true;
+  s.connection = gesture;
   s.connected = true;
 }
-export function assessment(s, d, goal) {
+export function assessment(s, d, goal, actorId) {
   const f = s.files.at(-1),
     c = f?.cfg;
   const saved = !!f && f.id === s.serial && f.rev === d.rev && !f.pages.includes("blank");
@@ -227,13 +238,31 @@ export function assessment(s, d, goal) {
   const source = !!f && f.pages.join(",") === (goal?.source === "adf" ? "1,2" : "bon");
   const correct = !!c && ["type", "dpi", "folder", "color", "size"].every((k) => c[k] === goal?.[k]);
   const technical = goal ? !!(saved && correct && source && f.names.length === 1) : saved;
+  // Le document initial ou une simple consultation ne valent pas une pose.
+  const requirePlacement = goal?.requirePlacement === true,
+    requireConnection = goal?.requireConnection === true;
+  const placedByActor = !!actorId && !!f?.placement && f.placement.actorId === actorId;
+  const connectedByActor = !!actorId && !!f?.connection && f.connection.actorId === actorId;
   return {
+    requirePlacement,
+    requireConnection,
+    placedByActor,
+    connectedByActor,
     saved,
     verified,
     reproduced,
     prior,
     technical,
-    procedure: goal ? !!(technical && verified && (!failure || prior) && (!goal.preview || f.preview)) : null,
+    procedure: goal
+      ? !!(
+          technical &&
+          verified &&
+          (!requirePlacement || placedByActor) &&
+          (!requireConnection || connectedByActor) &&
+          (!failure || prior) &&
+          (!goal.preview || f.preview)
+        )
+      : null,
   };
 }
 function names(s, f) {
@@ -249,7 +278,7 @@ function names(s, f) {
     return name;
   });
 }
-export function operateCenter({ state, config, pc, scanner, op, p, online }) {
+export function operateCenter({ state, config, pc, scanner, op, p, online, actorId, operationId }) {
   const d = device(state, scanner, config);
   const detail = { operation: "cc" + op, pc, scanner, changed: false };
   const finish = (code, success = true) => {
@@ -267,6 +296,7 @@ export function operateCenter({ state, config, pc, scanner, op, p, online }) {
     detail.source = p.source;
     if (d[p.source] !== p.loaded) {
       d[p.source] = p.loaded;
+      d[p.source + "Placement"] = p.loaded ? { actorId, operationId } : null;
       d.rev++;
       detail.changed = true;
     }
@@ -275,7 +305,7 @@ export function operateCenter({ state, config, pc, scanner, op, p, online }) {
   const policy = config.stations?.find((x) => x.pc === pc && x.scanner === scanner);
   const s = session(state, pc, scanner);
   const done = (code, ok = true) => {
-    detail.assessment = assessment(s, d, policy?.goal);
+    detail.assessment = assessment(s, d, policy?.goal, actorId);
     return finish(code, ok);
   };
   const fail = (code) => done(code, false);
@@ -344,7 +374,13 @@ export function operateCenter({ state, config, pc, scanner, op, p, online }) {
     const batch = d.adf ? ["1", "2"] : [d.plate ? "bon" : "blank"];
     if (job.pages.length + batch.length > 50) return fail("page_limit");
     detail.source = d.adf ? "adf" : "plate";
+    // Références figées au moment de la lecture, avant de vider le chargeur.
+    job.placement = d[detail.source + "Placement"] ?? null;
+    job.connection = s.connection ?? null;
+    detail.placementId = job.placement?.operationId ?? null;
+    detail.connectionId = job.connection?.operationId ?? null;
     if (d.adf) {
+      d.adfPlacement = null;
       d.adf = false;
       d.rev++;
     }

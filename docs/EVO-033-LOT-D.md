@@ -50,19 +50,35 @@ Les commandes `winprint.ccOriginal`, `ccOpen`, `ccDiscard`, `ccDefaults`, `ccSta
 
 La section facultative `modules.controlCenter4` conserve réglages, originaux, acquisitions et ordre des preuves. Les copies sans cette section restent lisibles. Un travail interrompu ne crée aucun fichier automatiquement. La projection individuelle et collective de ces opérations dans C² relève du chat Intégration.
 
+## D6 • Export autonome
+
+L'enveloppe fonctionnelle v2 transporte les conditions de départ dans `autonomous.definition.controlCenter4`. Elle conserve les originaux initiaux, les dossiers interdits et les objectifs. Les fichiers, les gestes et l'état courant du chargeur restent dans `assembly.modules.controlCenter4`. Un chargeur déjà consommé reste vide à la reprise. La réouverture depuis le seul JSON passe par `preparePark({ mode: "import", raw, storageV29: true })`. Les fichiers antérieurs sans définition restent lisibles. Un JSON qui avait déjà perdu sa consigne ne permet pas de la déduire.
+
+## D7 • Attribution individuelle
+
+Deux options booléennes indépendantes de `stations[].goal` sont désactivées par défaut pour les anciens scénarios. La recette navigateur impose la première en situation 2 et la seconde en situation 3.
+
+- `requirePlacement: true` impose la pose de l'original effectivement lu par le scanner. Un document préchargé, une pose remplacée ou un clic sans changement ne prouvent pas le geste.
+- `requireConnection: true` impose le raccordement par câble qui a effectivement rétabli la liaison entre ce PC et ce scanner. La première correction reste déterminante pour D4. Si la liaison est de nouveau coupée, la lecture référence le dernier rétablissement effectif.
+
+L'identité provient du contexte de l'hôte. Les opérations `ccRead` conservent `placementId` et `connectionId` afin de retrouver les événements `winprint.ccOriginal`, `cable.attach` ou `cable.connect` par leur `operationId`. Pour les exports C², conserver aussi ces événements, leur séquence, leur issue, les révisions et le contexte d'acteur. Les gestes physiques sont figés au moment de la lecture.
+
+`readControlCenterEvidence` accepte aussi `requirePlacement` et `requireConnection` pour renforcer la consigne à la correction. Passer `actorId` pour une évaluation individuelle. Les résultats incluent `placementActorId`, `connectionActorId`, `placedByActor` et `connectedByActor`. Une intervention par un tiers conserve `technical: true` lorsque le fichier est conforme, avec `procedure: false` si le geste personnel est exigé. Une référence requise dont l'événement est absent donne `coverage: "missing"`.
+
 ## Recette locale
 
 Depuis la racine du dépôt avec Node et Playwright, Firefox et Chromium installés. Les exécutables peuvent être fournis par les variables FIREFOX_PATH et CHROMIUM_PATH.
 
 ```sh
-node --test tests/controlcenter4.test.mjs
+node --test tests/controlcenter4*.test.mjs
 node --test tests/*.test.mjs
 node tests/controlcenter4-browser.mjs
-CC4_LATE=1 node tests/controlcenter4-browser.mjs
+CC4_JSON=1 node tests/controlcenter4-browser.mjs
+CC4_JSON=1 CC4_LATE=1 node tests/controlcenter4-browser.mjs
 node tests/windows-printers-browser.mjs "$PARC"
 node tests/windows-spool-browser.mjs
 node tests/printer-web-browser.mjs
 node tests/printer-web-cybernet.mjs "$PARC"
 ```
 
-La variable PARC désigne le fichier CyberNet D3-02 V01. Ses deux Brother HL sont des imprimantes simples. Les tests D utilisent une MFC-L5700DN sur un réseau de recette distinct. Le mode CC4_LATE rejoue Documents, refus sur le Bureau, Documents, ouverture du fichier et restauration de la copie. Le résultat technique doit être positif et la démarche négative.
+La variable PARC désigne le fichier CyberNet D3-02 V01. Ses deux Brother HL sont des imprimantes simples. Les tests D utilisent une MFC-L5700DN sur un réseau de recette distinct. Le mode CC4_JSON transmet au navigateur le JSON seul, sans le scénario initial. Le mode CC4_LATE rejoue Documents, refus sur le Bureau, Documents, ouverture du fichier et restauration de la copie. Le résultat technique doit être positif et la démarche négative.

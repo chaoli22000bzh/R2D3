@@ -8,6 +8,26 @@ const { chromium, firefox } = createRequire(import.meta.url)("playwright");
 import { setup } from "./controlcenter4-fixture.mjs";
 import { initialUsers } from "./fixtures/diagnostic-product-v29.mjs";
 
+import { createFunctionalHost } from "../src/functional-host-v26.js";
+import { exportAutonomousPark } from "../src/general-park-v28.js";
+const roundtrip = process.env.CC4_JSON === "1";
+function serialize(scenario) {
+  const host = createFunctionalHost({
+    scenario,
+    authoring: true,
+    storageV29: true,
+    initialUsers,
+    scope: { studentId: "test", tpId: "test" },
+    can: () => true,
+    getContext: () => ({ actorId: "user-1", provenance: "student" }),
+    clock: () => new Date().toISOString(),
+  });
+  try {
+    return JSON.stringify(exportAutonomousPark(host, scenario));
+  } finally {
+    host.destroy();
+  }
+}
 const late = process.env.CC4_LATE === "1";
 const server = createServer((req, res) => {
   const path = resolve("." + req.url.split("?")[0]);
@@ -36,6 +56,9 @@ try {
       for (const dark of [false, true])
         for (const n of late ? [4] : [1, 2, 3, 4]) {
           const { scenario, pc, imp, cable, portId } = setup(n);
+          const goal = scenario.controlCenter4.stations[0].goal;
+          if (n === 2) goal.requirePlacement = true;
+          if (n === 3) goal.requireConnection = true;
           const page = await browser.newPage({ viewport: { width: 1024, height: 600 } });
           page.setDefaultTimeout(10000);
           const errors = [];
@@ -47,20 +70,27 @@ try {
           await page.addStyleTag({ url: "/src/windows-c2.css" });
           await page.addStyleTag({ content: "body{margin:0}.c2win-desktop{height:540px!important}" });
           await page.evaluate(
-            async ({ scenario, pc, imp, cable, portId, initialUsers, dark }) => {
+            async ({ scenario, json, pc, imp, cable, portId, initialUsers, dark }) => {
               document.documentElement.dataset.ctpTheme = dark ? "dark" : "light";
               const { mountAssemblyDesktop } = await import("/src/assembly-desktop-ui-v1.js");
 
               const { createFunctionalHost } = await import("/src/functional-host-v26.js");
               const { mountAssemblyAdmin } = await import("/src/assembly-network-admin-ui-v1.js");
+              const { preparePark } = await import("/src/general-park-v28.js");
+              const raw = json ? JSON.parse(json) : null;
+              const park = raw ? preparePark({ mode: "import", raw, storageV29: true }) : { scenario };
               const bank = createFunctionalHost({
-                scenario,
-                scope: { studentId: "test", tpId: "test" },
-                initialUsers,
+                scenario: park.scenario,
+                initialAssembly: park.initialAssembly,
+                authoring: true,
+                storageV29: true,
+                scope: raw?.scope ?? { studentId: "test", tpId: "test" },
+                initialUsers: raw?.users ?? initialUsers,
                 can: () => true,
                 getContext: () => ({ actorId: "user-1", provenance: "student" }),
                 clock: () => new Date().toISOString(),
               });
+              if (raw) bank.restore(raw);
               const assembly = bank.assembly,
                 commandId = () => crypto.randomUUID();
               window.bank = bank;
@@ -83,7 +113,14 @@ try {
                 commandId,
               });
             },
-            { scenario, pc, imp, cable, portId, initialUsers, dark },
+            {
+              ...(roundtrip ? { json: serialize(scenario) } : { scenario, initialUsers }),
+              pc,
+              imp,
+              cable,
+              portId,
+              dark,
+            },
           );
           const click = (t) =>
             (t.startsWith("Placer") ? page : page.locator("#modal"))
@@ -166,6 +203,7 @@ try {
           console.log(
             "PASS",
             late ? "D5 tardif" : "nominal",
+            roundtrip ? "JSON" : "direct",
             name,
             dark ? "sombre" : "clair",
             n,
