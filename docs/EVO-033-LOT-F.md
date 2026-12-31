@@ -1,10 +1,10 @@
 # EVO-033 • Lot F • Recette transversale V1.1
 
-**Validation suspendue sur F3.** Les deux importateurs C² acceptent une correction obsolète en première génération. La recette renvoie volontairement le code 1 tant que la valeur change dans ces contre-essais.
+**F3 levée sur la PR C² #100.** Les deux importateurs conservent le niveau et les commentaires existants en cas de correction obsolète. La recette complète du lot F se termine avec le code 0.
 
 ## Rejouer hors installation
 
-Base R2D3 `a7b4287d`, C² [PR 99](https://github.com/chaoli22000bzh/C2/pull/99) au commit `01339782da0dd281189dca96f6e324690829471c` incluant la PR 98. Environnement de recette avec Bash, Node 24, PHP CLI 8.4, PDO SQLite, mbstring, ctype, zip et proc_open. Depuis la racine R2D3, fournir le dossier contenant les scripts PHP de confiance et le parc initial local.
+Banc R2D3 `9def1e81`, C² [PR 100](https://github.com/chaoli22000bzh/C2/pull/100) au commit `e03704b18869ce43d93d40f99849b37b123f1329` incluant les PR 98 et 99. Environnement de recette avec Bash, Node 24, PHP CLI 8.4, PDO SQLite, mbstring, ctype, zip et proc_open. Depuis la racine R2D3, fournir le dossier contenant les scripts PHP de confiance et le parc initial local.
 
 ```bash
 node --test tests/*.test.mjs
@@ -38,16 +38,20 @@ Les contrôleurs sont copiés sans modification. La session professeur et le sch
 
 Pour SMB et Cloud, le fichier ancien existe avant le début de la mission. Le projecteur écarte la consultation faute de dépôt correspondant dans la nouvelle trace. Il signale `r2_preuve_033_non_confirmee`. La projection ne permet pas de reconstituer ces deux consultations en détail.
 
-## F3 • À transmettre à Intégration
+## F3 • Contre-validation du retour de correction
 
-La recette crée deux dépôts distincts pour la même copie en génération 1. Elle vérifie que seule la référence de remise change, puis propose une correction avec les références sous la clé `references` de chaque correction. Cette clé de test reprend les valeurs de `parc.references`. Aucun nouveau contrat de retour n'est imposé. Les valeurs 12 et 15 représentent les niveaux d'un critère fictif, sans calcul de moyenne.
+La recette crée deux dépôts distincts pour la même copie en génération 1. Elle vérifie que seule la référence de remise change, puis propose une correction avec les références sous la clé `references` de chaque correction. La PR 100 exige les trois valeurs de `parc.references` pour chaque correction avec dépôt R2D3. Les valeurs 12 et 15 représentent les niveaux d'un critère fictif, sans calcul de moyenne.
 
 | Correction | Attendu | Individuel | Collectif |
 |---|---|---|---|
 | R-02 courante | 15 | 15 | 15 |
-| R-01 sur R-02 | 12 | 15 | 15 |
-| Autre référence de copie | 12 | 15 | 15 |
-| Génération 2 annoncée sur génération 1 | 12 | 15 | 15 |
+| R-01 sur R-02 | 12 | 12 | 12 |
+| Autre référence de copie | 12 | 12 | 12 |
+| Génération 2 annoncée sur génération 1 | 12 | 12 | 12 |
 | Retour de génération 1 sur génération 2 | 12 | 12 | 12 |
 
-Dans les deux importateurs, `c2s_grade_target` reçoit une génération attendue nulle et le mode import. La protection historique de génération 2 agit déjà. Pour le retour référencé, vérifier côté serveur la copie, la génération et le dépôt finalisé courant dans la transaction avant toute écriture. Préserver la note et les commentaires sur refus. Définir avec Intégration le traitement des corrections historiques sans références, puis rejouer sous MariaDB, y compris un lot mêlant des corrections valides et obsolètes.
+Les 10 contrôles passent. Sur la PR 99, les trois cas de référence erronée en première génération avaient remplacé la valeur 12 par 15 dans les deux modes. Sur la PR 100, seule la correction courante est appliquée.
+
+Les scripts C² `exports033.php` et `exports033be.php` passent. Un rejeu complémentaire des 37 cas de `tests/preuves-01/retour033.php` adapté localement à SQLite donne zéro écart. Cela couvre notamment le rejet intégral des lots mixtes dans les deux ordres, les commentaires, les références manquantes, les archives et les TP historiques sans parc. Les deux schémas de retour passent aussi.
+
+Le test de verrouillage entre deux connexions MariaDB est distinct de ces 37 cas. Intégration le signale réussi sur la PR 100. Il n'a pas été rejoué ici car l'environnement local a refusé la création du socket MariaDB.
