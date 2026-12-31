@@ -141,3 +141,41 @@ export function handleOriginals(device,current,asset,p,actorId) {
   current.revision++;
   return {success:true,code:"original_updated",detail033:{...detail,after:snapshot(current,device),success:true,changed:true}};
 }
+
+// Seule une réussite limitée rend les faces et l'ordre inconnus. La révision
+// reste vérifiable, chaque commande réussie l'incrémente exactement une fois.
+export function checkOriginalsHistory(config,saved,trace){
+  if(!Array.isArray(trace?.entries))return;
+  const last=new Map();
+  function check(actual,expected){
+    if(!expected)return;
+    requireValue(actual?.revision===expected.revision &&
+      (!expected.faces || zones.every(k=>{
+        const a=actual[k],b=expected.faces[k];
+        return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+      })),"continuité des originaux");
+  }
+  for(const entry of trace.entries){
+    if(entry?.source!=="assembly"||entry.action!=="winprint.originals")continue;
+    const id=entry.targetId, prior=last.get(id), d=entry.r2?.detail033;
+    const success=entry.outcome?.status==="reussie";
+    if(success||d?.changed)requireValue(saved,"état physique manquant");
+    if(entry.r2?.limite===true){
+      if(success&&prior)last.set(id,{revision:prior.revision+1});
+      continue;
+    }
+    if(!success&&!d?.before&&!d?.after)continue; // refus avant exécution
+    requireValue(d?.version===2&&d.operation==="originals"&&d.scanner===id&&
+      d.success===success&&d.changed===success&&Number.isSafeInteger(d.before?.revision)&&
+      d.before.revision>=0&&d.after?.revision===d.before.revision+Number(success),"continuité du geste");
+    check(d.before,prior);
+    if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
+    last.set(id,{revision:d.after.revision,faces:d.after});
+  }
+  for(const [id,expected] of last){
+    const device=config?.devices.find(d=>d.scanner===id);
+    const current=saved?.devices.find(d=>d.scanner===id);
+    requireValue(device&&current,"continuité de l’appareil");
+    check(snapshot(current,device),expected);
+  }
+}

@@ -72,3 +72,9 @@ Lancer `node --test tests/originals.test.mjs`, puis `node --test tests/*.test.mj
 Rejouer les trois feuilles, passer la première sur vitre, la retourner, la déposer sur le plan de travail, retourner puis réordonner les deux autres, réunir et recharger. Attendre [1,2,3]. Exporter, réimporter sans scénario externe, contrôler la révision, le journal et l'état initial. Tester un geste périmé, une feuille dupliquée, une vitre occupée et un dépassement de capacité.
 
 O1 se limite au support physique. Sur les appareils activés, les anciennes commandes de pose et les départs de numérisation sont bloqués pour éviter des fichiers fictifs. L'entraînement automatique vers la sortie, le rendu des pages, leur transmission et les verdicts pédagogiques restent hors périmètre. Ne pas activer ce bloc dans les TP nécessitant une numérisation avant raccordement.
+
+## Correctifs O9 et O10
+
+La restauration par l'hôte et l'import autonome comparent les états successifs par scanner puis la position, la face, l'ordre et la révision sauvegardés avec le dernier état vérifiable. Une contradiction bloque la reprise avant remplacement de la copie active. Les copies historiques sans ces preuves restent lisibles. Un geste réussi avec détail limité fait avancer la révision connue et suspend la comparaison des positions jusqu'au prochain état détaillé. Un refus limité conserve le dernier état connu. Cette vérification de cohérence ne certifie pas l'authenticité d'une copie et de son journal modifiés ensemble.
+
+Recette complémentaire dans tests/originals.test.mjs. Le banc tests/browser-assembly-park.mjs vérifie les URL des deux modules d'originaux en version 29.14.3 dans chaque thème, en plus du contrôle général de toutes les dépendances.

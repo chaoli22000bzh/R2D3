@@ -1,4 +1,4 @@
-import {originalsConfig} from "./scan-originals.js";
+import {originalsConfig,checkOriginalsHistory} from "./scan-originals.js";
 import {canonConfig} from "./canon-scan.js";
 import {centerConfig} from "./controlcenter4-v1.js";
 import {emptyGeneralScenario} from "./general-profiles-v27.js";
@@ -34,6 +34,7 @@ export function preparePark({mode,raw,identityModule,storageV29=false},reference
  if(raw?.format==="r2d3-functional-state"&&raw.version===2){scenario=withServiceDefinitions(scenario,raw.serviceDefinitions);scenario.registry=structuredClone(saved.modules.registry);}
  if(storageV29&&!scenario.storage)scenario={...scenario,storage:{spaces:[]}};
  const native=createAssembly({scenario,savedState:saved,identityModule,resolveSmbCredential,storageV29});
+ checkOriginalsHistory(scenario.scanOriginals,saved?.modules?.scanOriginals,raw?.pedagogicalTrace);
  if(!saved)initialize?.(native);
  return {scenario,native,initialAssembly:native.exportState(),sessions};
 }

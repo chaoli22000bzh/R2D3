@@ -137,3 +137,51 @@ test("O1 • aucune lecture fictive par les anciennes commandes",t=>{
   assert.deepEqual(h.read(),before);
  }
 });
+test("O9 • orientation, ordre, emplacement ou révision contradictoires : reprise atomique",t=>{
+ const {scenario}=fixture(), h=lab(t,scenario);
+ h.act("flip","adf");
+ const raw=h.save();
+ for(const edit of [
+  d=>d.positions.adf[0].up="back",
+  d=>d.positions.adf.reverse(),
+  d=>d.positions.plate=d.positions.adf.pop(),
+  d=>d.revision++,
+  d=>d.revision--
+ ]){
+  const copy=structuredClone(raw);
+  edit(copy.assembly.modules.scanOriginals.devices[0]);
+  assert.throws(()=>preparePark({mode:"import",raw:copy,storageV29:true}),/continuité/);
+  assert.throws(()=>h.bank.restore(copy),/continuité/);
+  assert.deepEqual(h.save(),raw);
+ }
+ assert.equal(h.act("flip","adf").detail033.before.revision,1);
+});
+test("O9 • plafond réel atteint, reprise et geste suivant, refus limité sans changement",t=>{
+ const {scenario}=fixture(100),h=lab(t,scenario);
+ for(let i=0;i<80;i++)h.act("flip","adf");
+ const raw=h.save();
+ assert.ok(raw.pedagogicalTrace.entries.at(-1).r2.limite);
+ const resumed=lab(t,preparePark({mode:"import",raw,storageV29:true}).scenario,raw);
+ assert.deepEqual(resumed.read(),h.read());
+ assert.equal(resumed.act("flip","adf").detail033.after.revision,81);
+ const other=lab(t,scenario);
+ other.act("flip","adf");
+ other.act("move","adf",null,"plate");
+ const refused=other.save();
+ refused.pedagogicalTrace.entries.at(-1).r2={v:1,limite:true};
+ other.bank.restore(refused);
+ refused.assembly.modules.scanOriginals.devices[0].positions.adf[0].up="back";
+ assert.throws(()=>other.bank.restore(refused),/continuité/);
+});
+test("O9 • continuité entre gestes et révision après détail limité",t=>{
+ const {scenario}=fixture(), h=lab(t,scenario);
+ h.act("flip","adf");
+ h.act("move","adf","s1","plate");
+ const raw=h.save(),last=raw.pedagogicalTrace.entries.at(-1);
+ last.r2.detail033.before.adf.reverse();
+ assert.throws(()=>h.bank.restore(raw),/continuité/);
+ last.r2={v:1,limite:true};
+ h.bank.restore(raw);
+ raw.assembly.modules.scanOriginals.devices[0].revision=1;
+ assert.throws(()=>h.bank.restore(raw),/continuité/);
+});

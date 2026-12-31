@@ -1,3 +1,4 @@
+import {checkOriginalsHistory} from "./scan-originals.js";
 import {createAssembly} from "./assembly-v1.js";
 import {startStorageRaidClock} from "./storage-raid-clock-v29.js";
 import {prepareServiceChange,serviceDefinitions,withServiceDefinitions} from "./service-authoring-v27.js";
@@ -91,8 +92,6 @@ export function createFunctionalHost({
  };
 
  function build(saved, seed, candidateDefinition=definition) {
-  if(!saved?.assembly?.modules?.scanOriginals && saved?.pedagogicalTrace?.entries?.some(e=>e?.action==="winprint.originals" && e.r2?.detail033?.changed))
-   throw Error("Originaux de numérisation : état physique manquant.");
   const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29,
    // L'identité provient de l'hôte, jamais des paramètres d'une commande.
    getScanActor:()=>{
@@ -100,6 +99,7 @@ export function createFunctionalHost({
     return provenance==="actor"||provenance==="student"?actorId:null;
    }
   });
+  checkOriginalsHistory(candidateDefinition.scanOriginals,saved?.assembly?.modules?.scanOriginals,saved?.pedagogicalTrace);
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;
