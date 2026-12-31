@@ -1,3 +1,4 @@
+import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
 import {fresh,operate,queueHead,restoreSpool} from "./windows-spool-v1.js";
 import {empty,editPrinters,restorePrinters,validPort} from "./windows-printers-v1.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
@@ -193,7 +194,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(s.schemaVersion>=6){
    const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
    if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
-      !exact(s.modules,[...(own(s.modules,"windowsSpool")?["windowsSpool"]:[]),...(own(s.modules,"windowsPrinters")?["windowsPrinters"]:[]),"registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
+      !exact(s.modules,[...(own(s.modules,"printerNoApipa")?["printerNoApipa"]:[]),...(own(s.modules,"windowsSpool")?["windowsSpool"]:[]),...(own(s.modules,"windowsPrinters")?["windowsPrinters"]:[]),"registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
    if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
       !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
        (own(a,"timestamp")&&typeof a.timestamp!=="string")||
@@ -377,6 +378,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  if(Object.keys(scanState).length)scanVersion=true;
  let windowsPrinters=restorePrinters(savedState?.modules?.windowsPrinters,registry);
  let printState=printStateFor(registry,restoredPrint);
+ const webSessions=new Map(),noApipa=restoreWeb(savedState?.modules?.printerNoApipa,printState,registry);
  let spoolState=restoreSpool(savedState?.modules?.windowsSpool,windowsPrinters,registry,printState);
  function output(printerId){
   return Object.entries(spoolState.pcs).flatMap(([pc,s])=>s.jobs.filter(j=>j.receipt?.printerId===printerId).map(j=>({...j,pc})));
@@ -387,7 +389,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const getSnapshot=()=>({revision,registry:registry.exportState()});
  const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:outlookEnabled?9:cloudEnabled?8:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{...(Object.keys(spoolState.pcs).length||spoolState.emptyTrays.length?{windowsSpool:copy(spoolState)}:{}),...(Object.keys(windowsPrinters).length?{windowsPrinters:copy(windowsPrinters)}:{}),registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled||cloudEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
+  modules:{...(noApipa.size?{printerNoApipa:[...noApipa]}:{}),...(Object.keys(spoolState.pcs).length||spoolState.emptyTrays.length?{windowsSpool:copy(spoolState)}:{}),...(Object.keys(windowsPrinters).length?{windowsPrinters:copy(windowsPrinters)}:{}),registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled||cloudEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function commonReach(source,target,options){
@@ -477,6 +479,62 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  function windowsPC(id){
   const a=registry.getAdministrativeAsset(id);
   return !!a&&["PC fixe","PC portable","Tout-en-un"].includes(a.values?.type_ordinateur)&&a.status==="En service"&&a.poweredOn!==false;
+ }
+ function webDevice(src,dst,address){
+  if(!dst||!own(printState,dst.assetId)||!windowsPC(src.assetId)||dst.configurationDeferred||
+    !["ethernet-rj45","ethernet-fibre"].includes(dst.medium))return null;
+  const a=registry.getAsset(dst.assetId),model=brotherModel(a);
+  if(!model||a.poweredOn===false||a.status!=="En service"||!addressedReach(src,dst,address,{icmp:false}).success)return null;
+  const port=a.ports.find(t=>t.id===dst.portId),ip=assemblyInterfaceIp(registry,dst);
+  if(!ip||ip.address!==address)return null;
+  return {printerId:a.id,portId:port.id,model,mac:port.macAddress??"",enabled:printState[a.id].enabled,drum:a.printerConsumables?.drum??null,toner:a.printerConsumables?.toner??a.printerConsumables?.black??null,
+   config:{address,mode:ip.mode,prefix:ip.prefix,gateway:ip.gateway??null,apipa:!noApipa.has(a.id)}};
+ }
+ function webOperation(pc,operation,p,command){
+  const route=query({type:"network.applicationReachabilityAddress",sourceId:pc,sourcePortId:p.sourcePortId,
+   service:p.service,address:p.address,port:p.port});
+  const device=route.printer;
+  const detail033={operation,pc,changed:false};
+  const fail=(code,message)=>({success:false,code,message,detail033});
+  if(!device||device.printerId!==p.printerId)return fail("printer_unreachable","L’imprimante ne répond plus à cette adresse.");
+  const {printerId,portId,mac,config:before}=device;
+  Object.assign(detail033,{printerId,portId,mac,address:p.address});
+  const key=JSON.stringify([pc,p.sourcePortId,printerId,portId,p.address,p.service]);
+  if(operation==="webLogin"){
+   webSessions.delete(key);
+   if(p.password!=="Atelier-C")return fail("login_failed","Mot de passe incorrect.");
+   webSessions.set(key,{command,pc,printerId});
+   return {success:true,code:"connected",detail033};
+  }
+  if(!p.session||webSessions.get(key)?.command!==p.session)return fail("login_required","Reconnectez-vous à l’imprimante.");
+  if(operation==="webLogout"){
+   webSessions.delete(key);
+   return {success:true,code:"disconnected",detail033};
+  }
+  if(operation==="webView"){
+   if(!["home","state","tcp","node","ether","services","protocol","smtp"].includes(p.page))return fail("invalid_view","Page indisponible.");
+   detail033.page=p.page;
+   if(p.page==="tcp")detail033.before=before;
+   return {success:true,code:"printer_web_viewed",detail033,device};
+  }
+  detail033.before=before;
+  if(JSON.stringify(p.expected)!==JSON.stringify(before))return fail("stale","La configuration a changé. Actualisez la page.");
+  const old=registry.listAssetNetworkInterfaces(printerId).find(x=>x.id===portId).ipv4;
+  const config=parsePrinterIPv4(p.configuration,old);
+  if(!config)return fail("invalid_ipv4","Vérifiez l’adresse, le masque et la passerelle.");
+  const modify=config.mode!==old.mode||config.mode==="static"&&["address","gateway","prefix"].some(k=>config[k]!==old[k]);
+  if(modify&&config.mode==="static"){
+   const domain=assemblyLinkLocalDomain(registry,projection),self=projection.mapping.find(m=>m.assetId===printerId&&m.portId===portId);
+   if(projection.mapping.some(m=>m!==self&&assemblyInterfaceIp(registry,m)?.address===config.address&&
+     domain({sourceId:self.objectId,targetId:m.objectId})===true))return fail("address_conflict","Cette adresse est déjà utilisée.");
+  }
+  if(modify){
+   const r=registry.setAssetInterfaceIpv4(printerId,portId,config);
+   if(!r.success)return fail(r.code,r.message);
+  }
+  detail033.changed=modify||p.configuration.apipa!==before.apipa;
+  detail033.after={...before,apipa:p.configuration.apipa};
+  return {success:true,code:detail033.changed?"printer_web_saved":"printer_unchanged",detail033,modify};
  }
  function identifyPrinter(pc,endpoint){
   const {ip,number}=endpoint;
@@ -684,6 +742,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const resolved=virtual?{target:virtual.target}:resolveAddressTarget(source,address);
     const target=resolved.target;
     if(target&&port===(service==="https"?443:80)){
+     // Le service embarqué est présent par défaut. Un arrêt HTTP ou HTTPS explicite reste prioritaire.
+     const printer=network.objectsById[target.objectId]?.config.applicationServices?.[service]===false?null:
+      webDevice(source,target,address);
+     if(printer)return {status:"ok",success:true,service,targetAddress:address,targetId:target.assetId,printer};
      const direct=query({type:"network.applicationReachability",sourceId:source.assetId,sourcePortId:source.portId,
       targetId:target.assetId,targetPortId:target.portId,targetAddress:address,service});
      if(direct.status==="reachable")return {status:"ok",success:true,service,targetAddress:address,targetId:target.assetId};
@@ -802,6 +864,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
   let outlookCandidate,windowsCandidate,spoolCandidate;
   switch(c.type){
+   case "winprint.webLogin":
+   case "winprint.webLogout":
+   case "winprint.webView":
+   case "winprint.webSave":
+    if(windowsPC(target))run=()=>webOperation(target,c.type.slice(9),p,c.id);
+    break;
    case "winprint.network":
    case "winprint.preview":
    case "winprint.paper":{
@@ -854,6 +922,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      }
      const {state:next,...r}=operate({state,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
       computer:registry.getAsset(target).name,now:new Date().toISOString()});
+     if(op==="advance"&&r.detail033?.device&&r.detail033.after?.status==="printed"){
+      const proof=r.detail033,found=identifyPrinter(target,proof.endpoint);
+      const assetId=proof.device.assetId,portId=found.targetPortId;
+      const ip=assemblyInterfaceIp(registry,{assetId,portId});
+      proof.physical={mode:ip.mode,address:ip.address,prefix:ip.prefix,gateway:ip.gateway??null,portId,
+       mac:registry.getAsset(assetId).ports.find(x=>x.id===portId)?.macAddress??null};
+     }
      if(r.detail033.changed){
       spoolCandidate={...spoolState,pcs:{...spoolState.pcs,[target]:next}};
       if(r.code==="windows_queued"){
@@ -1360,6 +1435,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(registry.exportState().revision!==before.revision){if(undoRemoval)undoRemoval();else registry=validateRegistry(before);}
      return reject(result.code,result.message);
     }
+    const web=result.success&&c.type==="winprint.webSave"&&result.detail033.changed?result.detail033:null;
     const registryChanged=registry.exportState().revision!==before.revision;
     if(storageEnabled&&(registryChanged||storageCandidate!==undefined))
      storageCandidate=storageFor(registry,definition,storageCandidate??storageState,storageV29).exportState();
@@ -1376,7 +1452,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
     const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
-    changed=spoolCandidate!==undefined||windowsCandidate!==undefined||outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    changed=!!web||spoolCandidate!==undefined||windowsCandidate!==undefined||outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -1386,9 +1462,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      }else if(dhcpCandidate?.success){
       network=dhcpCandidate.state;
       result={...result,lease:copy(dhcpCandidate.lease),dhcpStatus:dhcpCandidate.dhcpStatus,configuration:copy(dhcpCandidate.configuration)};
-     }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||c.type==="network.ipv4.set"||(c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig")){
-      const reset=c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig"?[interfaceObjectId(target,"management")]:[];
+     }else if(JSON.stringify(candidate.scenario)!==JSON.stringify(projection.scenario)||web&&result.modify||c.type==="network.ipv4.set"||(c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig")){
+      const reset=web?[interfaceObjectId(web.printerId,web.portId)]:c.type==="network.ipv4.set"?[interfaceObjectId(target,p.portId)]:c.type==="network.admin.configure"&&p.operation==="setAssetManagementConfig"?[interfaceObjectId(target,"management")]:[];
       network=reconcileAssemblyNetwork({previousScenario:projection.scenario,previousState:network,nextScenario:candidate.scenario,resetInterfaceIds:reset});
+     }
+     if(web&&result.modify&&p.configuration.mode==="dhcp"){
+      const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:web.printerId,portId:web.portId,commandId:c.id});
+      if(!acquired.success||(!web.after.apipa&&acquired.dhcpStatus.startsWith("apipa")))throw Error("Aucun bail DHCP disponible.");
+      network=acquired.state;
      }
      if(c.type==="network.cellular.configure"&&p.active&&registry.getAsset(target)?.status==="En service"){
       const acquired=requestDirectDhcpCandidate({registry,projection:candidate,state:network,assetId:target,portId:p.portId,commandId:c.id});
@@ -1449,6 +1530,21 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      service.running=p.poweredOn&&["auto","delayed"].includes(service.startup);
      for(const j of service.jobs)if(j.status==="processing")j.status="queued";
     }
+    if(web){
+     const ip=assemblyInterfaceIp(registry,{assetId:web.printerId,portId:web.portId});
+     Object.assign(web.after,{mode:ip.mode,address:ip.address,prefix:ip.prefix,gateway:ip.gateway??null});
+     // Vérification automatique du port réellement utilisé sur le poste, sans soumettre de travail.
+     const windows=windowsPrinters[target]??empty();
+     const found=ip.address&&identifyPrinter(target,{ip:ip.address,number:9100});
+     web.connectedIds=found?.device?.assetId===web.printerId?windows.devices.filter(d=>windows.ports.some(t=>
+       t.name===d.port&&t.ip===ip.address&&t.number===9100)).map(d=>d.id):[];
+     if(web.after.apipa)noApipa.delete(web.printerId);else noApipa.add(web.printerId);
+     if(web.before.address!==web.after.address)
+      for(const [key,s] of webSessions)if(s.printerId===web.printerId)webSessions.delete(key);
+    }
+    if(result.success&&["asset.remove","asset.power.set","network.ipv4.set","network.dhcp.release","network.dhcp.request"].includes(c.type))
+     for(const [key,s] of webSessions)if(s.pc===target||s.printerId===target)webSessions.delete(key);
+    if(c.type==="asset.remove"&&result.success)noApipa.delete(target);
     if(spoolCandidate)spoolState=spoolCandidate;
     if(c.type==="asset.remove"&&result.success){
      delete spoolState.pcs[target];spoolState.emptyTrays=spoolState.emptyTrays.filter(id=>id!==target);

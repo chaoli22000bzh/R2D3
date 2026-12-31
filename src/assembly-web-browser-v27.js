@@ -1,3 +1,4 @@
+import {mountPrinterWeb} from "./printer-web-ui-v1.js";
 /* Adaptation du navigateur Windows historique : même chrome, aucune requête
  * Internet réelle. L'hôte assemblé atteste uniquement l'accessibilité du service. */
 export function navigateAssemblyWeb({assembly,assetId,portId,address}){
@@ -18,7 +19,7 @@ export function navigateAssemblyWeb({assembly,assetId,portId,address}){
  const result=assembly.query({type:"network.applicationReachabilityAddress",sourceId:assetId,sourcePortId:portId,address:ip,service,port:Number(url.port||(service==="https"?443:80))});
  return {...result,service,url:url.href,address:ip};
 }
-export function mountAssemblyWebBrowser({root,assembly,assetId}){
+export function mountAssemblyWebBrowser({root,assembly,assetId,commandId}){
  const doc=root.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const form=el("form"),url=el("input"),ports=el("select"),go=el("button","Accéder"),page=el("div"),status=el("p");
  form.className="c2win-browserbar";form.style.cssText="height:auto;flex-wrap:wrap";
@@ -27,6 +28,7 @@ export function mountAssemblyWebBrowser({root,assembly,assetId}){
  form.append(url,go,ports);
  page.className="c2win-browserhome";page.style.cssText="height:auto;min-height:140px;padding:12px;overflow-wrap:anywhere";
  status.setAttribute("role","status");root.replaceChildren(form,page,status);
+ let printer=null;
  const drawHome=()=>{const icon=el("i");icon.className="c2ico chrome big";page.replaceChildren(icon,el("h2","Navigateur Web"),el("p","Saisir une adresse HTTP ou HTTPS du parc simulé."));};
  function refreshPorts(){
   const old=ports.value,items=(assembly.query({type:"network.interfaces",targetId:assetId}).interfaces??[]).filter(p=>["ethernet-rj45","ethernet-fibre","wifi","cellular"].includes(p.type)&&p.ipv4?.address);
@@ -36,7 +38,15 @@ export function mountAssemblyWebBrowser({root,assembly,assetId}){
  form.onsubmit=e=>{
   e.preventDefault();
   if(!ports.value){status.textContent="Choisir une interface IPv4.";return;}
+  printer?.destroy();printer=null;
   const result=navigateAssemblyWeb({assembly,assetId,portId:ports.value,address:url.value});
+  if(result.printer&&commandId){
+   page.className="";page.style.padding="0";page.style.display="block";
+   status.textContent="";status.dataset.success="true";
+   printer=mountPrinterWeb({page,assembly,assetId,commandId,sourcePortId:ports.value,result});
+   return;
+  }
+  page.className="c2win-browserhome";page.style.padding="12px";page.style.display="";
   page.replaceChildren(el("h2",result.success?"Service "+result.service.toUpperCase()+" accessible":"Ce site est inaccessible"),el("p",result.url??url.value));
   if(result.address)page.append(el("p","Adresse IPv4 : "+result.address));
   if(result.success)page.append(el("p","Le service Web simulé répond aux conditions d'accès du parc."));
@@ -44,5 +54,5 @@ export function mountAssemblyWebBrowser({root,assembly,assetId}){
   status.textContent=result.success?"Connexion applicative confirmée.":result.reason??"Connexion applicative refusée.";
  };
  refreshPorts();drawHome();const unsubscribe=assembly.subscribe(refreshPorts);
- return {destroy(){unsubscribe();root.replaceChildren();}};
+ return {navigate(address,source){ports.value=source;url.value=address;form.requestSubmit();},destroy(){unsubscribe();printer?.destroy();root.replaceChildren();}};
 }

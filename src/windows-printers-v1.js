@@ -1,5 +1,5 @@
 // Configuration Windows locale. Le périphérique et ses files restent dans modules.print.
-export const drivers=["Brother HL-L5210DN","Brother HL-L8260CDW","Canon imageRUNNER ADVANCE DX C3826i","Pilote générique PCL 6","Brother MFC-L5700DN series"];
+export const drivers=["Brother HL-L5210DN","Brother HL-L8260CDW","Canon imageRUNNER ADVANCE DX C3826i","Pilote générique PCL 6","Brother MFC-L5700DN series","Brother HL-L6410DN"];
 export const empty=()=>({version:1,auto:false,defaultId:null,lastId:null,next:1,ports:[],devices:[]});
 const unique=a=>new Set(a).size===a.length;
 const name=x=>typeof x==="string"&&x===x.trim()&&x.length>0&&x.length<=100&&!/[\x00-\x1f\x7f]/.test(x);

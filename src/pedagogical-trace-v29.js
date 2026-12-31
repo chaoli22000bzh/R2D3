@@ -449,6 +449,11 @@ function smbSegments(collect){
 function capture295(spec,read){
  if(!read)return null;
  const {source,action,targetId:id}=spec,p=spec.request?.params??{},q=p.request;
+ if(source==="scanner.ip"&&action==="scanner.ip.scan"){
+  // Uniquement les identités observées, sans les noms libres du parc.
+  return r=>({v:1,detail033:{operation:"scan",changed:false,pc:id,
+   found:r.rows.filter(row=>read("asset295",row.assetId)?.printerConsumables).map(({assetId,portId,ip,mac})=>({assetId,portId,ip,mac}))}});
+ }
  if(source==="assembly"&&action.startsWith("winprint.")){
   const capture=r=>r?.result?.detail033?{v:1,detail033:clone(r.result.detail033)}:{v:1,detail033:{operation:action.slice(9),changed:false}};
   capture.includeFailure=true;

@@ -15,7 +15,10 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
  const networkApp={id:"network-command",label:"Invite de commandes",icon:"command",mount:args=>mountAssemblyWindowsNetwork({...args,animatePing:true})};
- const scannerApp={id:"ip-scanner",label:"Advanced IP Scanner",icon:"ip-scanner",mount:mountAssemblyIpScanner};
+ const scannerApp={id:"ip-scanner",label:"Advanced IP Scanner",icon:"ip-scanner",mount:args=>mountAssemblyIpScanner({...args,openWeb:(ip,port)=>{
+  desktop.openHosted("web-browser","Navigateur Web");
+  desktop.hostedWindows.get("web-browser")?.view?.navigate?.(ip,port);
+ }})};
  const apps=[...applications];
  const vpnApp={id:"vpn-client",label:"Client VPN",icon:"vpn",mount:mountAssemblyVpnClient};
  const webApp={id:"web-browser",label:"Navigateur Web",icon:"chrome",mount:mountAssemblyWebBrowser};

@@ -1,5 +1,5 @@
 import {scanInterfaces,createIpScan} from "./ip-scanner-v1.js";
-export function mountAssemblyIpScanner({root,assembly,assetId,commandId}){
+export function mountAssemblyIpScanner({root,assembly,assetId,commandId,openWeb}){
  const d=root.ownerDocument,el=(tag,text)=>{const n=d.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const label=(title,n)=>{const l=el("label",title+" ");l.append(n);return l;};
  const iface=el("select"),range=el("input"),start=el("button","Analyser"),stop=el("button","Arrêter"),status=el("p"),progress=el("progress"),table=el("table"),body=el("tbody");
@@ -39,7 +39,12 @@ export function mountAssemblyIpScanner({root,assembly,assetId,commandId}){
    if(result.stale){cancel("Le parc a changé. Relancez l’analyse.");return;}
    if(!result.done){
     if(result.learning&&result.learning.status!=="applied")refused++;
-    if(result.row){const row=result.row,tr=el("tr");const indicator=el("td");const mark=el("span","▣");mark.className="d303-online";mark.setAttribute("aria-hidden","true");indicator.append(mark,d.createTextNode(" "+row.status));tr.append(indicator);for(const v of [row.name,row.ip,row.manufacturer,row.mac])tr.append(el("td",v??""));body.append(tr);i++;}
+    if(result.row){const row=result.row,tr=el("tr");const indicator=el("td");const mark=el("span","▣");mark.className="d303-online";mark.setAttribute("aria-hidden","true");indicator.append(mark,d.createTextNode(" "+row.status));tr.append(indicator);for(const v of [row.name,row.ip,row.manufacturer,row.mac])tr.append(el("td",v??""));if(openWeb){
+      const cell=tr.children[2],link=el("button",row.ip),source=iface.value;
+      link.type="button";link.style.cssText="font:inherit;background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer";
+      link.onclick=()=>openWeb(row.ip,source);cell.replaceChildren(link);
+     }
+     body.append(tr);i++;}
     progress.value=Math.min(99,Math.round(result.processed/Math.max(1,r.total)*100));status.textContent=i+" interface(s) détectée(s)";timer=setTimeout(step,180);
    }else{timer=null;scan=null;progress.value=100;stop.disabled=true;start.textContent="▶ Analyser";refreshInterfaces();status.textContent="Analyse terminée : "+i+" interface(s) détectée(s) sur "+r.range.count+" adresses."+(refused?" Apprentissage ARP non confirmé : "+refused+".":"");}
   };timer=setTimeout(step,180);

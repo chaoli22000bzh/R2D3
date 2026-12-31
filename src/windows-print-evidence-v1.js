@@ -12,7 +12,16 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
   if(!d){if(e.targetId===pc||e.targetId===printerId)return absent;continue}
   const seq=e.sequence,ok=e.outcome.status==="reussie",mine=!actorId||e.context.actorId===actorId;
   const physical=e.targetId===printerId,local=e.targetId===pc;
+  // Un changement embarqué invalide aussi les tests antérieurs du lot B.
+  if(ok&&d.changed&&d.operation==="webSave"&&d.printerId===printerId){
+   correction=seq;attempt=printed=preview=null;
+   priorRead=mine&&read?.addresses?.includes(d.before?.address)?read.seq:null;
+   priorFailure=mine?failed:null;read=failed=null;
+   continue;
+  }
   if(!physical&&!local)continue;
+  if(local&&ok&&mine&&d.operation==="webView"&&d.page==="tcp"&&d.printerId===printerId&&d.before?.address)
+   read={seq,addresses:[d.before.address]};
   if(physical&&ok&&mine&&d.operation==="network")read={seq,addresses:d.addresses};
   if(physical&&ok&&mine&&d.operation==="preview"&&d.pc===pc&&d.id===id&&printed&&d.jobId===printed.jobId&&d.nativeId===printed.nativeId)preview=seq;
   const installation=d.after?.installation;

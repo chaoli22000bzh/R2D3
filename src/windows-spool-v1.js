@@ -45,7 +45,7 @@ export function compatible(driver,device){
  // Catalogue pédagogique. Aucun pilote ne détermine le modèle physique.
  if(driver===drivers[3])return true;
  const model=device.model.toLowerCase().replace(/[^a-z0-9]/g,"");
- const ref=["hll5210dn","hll8260cdw","c3826i",null,"mfcl5700dn"][drivers.indexOf(driver)];
+ const ref=["hll5210dn","hll8260cdw","c3826i",null,"mfcl5700dn","hll6410dn"][drivers.indexOf(driver)];
  return !!ref&&model.includes(ref);
 }
 export function queueHead(s,id){
