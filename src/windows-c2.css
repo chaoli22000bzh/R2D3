@@ -242,3 +242,6 @@ html[data-ctp-theme="dark"] .c2win .ou-app :is(input,textarea,select){background
 .c2win .c2ico.vpn{border-radius:8px;background:#d97706;color:white;position:relative;font:700 10px Arial}
 .c2win .c2ico.vpn::before{content:"VPN";border:1.5px solid white;border-radius:4px;padding:4px 2px}
 .c2win .r2d3-vpn-client input{box-sizing:border-box;min-width:0}
+
+/* Les raccourcis restent accessibles au-dessus de la barre des tâches. */
+.r2-admin-content .c2win-icons{max-height:calc(100% - 64px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}

@@ -66,16 +66,29 @@ class C2Windows11{
  const snap=where=>{
   const width=stage.clientWidth,height=stage.clientHeight;if(!width||!height)return;
   if(where==='restore'&&item.previous){Object.assign(node.style,item.previous);item.previous=null;}
-  else{item.previous??={left:node.style.left,top:node.style.top,width:node.style.width,height:node.style.height};const half=where==='left'||where==='right';Object.assign(node.style,{left:(where==='right'?width/2:0)+'px',top:'0px',width:(half?width/2:width)+'px',height:height+'px'});}
+  else{item.previous??={left:node.style.left,top:node.style.top,width:node.style.width,height:node.style.height};const half=where==='left'||where==='right';Object.assign(node.style,{left:where==='right'?'50%':'0px',top:'0px',width:half?'50%':'100%',height:'100%'});}
   this.focusHosted(id);
  };
  controls.append(control('−','Réduire',()=>{node.hidden=true;task.setAttribute('aria-pressed','false');}),control('◧','Ancrer à gauche',()=>snap('left')),control('◨','Ancrer à droite',()=>snap('right')),control('□','Agrandir ou restaurer',()=>snap(item.previous?'restore':'max')),control('×','Fermer',()=>this.closeHosted(id)));
  controls.lastChild.dataset.close='';header.append(title,controls);node.append(header,host,resize);stage.append(node);taskbar.insertBefore(task,taskbar.querySelector('time'));task.onclick=e=>{e.stopPropagation();node.hidden=false;this.focusHosted(id);};
- const offset=Math.min(this.hostedWindows.size-1,4)*14;node.style.left=offset+Math.max(0,stage.clientWidth*.04)+'px';node.style.top=offset+Math.max(0,stage.clientHeight*.04)+'px';node.style.width=Math.max(0,stage.clientWidth*.92-offset)+'px';node.style.height=Math.max(0,stage.clientHeight*.91-offset)+'px';
+ const offset=Math.min(this.hostedWindows.size-1,4)*14;
+ Object.assign(node.style,{left:'calc(4% + '+offset+'px)',top:'calc(4% + '+offset+'px)',width:'calc(92% - '+offset+'px)',height:'calc(91% - '+offset+'px)'});
+ // Après une réduction, garder les fenêtres déplacées dans la zone de travail.
+ const keepVisible=()=>{
+  if(!stage.clientWidth||!stage.clientHeight||node.querySelector('[data-evo-bar]'))return;
+  const style=item.previous||node.style;
+  if(!style.width.endsWith('px'))return;
+  const w=Math.min(stage.clientWidth,parseFloat(style.width));
+  const h=Math.min(stage.clientHeight,parseFloat(style.height));
+  style.width=w+'px';style.height=h+'px';
+  style.left=Math.min(parseFloat(style.left),stage.clientWidth-w)+'px';
+  style.top=Math.min(parseFloat(style.top),stage.clientHeight-h)+'px';
+ };
+ const observer=new ResizeObserver(keepVisible);observer.observe(stage);item.dispose.push(()=>observer.disconnect());
  const pointer=(handle,mode)=>{
   const start=e=>{if(e.button!==0||e.target.closest('button')||stage.clientWidth<520)return;e.preventDefault();this.focusHosted(id);const bounds=node.getBoundingClientRect(),area=stage.getBoundingClientRect(),x=e.clientX,y=e.clientY,left=bounds.left-area.left,top=bounds.top-area.top,w=bounds.width,h=bounds.height;
    handle.setPointerCapture?.(e.pointerId);
-   const move=ev=>{if(ev.pointerId!==e.pointerId)return;const dx=ev.clientX-x,dy=ev.clientY-y;if(mode==='move'){node.style.left=Math.max(0,Math.min(area.width-w,left+dx))+'px';node.style.top=Math.max(0,Math.min(area.height-h,top+dy))+'px';}else{node.style.width=Math.max(Math.min(300,area.width-left),Math.min(area.width-left,w+dx))+'px';node.style.height=Math.max(Math.min(160,area.height-top),Math.min(area.height-top,h+dy))+'px';}item.previous=null;};
+   const move=ev=>{if(ev.pointerId!==e.pointerId)return;const dx=ev.clientX-x,dy=ev.clientY-y;if(mode==='move'){node.style.width=w+'px';node.style.height=h+'px';node.style.left=Math.max(0,Math.min(area.width-w,left+dx))+'px';node.style.top=Math.max(0,Math.min(area.height-h,top+dy))+'px';}else{node.style.left=left+'px';node.style.top=top+'px';node.style.width=Math.max(Math.min(300,area.width-left),Math.min(area.width-left,w+dx))+'px';node.style.height=Math.max(Math.min(160,area.height-top),Math.min(area.height-top,h+dy))+'px';}item.previous=null;};
    const end=ev=>{if(ev.pointerId!==e.pointerId)return;handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);};
    handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);item.dispose.push(()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);});};
   handle.addEventListener('pointerdown',start);item.dispose.push(()=>handle.removeEventListener('pointerdown',start));

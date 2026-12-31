@@ -4,7 +4,7 @@ import {mountSpool,mountDocument} from "./windows-spool-ui-v1.js";
 import {mountWindowsPrinters} from "./windows-printers-ui-v1.js";
 import {desktopFrame,qualified} from "./assembly-identity-session-ui-v1.js";
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
-import "./windows-c2.js";
+import "./windows-c2.js?v=29.14.2";
 import {mountAssemblyIpScanner} from "./assembly-ip-scanner-ui-v1.js";
 import {mountAssemblyVpnClient} from "./router-vpn-client-ui-v1.js";
 import {mountAssemblyWebBrowser} from "./assembly-web-browser-v27.js?v=28.1";
@@ -30,16 +30,25 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  let desktop=null,signature=null,session=null,sessionView=null;
  const surface=doc.createElement('div'),sessionRoot=doc.createElement('div');root.replaceChildren();if(identityEnabled&&!fixedSessionId)root.append(sessionRoot);root.append(surface);
  const panel=root.closest('.r2-admin-content')
+ const inPanel=panel && root.matches('[data-computer-admin-panel="desktop"]')
  function fitDesktop(){
   const area=surface.querySelector('.c2win-desktop')
-  if(!area||!identityEnabled)return
+  if(!area||(!identityEnabled&&!inPanel))return
   const top=area.getBoundingClientRect().top
+  if(inPanel){
+   if(!panel.clientHeight||!area.getClientRects().length)return
+   // Mesurer la place sous les onglets et la session, indépendamment du défilement.
+   const offset=top-panel.getBoundingClientRect().top-panel.clientTop+panel.scrollTop
+   const padding=parseFloat(doc.defaultView.getComputedStyle(panel).paddingBottom)||0
+   area.style.height=Math.max(260,Math.floor(panel.clientHeight-offset-padding))+'px'
+   return
+  }
   const bottom=doc.defaultView.innerHeight
   const room=panel?Math.max(150,Math.min(panel.clientHeight,bottom)-52):Math.max(150,Math.floor(bottom-Math.max(0,top)))
   area.style.maxHeight=room+'px'
  }
  const fit=new ResizeObserver(fitDesktop)
- if(identityEnabled){if(panel)fit.observe(panel);fit.observe(root);fit.observe(surface);doc.defaultView.addEventListener('resize',fitDesktop)}
+ if(identityEnabled||inPanel){if(panel)fit.observe(panel);fit.observe(sessionRoot);fit.observe(root);fit.observe(surface);doc.defaultView.addEventListener('resize',fitDesktop)}
  let fileToPrint=null;
  function openApplication(id,host){
   if(id==="scan-files"&&!appMap.has(id))return mountScanFiles({root:host,assembly,assetId,commandId,session,remote});
