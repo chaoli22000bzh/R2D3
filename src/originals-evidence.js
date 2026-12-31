@@ -45,7 +45,8 @@ export function readOriginalsEvidence(trace, {
     const relevant=["winprint.originals","winprint.acquire","winprint.canonStart","winprint.canonView","scan.submit"].includes(e.action);
     if(!relevant) continue;
     if(e.r2?.limite || !d){
-      if(e.r2?.limite){limited=true;gaps.push(e.sequence); if(e.action==="scan.submit"){latest=null; unknownReceipt=unknownDisclosure=true;}}
+      if(e.r2?.limite||ok){limited=true;gaps.push(e.sequence);}
+      if(e.action==="scan.submit"){latest=null;if(ok){unknownReceipt=unknownDisclosure=true;}}
       continue;
     }
     if(d.scanner!==scanner) continue;

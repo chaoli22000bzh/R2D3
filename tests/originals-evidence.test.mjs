@@ -90,3 +90,10 @@ test("O4 • une correction avant reproduction ne devient pas une démarche pré
  h.act("flip","output");h.act("reverse","output");h.act("move","output",null,"adf");
  h.incident();h.comparison();h.correct();assert.deepEqual(verdict(h.proof()),[true,true,false]);
 });
+test("O4 • détail de réception absent malgré le reçu générique à la reprise",t=>{
+ const h=setup(t);h.incident();h.comparison();h.correct();h.scan("plate");
+ const raw=h.save(),entry=raw.pedagogicalTrace.entries.findLast(e=>e.action==="scan.submit"&&e.targetId===h.mfc.id);
+ delete entry.r2.detail033;
+ h.bank.restore(raw);
+ const p=h.proof();assert.equal(p.coverage,"partial");assert.equal(p.documentary,null);assert.equal(p.technical,null);assert.equal(p.procedure,null);
+});
