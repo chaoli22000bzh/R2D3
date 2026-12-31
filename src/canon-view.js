@@ -1,0 +1,44 @@
+// Adaptateur des applications natives. Rouvrir le document par sa référence de service.
+export function scanPreview({
+  assembly,
+  assetId,
+  session,
+  commandId,
+  root
+}, match, open = true) {
+  const sessionId = session?.id;
+  const job = assembly.query({
+    type: "winprint.canonFiles",
+    targetId: assetId,
+    sessionId
+  }).files?.find(match);
+  if (!job || !open) return !!job;
+  const r = assembly.dispatch({
+    commandVersion: 1,
+    id: commandId(),
+    targetId: assetId,
+    type: "winprint.canonView",
+    params: {
+      id: job.id,
+      scanner: job.scanner,
+      sessionId
+    }
+  });
+  if (!r.result?.success) return false;
+  const doc = root.ownerDocument,
+    dialog = doc.createElement("dialog");
+  const title = doc.createElement("h3"),
+    page = doc.createElement("article"),
+    close = doc.createElement("button");
+  title.textContent = job.name;
+  page.style.cssText = "background:white;color:#111;box-shadow:0 1px 5px #888;width:min(330px,68vw);aspect-ratio:210/297;padding:18px";
+  if (job.original) page.innerHTML = "<b>CYBERNET</b><h2>Bon de livraison</h2><p>Agence de Rennes · BL-1042</p><hr>Commutateur 8 ports<br>Cordon réseau<br>Point d’accès<br>Bloc d’alimentation<hr>Page 1 / 1";
+  close.textContent = "Fermer";
+  close.type = "button";
+  close.onclick = () => dialog.close();
+  dialog.append(title, page, close);
+  dialog.onclose = () => dialog.remove();
+  root.append(dialog);
+  dialog.showModal();
+  return true;
+}

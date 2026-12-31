@@ -110,81 +110,6 @@ export function mountControlCenter({ root, assembly, assetId, commandId, remote,
     modal.scrollTop = 0;
   }
   const ico = (p, c = "currentColor", n = 24) => svg(p, c, n);
-  function sheet(i, p, col = 0, b = [0, 0, 1, 1]) {
-    const mainColor = ["#15497c", "#474747", "#111"][col],
-      accent = ["#008d86", "#686868", "#111"][col],
-      tint = ["#e6f4f3", "#eee", "#fff"][col];
-    const title = p ? "Dossier de livraison" : i ? "Fiche de contrôle" : "Bon de livraison";
-    let rows = i
-      ? ["Connexion au réseau", "Alimentation électrique", "Paramètres du pilote", "Test de fonctionnement"]
-      : p === 2
-        ? ["Câbles de raccordement", "Adaptateurs secteur", "Guides de démarrage", "Étiquettes"]
-        : ["Commutateur 8 ports", "Cordon réseau RJ45", "Point d’accès", "Bloc d’alimentation"];
-    const v = [b[0] * 420, b[1] * 594, (b[2] - b[0]) * 420, (b[3] - b[1]) * 594].join(" ");
-    return (
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
-      v +
-      '" role="img" aria-label="' +
-      title +
-      '"><rect width="420" height="594" fill="white"/><g font-family="Arial" fill="#141414"><path fill="' +
-      mainColor +
-      '" d="M30 33h12v29H30zm17 0h12v17H47z"/><path fill="' +
-      accent +
-      '" d="M47 54h12v8H47z"/><text x="69" y="55" font-size="21" font-weight="bold" fill="' +
-      mainColor +
-      '">CyberNet</text><text x="387" text-anchor="end" y="48" font-size="10">Agence de Rennes</text><text x="387" y="61" text-anchor="end" font-size="9">Service informatique</text><path d="M30 87H390" stroke="' +
-      accent +
-      '" stroke-width="2"/><text x="30" y="130" font-size="26" fill="' +
-      mainColor +
-      '">' +
-      title +
-      '</text><text x="31" y="157" font-size="11">Référence　' +
-      (i ? "CT-048" : "BL-027") +
-      "　 /　 " +
-      (p ? "Dossier technique" : "Exemplaire client") +
-      '</text><rect x="30" y="191" width="360" height="30" fill="' +
-      mainColor +
-      '"/><text x="41" y="210" font-size="11" fill="white">' +
-      (i ? "Point de contrôle" : "Désignation") +
-      '</text><text x="327" y="210" font-size="11" fill="white">' +
-      (i ? "Résultat" : "Quantité") +
-      "</text>" +
-      rows
-        .map(
-          (r, j) =>
-            '<rect x="30" y="' +
-            (221 + j * 32) +
-            '" width="360" height="32" fill="' +
-            (j % 2 ? "white" : tint) +
-            '"/><text x="41" y="' +
-            (241 + j * 32) +
-            '" font-size="11">' +
-            r +
-            '</text><text x="350" text-anchor="middle" y="' +
-            (241 + j * 32) +
-            '" font-size="11">' +
-            (i ? "Conforme" : [2, 12, 4, 4][j]) +
-            "</text>",
-        )
-        .join("") +
-      '<path d="M30 349H390" stroke="#999"/><text x="31" y="386" font-size="12" font-weight="bold">Observations</text><text x="31" y="408" font-size="11">' +
-      (i ? "Les vérifications ont été effectuées sur site." : "Matériel livré en bon état. Aucune réserve.") +
-      '</text><text x="31" y="456" font-size="11">Visa du service technique</text><g transform="rotate(-9 290 462)" fill="none" stroke="' +
-      accent +
-      '" stroke-width="2"><rect x="244" y="433" width="126" height="49" rx="4"/><text x="307" y="463" stroke="none" fill="' +
-      accent +
-      '" font-size="15" font-weight="bold" text-anchor="middle">' +
-      (i ? "CONTRÔLÉ" : "RÉCEPTIONNÉ") +
-      '</text></g><path d="M30 539H390" stroke="' +
-      mainColor +
-      '"/><text x="30" y="562" font-size="10">CyberNet　·　Rennes</text><text x="388" y="562" font-size="10" text-anchor="end">Page ' +
-      (p || 1) +
-      " / " +
-      (p ? 2 : 1) +
-      "</text></g></svg>"
-    );
-  }
-
   const scanIcon = "M3 12h18v7H3zM4 10l14-6 2 5M6 16h1M10 16h1M15 16h3";
   const paths = ["Desktop", "Documents", "Pictures", "Pictures\\Numérisations"].map(
     (x) => "C:\\Users\\Utilisateur\\" + x + "\\",
@@ -445,16 +370,6 @@ export function mountControlCenter({ root, assembly, assetId, commandId, remote,
     }
     readPages();
   }
-  function paper(src, c) {
-    let x =
-      src === "blank"
-        ? '<svg viewBox="0 0 420 594"><rect width="420" height="594" fill="white"/></svg>'
-        : sheet(0, src === "bon" ? 0 : +src, c.color === 3 ? 0 : c.color === 0 ? 2 : 1);
-    return x.replace(
-      "<svg ",
-      '<svg style="filter:brightness(' + (100 + c.light) + "%) contrast(" + (100 + c.contrast) + '%)" ',
-    );
-  }
   function progress(text, fn) {
     popup(
       "ControlCenter4",
@@ -655,3 +570,89 @@ export function mountControlCenter({ root, assembly, assetId, commandId, remote,
     },
   };
 }
+
+  function sheet(i, p, col = 0, b = [0, 0, 1, 1]) {
+    const mainColor = ["#15497c", "#474747", "#111"][col],
+      accent = ["#008d86", "#686868", "#111"][col],
+      tint = ["#e6f4f3", "#eee", "#fff"][col];
+    const title = p ? "Dossier de livraison" : i ? "Fiche de contrôle" : "Bon de livraison";
+    let rows = i
+      ? ["Connexion au réseau", "Alimentation électrique", "Paramètres du pilote", "Test de fonctionnement"]
+      : p === 2
+        ? ["Câbles de raccordement", "Adaptateurs secteur", "Guides de démarrage", "Étiquettes"]
+        : ["Commutateur 8 ports", "Cordon réseau RJ45", "Point d’accès", "Bloc d’alimentation"];
+    const v = [b[0] * 420, b[1] * 594, (b[2] - b[0]) * 420, (b[3] - b[1]) * 594].join(" ");
+    return (
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
+      v +
+      '" role="img" aria-label="' +
+      title +
+      '"><rect width="420" height="594" fill="white"/><g font-family="Arial" fill="#141414"><path fill="' +
+      mainColor +
+      '" d="M30 33h12v29H30zm17 0h12v17H47z"/><path fill="' +
+      accent +
+      '" d="M47 54h12v8H47z"/><text x="69" y="55" font-size="21" font-weight="bold" fill="' +
+      mainColor +
+      '">CyberNet</text><text x="387" text-anchor="end" y="48" font-size="10">Agence de Rennes</text><text x="387" y="61" text-anchor="end" font-size="9">Service informatique</text><path d="M30 87H390" stroke="' +
+      accent +
+      '" stroke-width="2"/><text x="30" y="130" font-size="26" fill="' +
+      mainColor +
+      '">' +
+      title +
+      '</text><text x="31" y="157" font-size="11">Référence　' +
+      (i ? "CT-048" : "BL-027") +
+      "　 /　 " +
+      (p ? "Dossier technique" : "Exemplaire client") +
+      '</text><rect x="30" y="191" width="360" height="30" fill="' +
+      mainColor +
+      '"/><text x="41" y="210" font-size="11" fill="white">' +
+      (i ? "Point de contrôle" : "Désignation") +
+      '</text><text x="327" y="210" font-size="11" fill="white">' +
+      (i ? "Résultat" : "Quantité") +
+      "</text>" +
+      rows
+        .map(
+          (r, j) =>
+            '<rect x="30" y="' +
+            (221 + j * 32) +
+            '" width="360" height="32" fill="' +
+            (j % 2 ? "white" : tint) +
+            '"/><text x="41" y="' +
+            (241 + j * 32) +
+            '" font-size="11">' +
+            r +
+            '</text><text x="350" text-anchor="middle" y="' +
+            (241 + j * 32) +
+            '" font-size="11">' +
+            (i ? "Conforme" : [2, 12, 4, 4][j]) +
+            "</text>",
+        )
+        .join("") +
+      '<path d="M30 349H390" stroke="#999"/><text x="31" y="386" font-size="12" font-weight="bold">Observations</text><text x="31" y="408" font-size="11">' +
+      (i ? "Les vérifications ont été effectuées sur site." : "Matériel livré en bon état. Aucune réserve.") +
+      '</text><text x="31" y="456" font-size="11">Visa du service technique</text><g transform="rotate(-9 290 462)" fill="none" stroke="' +
+      accent +
+      '" stroke-width="2"><rect x="244" y="433" width="126" height="49" rx="4"/><text x="307" y="463" stroke="none" fill="' +
+      accent +
+      '" font-size="15" font-weight="bold" text-anchor="middle">' +
+      (i ? "CONTRÔLÉ" : "RÉCEPTIONNÉ") +
+      '</text></g><path d="M30 539H390" stroke="' +
+      mainColor +
+      '"/><text x="30" y="562" font-size="10">CyberNet　·　Rennes</text><text x="388" y="562" font-size="10" text-anchor="end">Page ' +
+      (p || 1) +
+      " / " +
+      (p ? 2 : 1) +
+      "</text></g></svg>"
+    );
+  }
+
+export function paper(src, c) {
+    let x =
+      src === "blank"
+        ? '<svg viewBox="0 0 420 594"><rect width="420" height="594" fill="white"/></svg>'
+        : sheet(0, src === "bon" ? 0 : +src, c.color === 3 ? 0 : c.color === 0 ? 2 : 1);
+    return x.replace(
+      "<svg ",
+      '<svg style="filter:brightness(' + (100 + c.light) + "%) contrast(" + (100 + c.contrast) + '%)" ',
+    );
+  }

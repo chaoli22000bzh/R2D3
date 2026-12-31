@@ -173,7 +173,7 @@ export function createAssemblyRemoteAccess({assembly,commandId,source,targets,ca
   return Object.freeze({
    query:q=>{
     if(!active())return {status:"unavailable",success:false,code:"access_unavailable"};
-    if(["winprint.ccOriginals","winprint.pending","winprint.output"].includes(q.type))return reject("target_forbidden");
+    if(["winprint.canonState","winprint.canonFiles","winprint.ccOriginals","winprint.pending","winprint.output"].includes(q.type))return reject("target_forbidden");
     if(q.type==="identity.query"&&q.request?.sessionId&&q.request.sessionId!==a.sessionId)return reject("session_context_forbidden");
     if(q.type.startsWith("outlook.")&&q.sessionId!==a.sessionId)return reject("session_context_forbidden");
     if(q.sourceId&&q.sourceId!==id||q.targetId&&["winprint.ccState","winprint.state","winprint.discovery","storage.files","storage.readers","outlook.profile","outlook.messages","cloud.status","cloud.folders","cloud.files"].includes(q.type)&&q.targetId!==id)return reject("target_forbidden");

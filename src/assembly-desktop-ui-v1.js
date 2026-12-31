@@ -1,3 +1,4 @@
+import {mountScanFiles} from "./canon-ui.js";
 import {mountControlCenter} from "./controlcenter4-ui.js";
 import {mountSpool,mountDocument} from "./windows-spool-ui-v1.js";
 import {mountWindowsPrinters} from "./windows-printers-ui-v1.js";
@@ -41,6 +42,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  if(identityEnabled){if(panel)fit.observe(panel);fit.observe(root);fit.observe(surface);doc.defaultView.addEventListener('resize',fitDesktop)}
  let fileToPrint=null;
  function openApplication(id,host){
+  if(id==="scan-files"&&!appMap.has(id))return mountScanFiles({root:host,assembly,assetId,commandId,session,remote});
   if(id==="controlcenter4"&&!appMap.has(id))return mountControlCenter({root:host,assembly,assetId,commandId,remote,close:()=>desktop.close(id)});
   if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,name:fileToPrint,
    close:()=>desktop.close(id),show:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
@@ -104,6 +106,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    entries.push({id:"winprint",label:"Imprimantes et scanners",icon:"settings"});
   if(environment!=="windows-server"&&a.values?.type_ordinateur!=="Serveur"){
    if(!appMap.has("controlcenter4")&&assembly.query({type:"winprint.ccState",targetId:assetId}).items?.length)entries.push({id:"controlcenter4",label:"ControlCenter4",icon:"ip-scanner"});
+   if(!remote&&!appMap.has("scan-files")&&(assembly.query({type:"winprint.canonFiles",targetId:assetId}).enabled||entries.some(e=>e.id==="controlcenter4")))entries.push({id:"scan-files",label:"Numérisations",icon:"explorer"});
    if(!appMap.has("services"))entries.push({id:"services",label:"Services",icon:"settings"});
    if(!appMap.has("run"))entries.push({id:"run",label:"Exécuter",icon:"command"});
   }

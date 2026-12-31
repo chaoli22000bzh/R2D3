@@ -1,3 +1,4 @@
+import {scanPreview} from "./canon-view.js";
 import {consoleFrame,qualified,outcome} from "./assembly-identity-session-ui-v1.js";
 // Point d'entrée du bureau. Aucune copie persistante des contenus ou des autorisations.
 export function mountIdentityExplorer(options){
@@ -261,10 +262,14 @@ function bindList(container,ids,get,choose,open,context){
   t.append(text('b','Réseau'))
   for(const s of state.shares)link(unc(s),{kind:'network',share:s.id,folder:s.folderId},'domain')
  }
+ function preview(item,open){
+  return !distance&&scanPreview(options,j=>item.flat?j.spaceId===loc.volume&&j.name===item.name:
+    !!j.delivery?.fileId&&j.delivery.fileId===item.id&&j.name===item.name,open)
+ }
  function mark(){
   const item=selected(),editable=item&&!item.flat&&(item.dir?(remote()?smbWrite(item.id):localOK(loc.folder||item.id,'write')):access.write)
   highlighted(list,rows.map(r=>r.key),item?.key)
-  $('open').disabled=!item||item.flat
+  $('open').disabled=!item||item.flat&&!preview(item,false)
   $('rename').disabled=$('delete').disabled=!editable
   $('props').disabled=!item?.dir||remote()||!state?.admin
  }
@@ -396,7 +401,7 @@ function bindList(container,ids,get,choose,open,context){
  }
  function openItem(){
   const item=selected()
-  if(!item||item.flat)return
+  if(!item||!item.dir&&preview(item,true)||item.flat)return
   if(item.dir)go({...loc,folder:item.id})
   else mutate('update',item)
  }

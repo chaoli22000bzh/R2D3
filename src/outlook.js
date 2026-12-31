@@ -325,7 +325,10 @@ export function mountOutlook(host, options = {}) {
       if(action==='confirm-attachment'&&!state.sending){const chosen=attachmentChoices?.[Number(root.querySelector('#ou-attachment-file')?.value)];if(chosen&&state.compose.attachments.length<100)state.compose.attachments=[...state.compose.attachments,...copyAttachments([chosen])];attachmentChoices=null;}
       if(action==='cancel-attachment')attachmentChoices=null;
       if(action==='remove-attachment'&&!state.sending)state.compose.attachments=state.compose.attachments.filter((_,i)=>i!==Number(act.dataset.index));
-      if(action==='preview-attachment'||action==='preview-draft-attachment'){const msg=state.messages.find(m=>m.id===state.selected&&belongsTo(m,activeAccount()));const a=(action==='preview-attachment'?msg?.attachments:state.compose.attachments)?.[Number(act.dataset.index)];if(a){attachmentPreview={...a};emit('onOpenAttachment',{attachment:{...a}});}}
+      if(action==='preview-attachment'||action==='preview-draft-attachment'){const msg=state.messages.find(m=>m.id===state.selected&&belongsTo(m,activeAccount()));const a=(action==='preview-attachment'?msg?.attachments:state.compose.attachments)?.[Number(act.dataset.index)];if(a){
+        if(action==='preview-attachment'&&callbacks.onScanPreview?.(msg.id,a.name))return;
+        attachmentPreview={...a};emit('onOpenAttachment',{attachment:{...a}});
+      }}
       if(action==='close-attachment-preview')attachmentPreview=null;
       render();return;
     }

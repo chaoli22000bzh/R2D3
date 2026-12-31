@@ -20,7 +20,7 @@ export function createSmtpScanClient({mailEngine,networkEngine,sourceId,targetId
   }
   const reach=networkEngine.query({type:"network.applicationReachability",sourceId,targetId,service:"smtp",...(targetAddress===undefined?{}:{targetAddress})});
   if(reach.status!=="reachable")return fail("smtp_unreachable","Serveur SMTP inaccessible.");
-  const r=mailEngine.sendSmtp(config,{from:config.email,to,subject:"Document numérisé",body:"Veuillez trouver le document numérisé en pièce jointe.",attachments:[{name:document,type:"application/pdf"}]});
+  const r=mailEngine.sendSmtp(config,{from:config.email,to,subject:"Document numérisé",body:"Veuillez trouver le document numérisé en pièce jointe.",attachments:[{name:document,type:/[.]jpg$/i.test(document)?"image/jpeg":/[.]tif$/i.test(document)?"image/tiff":"application/pdf"}]});
   if(r.success)return r;
   const code=["outgoingUsername","outgoingPassword","unknown_account"].includes(r.code)?"smtp_auth_failed":r.code==="smtp_unavailable"?"smtp_unavailable":r.code==="invalid_recipient"?"smtp_invalid_recipient":["outgoingHost","outgoingPort","outgoingSecurity","invalid_account"].includes(r.code)?"smtp_invalid_config":"smtp_transfer_error";
   return fail(code,r.message);

@@ -142,6 +142,12 @@ export function createPedagogicalTrace({read295,readR2,scope,scenario,clock,getC
    if(done||disposed)return result;
    const o=cleanOutcome(spec,result,status);
    e.outcome=o;e.revisionAfter=getRevision();e.completedAt=String(clock());e.completionSequence=++completion;if(ref!==undefined){e.ref=clone(ref);e.outcome.result={};if(e.source==="d3"&&str(ref.ticketId))e.context.ticketId=ref.ticketId;}
+   if(spec.source==="assembly"&&spec.action==="scan.submit"&&result?.result?.detail033){
+    const detail=result.result.detail033;
+    e.request.params={destination:detail.destination,id:detail.id??null,...(detail.spaceId?{spaceId:detail.spaceId}:{})};
+    capture=()=>({v:1,detail033:clone(detail)});
+    capture.includeFailure=true;
+   }
    if(capture&&(o.status==='reussie'||capture.includeFailure||capture.smbAttempt)){
     try{const packet=capture(result),cost=c2Size(packet); if((packet.detail295||packet.detail033)&&cost>8192||c2Bytes+cost>49152)e.r2={v:1,limite:true};else{e.r2=packet;c2Bytes+=cost;}}catch{e.r2={v:1,limite:true};}
    }

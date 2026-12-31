@@ -1,3 +1,4 @@
+import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
 import {fresh,operate,queueHead,restoreSpool} from "./windows-spool-v1.js";
@@ -195,7 +196,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(s.schemaVersion>=6){
    const exact=(value,keys)=>obj(value)&&Object.keys(value).length===keys.length&&keys.every(k=>own(value,k));
    if(!exact(s,["format","schemaVersion","scenarioId","scenarioVersion","revision","modules","appliedCommandIds"])||
-      !exact(s.modules,[...(own(s.modules,"controlCenter4")?["controlCenter4"]:[]),...(own(s.modules,"printerNoApipa")?["printerNoApipa"]:[]),...(own(s.modules,"windowsSpool")?["windowsSpool"]:[]),...(own(s.modules,"windowsPrinters")?["windowsPrinters"]:[]),"registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
+      !exact(s.modules,[...(own(s.modules,"canonScan")?["canonScan"]:[]),...(own(s.modules,"controlCenter4")?["controlCenter4"]:[]),...(own(s.modules,"printerNoApipa")?["printerNoApipa"]:[]),...(own(s.modules,"windowsSpool")?["windowsSpool"]:[]),...(own(s.modules,"windowsPrinters")?["windowsPrinters"]:[]),"registry","network","print","storage","scan",...(s.schemaVersion===6||identityEnabled?["identity","smb"]:[]),...(s.schemaVersion===7||(s.schemaVersion>=8&&mailEnabled)?["mail","smtp"]:[]),...(s.schemaVersion>=8&&cloudEnabled?["cloud"]:[]),...(s.schemaVersion===9?["outlook"]:[])]))throw Error("Structure de sauvegarde V6 inattendue.");
    if(!obj(s.modules.scan)||Object.values(s.modules.scan).some(v=>!exact(v,["version","mfcAssetId","nextScanId","attempts"])||
       !Array.isArray(v.attempts)||v.attempts.some(a=>!obj(a)||Object.keys(a).some(k=>!["id","document","destination","status","code","message","timestamp","author"].includes(k))||
        (own(a,"timestamp")&&typeof a.timestamp!=="string")||
@@ -377,6 +378,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  if(outlookEnabled){const profiles=smb.exportIdentity().profiles;for(const [key,value] of Object.entries(outlookState))if(!profiles.some(p=>p.id===key)||!validProjection(value))throw Error("Projection Outlook incompatible");}
  const cloud=cloudEnabled?createAssemblyCloud({assembly:{query},definition:definition.cloud,saved:restoredCloud}):null;
  if(Object.keys(scanState).length)scanVersion=true;
+ const canonDefs=canon.canonConfig(definition.canonScan);
+ const preset=id=>canonDefs.find(d=>d.scanner===id);
+ const panel=id=>own(scanState,id)&&canon.isCanon(registry.getAdministrativeAsset(id),preset(id));
+ let panels=canon.restoreCanon(savedState?.modules?.canonScan,scanState);
  const ccConfig=centerConfig(definition.controlCenter4);
  let center=restoreCenter(savedState?.modules?.controlCenter4,registry);
  function scannerModel(id){
@@ -410,7 +415,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const getSnapshot=()=>({revision,registry:registry.exportState()});
  const exportState=()=>({format:"r2d3-assembly-state",schemaVersion:outlookEnabled?9:cloudEnabled?8:mailEnabled?7:identityEnabled?6:scanVersion?5:storageEnabled?4:printVersion?3:2,
   scenarioId:definition.scenarioId,scenarioVersion:definition.scenarioVersion,revision,
-  modules:{...(center.sessions.length||center.devices.length?{controlCenter4:copy(center)}:{}),...(noApipa.size?{printerNoApipa:[...noApipa]}:{}),...(Object.keys(spoolState.pcs).length||spoolState.emptyTrays.length?{windowsSpool:copy(spoolState)}:{}),...(Object.keys(windowsPrinters).length?{windowsPrinters:copy(windowsPrinters)}:{}),registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled||cloudEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
+  modules:{...(panels.length?{canonScan:copy(panels)}:{}),...(center.sessions.length||center.devices.length?{controlCenter4:copy(center)}:{}),...(noApipa.size?{printerNoApipa:[...noApipa]}:{}),...(Object.keys(spoolState.pcs).length||spoolState.emptyTrays.length?{windowsSpool:copy(spoolState)}:{}),...(Object.keys(windowsPrinters).length?{windowsPrinters:copy(windowsPrinters)}:{}),registry:registry.exportState(),network:copy(network),...((printVersion||storageEnabled)?{print:copy(printState)}:{}),...(storageEnabled?{storage:copy(storageState)}:{}),...((scanVersion||identityEnabled||mailEnabled||cloudEnabled)?{scan:copy(scanState)}:{}),...(identityEnabled?{identity:smb.exportIdentity(),smb:smb.exportConfig()}:{}),...(mailEnabled?{mail:mail.exportMail(),smtp:mail.exportConfig()}:{}),...(cloudEnabled?{cloud:cloud.exportState()}:{}),...(outlookEnabled?{outlook:copy(outlookState)}:{})},appliedCommandIds:[...applied]});
  let vpnRegistry=registry,vpn=createAssemblyVpn(registry);
  function vpnEngine(){if(vpnRegistry!==registry){vpnRegistry=registry;vpn=createAssemblyVpn(registry);}return vpn;}
  function commonReach(source,target,options){
@@ -584,6 +589,19 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   if(!obj(q))return {status:"unavailable",code:"invalid_query"};
   if(storageV29){const storageResult=queryStorageV29(registry,q);if(storageResult)return storageResult;}
   switch(q.type){
+   case "winprint.canonState":{
+    if(!panel(q.targetId))return {status:"unavailable"};
+    const d=preset(q.targetId);
+    return copy({status:"ok",contacts:d?.contacts??[],cloud:d?.cloud,...canon.current(panels,q.targetId,d)});
+   }
+   case "winprint.canonFiles":{
+    if(!windowsPC(q.targetId)||q.sessionId&&!profileFor(q.targetId,q.sessionId))return {status:"unavailable"};
+    const files=[];
+    for(const s of panels)for(const j of s.jobs){
+     if(canon.available(j,q.targetId,q.sessionId,query))files.push({...j,scanner:s.scanner});
+    }
+    return {status:"ok",enabled:Object.keys(scanState).some(panel),files:copy(files)};
+   }
    case "winprint.ccOriginals":
     return scannerModel(q.targetId)?{status:"ok",originals:copy(originals(center,q.targetId,ccConfig))}:{status:"unavailable"};
    case "winprint.ccState":{
@@ -893,8 +911,64 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   let run;
   if((c.type==="storage.raid.rebuild.tick"||c.id.startsWith("raid-tick/"))&&!internalStorageTick)return reject("forbidden","Progression RAID réservée à l’ordonnanceur.");
   let dhcpCandidate,clockCandidate,dnsCandidate,printCandidate,storageCandidate,scanCandidate,identityTransaction=false,mailTransaction=false,cloudTransaction=false,smtpConfigCandidate,sessionAction=false;
+  let canonCandidate,canonJob;
+  function editPanel(scanner){
+   canonCandidate=copy(panels);
+   const s=canon.current(canonCandidate,scanner,preset(scanner));
+   if(!canonCandidate.includes(s))canonCandidate.push(s);
+   return s;
+  }
   let centerCandidate,outlookCandidate,windowsCandidate,spoolCandidate;
   switch(c.type){
+   case "winprint.canonOriginal":
+   case "winprint.canonEject":
+   case "winprint.canonStart":
+   case "winprint.canonCancel":
+   case "winprint.canonOptions":
+   case "winprint.canonView":{
+    const operation=c.type.slice(9),view=operation==="canonView",scanner=view?p.scanner:target;
+    if(!panel(scanner)||view&&(!windowsPC(target)||p.sessionId&&!profileFor(target,p.sessionId)))break;
+    run=()=>{
+     const d={operation,scanner,changed:false};
+     const done=(success,code,message)=>({success,code,message,detail033:{...d,success}});
+     const s=editPanel(scanner),last=s.jobs.at(-1);
+     const fail=message=>{canonCandidate=undefined;return done(false,"canon_unavailable",message);};
+     if(view){
+      const j=s.jobs.find(j=>j.id===p.id);
+      if(!j||!canon.available(j,target,p.sessionId,query))return fail("Document indisponible.");
+      Object.assign(d,{pc:target,id:j.id,scanId:j.scanId,safe:!!(j.ejected&&j.removed&&!j.unsafe&&j.mountedAt===target)});
+      canonCandidate=undefined;
+      return done(true,"document_opened");
+     }
+     if(operation==="canonOptions"){
+      canonCandidate=undefined;
+      return done(true,"options_viewed");
+     }
+     if(operation==="canonCancel"){
+      if(last?.status!=="pending"||last.id!==p.id)return fail("Aucune lecture en cours.");
+      last.status="cancelled";d.id=p.id;
+     }else if(last?.status==="pending")return fail("Lecture en cours.");
+     else if(operation==="canonOriginal"){
+      if(typeof p.loaded!=="boolean")return fail("Original non valide.");
+      d.before=s.plate;s.plate=d.after=p.loaded;
+      if(d.before===d.after){canonCandidate=undefined;return done(true,"unchanged");}
+     }else if(operation==="canonEject"){
+      if(!id(p.spaceId)||canon.mounted(query,scanner)?.id!==p.spaceId||s.ejected)return fail("Support indisponible.");
+      s.ejected=d.spaceId=p.spaceId;
+      for(const j of s.jobs)if(j.spaceId===p.spaceId&&j.status==="done"&&!j.removed)j.ejected=true;
+     }else{
+      const j=canon.prepareJob(p,s,query);
+      if(!j)return fail("Réglages incorrects.");
+      if(registry.getAsset(scanner).poweredOn===false||registry.getAsset(scanner).status!=="En service"){
+       j.status="failed";j.error="Périphérique indisponible.";
+      }
+      j.startedBy=getScanActor();s.jobs.push(j);
+      Object.assign(d,{changed:true,id:j.id,settings:j.settings,original:j.original,destination:j.destination});
+      return done(!j.error,j.error?"scan_failed":"scan_ready",j.error);
+     }
+     d.changed=true;return done(true,"canon_updated");
+    };break;
+   }
    case "winprint.ccOriginal":
    case "winprint.ccOpen":
    case "winprint.ccDiscard":
@@ -1069,6 +1143,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     run=()=>{smb.begin();identityTransaction=true;return smb.command(p.request);};break;
    }
    case "scan.submit":{
+    if(own(p,"canonId")){
+     if(!panel(target)||Object.keys(p).length!==1)break;
+     canonJob=editPanel(target).jobs.at(-1);
+     if(!canonJob||canonJob.status!=="pending"||canonJob.id!==p.canonId||canonJob.startedBy!==getScanActor())break;
+     delete p.canonId;Object.assign(p,canon.requestFor(canonJob));
+     if(p.destination==="cloud"&&!cloud?.has(target)||p.destination==="smtp"&&!mail?.has(target)||
+        p.destination==="smb"&&!smb?.has(target)||registry.getAsset(target).poweredOn===false){
+      run=()=>({success:false,code:"not_configured",message:"Service indisponible."});break;
+     }
+    }
     if(p.destination==="cloud"){
      if(!own(scanState,target)||!cloud?.has(target)||!id(p.folderId)||Object.keys(p).some(k=>!["destination","folderId","document"].includes(k)))break;
      run=()=>{
@@ -1480,6 +1564,30 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const monitor=ccConfig.stations.filter(x=>(x.goal?.failure==="offline"||x.goal?.requireConnection)&&
      /^(asset|cable|network|winprint[.]webSave)/.test(c.type)&&!scannerOnline(x.pc,x.scanner));
     result=run();
+    if(canonJob){
+     const j=canonJob;
+     j.status=result.success?"done":"failed";
+     if(!result.success)j.error=result.message;
+     j.scanId=result.attempt?.id??null;
+     if(result.delivery)j.delivery=copy(result.delivery);
+     if(result.attempt?.author)j.accountId=result.attempt.author.accountId;
+     const assessment=canon.assess(j,preset(target)?.goal);
+     result.detail033={operation:"canonSend",scanner:target,changed:true,id:j.id,scanId:j.scanId,
+      success:result.success,destination:j.destination,settings:j.settings,original:j.original,
+      code:result.code,...(j.spaceId?{spaceId:j.spaceId}:{}),...assessment};
+    }
+    // Le formulaire historique reste disponible. Un envoi réel depuis ce
+    // formulaire ne doit pas faire disparaître une erreur de confidentialité.
+    if(c.type==="scan.submit"&&!canonJob&&result.attempt&&preset(target)?.goal){
+     const goal=preset(target).goal;
+     const disclosed=p.destination==="smtp"&&result.success&&p.to.split(/[;,]/).some(to=>
+      goal.destination!=="smtp"||to.trim().toLowerCase()!==goal.to.toLowerCase());
+     result.detail033={operation:"canonLegacy",scanner:target,pc:goal.pc,scanId:result.attempt.id,
+      destination:p.destination,success:result.success,changed:true,disclosed};
+    }
+    if(result.success&&panels.length&&["storage.usb.mount","storage.usb.remove"].includes(c.type)){
+     canonCandidate=copy(panels);canon.transfer(canonCandidate,c.type,p.spaceId,target);
+    }
     if(!result.success&&!result.detail033&&c.type!=="winprint.probe"&&printCandidate===undefined&&scanCandidate===undefined&&!sessionAction){
      if(identityTransaction)smb.rollback();
      if(mailTransaction)mail.rollback();
@@ -1504,7 +1612,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);
     const scanChanged=scanCandidate!==undefined&&JSON.stringify(scanCandidate)!==JSON.stringify(scanState);
-    changed=centerCandidate!==undefined||!!web||spoolCandidate!==undefined||windowsCandidate!==undefined||outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
+    changed=canonCandidate!==undefined||centerCandidate!==undefined||!!web||spoolCandidate!==undefined||windowsCandidate!==undefined||outlookCandidate!==undefined||sessionAction||identityTransaction||mailTransaction||cloudTransaction||smtpConfigCandidate!==undefined||registryChanged||clockCandidate!==undefined||dnsCandidate!==undefined||printChanged||storageChanged||scanChanged;
     if(changed){
      const candidate=projectAssemblyNetwork(registry,definition);
      if(dnsCandidate){
@@ -1606,6 +1714,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(c.type==="asset.remove"&&result.success){
      delete spoolState.pcs[target];spoolState.emptyTrays=spoolState.emptyTrays.filter(id=>id!==target);
     }
+    if(canonCandidate)panels=canonCandidate;
+    if(c.type==="asset.remove"&&result.success)panels=panels.filter(s=>s.scanner!==target);
     if(centerCandidate)center=centerCandidate;
     if(c.type==="asset.remove"&&result.success){
      center.sessions=center.sessions.filter(s=>s.pc!==target&&s.scanner!==target);
