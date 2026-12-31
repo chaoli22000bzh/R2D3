@@ -52,6 +52,7 @@ function paper(f) {
   return '<div class="paper ' + (["Noir et blanc", "Niveaux de gris"].includes(f.settings.color) ? "gray" : "") + '"><b>CYBERNET</b><h2>Bon de livraison</h2><p>Agence de Rennes · BL-1042</p>' + ["Commutateur 8 ports", "Cordon réseau", "Point d’accès", "Bloc d’alimentation"].map((x, i) => '<div>' + x + '<b style="float:right">0' + (i + 1) + '</b></div>').join("") + '<em>Page 1 / 1</em></div>';
 }
 export function mountCanon({
+  physical,
   root,
   assembly,
   scanner,
@@ -131,6 +132,12 @@ export function mountCanon({
       path
     }))];
     const key = sticks[current()];
+    if(physical){
+      const row=(name,value,control)=>'<div class="pw-row"><span><strong>'+name+'</strong><small>'+esc(value)+'</small></span>'+control+'</div>';
+      physical.innerHTML=row("Vitre du scanner",d.plate?"Bon de livraison":"Aucun original",btn(d.plate?"Retirer":"Poser le bon",pending?"":"toggleOriginal()"))+
+        row(key?esc(key.name):"Clé USB",key?(key.safe?"Éjectée":"Insérée"):"Non insérée",key?btn("Retirer","removeKey()"):btn("Brancher","chooseKey()"));
+      return;
+    }
     $("#physical").innerHTML = btn(d.plate ? "Retirer le bon de la vitre" : "Poser le bon sur la vitre", pending ? "" : "toggleOriginal()") + (key ? btn("Retirer la clé", "removeKey()") + esc(key.name) + (key.safe ? " · Éjectée" : "") : btn("Brancher une clé", "chooseKey()"));
   }
   function toggleOriginal() {
@@ -458,13 +465,18 @@ export function mountCanon({
     brief,
     "modal.close": () => modal.close()
   };
-  ui.shadow.addEventListener("click", event => {
+  function handleAction(event) {
     const action = event.target.closest("button")?.dataset.action;
     if (!action) return;
     if (pending && !["home:", "stopJob:", "deliver:", "cancel:", "unplug:", "removeKey:", "modal.close:", "brief:"].includes(action)) return;
     const [op, arg] = action.split(":");
     if (Object.hasOwn(actions, op)) actions[op](arg === "true" ? true : arg && !isNaN(arg) ? Number(arg) : arg);
-  });
+  }
+  ui.shadow.addEventListener("click", handleAction);
+  if(physical){
+    $("#physical").style.display="none";
+    physical.addEventListener("click",handleAction);
+  }
   defaultsForJob();
   pending = state().jobs.at(-1);
   if (pending?.status === "pending") {
@@ -484,6 +496,7 @@ export function mountCanon({
   return {
     refresh,
     destroy() {
+      physical?.removeEventListener("click",handleAction);
       unsub();
       clearTimeout(timer);
       modal.close();

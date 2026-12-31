@@ -124,7 +124,10 @@ try {
         await page.evaluate(() => send("test", { id: 1 }));
         await page.waitForFunction(() => physical().jobs.length === 2, null, { timeout: 15000 });
         await page.evaluate(() => showPrinter());
-        await page.locator('[data-spool="network"]').first().click();
+        await page.locator('.pw [data-key="network"]').click();
+        await page.getByRole("button",{name:"Configuration réseau",exact:true}).last().click();
+        await page.locator('.pw [data-key="queue"]').click();
+
         await page.locator('[data-spool^="preview:"]').first().click();
 
         const stored = await page.evaluate(() => {

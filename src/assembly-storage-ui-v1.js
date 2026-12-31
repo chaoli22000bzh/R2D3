@@ -2,7 +2,7 @@ import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
 /* A3.2b : adaptateur de l'explorateur historique, sans stockage parallèle. */
 import {createReaderExplorer,renderReaderExplorer} from "./storage-explorer-ui-v1.js";
-export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null,controlsOnly=false,usbOnly=false,onMounted=()=>{},onRemoved=()=>{}}){
+export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null,controlsOnly=false,deviceOnly=false,usbOnly=false,onMounted=()=>{},onRemoved=()=>{}}){
  const doc=root.ownerDocument,assets=()=>[...assembly.query({type:"asset.list"}).assets].sort(byAssetName);
  const profiles=()=>assembly.query({type:"profile.list"}).profiles;
  const type=a=>nativeProfileName(profiles().find(p=>p.id===a?.profileId));
@@ -33,7 +33,7 @@ export function mountAssemblyStorage({root,assembly,commandId,fixedAssetId=null,
   const a=eligible.find(a=>a.id===asset.value),k=keys.find(k=>k.id===key.value),m=k?.mount;
   const ports=(a?.ports??[]).filter(p=>p.type==="usb-a"&&!p.connectedCableIds?.length&&!keys.some(k=>k.mount?.portId===p.id));
   options(port,"Choisir un port",ports.map(p=>[p.name??p.id,p.id]),ports.some(p=>p.id===oldPort)?oldPort:ports.length===1?ports[0].id:"");
-  location.textContent=!k?"Aucun support sélectionné.":m?"Clé USB insérée dans "+(all.find(a=>a.id===m.assetId)?.name??m.assetId):"Clé USB disponible.";
+  location.textContent=!k?"Aucun support sélectionné.":m&&deviceOnly?(m.assetId===a?.id?"Clé USB insérée.":"Clé USB indisponible."):m?"Clé USB insérée dans "+(all.find(a=>a.id===m.assetId)?.name??m.assetId):"Clé USB disponible.";
   insert.disabled=!a||!k||!!m||!port.value;remove.disabled=!a||!m||m.assetId!==a.id;
   port.disabled=!!m||!a;
   const mountedHere=m?.assetId===a?.id?m?.spaceId:null;

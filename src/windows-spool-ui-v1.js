@@ -143,27 +143,30 @@ export function mountSpool({root,assembly,assetId,commandId,kind,initialId,open}
  return {destroy(){unsub();frameUI.destroy()}};
 }
 
-function pageOf(job){
+function pageOf(job,local=false){
  const r=job.receipt;
  const rows=list=>list.map(([name,value])=>'<div style="display:grid;grid-template-columns:32% auto;gap:8px"><span>'+name+' :</span><span>'+esc(value)+'</span></div>').join("");
  const date=new Date(job.sent);
  return '<article style="box-sizing:border-box;margin:12px auto;width:min(100%,560px);aspect-ratio:210/297;background:white;color:#191919;box-shadow:0 2px 9px #0003;padding:6%;font:11px/1.26 Arial,sans-serif;overflow-wrap:anywhere">'+
   '<div style="width:48px;height:48px;background:#444;color:white;margin-left:auto;display:grid;place-items:center"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M6 8V3h12v5 M6 17H3V8h18v9h-3 M6 14h12v7H6z M17 11h1 M9 17h6"/></svg></div>'+
-  '<div style="font-size:16px;font-weight:bold;border-bottom:1px solid">Page de test d’imprimante Windows</div>Votre '+esc(r.installation)+' est installé correctement sur '+esc(r.computer)+'.<p><b>PROPRIÉTÉS DE L’IMPRIMANTE</b></p>'+
-  rows([["Heure d’envoi",date.toLocaleTimeString("fr-FR")],["Date",date.toLocaleDateString("fr-FR")],["Nom de l’ordinateur",r.computer],["Nom de l’imprimante",r.installation],["Modèle d’imprimante",r.model],["Nom(s) de port",r.endpoint.name],["Format de données","RAW"],["Nom de partage de l’imprimante",""],["Emplacement de l’imprimante",""],["Processeur d’impression","winprint"],["Commentaire",""],["Emplacement de la page de séparation",""],["Environnement du système d’exploitation","Windows x64"]])+
+  '<div style="font-size:16px;font-weight:bold;border-bottom:1px solid">Page de test d’imprimante Windows</div>Votre '+esc(r.installation)+' est installé correctement'+(local?'':' sur '+esc(r.computer))+'.<p><b>PROPRIÉTÉS DE L’IMPRIMANTE</b></p>'+
+  rows([["Heure d’envoi",date.toLocaleTimeString("fr-FR")],["Date",date.toLocaleDateString("fr-FR")],...(local?[]:[["Nom de l’ordinateur",r.computer]]),["Nom de l’imprimante",r.installation],["Modèle d’imprimante",r.model],["Nom(s) de port",r.endpoint.name],["Format de données","RAW"],["Nom de partage de l’imprimante",""],["Emplacement de l’imprimante",""],["Processeur d’impression","winprint"],["Commentaire",""],["Emplacement de la page de séparation",""],["Environnement du système d’exploitation","Windows x64"]])+
   '<p><b>PROPRIÉTÉS DU PILOTE D’IMPRESSION</b></p>'+rows([["Nom du pilote",r.driver],["Type de pilote","Type 3 - Mode utilisateur"]])+
   '<p><b>FICHIERS SUPPLÉMENTAIRES UTILISÉS PAR CE PILOTE</b></p>'+["UNIDRV.DLL","UNIDRVUI.DLL","STDNAMES.GPD","UNIRES.DLL"].map(f=>"C:\\Windows\\System32\\spool\\DRIVERS\\x64\\3\\"+f).join("<br>")+"</article>";
 }
-export function mountOutput({root,read,send}){
+export function mountOutput({root,read,send,layout}){
  const doc=root.ownerDocument;
  const toolbar=doc.createElement("div"),status=doc.createElement("p"),jobs=doc.createElement("div"),paper=doc.createElement("div");
- root.append(toolbar,status,jobs,paper);
+ if(layout){
+  layout.tray.append(root);
+  root.append(status,jobs);
+ }else root.append(toolbar,status,jobs,paper);
  function refresh(){
   const q=read();
   if(q?.status!=="ok"){root.hidden=true;return}
   root.hidden=false;
   toolbar.innerHTML=button("Configuration réseau","network")+" "+button(q.paper?"Retirer le papier":"Ajouter du papier","paper");
-  jobs.innerHTML="<h3>Bac de sortie</h3>"+(q.jobs.length?q.jobs.slice().reverse().map(j=>'<p>'+esc(j.name)+' · '+esc(j.receipt.computer)+' · '+new Date(j.receipt.completed).toLocaleString("fr-FR")+' '+(j.test?button("Voir la page","preview:"+j.pc+":"+j.jobId):"")+"</p>").join(""):"Aucun document Windows imprimé.");
+  jobs.innerHTML="<h3>Bac de sortie</h3>"+(q.jobs.length?q.jobs.slice().reverse().map(j=>'<p>'+esc(j.name)+(layout?'':' · '+esc(j.receipt.computer))+' · '+new Date(j.receipt.completed).toLocaleString("fr-FR")+' '+(j.test?button("Voir la page","preview:"+j.pc+":"+j.jobId):"")+"</p>").join(""):"Aucun document Windows imprimé.");
  }
  root.onclick=e=>{
   const action=e.target.closest("[data-spool]")?.dataset.spool;
@@ -177,7 +180,8 @@ export function mountOutput({root,read,send}){
   if(op==="network")status.textContent="Adresse IPv4 · "+(r.detail033.addresses.join(", ")||"Non configurée");
   if(op==="preview"){
    const j=q.jobs.find(x=>x.pc===pc&&x.jobId===Number(n));
-   if(j)paper.innerHTML=button("Fermer","close")+pageOf(j);
+   if(j&&layout)layout.preview(pageOf(j,true));
+   else if(j)paper.innerHTML=button("Fermer","close")+pageOf(j);
   }
   refresh();
  };

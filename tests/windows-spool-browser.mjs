@@ -72,8 +72,11 @@ try{
  await click("pause");
  await page.waitForFunction(()=>physical().jobs.length===1,null,{timeout:15000});
  await page.evaluate(()=>showPrinter());
- await spool("network");await page.locator('[data-spool^="preview:"]').first().click();
- assert.match(await page.locator("article").last().innerText(),/IP_ancienne/);
+ await page.locator('.pw [data-key="network"]').click();
+ await page.getByRole("button",{name:"Configuration réseau",exact:true}).last().click();
+ await page.locator('.pw [data-key="queue"]').click();
+ await page.locator('[data-spool^="preview:"]').first().click();
+ assert.match(await page.locator(".pw-page article").innerText(),/IP_ancienne/);
  await page.evaluate(()=>{
   const d=state().state.devices[0],ports=state().state.ports;
   window.props=(driver,number)=>send("properties",{id:d.id,port:d.port,driver,ports:ports.map(x=>({...x,number}))});

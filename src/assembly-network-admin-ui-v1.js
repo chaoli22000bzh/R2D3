@@ -1,3 +1,4 @@
+import {mountPrinterWindow} from "./printer-window.js";
 import {mountCanon} from "./canon-ui.js";
 import {mountOriginals} from "./controlcenter4-ui.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
@@ -24,13 +25,15 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
   const source=document.createElement("select"),destination=document.createElement("select");
   source.name="print-source";destination.name="print-target-port";
   const label=(title,select)=>{const l=document.createElement("label");l.textContent=title+" ";l.append(select);return l;};
-  controls.append(label("Poste et interface source",source),label("Interface imprimante",destination));host.append(controls,view);
+  if(!fixedAssetId)controls.append(label("Poste et interface source",source),label("Interface imprimante",destination));
+  host.append(controls,view);
   const query=type=>assembly.query({type,targetId:a.id});
   const send=(type,params={},targetId=a.id)=>{
    const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
    return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};
   };
   function refreshPorts(){
+   if(fixedAssetId)return;
    const assets=registry.listAssets(),mapping=assembly.query({type:"network.projection"}).mapping;
    const sourceValue=source.value,targetValue=destination.value;
    const byId=new Map(assets.map(asset=>[asset.id,asset]));
@@ -46,18 +49,20 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    destination.value=targets.some(o=>o.value===targetValue)?targetValue:targets.length===1?targets[0].value:"";
   }
   refreshPorts();
-  const spool={getStatus:()=>query("print.status").printer,getJobs:()=>query("print.jobs").jobs,getJournal:()=>query("print.journal").entries,
+  const spool={deviceOnly:!!fixedAssetId,getStatus:()=>query("print.status").printer,getJobs:()=>query("print.jobs").jobs,getJournal:()=>query("print.journal").entries,
    submit:req=>{if(!source.value||!destination.value)return {success:false,message:"Choisir les interfaces réseau."};const [sourceAssetId,sourcePortId]=JSON.parse(source.value);return send("print.submit",{...req,sourceAssetId,sourcePortId,targetPortId:destination.value});},
    advance:()=>send("print.advance"),release:(jobId,pin)=>send("print.release",{jobId,pin}),retry:jobId=>send("print.retry",{jobId}),setEnabled:enabled=>send("print.setEnabled",{enabled})};
   const printRegistry={...registry,setAssetPrinterConsumables:(id,levels)=>send("print.setConsumables",{levels},id),updateAsset:(id,info)=>send("asset.update",{info},id)};
-  const output=document.createElement("section");controls.append(output);
-  const tray=mountOutput({root:output,send,read:()=>query("winprint.output")});
-  const refreshOriginals=mountOriginals(controls,query,send);
+  const layout=fixedAssetId?mountPrinterWindow({host,controls,view,registry,id:a.id,query,send}):null;
+  title.hidden=!!layout;
+  const output=document.createElement("section");if(!layout)controls.append(output);
+  const tray=mountOutput({root:output,send,layout,read:()=>query("winprint.output")});
+  const refreshOriginals=mountOriginals(layout?.gestures??controls,query,send);
   const isScan=query("scan.attempts").status==="ok";
   let mountedPrint,usbSelector;
   if(isScan){
-   const panel=query("winprint.canonState").status==="ok"?mountCanon({root:controls,assembly,scanner:a.id,query,send}):null;
-   usbSelector=document.createElement("select");usbSelector.name="scan-usb-space";controls.append(label("Support de numérisation",usbSelector));
+   const panel=query("winprint.canonState").status==="ok"?mountCanon({root:layout?.screen??controls,physical:layout?.gestures,assembly,scanner:a.id,query,send}):null;
+   usbSelector=document.createElement("select");usbSelector.name="scan-usb-space";(layout?.extra??controls).append(label("Support de numérisation",usbSelector));
    const refreshKeys=()=>{
     const old=usbSelector.value,keys=assembly.query({type:"storage.usb.list"}).spaces??[];
     usbSelector.replaceChildren(new Option("Choisir un support",""),...keys.map(k=>new Option(k.name,k.id)));
@@ -92,13 +97,15 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    usbSelector.onchange=()=>mountedPrint.refresh();
    const usbRoot=document.createElement("section");let usbControls=null;
    if(assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve)&&a.ports.some(p=>p.type==="usb-a")){
-    controls.append(usbRoot);
-    usbControls=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:a.id,controlsOnly:true,onMounted:spaceId=>{refreshKeys();usbSelector.value=spaceId;mountedPrint.refresh();},onRemoved:()=>{refreshKeys();mountedPrint.refresh();}});
+    (layout?.storage??controls).append(usbRoot);
+    usbControls=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:a.id,controlsOnly:true,deviceOnly:!!layout,onMounted:spaceId=>{refreshKeys();usbSelector.value=spaceId;mountedPrint.refresh();},onRemoved:()=>{refreshKeys();mountedPrint.refresh();}});
    }
-   return {refresh(){tray.refresh();refreshOriginals();refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){panel?.destroy();usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
+   layout?.start();
+  return {refresh(){layout?.refresh();tray.refresh();refreshOriginals();refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){layout?.destroy();panel?.destroy();usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
   }
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
-  return {refresh(){tray.refresh();refreshOriginals();refreshPorts();mountedPrint.refresh();},destroy(){mountedPrint.destroy();controls.remove();view.remove();}};
+  layout?.start();
+  return {refresh(){layout?.refresh();tray.refresh();refreshOriginals();refreshPorts();mountedPrint.refresh();},destroy(){layout?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
  }
  let opening=false,pendingRefresh=false;
  function open(){

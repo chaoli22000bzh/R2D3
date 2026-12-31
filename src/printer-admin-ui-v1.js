@@ -36,7 +36,7 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
    const lvl=levels[key];
    return '<label class="r2-print-level">'+swatch+'<span>'+supplyLabels[key]+'<small>'+levelLabel(lvl)+'</small></span><input name="'+key+'" type="number" min="0" max="100" step="1" value="'+lvl+'" required aria-label="'+supplyLabels[key]+' en pourcentage"></label>';
   }).join("");
-  const rows=jobs.map(job=>{
+  const rows=jobs.filter(j=>!sharedSpool?.deviceOnly||j.status!=="imprime").map(job=>{
    const state=job.security?.released===false?"En attente du PIN":labelStatus(job.status);
    const action=job.security?.released===false?
     '<label class="r2-print-pin">PIN <input type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" aria-label="PIN du travail '+esc(job.id)+'" data-pin="'+esc(job.id)+'"></label><button type="button" data-print-action="release" data-job="'+esc(job.id)+'">Libérer</button>':
@@ -48,19 +48,19 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
    (standalone()?'<nav class="r2-print-tabs" aria-label="Administration imprimante"><button type="button" data-print-action="tab-printing" aria-selected="'+(activeTab==="printing")+'">Impression</button><button type="button" data-print-action="tab-journal" aria-selected="'+(activeTab==="journal")+'">Journal</button></nav>':"")+
    '<div data-print-panel="printing"'+(standalone()&&activeTab==="journal"?' hidden':'')+'>'+
    '<form data-print-form="levels"><h3>Consommables</h3><div class="r2-print-levels">'+fields+'</div><button type="submit">Enregistrer les niveaux</button></form>'+
-   '<form data-print-form="submit"><h3>Envoyer un travail</h3><div class="r2-print-fields">'+
+   (sharedSpool?.deviceOnly?"":'<form data-print-form="submit"><h3>Envoyer un travail</h3><div class="r2-print-fields">'+
    '<label>Document<input name="document" maxlength="120" required value="rapport.pdf"></label>'+
    '<label>Pages<input name="pages" type="number" min="1" max="9999" step="1" required value="1"></label>'+
    '<label>Mode<select name="printMode"><option value="mono">Noir et blanc</option>'+(status.colorPrinter?'<option value="color">Couleur</option>':"")+'</select></label>'+
    '<label class="r2-print-check"><input name="secure" type="checkbox"> Impression sécurisée</label>'+
    '<label>PIN (si sécurisé)<input name="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4 chiffres"></label>'+
-   '</div><button type="submit">Envoyer au port 9100</button></form>'+
+   '</div><button type="submit">Envoyer au port 9100</button></form>')+
    '<section><h3>File d’impression</h3><div class="r2-print-actions">'+
    '<button type="button" data-print-action="advance">Traiter l’étape suivante</button>'+
    '<button type="button" data-print-action="service">'+(status.enabled?"Désactiver":"Activer")+' TCP 9100</button>'+
    '<button type="button" data-print-action="printer">'+(printer.status==="En service"?"Mettre hors service":"Remettre en service")+'</button>'+
    '</div><div class="r2-print-table"><table><thead><tr><th>Travail</th><th>Document</th><th>Pages</th><th>Mode</th><th>État</th><th>Action</th></tr></thead><tbody>'+
-   (rows||'<tr><td colspan="6">Aucun travail.</td></tr>')+'</tbody></table></div></section>'+
+   (rows||'<tr><td colspan="6">'+(sharedSpool?.deviceOnly?"Aucun document en attente":"Aucun travail.")+'</td></tr>')+'</tbody></table></div></section>'+
    '<p class="r2-print-feedback" role="status" aria-live="polite" data-ok="'+feedbackOk+'">'+esc(feedback)+'</p></div>'+(standalone()?'<section data-print-panel="journal"'+(activeTab!=="journal"?' hidden':'')+'><h3>Journal de l’imprimante</h3><div data-print-journal></div></section>':"")+'</div>';
   if(standalone())journal=mountDeviceJournal({root:root.querySelector('[data-print-journal]'),getEntries:()=>spool.getJournal()});
  }

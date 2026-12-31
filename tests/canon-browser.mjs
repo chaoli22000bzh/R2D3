@@ -245,7 +245,7 @@ try {
           timeout: 4000
         });
         if (destination === "usb_key") {
-          await click("Brancher une clé");
+          await page.locator(".pw-gestures").getByRole("button",{name:"Brancher",exact:true}).click();
           await click("Clé USB · Libre");
           await click("Lire et mémoriser");
           await click("Support mémoire");
@@ -289,7 +289,7 @@ try {
         if (destination === "usb_key") {
           await click("Retirer support");
           await click("Éjecter");
-          await click("Retirer la clé");
+          await page.locator('.pw-gestures [data-action="removeKey:"]').click();
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({
           timeout: 4000

@@ -129,7 +129,10 @@ try {
               .click();
           const change = (id, index) => page.locator("#modal #" + id).selectOption({ index });
           const proof = () => page.evaluate(() => state().assessment);
-          if (n === 2) await click("Placer le bon sur la vitre");
+          if (n === 2) {
+            await page.locator('.pw [data-key="physical"]').click();
+            await click("Placer le bon sur la vitre");
+          }
           await page.locator('.c2win-icons [data-app="controlcenter4"]').click();
           const start = async () => {
             await page.locator("#file").click();

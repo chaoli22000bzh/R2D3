@@ -1,0 +1,66 @@
+.parc-ui .pw{container-type:inline-size;color:var(--parc-text);font:14px/1.4 "Segoe UI",sans-serif}
+.pw [hidden]{display:none!important}
+.pw svg{width:18px;height:18px;flex:none;color:var(--parc-accent)}
+.pw>nav{display:flex;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--parc-line);margin-bottom:14px}
+.parc-ui .pw>nav button,.parc-ui .pw h3 button{display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:3px solid transparent;background:transparent;color:inherit;font:inherit;padding:8px 1px;border-radius:0}
+.parc-ui .pw>nav button[aria-pressed=true],.parc-ui .pw>nav button:hover,.parc-ui .pw h3 button{color:var(--parc-accent);border-color:currentColor}
+.pw>nav button svg{color:inherit}
+.parc-ui .pw h2,.parc-ui .pw h3{margin:0 0 10px;font-size:16px}
+.parc-ui .pw h3{font-size:14px;display:flex;align-items:center;justify-content:space-between}
+.parc-ui .pw h3 button{border:0;font-size:13px;padding:0}
+.pw-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(238px,3fr);gap:14px}
+.pw-grid>*{min-width:0}
+.pw[data-page=physical] .pw-grid{grid-template-columns:1fr 1fr}
+.pw[data-page=queue] .pw-grid,.pw[data-page=physical] .pw-grid:has(>div:first-child[hidden]){display:block}
+.pw-card,.parc-ui .pw .r2-print-admin [data-print-panel=printing]>:is(form,section){background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:8px;padding:13px;margin:0 0 12px}
+.pw-row,.pw-gestures,.pw-gestures fieldset{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pw-gestures{display:grid;grid-template-columns:1fr}
+.pw-gestures fieldset{margin:0;border:none;padding:0;min-width:0}
+.pw-gestures legend{display:none}
+.pw-row strong{flex:1}
+.pw-state{font-size:12px;padding:4px 9px;border-radius:14px;background:color-mix(in srgb,var(--parc-accent) 13%,transparent);color:var(--parc-text)}
+.pw-model{font-size:13px;color:var(--parc-text);margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.parc-ui .r2-admin-titlebar strong:has(+.pw-model){flex:none}
+.pw dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:18px;border-top:1px solid var(--parc-line);padding:16px 0 0}
+.pw dd{margin:4px 0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.pw dt{font-size:13px}
+.pw-tray{max-height:250px;overflow:auto;overflow-wrap:anywhere}
+.pw-tray p:empty,.pw-view :is(.mfc-tabs,.r2-print-tabs,.mfc-admin>header,[data-mfc-section=journal]>h3,[data-print-panel=journal]>h3,[data-print-panel=printing]>section>h3,.r2-print-admin>header h2),.pw:not([data-page=queue]) .r2-print-admin>header,.pw[data-page=queue] [data-print-form=levels],.pw[data-page=physical] [data-print-panel=printing]>section{display:none}
+.parc-ui .pw .pw-card button:not(h3 button),.parc-ui .pw .r2-print-actions button{background:var(--parc-surface-alt);color:var(--parc-text);border:1px solid var(--parc-line);font:inherit;padding:7px 10px;margin:2px 3px 2px 0}
+.parc-ui .pw .pw-card button:enabled:hover,.parc-ui .pw .r2-print-actions button:hover{border-color:var(--parc-accent);color:var(--parc-accent)}
+.parc-ui .pw button:disabled{opacity:.55}
+.pw-view{margin-top:10px;overflow:auto}
+.parc-ui .pw :is(.mfc-admin,.r2-print-admin){background:transparent;color:inherit;padding:0;border:0}
+.parc-ui .pw .r2-print-level{display:flex;flex:1;align-items:center;min-width:110px;gap:6px;padding:9px;flex-wrap:wrap;background:var(--parc-surface-alt);border-color:var(--parc-line)}
+.parc-ui .pw .r2-print-level input{width:68px}
+.pw .r2-print-level:after{content:"%"}
+.pw .r2-print-level small{display:none}
+.pw .r2-print-level:has([name=drum]){border-left:4px solid var(--parc-accent)}
+.pw .r2-print-admin>header{font-weight:500}
+.pw-page{border:1px solid var(--parc-line);background:var(--parc-surface);width:min(90vw,620px);border-radius:9px}
+.pw-page::backdrop{background:#0007}
+.pw-page>button{position:sticky;top:0}
+@container(max-width:770px){.pw .pw-grid,.pw[data-page=physical] .pw-grid{display:block}.pw>nav{gap:4px 10px}.pw .pw-gestures{display:flex}}
+@media(max-width:620px){.pw-model{display:none}}
+.pw-gestures .pw-row>span{flex:1}
+.pw-gestures small{display:block;color:var(--parc-muted)}
+.pw-gestures .pw-row+.pw-row,.pw-usb:not(:empty){border-top:1px solid var(--parc-line);padding-top:10px}
+.pw-usb{margin-top:10px}
+.pw-usb .park-fields{display:flex;gap:10px;flex-wrap:wrap}
+.pw-usb label{flex:1}
+.pw-usb p{margin:7px 0}
+.pw-usb p:empty{display:none}
+:is(#parc,.r2-admin-content) .pw :is(.pw-card,.r2-print-actions) button{background:var(--parc-surface-alt)!important;color:var(--parc-text)!important;border:1px solid var(--parc-line)!important;border-radius:6px!important}
+:is(#parc,.r2-admin-content) .pw .pw-card h3 button{background:transparent!important;color:var(--parc-accent)!important;border:0!important}
+:is(#parc,.r2-admin-content) .pw :is(.pw-card,.r2-print-actions) button:hover{border-color:var(--parc-accent)!important;color:var(--parc-accent)!important}
+
+.pw[data-page=physical] .pw-card:has(.pw-usb:not(:empty)) .pw-gestures .pw-row:nth-child(2){display:none}
+.pw .pw-grid .pw-view{margin:0}
+.parc-ui .pw .r2-print-level{display:grid;grid-template-columns:1fr auto;gap:4px;position:relative;padding-left:17px}
+.parc-ui .pw .r2-print-level span:not(.r2-print-swatch){grid-column:1/3}
+.parc-ui .pw .r2-print-level .r2-print-swatch{position:absolute;left:5px;width:6px;top:10%;height:80%}
+.parc-ui .pw .r2-print-level input{max-width:100%;width:100%}
+.pw .r2-print-level:after{grid-column:2}
+.pw [data-canon]{background:transparent}
+.pw .pw-row>strong{overflow-wrap:anywhere}
+.pw .pw-view .r2-print-admin .r2-print-feedback:empty{display:none}
