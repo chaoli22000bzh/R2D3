@@ -1,3 +1,4 @@
+import {originalsConfig} from "./scan-originals.js";
 import {canonConfig} from "./canon-scan.js";
 import {centerConfig} from "./controlcenter4-v1.js";
 import {emptyGeneralScenario} from "./general-profiles-v27.js";
@@ -53,6 +54,7 @@ export function withAutonomousParkDefinition(state,scenario){
  // appartiennent exclusivement à modules.storage. Le scénario initial reste intact.
  if(currentStorage?.usbReserveId)definition.storage={spaces:currentStorage.spaces.map(({id,name,type})=>({id,name,type,files:[]}))};
  else if(storage)definition.storage=structuredClone(storage);
+ if(scenario.scanOriginals!==undefined)definition.scanOriginals=originalsConfig(scenario.scanOriginals,state.assembly.modules.registry.assets);
  if(scenario.canonScan!==undefined)definition.canonScan=canonConfig(scenario.canonScan);
  if(scenario.controlCenter4!==undefined)definition.controlCenter4=structuredClone(centerConfig(scenario.controlCenter4));
  if(internetServices!==undefined)definition.internetServices=structuredClone(internetServices);
@@ -68,7 +70,7 @@ export function autonomousDefinition(raw){
  if(Object.hasOwn(raw,"autonomous")){
   const def=raw.autonomous?.definition;
   if(!functional||raw.version!==2||!raw.users||!raw.d3||raw.autonomous?.version!==1||!def||
-     Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices","diagnosticDefinitions","controlCenter4","canonScan"].includes(k))||
+     Object.keys(def).some(k=>!["format","schemaVersion","scenarioId","scenarioVersion","storage","internetServices","diagnosticDefinitions","controlCenter4","canonScan","scanOriginals"].includes(k))||
      !!def.storage!==!!saved.modules.storage)throw Error("Définition de parc autonome incompatible.");
   if(saved.modules.storage?.usbReserveId){
    const current=saved.modules.storage.spaces,declared=def.storage?.spaces;
@@ -76,7 +78,8 @@ export function autonomousDefinition(raw){
       declared.some(s=>!s||!Array.isArray(s.files)||s.files.length!==0||!current.some(c=>c.id===s.id&&c.name===s.name&&c.type===s.type))||
       new Set(declared.map(s=>s.id)).size!==declared.length||def.storage.mounts!==undefined)throw Error("Définition USB V29 incohérente.");
   }
-  return {...def,...(Object.hasOwn(def,"canonScan")?{canonScan:canonConfig(def.canonScan)}:{}),...(Object.hasOwn(def,"controlCenter4")?{controlCenter4:structuredClone(centerConfig(def.controlCenter4))}:{}),
+  return {...def,...(Object.hasOwn(def,"scanOriginals")?{scanOriginals:originalsConfig(def.scanOriginals,saved.modules.registry.assets)}:{}),
+   ...(Object.hasOwn(def,"canonScan")?{canonScan:canonConfig(def.canonScan)}:{}),...(Object.hasOwn(def,"controlCenter4")?{controlCenter4:structuredClone(centerConfig(def.controlCenter4))}:{}),
    ...(Object.hasOwn(def,"diagnosticDefinitions")?{diagnosticDefinitions:normalizeDiagnosticDefinitions(def.diagnosticDefinitions)}:{}),registry:saved.modules.registry};
  }
  // Anciens fichiers sans définition. Les services applicatifs nécessitent

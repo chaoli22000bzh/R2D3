@@ -64,3 +64,29 @@
 .pw [data-canon]{background:transparent}
 .pw .pw-row>strong{overflow-wrap:anywhere}
 .pw .pw-view .r2-print-admin .r2-print-feedback:empty{display:none}
+
+/* Originaux • vue commune, uniquement pour les scanners configurés. */
+.pw-originals,.pw-original-zone,.pw-original-grid,.pw-gestures:has(.pw-originals){min-width:0}
+.pw-originals{container-type:inline-size;font:13px/1.35 "Segoe UI",sans-serif}
+.pw-original-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pw-original-zone{background:var(--parc-surface-alt);border:1px solid var(--parc-line);border-radius:8px;padding:6px}
+.pw-original-line,.pw-original-strip{display:flex;align-items:center;gap:6px}
+.pw-original-line{flex-wrap:wrap}
+.pw-original-line strong{flex:1 0 auto;font-size:12px}
+.pw-originals>.pw-original-line{margin-top:8px}
+.pw-original-strip{height:92px;overflow:auto;position:relative;padding:4px;justify-content:safe center}
+.pw-originals button{font-size:12px;padding:5px 7px;min-width:0}
+.pw-originals button[aria-pressed=true]{outline:2px solid var(--parc-accent);outline-offset:1px}
+.pw-originals button:disabled{opacity:.52}
+:is(#parc,.r2-admin-content,.parc-ui) .pw .pw-card .pw-original-strip button.pw-original-sheet{
+ flex:0 0 46px;min-width:46px;height:65px;padding:6px!important;background:white!important;color:#215281!important;
+ border:1px solid #b1b8c2!important;border-radius:2px;box-shadow:0 1px 3px #0003;cursor:grab}
+.pw-original-sheet span{display:block;font:bold 10px Arial;text-align:right}
+.pw-original-sheet span:not(:empty)::after{content:"";display:block;margin-top:3px;height:34px;background:repeating-linear-gradient(#677e95 0 2px,transparent 2px 5px)}
+:is(#parc,.r2-admin-content,.parc-ui) .pw .pw-card .pw-original-strip button[data-face=shadow].pw-original-sheet{
+ background:linear-gradient(125deg,#d9d9d6,#efefeb 47%,#ccc 48%,#e0e0df 49%,#d1d1cf)!important}
+.pw-original-sheet[data-face=shadow] span{opacity:.14;transform:scaleX(-1)}
+.pw-original-status:not(:empty){padding:6px 0}
+.pw[data-page=home] .pw-originals>:not(.pw-original-summary),.pw:not([data-page=home]) .pw-original-summary{display:none}
+.pw[data-page=physical] .pw-card:has(.pw-usb:not(:empty)) .pw-original-usb{display:none}
+@container(max-width:350px){.pw-original-grid{grid-template-columns:minmax(0,1fr)}}

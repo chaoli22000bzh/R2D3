@@ -91,6 +91,8 @@ export function createFunctionalHost({
  };
 
  function build(saved, seed, candidateDefinition=definition) {
+  if(!saved?.assembly?.modules?.scanOriginals && saved?.pedagogicalTrace?.entries?.some(e=>e?.action==="winprint.originals" && e.r2?.detail033?.changed))
+   throw Error("Originaux de numérisation : état physique manquant.");
   const native = createAssembly({scenario:candidateDefinition, savedState:saved?.assembly, identityModule, resolveSmbCredential,storageV29,
    // L'identité provient de l'hôte, jamais des paramètres d'une commande.
    getScanActor:()=>{

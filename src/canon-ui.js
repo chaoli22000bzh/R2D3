@@ -63,6 +63,7 @@ export function mountCanon({
     $ = q => ui.shadow.querySelector(q),
     modal = $("#pop");
   const state = () => query("winprint.canonState");
+  const sharedOriginals = query("winprint.originals").status==="ok";
   const operation = (op, p) => send("winprint.canon" + op, p);
   let screen = "home",
     kind = "send",
@@ -134,11 +135,11 @@ export function mountCanon({
     const key = sticks[current()];
     if(physical){
       const row=(name,value,control)=>'<div class="pw-row"><span><strong>'+name+'</strong><small>'+esc(value)+'</small></span>'+control+'</div>';
-      physical.innerHTML=row("Vitre du scanner",d.plate?"Bon de livraison":"Aucun original",btn(d.plate?"Retirer":"Poser le bon",pending?"":"toggleOriginal()"))+
+      physical.innerHTML=(sharedOriginals?"":row("Vitre du scanner",d.plate?"Bon de livraison":"Aucun original",btn(d.plate?"Retirer":"Poser le bon",pending?"":"toggleOriginal()")))+
         row(key?esc(key.name):"Clé USB",key?(key.safe?"Éjectée":"Insérée"):"Non insérée",key?btn("Retirer","removeKey()"):btn("Brancher","chooseKey()"));
       return;
     }
-    $("#physical").innerHTML = btn(d.plate ? "Retirer le bon de la vitre" : "Poser le bon sur la vitre", pending ? "" : "toggleOriginal()") + (key ? btn("Retirer la clé", "removeKey()") + esc(key.name) + (key.safe ? " · Éjectée" : "") : btn("Brancher une clé", "chooseKey()"));
+    $("#physical").innerHTML = (sharedOriginals?"":btn(d.plate ? "Retirer le bon de la vitre" : "Poser le bon sur la vitre", pending ? "" : "toggleOriginal()")) + (key ? btn("Retirer la clé", "removeKey()") + esc(key.name) + (key.safe ? " · Éjectée" : "") : btn("Brancher une clé", "chooseKey()"));
   }
   function toggleOriginal() {
     operation("Original", {
