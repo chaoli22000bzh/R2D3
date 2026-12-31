@@ -113,14 +113,16 @@ function checkPairs(){
  const byPath=new Map(manifest.files.map(x=>[x.path,x]));
  // EVO-024 (fa74571c) adds delivery receipts to the live scanner. Keep the
  // immutable G6 source, manifest and distribution checks below for all pairs.
+ // EVO-033 B adds optional printing from Explorer, E accepts JPEG and TIFF.
  // Match both ID and path, and require the exact reviewed live revision.
  const scanner=new Map([
-  ["PAIR-02",["src/scan-service-v1.js","2a8cfac3759d387bcd2dc0cb1d54656f69753637"]],
-  ["PAIR-07",["src/smb-scan-client-v1.js","f194168cb0d9d30e7258c2d25cd9e4ccc18fb618"]]
+  ["PAIR-02",["src/scan-service-v1.js","5553aa89f196e72a1b561ea170c118b05565172d"]],
+  ["PAIR-07",["src/smb-scan-client-v1.js","f194168cb0d9d30e7258c2d25cd9e4ccc18fb618"]],
+  ["PAIR-17",["src/storage-explorer-ui-v1.js","c99ab4c80c31d41c58feab430d7e53d5bd476a41"]]
  ]);
  for(const p of spec.pairs){
   const live=scanner.get(p.id);
-  if(live)assert.equal(p.path,live[0],"EVO-024 path: "+p.id);
+  if(live)assert.equal(p.path,live[0],"EVO-024/033 path: "+p.id);
   assert.equal(git("rev-parse","HEAD:"+p.path),live?live[1]:p.blob,"Candidate source blob: "+p.id);
   scanner.delete(p.id);
   assert.equal(git("rev-parse",spec.sourceSha+":"+p.path),p.blob,"Pinned G6 source blob: "+p.id);
@@ -129,7 +131,7 @@ function checkPairs(){
   assert.equal(distributed.sourceBlob,p.blob,"Distribution provenance: "+p.id);
   if(p.identitySource)assert.equal(git("rev-parse","HEAD:"+p.identitySource),p.blob,"Canonical Identity source: "+p.id);
  }
- assert.equal(scanner.size,0,"Missing EVO-024 pairs");
+ assert.equal(scanner.size,0,"Missing EVO-024/033 pairs");
  console.log("PASS G5: 24 distinct sources, 19 A3.4 and 10 Storage checks, pinned local distribution.");
 }
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp",".jpg":"image/jpeg",".jpeg":"image/jpeg",".ico":"image/x-icon",".woff":"font/woff",".woff2":"font/woff2",".txt":"text/plain; charset=utf-8"};
@@ -187,7 +189,7 @@ try{
  await run(["tests/recette-v30-2/check.mjs"]);
  await run(["tests/recette-v30-2/browser.mjs"]);
  checkPairs();
- await nodeTests(["tests/assembly-smtp-v1.test.mjs","tests/smb-scan-client-v1.test.mjs","tests/evo024-smb.test.mjs","tests/scan-service-v1.test.mjs"]);
+ await nodeTests(["tests/assembly-smtp-v1.test.mjs","tests/smb-scan-client-v1.test.mjs","tests/evo024-smb.test.mjs","tests/scan-service-v1.test.mjs","tests/canon.test.mjs","tests/storage-explorer-ui-v1.test.mjs"]);
  await nodeTests([v30+"distribution-integrity-v30.test.mjs",v30+"portals-distribution-v30.test.mjs"]);
  // Targeted pair witnesses only, not npm test / M07.
  const pairNode=[...new Set(spec.pairs.flatMap(p=>p.witnesses).filter(p=>p.startsWith("tests/")&&p.endsWith(".test.mjs")))].sort();
