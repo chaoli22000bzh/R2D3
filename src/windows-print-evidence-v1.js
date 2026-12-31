@@ -7,7 +7,7 @@ export function readPrintEvidence(trace,{pc,id,printerId,actorId,from=1,steps=[]
  const matches=[];
  let evidenceSeen=false;
  for(const e of trace.entries){
-  if(e.sequence<from||e.source!=="assembly"||!e.action.startsWith("winprint."))continue;
+  if(e.sequence<from||e.source!=="assembly"||e.action.startsWith("winprint.cc")||!e.action.startsWith("winprint."))continue;
   const d=e.r2?.detail033;
   if(!d){if(e.targetId===pc||e.targetId===printerId)return absent;continue}
   const seq=e.sequence,ok=e.outcome.status==="reussie",mine=!actorId||e.context.actorId===actorId;

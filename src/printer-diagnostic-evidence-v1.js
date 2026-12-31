@@ -73,7 +73,7 @@ export function readPrinterDiagnostic(
       if (hit) scan = { seq, portId: hit.portId, completed: e.completionSequence };
       continue;
     }
-    if (e.source !== "assembly") continue;
+    if (e.source !== "assembly" || e.action?.startsWith("winprint.cc")) continue;
     const native =
       physical && ["network.ipv4.set", "network.dhcp.request", "network.dhcp.release"].includes(e.action) && ok;
     if (native && !e.r2?.rows) return missing;
