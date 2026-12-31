@@ -37,3 +37,9 @@ Les références de remise SMTP et SMB restent dans outcome.result.result.delive
 - node tests/canon-browser.mjs avec Playwright, Chromium et Firefox. ORIGINALS_ONLY=1 cible les quatre destinations. CHROMIUM_PATH et FIREFOX_PATH sont facultatifs.
 - Le banc contrôle les pixels recto, verso, recto, la navigation et la trace des pages 1, 2 et 3. Le parcours SMTP ouvre aussi la pièce jointe dans Outlook assemblé. Les autres parcours navigateur emploient les vues de Numérisations reliées aux services.
 - Rejouer le test de deux pièces jointes homonymes, le refus de plage, le retrait de droits, une nouvelle lecture après envoi, la reprise et la falsification des références. Vérifier séparément les exports C² individuels et collectifs avec Intégration.
+
+## Contrôles de reprise O13 et O14
+
+- Pour chaque remise réussie liée aux originaux, rapprocher le travail, le scanner, la destination et le numéro de numérisation du résultat générique de scan.submit. Comparer les références SMTP (serveur et liste ordonnée des messages) ou SMB (partage, dossier et fichier) à outcome.result.result.delivery. Ce contrôle reste possible lorsque le détail atteint son plafond.
+- L’auteur de chaque geste, lecture, préparation, envoi ou consultation détaillé doit correspondre au contexte de son événement. Une provenance system ou simulated ne donne aucun crédit élève. Le préparateur du travail est vérifié lors de l’envoi. Chaque consultation est contrôlée par rapport à son propre poste cible et son propre acteur, qui peut différer de l’expéditeur.
+- Un désaccord empêche le chargement avant remplacement de la copie active. Le format des preuves et les contrats P2/H1 restent inchangés. Cette vérification croisée ne certifie pas l’authenticité d’une réécriture cohérente de toutes les sources.

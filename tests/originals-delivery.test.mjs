@@ -1,3 +1,5 @@
+import {preparePark} from "../src/general-park-v28.js";
+import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {lab} from "./canon-lab.mjs";
@@ -115,4 +117,69 @@ test("O3 • aucun nouvel envoi implicite et aucune perte du premier destinatair
  h.bank.restore(raw);
  assert.equal(h.files().length,1);
  assert.equal(h.proof().disclosures.length,1);
+});
+
+function rejectContradiction(h,raw,edit){
+ const altered=structuredClone(raw);
+ edit(altered.assembly.modules.canonScan[0].jobs,altered.pedagogicalTrace.entries);
+ assert.throws(()=>preparePark({mode:"import",raw:altered,identityModule}),/continuité/);
+ assert.throws(()=>h.bank.restore(altered),/continuité/);
+ assert.deepEqual(h.save(),raw);
+}
+
+for(const destination of ["smtp","smb"])test("O13 • références de livraison inversées "+destination,t=>{
+ const h=setup(t,destination);
+ h.acquire();
+ assert.ok(h.scan({acquisition:1,name:"Livraisons"}).success);
+ h.acquire("plate");
+ assert.ok(h.scan({acquisition:2,name:destination==="smtp"?"Livraisons":"Autre"}).success);
+ const raw=h.save();
+ h.bank.restore(raw);
+ const [first,second]=raw.assembly.modules.canonScan[0].jobs;
+ assert.notDeepEqual(first.delivery,second.delivery);
+ rejectContradiction(h,raw,([a,b])=>{[a.delivery,b.delivery]=[b.delivery,a.delivery];});
+ for(const field of Object.keys(first.delivery)){
+  rejectContradiction(h,raw,([a])=>{
+   if(field==="messageIds")a.delivery.messageIds.push("mail-999");
+   else a.delivery[field]+="-999";
+  });
+ }
+ rejectContradiction(h,raw,(_,entries)=>{
+  const e=entries.find(x=>x.action==="scan.submit"&&x.targetId===h.mfc.id);
+  e.outcome.result.result.delivery=structuredClone(second.delivery);
+ });
+});
+
+test("O14 • l’auteur et le poste sont ceux de chaque événement",t=>{
+ const h=setup(t,"smtp");
+ h.acquire();
+ h.scan({acquisition:1});
+ h.context.actorId="user-5";
+ assert.ok(h.view(1).success);
+ assert.ok(h.page(1,1).success);
+ const raw=h.save();
+ h.bank.restore(raw);
+ for(const [index,e] of raw.pedagogicalTrace.entries.entries()){
+  const d=e.r2?.detail033;
+  if(d?.version!==2)continue;
+  rejectContradiction(h,raw,(_,entries)=>{entries[index].r2.detail033.actorId="user-6";});
+  if(d.operation==="canonView"){
+   rejectContradiction(h,raw,(_,entries)=>{entries[index].r2.detail033.pc=h.mfc.id;});
+   rejectContradiction(h,raw,(_,entries)=>{entries[index].targetId=h.mfc.id;});
+   rejectContradiction(h,raw,(_,entries)=>{entries[index].context.actorId="user-4";});
+  }
+ }
+ rejectContradiction(h,raw,([job])=>{job.startedBy="user-5";});
+});
+
+test("O13 • le reçu générique survit au plafond réel de detail033",t=>{
+ const h=setup(t,"smtp");
+ for(let i=0;i<140;i++)h.send("winprint.originals",{action:"flip",source:"adf",sheet:null,revision:i});
+ h.acquire();
+ assert.ok(h.scan({acquisition:141}).success);
+ const raw=h.save(),e=raw.pedagogicalTrace.entries.at(-1);
+ assert.ok(e.r2.limite);
+ assert.ok(e.outcome.result.result.delivery.messageIds.length);
+ h.bank.restore(raw);
+ rejectContradiction(h,raw,([job])=>{job.delivery.messageIds=["mail-999"];});
 });

@@ -160,6 +160,31 @@ export function handleOriginals(device,current,asset,p,actorId) {
   return {success:true,code:"original_updated",detail033:{...detail,after:snapshot(current,device),success:true,changed:true}};
 }
 
+// Le contexte de l'hôte fait autorité. Une lecture automatique ou simulée
+// ne doit jamais être attribuée à l'utilisateur dont la session est ouverte.
+function traceActor(entry){
+  const c=entry.context;
+  return c?.provenance==="student"||c?.provenance==="actor"?c.actorId:null;
+}
+
+// Le reçu du service est conservé dans le résultat générique, y compris
+// quand le budget du détail pédagogique a été épuisé.
+function checkReceipt(entry,job){
+  const result=entry.outcome?.result?.result;
+  requireValue(job.status==="done"&&job.id===entry.request?.params?.id&&job.scanId===result?.scanId&&
+    job.destination===entry.request?.params?.destination&&job.startedBy===traceActor(entry),
+    "continuité de la remise");
+  const actual=job.delivery, receipt=result.delivery;
+  if(job.destination==="smtp"){
+    requireValue(actual?.serverId===receipt?.serverId&&Array.isArray(receipt?.messageIds)&&
+      actual.messageIds.length===receipt.messageIds.length&&
+      actual.messageIds.every((id,i)=>id===receipt.messageIds[i]),"continuité de la remise SMTP");
+  }else if(job.destination==="smb"){
+    requireValue(["shareId","folderId","fileId"].every(k=>actual?.[k]===receipt?.[k]),
+      "continuité de la remise SMB");
+  }
+}
+
 // Seule une réussite limitée rend les faces et l'ordre inconnus. La révision
 // reste vérifiable, chaque commande réussie l'incrémente exactement une fois.
 export function checkOriginalsHistory(config,saved,trace,panels=[]){
@@ -188,6 +213,7 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
     requireValue(d?.version===2&&d.operation===(reading?"acquire":"originals")&&d.scanner===id&&
       d.success===success&&d.changed===success&&Number.isSafeInteger(d.before?.revision)&&
       d.before.revision>=0&&d.after?.revision===d.before.revision+Number(success),"continuité du geste");
+    requireValue(d.actorId===traceActor(entry),"continuité de l’auteur du geste");
     check(d.before,prior);
     if(reading&&success){
       // Valider chaque lecture avant de retenir la dernière pour la reprise.
@@ -208,12 +234,24 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
   }
   for(const entry of trace.entries){
     const d=entry?.r2?.detail033;
+    if(entry.source==="assembly"&&entry.action==="scan.submit"&&entry.outcome?.status==="reussie"){
+      const panel=panels.find(x=>x.scanner===entry.targetId);
+      const sent=panel?.jobs[entry.request?.params?.id-1]??
+        panel?.jobs.find(j=>j.status==="done"&&j.scanId===entry.outcome?.result?.result?.scanId);
+      if(sent?.acquisition)checkReceipt(entry,sent);
+    }
     if(d?.version!==2||!["canonStart","canonSend","canonView"].includes(d.operation))continue;
     const job=panels.find(x=>x.scanner===d.scanner)?.jobs[d.id-1];
     requireValue(job?.acquisition&&job.acquisition.revision===d.acquisition&&job.destination===d.destination&&
       (d.operation==="canonStart"||job.scanId===d.scanId)&&d.success===(entry.outcome?.status==="reussie"),
       "continuité du transfert");
-    if(d.operation==="canonView"&&!d.success)continue;
+    const viewing=d.operation==="canonView",sending=d.operation==="canonSend";
+    requireValue(entry.source==="assembly"&&entry.action===(sending?"scan.submit":"winprint."+d.operation)&&
+      d.actorId===traceActor(entry)&&
+      (viewing?d.pc===entry.targetId&&d.id===entry.request?.params?.id:
+        d.scanner===entry.targetId&&job.startedBy===d.actorId),"continuité de l’auteur ou du poste");
+    if(sending)requireValue(entry.request?.params?.id===job.id,"continuité de la référence du transfert");
+    if(viewing&&!d.success)continue;
     const pages=archivedDocument(config.devices.find(x=>x.scanner===d.scanner),job.acquisition).pages;
     requireValue(d.pageCount===pages.length,"continuité de la pagination");
     if(d.operation==="canonView"){
