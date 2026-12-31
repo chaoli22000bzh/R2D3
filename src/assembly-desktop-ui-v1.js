@@ -1,3 +1,7 @@
+import {mountScanFiles} from "./canon-ui.js";
+import {mountControlCenter} from "./controlcenter4-ui.js";
+import {mountSpool,mountDocument} from "./windows-spool-ui-v1.js";
+import {mountWindowsPrinters} from "./windows-printers-ui-v1.js";
 import {desktopFrame,qualified} from "./assembly-identity-session-ui-v1.js";
 /* A4.1 : montage du bureau commun sur un actif réel, sans autorité locale. */
 import "./windows-c2.js";
@@ -13,7 +17,10 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  const doc=root.ownerDocument;
  const asset=()=>assembly.query({type:"asset.list"}).assets.find(a=>a.id===assetId);
  const networkApp={id:"network-command",label:"Invite de commandes",icon:"command",mount:args=>mountAssemblyWindowsNetwork({...args,animatePing:true})};
- const scannerApp={id:"ip-scanner",label:"Advanced IP Scanner",icon:"ip-scanner",mount:mountAssemblyIpScanner};
+ const scannerApp={id:"ip-scanner",label:"Advanced IP Scanner",icon:"ip-scanner",mount:args=>mountAssemblyIpScanner({...args,openWeb:(ip,port)=>{
+  desktop.openHosted("web-browser","Navigateur Web");
+  desktop.hostedWindows.get("web-browser")?.view?.navigate?.(ip,port);
+ }})};
  const apps=[...applications];
  const vpnApp={id:"vpn-client",label:"Client VPN",icon:"vpn",mount:mountAssemblyVpnClient};
  const webApp={id:"web-browser",label:"Navigateur Web",icon:"chrome",mount:mountAssemblyWebBrowser};
@@ -33,7 +40,15 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  }
  const fit=new ResizeObserver(fitDesktop)
  if(identityEnabled){if(panel)fit.observe(panel);fit.observe(root);fit.observe(surface);doc.defaultView.addEventListener('resize',fitDesktop)}
+ let fileToPrint=null;
  function openApplication(id,host){
+  if(id==="scan-files"&&!appMap.has(id))return mountScanFiles({root:host,assembly,assetId,commandId,session,remote});
+  if(id==="controlcenter4"&&!appMap.has(id))return mountControlCenter({root:host,assembly,assetId,commandId,remote,close:()=>desktop.close(id)});
+  if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,name:fileToPrint,
+   close:()=>desktop.close(id),show:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
+  if(!appMap.has(id)&&(id==="services"||id==="run"||id.startsWith("print-queue-")))
+   return mountSpool({root:host,assembly,assetId,commandId,kind:id.startsWith("print-queue-")?"queue":id,
+    initialId:Number(id.split("-").at(-1)),open:action=>{desktop.close(id);if(action==="services")desktop.openApp(action)}});
   if(id==="explorer"&&identityEnabled)
    {
     fitDesktop()
@@ -49,7 +64,9 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const readers=doc.createElement("div"),files=doc.createElement("div");
    const explorerRoot=doc.createElement("div");explorerRoot.className="r2-usb-reader";readers.dataset.usbReaders="";files.dataset.usbFiles="";explorerRoot.append(readers,files);host.append(explorerRoot);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
-   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
+    onPrint:environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.length?
+     name=>{fileToPrint=name;desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer")}:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
    const usbRoot=doc.createElement("div");
    const hasUsb=asset()?.ports.some(p=>p.type==="usb-a")&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve);
    let usbView=null;
@@ -66,6 +83,8 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const identityView=identityEnabled?mountIdentityExplorer({root:identityRoot,assembly,assetId,session,commandId}):null;
    return {destroy(){unsub();usbView?.destroy();identityView?.destroy();host.replaceChildren();}};
   }
+  if((id==="settings"||id==="winprint")&&environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&!appMap.has(id))
+   return mountWindowsPrinters({root:host,assembly,assetId,commandId,openQueue:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
   const app=appMap.get(id);
   if(app)return app.mount({root:host,assembly,assetId,session,commandId,remote});
   host.textContent="Fonction non disponible dans ce scénario.";
@@ -82,9 +101,29 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
   if(next===signature)return;
   signature=next;desktop?.destroy();desktop=null;
   if(!a||a.status!=="En service"||a.poweredOn===false||(fixedSessionId&&!session)){surface.textContent=!a?"Poste indisponible.":a.poweredOn===false?"Équipement éteint.":fixedSessionId&&!session?"Session indisponible.":a.name+" : "+a.status;return;}
-  desktop=new window.C2Windows11(surface,{computer:a.name,apps:apps.map(({id,label,icon})=>({id,label,icon})),host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
+  const entries=apps.map(({id,label,icon})=>({id,label,icon}));
+  if(environment!=="windows-server"&&a.values?.type_ordinateur!=="Serveur"&&!appMap.has("winprint"))
+   entries.push({id:"winprint",label:"Imprimantes et scanners",icon:"settings"});
+  if(environment!=="windows-server"&&a.values?.type_ordinateur!=="Serveur"){
+   if(!appMap.has("controlcenter4")&&assembly.query({type:"winprint.ccState",targetId:assetId}).items?.length)entries.push({id:"controlcenter4",label:"ControlCenter4",icon:"ip-scanner"});
+   if(!remote&&!appMap.has("scan-files")&&(assembly.query({type:"winprint.canonFiles",targetId:assetId}).enabled||entries.some(e=>e.id==="controlcenter4")))entries.push({id:"scan-files",label:"Numérisations",icon:"explorer"});
+   if(!appMap.has("services"))entries.push({id:"services",label:"Services",icon:"settings"});
+   if(!appMap.has("run"))entries.push({id:"run",label:"Exécuter",icon:"command"});
+  }
+  desktop=new window.C2Windows11(surface,{computer:a.name,apps:entries,host:{osLabel:environment==="windows-server"||a.values?.type_ordinateur==="Serveur"?"Windows Server":"Windows 11",modeLabel:remote?"PRISE EN MAIN À DISTANCE":"POSTE DE TRAVAIL",status:session?.label? a.status+" · "+session.label:a.status,openApplication}});
  }
  if(identityEnabled&&!fixedSessionId)sessionView=mountAssemblyIdentitySession({root:sessionRoot,assembly,assetId,commandId,onSession:value=>{session=value;refresh();}});
+ function runMenu(e){
+  if(!desktop||!e.target.closest('[data-c2="start"]')||!desktop.app("run"))return;
+  e.preventDefault();
+  const menu=doc.createElement("div");menu.className="c2win-start";
+  const run=doc.createElement("button");run.type="button";run.textContent="Exécuter";run.dataset.app="run";
+  menu.append(run);surface.querySelector(".c2win-desktop").append(menu);
+  menu.addEventListener("focusout",()=>queueMicrotask(()=>menu.remove()),{once:true});run.focus();
+  run.onkeydown=e=>{if(e.key==="Escape")menu.remove()};
+  run.onclick=e=>{e.stopPropagation();menu.remove();desktop.openApp("run")};
+ }
+ surface.addEventListener("contextmenu",runMenu);
  const unsubscribe=assembly.subscribe(refresh);refresh();
- return {destroy(){fit.disconnect();doc.defaultView.removeEventListener("resize",fitDesktop);unsubscribe();sessionView?.destroy();desktop?.destroy();root.replaceChildren();}};
+ return {destroy(){surface.removeEventListener("contextmenu",runMenu);fit.disconnect();doc.defaultView.removeEventListener("resize",fitDesktop);unsubscribe();sessionView?.destroy();desktop?.destroy();root.replaceChildren();}};
 }

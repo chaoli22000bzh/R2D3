@@ -129,6 +129,7 @@ function publicSources(read){
    for(const extra of Object.values(spec.appendStyles??{})){
     html=html.split("\n").filter(line=>!line.includes('href="./'+extra+'?')).join("\n");
    }
+   for(const [from,to] of Object.entries(spec.entryAliases??{}))html=html.replaceAll("./"+safePath(from),"./"+safePath(to));
    for(const [to,from] of Object.entries(spec.sources))html=html.replaceAll("./"+from,"./"+to);
    html=html.replace('title="Essai des prises de câblage">V29.13 RC4','title="Distribution publique">V'+spec.version);
    check(!html.includes("./essai-")&&html.includes(">V"+spec.version+"<"),"Unresolved release entry");

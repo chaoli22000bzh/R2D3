@@ -9,7 +9,7 @@ const copy=v=>JSON.parse(JSON.stringify(v));
 export const SCAN_DESTINATION_TYPES=Object.freeze(["usb_key","smb","smtp","cloud"]);
 const validType=v=>SCAN_DESTINATION_TYPES.includes(v);
 const validAuthor=v=>v&&typeof v.accountId==="string"&&v.accountId.length>0&&typeof v.label==="string"&&v.label.length>0&&v.label.length<=256;
-const validDocument=v=>typeof v==="string"&&v.trim()===v&&v.length>4&&v.length<=120&&!/[\\/\x00-\x1f\x7f]/.test(v)&&/\.pdf$/i.test(v);
+const validDocument=v=>typeof v==="string"&&v.trim()===v&&v.length>4&&v.length<=120&&!/[\\/\x00-\x1f\x7f]/.test(v)&&/\.(?:pdf|jpg|tif)$/i.test(v);
 const errors=Object.freeze({
  asset_missing:"Multifonction introuvable.",asset_offline:"Multifonction hors service.",
  scanner_missing:"Composant Scanner absent.",destination_not_implemented:"Destination de numérisation non encore disponible.",
@@ -96,7 +96,7 @@ export function createScanServiceV1({registry,mfcAssetId,saved,smbClient,smtpCli
   let delivery;
   if(!validType(destination))return fail("invalid_destination","Destination inconnue.");
   const name=typeof document==="string"?document.trim():document;
-  if(!validDocument(name))return fail("invalid_document","Nom de document PDF invalide.");
+  if(!validDocument(name))return fail("invalid_document","Nom de document invalide.");
   const identity=destination==="smb"?smbClient?.getIdentity?.():destination==="cloud"?cloudClient?.getIdentity?.():null;
   const author=validAuthor(identity)?{accountId:identity.accountId,label:identity.label}:null;
   const current=registry.getAsset(mfcAssetId);

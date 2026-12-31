@@ -1,0 +1,344 @@
+import { setup } from "./controlcenter4-fixture.mjs";
+import { initialUsers } from "./fixtures/diagnostic-product-v29.mjs";
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { resolve, sep } from "node:path";
+import assert from "node:assert/strict";
+const {
+  chromium,
+  firefox
+} = createRequire(import.meta.url)("playwright");
+import { fixture, targets, cloudLogin, smbLogin } from "./canon-fixture.mjs";
+import { readCanonEvidence } from "../src/canon-evidence.js";
+const brother = setup(1);
+brother.scenario.controlCenter4.stations[0].goal.folder = 1;
+const cases = [["brother", {
+  pc: brother.pc,
+  mfc: brother.imp
+}], ...Object.keys(targets).map(k => [k, fixture(k)]), ["smtp", fixture("smtp"), "strict"], ["smtp", fixture("smtp", {
+  confidentiality: "report"
+}), "report"]];
+const server = createServer((req, res) => {
+  const path = resolve("." + req.url.split("?")[0]);
+  if (!path.startsWith(process.cwd() + sep) || !/[.](css|js)$/.test(path)) {
+    res.end("<!doctype html><meta charset=utf-8><div id='root'></div>");
+    return;
+  }
+  try {
+    res.setHeader("Content-Type", path.endsWith(".js") ? "text/javascript" : "text/css");
+    res.end(readFileSync(path));
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise(r => server.listen(0, "127.0.0.1", r));
+try {
+  for (const engine of [firefox, chromium]) {
+    if (process.env.BROWSER && process.env.BROWSER !== engine.name()) continue;
+    const name = engine.name(),
+      executablePath = process.env[name.toUpperCase() + "_PATH"];
+    const browser = await engine.launch({
+      executablePath,
+      args: name === "chromium" ? ["--no-sandbox", "--disable-gpu"] : []
+    });
+    try {
+      for (const dark of [false, true]) for (const [destination, {
+        raw,
+        pc,
+        mfc,
+        sessionId
+      }, wrong] of cases) {
+        console.log(name, dark, destination, wrong ?? "nominal");
+        const page = await browser.newPage({
+          viewport: {
+            width: 1024,
+            height: 600
+          }
+        });
+        page.setDefaultTimeout(10000);
+        const errors = [];
+        page.on("pageerror", e => {
+          errors.push(String(e));
+          console.error(e.message);
+        });
+        await page.goto("http://127.0.0.1:" + server.address().port + "/");
+        await page.addStyleTag({
+          url: "/src/windows-c2.css"
+        });
+        await page.addStyleTag({
+          content: "body{margin:0}.c2win-desktop{height:540px!important}"
+        });
+        if (destination === "brother") {
+          await page.evaluate(async ({
+            scenario,
+            pc,
+            initialUsers,
+            dark
+          }) => {
+            document.documentElement.dataset.ctpTheme = dark ? "dark" : "light";
+            const {
+              mountAssemblyDesktop
+            } = await import("/src/assembly-desktop-ui-v1.js");
+            const {
+              createFunctionalHost
+            } = await import("/src/functional-host-v26.js");
+            const bank = window.bank = createFunctionalHost({
+              scenario,
+              initialUsers,
+              authoring: true,
+              storageV29: true,
+              scope: {
+                studentId: "test",
+                tpId: "test"
+              },
+              can: () => true,
+              getContext: () => ({
+                actorId: "user-1",
+                provenance: "student"
+              }),
+              clock: () => new Date().toISOString()
+            });
+            mountAssemblyDesktop({
+              root: document.getElementById("root"),
+              assembly: bank.assembly,
+              assetId: pc.id,
+              commandId: () => crypto.randomUUID()
+            });
+            window.result = () => bank.assembly.query({
+              type: "winprint.ccState",
+              targetId: pc.id
+            }).assessment;
+          }, {
+            scenario: brother.scenario,
+            pc,
+            initialUsers,
+            dark
+          });
+          const app = id => page.locator('.c2win-icons [data-app="' + id + '"]').click();
+          const cc = label => page.locator("#modal").getByRole("button", {
+            name: label,
+            exact: true
+          }).first().click();
+          await app("controlcenter4");
+          await page.locator("#file").click();
+          await page.locator("#modal #type").selectOption({
+            index: 6
+          });
+          await cc("Parcourir");
+          await cc("Documents");
+          await cc("Numérisation");
+          await cc("Terminer");
+          await cc("Fermer");
+          await page.locator('button[data-action="close"].close').click();
+          await app("scan-files");
+          const win = page.locator("#root [data-canon]");
+          const file = name => win.getByRole("button", {
+            name,
+            exact: typeof name === "string"
+          }).first().click({
+            timeout: 4000
+          });
+          await file("Explorateur de fichiers");
+          await file("Documents");
+          await file(/pdf/i);
+          assert.equal(await page.evaluate(() => result().procedure), false);
+          await file("›");
+          assert.equal(await page.evaluate(() => result().procedure), true);
+          assert.deepEqual(errors, []);
+          await page.close();
+          continue;
+        }
+        await page.evaluate(async ({
+          raw,
+          pc,
+          mfc,
+          dark,
+          sessionId,
+          destination,
+          smbLogin,
+          cloudLogin
+        }) => {
+          document.documentElement.dataset.ctpTheme = dark ? "dark" : "light";
+          const identityModule = await import("/vendor/identity-access-v1/identity-access-core.js");
+          const {
+            mountAssemblyDesktop
+          } = await import("/src/assembly-desktop-ui-v1.js");
+          const {
+            mountAssemblyAdmin
+          } = await import("/src/assembly-network-admin-ui-v1.js");
+          const {
+            createFunctionalHost
+          } = await import("/src/functional-host-v26.js");
+          const {
+            preparePark,
+            resolveSmbCredential
+          } = await import("/src/general-park-v28.js");
+          const {
+            scenario,
+            initialAssembly
+          } = preparePark({
+            mode: "import",
+            raw,
+            identityModule
+          });
+          const bank = window.bank = createFunctionalHost({
+            scenario,
+            initialAssembly,
+            identityModule,
+            resolveSmbCredential,
+            authoring: true,
+            scope: raw.scope,
+            initialUsers: raw.users,
+            can: () => true,
+            getContext: () => ({
+              actorId: "user-4",
+              provenance: "student"
+            }),
+            clock: () => new Date().toISOString()
+          });
+          bank.restore(raw);
+          const assembly = bank.assembly,
+            commandId = () => crypto.randomUUID();
+          const send = (type, targetId, params) => assembly.dispatch({
+            type,
+            targetId,
+            params,
+            id: commandId(),
+            commandVersion: 1
+          });
+          if (destination === "smb") send("scan.smb.authenticate", mfc.id, smbLogin);
+          if (destination === "cloud") send("cloud.authenticate", pc.id, cloudLogin);
+          mountAssemblyAdmin({
+            root: document.body.appendChild(document.createElement("section")),
+            assembly,
+            commandId,
+            fixedAssetId: mfc.id
+          });
+          mountAssemblyDesktop({
+            root: document.getElementById("root"),
+            assembly,
+            assetId: pc.id,
+            commandId,
+            identityEnabled: true,
+            fixedSessionId: sessionId
+          });
+        }, {
+          raw,
+          pc,
+          mfc,
+          dark,
+          sessionId,
+          destination,
+          smbLogin,
+          cloudLogin
+        });
+        const root = page.locator("[data-canon]").first();
+        const click = label => root.getByRole("button", {
+          name: label,
+          exact: true
+        }).first().click({
+          timeout: 4000
+        });
+        const row = i => root.locator(".fileRow").nth(i).click({
+          timeout: 4000
+        });
+        if (destination === "usb_key") {
+          await click("Brancher une clé");
+          await click("Clé USB · Libre");
+          await click("Lire et mémoriser");
+          await click("Support mémoire");
+          await click("Clé USB");
+          await click("Lire");
+        } else if (destination === "cloud") {
+          await click("Cloud Connector");
+          await root.locator("#pin").fill(cloudLogin.password);
+          await root.locator(".runbar .green").click();
+          await row(0);
+          await click("Numériser ici");
+        } else {
+          if (destination === "smb") {
+            await click("Lire et Envoyer");
+            await click("Nouv. destinataire");
+            await click("Fichier");
+            await root.locator("#server").fill(smbLogin.server);
+            await root.locator("#share").fill("Compta" + String.fromCharCode(92) + "bilite");
+            await click("OK");
+            await click("Démarrer");
+            await click("OK");
+            assert.equal(await page.evaluate(() => bank.exportState().assembly.modules.canonScan[0].jobs[0].status), "failed");
+          }
+          if (wrong) {
+            await click("Lire et Envoyer");
+            await click("Carnet d’adresses");
+            await row(1);
+            await click("Démarrer");
+            await click("Envoyer");
+            await click("OK");
+          }
+          await click("Lire et Envoyer");
+          await click("Carnet d’adresses");
+          await row(destination === "smtp" ? 0 : 2);
+        }
+        await click("Options");
+        await click("OK");
+        await click("Démarrer");
+        await click(destination === "usb_key" ? "Début mémo." : "Envoyer");
+        await click("OK");
+        if (destination === "usb_key") {
+          await click("Retirer support");
+          await click("Éjecter");
+          await click("Retirer la clé");
+        }
+        await page.locator('.c2win-icons [data-app="scan-files"]').click({
+          timeout: 4000
+        });
+        const win = page.locator("#root [data-canon]");
+        const file = name => win.getByRole("button", {
+          name,
+          exact: typeof name === "string"
+        }).first().click({
+          timeout: 4000
+        });
+        if (destination === "usb_key") {
+          await file("Brancher une clé");
+          await file("Clé USB");
+          await file(/Clé USB/);
+        }
+        if (destination === "smtp") {
+          await file("Outlook");
+          await file(/Document numérisé/);
+        }
+        if (destination === "smb") {
+          await file("Explorateur de fichiers");
+          await file(targets.smb.path);
+        }
+        if (destination === "cloud") {
+          await file("Cloud");
+          await file("/Accueil");
+        }
+        await file(/Bon_livraison.*pdf/);
+        await win.locator(".paper").waitFor({
+          timeout: 3000
+        });
+        const trace = await page.evaluate(() => bank.exportState().pedagogicalTrace);
+        const proof = readCanonEvidence(trace, {
+          pc: pc.id,
+          scanner: mfc.id,
+          actorId: "user-4"
+        });
+        assert.equal(proof.technical, true, JSON.stringify(proof));
+        assert.equal(proof.verified, true);
+        assert.equal(proof.procedure, wrong !== "strict", JSON.stringify(proof));
+        assert.equal(proof.disclosures.length, wrong ? 1 : 0);
+        assert.deepEqual(errors, []);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  server.close();
+}

@@ -1,3 +1,4 @@
+import {scanPreview} from "./canon-view.js";
 /* Outlook assemblé : projections locales, autorité canonique par serveur. */
 import {mountOutlook} from "./outlook.js";
 export function mountAssemblyOutlook({root,assembly,assetId,session,commandId}){
@@ -40,6 +41,11 @@ export function mountAssemblyOutlook({root,assembly,assetId,session,commandId}){
   onAccountAdded(){schedule();},
   onAccountRemoved(){schedule();},
   onSend(mail){return resultFor("send",mail.from,{to:mail.to,subject:mail.subject,body:mail.body,...(mail.attachments?{attachments:mail.attachments}:{})});},
+  onScanPreview(id,name){
+   const message=cache.find(m=>m.id===id);
+   return !!message&&scanPreview({root,assembly,assetId,session,commandId},j=>
+    j.name===name&&j.delivery?.serverId===message.serverId&&j.delivery?.messageIds.includes(message.canonicalId));
+  },
   onMessageRead({id,accountEmail}){const mid=canonical(id);if(!mid)return;const r=resultFor("read",accountEmail,{id:mid});if(!r.success){cache=cache.map(m=>m.id===id?{...m,read:true}:m);}},
   onMessageFolderChange(data){return resultFor("folder",data.accountEmail,{...data,id:canonical(data.id)});},
   onEmptyTrash(data){return resultFor("emptyTrash",data.accountEmail,data);},

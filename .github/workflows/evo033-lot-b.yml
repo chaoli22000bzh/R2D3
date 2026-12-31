@@ -1,0 +1,35 @@
+name: EVO-033 Lot B
+on:
+  push:
+    branches: [feat/evo-033-lot-b-spouleur]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recette:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tests du lot A et du spouleur
+        run: node --test tests/windows-printers-v1.test.mjs
+      - name: Suite complète
+        run: node --test --test-concurrency=4 tests/*.test.mjs
+  interface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium firefox
+      - run: node tests/windows-spool-browser.mjs

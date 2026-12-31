@@ -1,3 +1,4 @@
+import {scanPreview} from "./canon-view.js";
 import {byAssetName} from "./asset-name-order.js";
 /* Consultation pédagogique Cloud sur un poste déclaré, sans stockage local. */
 export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLogin,fixedAssetId=null}){
@@ -20,7 +21,14 @@ export function mountAssemblyCloudView({root,assembly,commandId,mountIdentityLog
   if(r.success&&r.folders.some(f=>f.id===previous))folders.value=previous;
   files.replaceChildren();if(!r.success){status.textContent=r.message??"Connexion utilisateur requise.";return;}
   const result=assembly.query({type:"cloud.files",targetId:selected,folderId:folders.value});status.textContent=result.message??"";
-  if(result.success)for(const file of result.files)files.append(el("li",file));
+  if(result.success)for(const file of result.files){
+   const item=el("li",file),options={root,assembly,assetId:selected,commandId};
+   const folderId=folders.value,match=j=>j.folderId===folderId&&j.name===file;
+   if(scanPreview(options,match,false)){
+    const open=el("button","Ouvrir");open.type="button";open.onclick=()=>scanPreview(options,match);item.append(open);
+   }
+   files.append(item);
+  }
  }
  function open(){
   busy=true;login?.destroy();selected=picker.value;host.replaceChildren();
