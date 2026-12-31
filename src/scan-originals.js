@@ -29,7 +29,7 @@ function capabilities(device, asset) {
     Object.entries(options).every(([k, choices])=>choices.includes(s[k])) &&
     sizes.includes(s.size) && s.dpi <= parseInt(hardware.resolution,10) &&
     (s.sides==="Recto" || s.source==="adf" && hardware.rectoVerso===true), "réglages");
-  return {plate,capacity,adfReadSide:adf?readSide:null,sizes,duplex:hardware.rectoVerso===true};
+  return {plate,capacity,adfReadSide:adf?readSide:null,sizes,maxDpi:parseInt(hardware.resolution,10),duplex:hardware.rectoVerso===true};
 }
 function checkPositions(state, device, caps) {
   fields(state,zones);
@@ -55,7 +55,19 @@ export function originalsConfig(raw, assets) {
   requireValue(raw.version===1 && Array.isArray(raw.devices),"version");
   const used=new Set();
   for(const d of raw.devices){
-    fields(d,["scanner","sheets","initial","settings"],["adfReadSide"]);
+    fields(d,["scanner","sheets","initial","settings"],["adfReadSide","documents"]);
+    if(d.documents!==undefined){
+      const ids=new Set();
+      requireValue(Array.isArray(d.documents),"catalogue");
+      const text=x=>typeof x==="string"&&x.length<=100;
+      for(const doc of d.documents){
+        fields(doc,["id","title","issuer","recipient","date","rows"]);
+        requireValue(key(doc.id)&&!ids.has(doc.id)&&[doc.title,doc.issuer,doc.recipient,doc.date].every(text)&&
+          doc.title.trim()&&Array.isArray(doc.rows)&&doc.rows.length<=10&&
+          doc.rows.every(r=>Array.isArray(r)&&r.length===3&&r.every(text)),"document");
+        ids.add(doc.id);
+      }
+    }
     requireValue(key(d.scanner) && !used.has(d.scanner) && Array.isArray(d.sheets),"appareil");
     used.add(d.scanner);
     const caps=capabilities(d,assets.find(a=>a.id===d.scanner));
@@ -84,14 +96,27 @@ export function restoreOriginals(config,saved,assets) {
   requireValue(saved.version===1 && Array.isArray(saved.devices) && saved.devices.length===devices.length,"sauvegarde");
   for(const d of devices) {
     const current=saved.devices.find(x=>x?.scanner===d.scanner);
-    fields(current,["scanner","revision","positions"]);
+    fields(current,["scanner","revision","positions"],["last"]);
     requireValue(Number.isSafeInteger(current.revision)&&current.revision>=0,"révision");
-    checkPositions(current.positions,d,capabilities(d,assets.find(a=>a.id===d.scanner)));
+    const asset=assets.find(a=>a.id===d.scanner);
+    checkPositions(current.positions,d,capabilities(d,asset));
+    if(current.last!==undefined){
+      const job=current.last;
+      fields(job,["revision","settings","input"]);
+      const caps=capabilities({...d,settings:job.settings},asset);
+      requireValue(Number.isSafeInteger(job.revision)&&job.revision>0&&job.revision<=current.revision&&
+        Array.isArray(job.input)&&(job.settings.source==="plate"?job.input.length<=1:
+          job.input.length>0&&job.input.length<=caps.capacity)&&
+        new Set(job.input.map(Math.abs)).size===job.input.length&&
+        job.input.every(n=>Number.isSafeInteger(n)&&n!==0&&Math.abs(n)<=d.sheets.length),"acquisition");
+    }
   }
   return structuredClone(saved);
 }
 export function describeOriginals(device,current,asset){
-  return structuredClone({status:"ok",...current,capabilities:capabilities(device,asset),
+  const caps=capabilities(device,asset);
+  return structuredClone({status:"ok",...current,capabilities:caps,
+    ...(current.last?{document:documentFor(device,current.last,caps)}:{}),
     sheets:device.sheets,settings:device.settings});
 }
 // Indices signés dans la définition, à partir de 1. Aucun contenu de document dans la preuve.
@@ -146,7 +171,7 @@ export function handleOriginals(device,current,asset,p,actorId) {
 // reste vérifiable, chaque commande réussie l'incrémente exactement une fois.
 export function checkOriginalsHistory(config,saved,trace){
   if(!Array.isArray(trace?.entries))return;
-  const last=new Map();
+  const last=new Map(), acquisitions=new Map();
   function check(actual,expected){
     if(!expected)return;
     requireValue(actual?.revision===expected.revision &&
@@ -156,19 +181,22 @@ export function checkOriginalsHistory(config,saved,trace){
       })),"continuité des originaux");
   }
   for(const entry of trace.entries){
-    if(entry?.source!=="assembly"||entry.action!=="winprint.originals")continue;
+    if(entry?.source!=="assembly"||!["winprint.originals","winprint.acquire"].includes(entry.action))continue;
+    const reading=entry.action==="winprint.acquire";
     const id=entry.targetId, prior=last.get(id), d=entry.r2?.detail033;
     const success=entry.outcome?.status==="reussie";
     if(success||d?.changed)requireValue(saved,"état physique manquant");
     if(entry.r2?.limite===true){
+      if(success&&reading)acquisitions.delete(id);
       if(success&&prior)last.set(id,{revision:prior.revision+1});
       continue;
     }
     if(!success&&!d?.before&&!d?.after)continue; // refus avant exécution
-    requireValue(d?.version===2&&d.operation==="originals"&&d.scanner===id&&
+    requireValue(d?.version===2&&d.operation===(reading?"acquire":"originals")&&d.scanner===id&&
       d.success===success&&d.changed===success&&Number.isSafeInteger(d.before?.revision)&&
       d.before.revision>=0&&d.after?.revision===d.before.revision+Number(success),"continuité du geste");
     check(d.before,prior);
+    if(reading&&success)acquisitions.set(id,d);
     if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
     last.set(id,{revision:d.after.revision,faces:d.after});
   }
@@ -177,5 +205,66 @@ export function checkOriginalsHistory(config,saved,trace){
     const current=saved?.devices.find(d=>d.scanner===id);
     requireValue(device&&current,"continuité de l’appareil");
     check(snapshot(current,device),expected);
+    const proof=acquisitions.get(id);
+    if(proof){
+      const job=current.last;
+      requireValue(job?.revision===proof.after.revision&&
+        Object.keys(job.settings).every(k=>proof.settings?.[k]===job.settings[k])&&
+        JSON.stringify(job.input)===JSON.stringify(proof.before[job.settings.source]),"continuité de l’acquisition");
+      const pages=documentFor(device,job,{adfReadSide:device.adfReadSide??"up"}).pages;
+      const feed=job.settings.source==="adf"?job.input:[];
+      requireValue(JSON.stringify(proof.pages)===JSON.stringify(pages.map(p=>p.face))&&
+        JSON.stringify(proof.quality)===JSON.stringify(pages.map(p=>p.quality))&&
+        JSON.stringify(proof.automatic?.feed)===JSON.stringify(feed),"continuité du document");
+    }
   }
+}
+
+// Les indices signés du document désignent cette fois la face lue.
+// Le moteur conserve une entrée immuable et reconstruit les pages à la demande.
+function documentFor(device,job,caps){
+  const first=job.settings.source==="plate"||caps.adfReadSide==="down"?-1:1;
+  const faces=job.input.flatMap(n=>job.settings.sides==="Recto"?[first*n]:[first*n,-first*n]);
+  if(!faces.length)faces.push(0);
+  const documents=new Map((device.documents??[]).map(d=>[d.id,d]));
+  const pages=faces.map(face=>{
+    const f=device.sheets[Math.abs(face)-1];
+    const visible=f?.[face>0?"front":"back"];
+    const reverse=f?.[face>0?"back":"front"];
+    const ref=visible||reverse||null;
+    return {face,ref,quality:visible?"readable":reverse?"showThrough":"blank",
+      opacity:f?.opacity??0.86,content:documents.get(ref)??null};
+  });
+  return {revision:job.revision,settings:job.settings,pages};
+}
+
+export function acquireOriginals(device,current,asset,p,actorId){
+  const before=snapshot(current,device);
+  const detail={version:2,operation:"acquire",scanner:device.scanner,actorId:actorId??null,
+    before,after:before,success:false,changed:false};
+  const fail=(code,message)=>({success:false,code,message,detail033:{...detail,code}});
+  let caps;
+  try{
+    fields(p,["revision","settings"]);
+    caps=capabilities({...device,settings:p.settings},asset);
+  }catch{
+    return fail("scan_settings","Paramètres de lecture indisponibles.");
+  }
+  const settings=structuredClone(p.settings);
+  detail.settings=settings;
+  if(p.revision!==current.revision)return fail("original_stale","Les originaux ont changé. Actualisez la sélection.");
+  if(asset.poweredOn===false||asset.status!=="En service")return fail("scanner_offline","Appareil indisponible.");
+  const adf=settings.source==="adf",input=before[settings.source];
+  if(adf&&!input.length)return fail("adf_empty","Placez des originaux dans le chargeur.");
+  const job={revision:current.revision+1,settings,input};
+  const doc=documentFor(device,job,caps);
+  if(adf){
+    current.positions.output.push(...current.positions.adf);
+    current.positions.adf=[];
+  }
+  current.revision=job.revision;
+  current.last=job;
+  return {success:true,code:"scan_acquired",detail033:{...detail,success:true,changed:true,
+    after:snapshot(current,device),automatic:{feed:adf?input:[]},
+    pages:doc.pages.map(page=>page.face),quality:doc.pages.map(page=>page.quality)}};
 }

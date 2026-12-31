@@ -14,6 +14,11 @@ export function fixture(count=3, capacity=100) {
   }));
   const device={scanner,sheets,initial:{plate:null,adf:sheets.map(f=>({sheet:f.id,up:"back"})),desk:[],output:[]},
     settings:{source:"adf",...defaults}};
+  device.documents=sheets.map((f,i)=>({
+    id:f.front,title:"BON DE LIVRAISON",issuer:"CyberNet • Rennes",date:"12/11/2026",
+    recipient:"Service informatique",rows:[["SW08","Commutateur 8 ports",String(i+1)],
+    ["RJ45","Cordon réseau 2 m",String(8*(i+1))],["AP02","Point d’accès",String(i+2)]]
+  }));
   const scenario={format:"r2d3-assembly-scenario",schemaVersion:1,scenarioId:"originals",scenarioVersion:"1",
     registry:registry.exportState(),scanOriginals:{version:1,devices:[device]}};
   const mfc=scenario.registry.assets[0];

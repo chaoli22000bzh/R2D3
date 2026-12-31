@@ -1,4 +1,4 @@
-import {restoreOriginals,describeOriginals,handleOriginals} from "./scan-originals.js";
+import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals} from "./scan-originals.js";
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
@@ -941,12 +941,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   }
   let centerCandidate,outlookCandidate,windowsCandidate,spoolCandidate;
   switch(c.type){
+   case "winprint.acquire":
    case "winprint.originals":{
     const d=originalDef(target);
     if(!d)break;
     run=()=>{
      const state=copy(currentPaper(target));
-     const r=handleOriginals(d,state,registry.getAdministrativeAsset(target),p,getScanActor());
+     const execute=c.type==="winprint.acquire"?acquireOriginals:handleOriginals;
+     const r=execute(d,state,registry.getAdministrativeAsset(target),p,getScanActor());
      if(r.success)paperCandidate=state;
      return r;
     };break;

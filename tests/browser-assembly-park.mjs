@@ -248,7 +248,7 @@ try{
   assert.ok(localModules.length>10,"Dépendances du banc effectivement chargées");
   assert.deepEqual(localModules.filter(u=>!u.searchParams.get("v")).map(u=>u.href),[],"Toutes les dépendances du banc doivent être versionnées");
   const urlsFor = name => [...new Set(localModules.filter(u=>u.pathname.endsWith("/"+name)).map(u=>u.search))];
-  for(const name of ["scan-originals.js","scan-originals-ui.js"])
+  for(const name of ["scan-originals.js","scan-originals-ui.js","scan-document.js"])
    assert.deepEqual(urlsFor(name),["?v=29.14.3"]);
   console.log("G5",colorScheme,new Set(localModules.map(u=>u.href)).size,"URL JavaScript versionnées");
   assert.deepEqual(urlsFor("archir-icons-v1.js"),["?v=1.0.10"]);

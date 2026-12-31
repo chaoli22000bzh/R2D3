@@ -90,3 +90,11 @@
 .pw[data-page=home] .pw-originals>:not(.pw-original-summary),.pw:not([data-page=home]) .pw-original-summary{display:none}
 .pw[data-page=physical] .pw-card:has(.pw-usb:not(:empty)) .pw-original-usb{display:none}
 @container(max-width:350px){.pw-original-grid{grid-template-columns:minmax(0,1fr)}}
+.pw-scan-controls{padding-top:8px;border-top:1px solid var(--parc-line)}
+.pw-scan-controls select{max-width:100%;min-width:0;font:inherit;color:var(--parc-text);background:var(--parc-surface);border:1px solid var(--parc-line);padding:4px;border-radius:5px}
+dialog.pw-scan-preview{padding:0;width:min(94vw,900px);max-width:94vw;background:var(--parc-surface);color:var(--parc-text);border:1px solid var(--parc-line);border-radius:10px}
+dialog.pw-scan-preview::backdrop{background:#121c2880}
+.pw-scan-preview>.pw-original-line{padding:9px}
+.pw-scan-view{height:min(76vh,950px);overflow:auto;background:#747a81;padding:10px}
+.pw-scan-view canvas{display:block;width:auto;height:100%;max-width:100%;object-fit:contain;margin:auto}
+.pw-scan-view.zoom canvas{height:auto;max-width:none;width:max(100%,900px)}

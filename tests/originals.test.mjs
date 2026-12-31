@@ -185,3 +185,109 @@ test("O9 • continuité entre gestes et révision après détail limité",t=>{
  raw.assembly.modules.scanOriginals.devices[0].revision=1;
  assert.throws(()=>h.bank.restore(raw),/continuité/);
 });
+
+function readPages(h,settings={},revision=h.read().revision){
+ return h.send({revision,settings:{...h.read().settings,...settings}},"winprint.acquire").result;
+}
+test("O2 • trois mêmes bons, essai comparatif puis correction et reprise",t=>{
+ const {scenario,device}=fixture(),h=lab(t,scenario);
+ const initial=readPages(h);
+ assert.ok(initial.success);
+ assert.deepEqual(initial.detail033.pages,[-1,-2,-3]);
+ assert.deepEqual(initial.detail033.quality,Array(3).fill("showThrough"));
+ assert.deepEqual(initial.detail033.automatic.feed,[-1,-2,-3]);
+ assert.equal(h.read().positions.adf.length,0);
+ assert.deepEqual(h.read().positions.output,device.initial.adf);
+ assert.equal(readPages(h).code,"adf_empty");
+ h.act("move","output","s1","plate");
+ assert.deepEqual(h.read().document.pages.map(p=>p.face),[-1,-2,-3]);
+ assert.deepEqual(readPages(h,{source:"plate"}).detail033.pages,[1]);
+ assert.equal(h.read().positions.plate.sheet,"s1");
+ h.act("move","plate",null,"desk");
+ h.act("move","output",null,"desk");
+ h.act("flip","desk");
+ h.act("reverse","desk");
+ h.act("move","desk",null,"adf");
+ h.as("user-2");
+ assert.deepEqual(readPages(h).detail033.pages,[1,2,3]);
+ const saved=h.save(),proof=saved.pedagogicalTrace.entries.at(-1).r2.detail033;
+ assert.equal(proof.actorId,"user-2");
+ assert.deepEqual(proof.quality,Array(3).fill("readable"));
+ assert.equal(proof.version,2);
+ assert.equal(proof.operation,"acquire");
+ assert.equal(saved.pedagogicalTrace.entries.length,10);
+ assert.deepEqual(lab(t,preparePark({mode:"import",raw:saved,storageV29:true}).scenario,saved).read(),h.read());
+ for(const mutate of [s=>s.last.input.reverse(),s=>s.last.settings.dpi=600,s=>s.positions.output.reverse(),s=>delete s.last]){
+  const broken=structuredClone(saved);
+  mutate(broken.assembly.modules.scanOriginals.devices[0]);
+  assert.throws(()=>h.bank.restore(broken),/continuité/);
+  assert.deepEqual(h.save(),saved);
+ }
+});
+test("O2 • vitre vide, face vers le haut, recto verso et pages réellement vierges",t=>{
+ const {scenario,device}=fixture();
+ device.sheets[0].back="annexe";
+ device.sheets[2].front=null;
+ const h=lab(t,scenario);
+ assert.deepEqual(readPages(h,{source:"plate"}).detail033.pages,[0]);
+ assert.equal(h.read().document.pages[0].quality,"blank");
+ h.act("move","adf","s2","plate");
+ h.act("flip","plate");
+ assert.deepEqual(readPages(h,{source:"plate"}).detail033.quality,["showThrough"]);
+ const d=readPages(h,{sides:"Recto verso"}).detail033;
+ assert.deepEqual(d.pages,[-1,1,-3,3]);
+ assert.deepEqual(h.read().document.pages.map(p=>p.ref),["annexe","bl-1042",null,null]);
+ assert.equal(h.read().positions.plate.sheet,"s2");
+ assert.equal(h.read().positions.output.length,2);
+});
+test("O2 • sens inverse, refus matériel, révision périmée et réglages invalides",t=>{
+ const {scenario,mfc,device}=fixture();
+ mfc.model="Autre";device.adfReadSide="down";mfc.scanner.rectoVerso=false;
+ const h=lab(t,scenario), before=h.read();
+ for(const settings of [{sides:"Recto verso"},{dpi:1200},{source:"plate",sides:"Recto verso"},{actorId:"user-2"}]){
+   assert.equal(readPages(h,settings).code,"scan_settings");
+   assert.deepEqual(h.read(),before);
+ }
+ assert.equal(readPages(h,{},9).code,"original_stale");
+ assert.deepEqual(readPages(h).detail033.pages,[1,2,3]);
+ mfc.poweredOn=false;
+ const off=lab(t,scenario);
+ assert.equal(readPages(off).code,"scanner_offline");
+ assert.deepEqual(off.read().positions,before.positions);
+});
+test("O2 • cent feuilles recto verso, trace complète et restauration",t=>{
+ const {scenario}=fixture(100),h=lab(t,scenario);
+ readPages(h,{sides:"Recto verso"});
+ const raw=h.save();
+ assert.equal(raw.pedagogicalTrace.entries[0].r2.detail033.pages.length,200);
+ assert.equal(lab(t,scenario,raw).read().document.pages.length,200);
+});
+test("O2 • aperçu indépendant, catalogue paramétrable et contrôle du document sauvegardé",t=>{
+ const {scenario,device}=fixture(1);
+ device.documents[0].title="Inventaire";
+ const h=lab(t,scenario);
+ readPages(h);
+ const doc=h.read().document;
+ assert.equal(doc.pages[0].content.title,"Inventaire");
+ doc.pages[0].content.title="Modifié";
+ assert.equal(h.read().document.pages[0].content.title,"Inventaire");
+ for(const edit of [d=>d.quality[0]="readable",d=>d.pages[0]=1,d=>d.automatic.feed=[]]){
+  const raw=h.save();edit(raw.pedagogicalTrace.entries[0].r2.detail033);
+  assert.throws(()=>h.bank.restore(raw),/continuité du document/);
+ }
+ device.documents.push(device.documents[0]);
+ assert.throws(()=>createAssembly({scenario}),/document/);
+});
+test("O2 • lecture après saturation réelle, ancienne copie O1 et reprise après récupération",t=>{
+ const {scenario,device}=fixture(100);
+ delete device.documents;
+ const h=lab(t,scenario);
+ for(let i=0;i<80;i++)h.act("flip","adf");
+ const resumed=lab(t,scenario,h.save());
+ assert.ok(readPages(resumed).success);
+ assert.equal(resumed.save().pedagogicalTrace.entries.at(-1).r2.limite,true);
+ resumed.act("move","output",null,"desk");
+ const next=lab(t,scenario,resumed.save());
+ assert.deepEqual(next.read().document,resumed.read().document);
+ assert.equal(next.read().positions.desk.length,100);
+});
