@@ -40,11 +40,14 @@ for(const version of ["30.0.0","30.1.0"]){
   pinnedComments["distribution/portails/"+version+"/"+path]=pinnedComments[path];
  }
 }
-// 30.2.0 retains only these two exact historical comments.
+// 30.2.0 and 30.3.0 retain only these two exact historical comments.
 for(const path of ["src/storage-panel-v29.js","src/windows-dns-format-v27.js"]){
  pinnedComments["distribution/portails/30.2.0/"+path]=pinnedComments[path];
+ pinnedComments["distribution/portails/30.3.0/"+path]=pinnedComments[path];
 }
 const legacyManifests=new Set([
+ "scripts/portals-distribution-v30-3.json",
+ "distribution/portails/30.3.0/manifest.json",
  "scripts/portals-distribution-v30-2.json",
  "distribution/portails/30.2.0/manifest.json",
  "scripts/portals-distribution-v30-1.json",
