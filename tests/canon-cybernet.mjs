@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preparePark, autonomousDefinition, exportAutonomousPark, resolveSmbCredential } from "../src/general-park-v28.js";
 import * as identityModule from "../vendor/identity-access-v1/identity-access-core.js";
@@ -116,6 +116,13 @@ for (const a of devices) {
 const saved = exportAutonomousPark(bank, scenario);
 const restored = load(JSON.parse(JSON.stringify(saved))).bank;
 assert.deepEqual(restored.exportState().assembly.modules.canonScan, saved.assembly.modules.canonScan);
+if (process.env.F_OUT) {
+  const resumed = restored.exportState().pedagogicalTrace;
+  assert.deepEqual(resumed, saved.pedagogicalTrace);
+  writeFileSync(process.env.F_OUT + "/cybernet.json", JSON.stringify({
+    name: "cybernet", actor: actorId, base: raw, state: saved, resumed
+  }), { mode: 0o600 });
+}
 console.log("CyberNet • reprise des deux copieurs PASS");
 restored.destroy();
 bank.destroy();
