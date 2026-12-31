@@ -291,3 +291,57 @@ test("O2 • lecture après saturation réelle, ancienne copie O1 et reprise apr
  assert.deepEqual(next.read().document,resumed.read().document);
  assert.equal(next.read().positions.desk.length,100);
 });
+
+test("O11 • chaque acquisition reste contrôlée après une deuxième lecture",t=>{
+ const {scenario}=fixture(), h=lab(t,scenario);
+ readPages(h,{sides:"Recto verso"});
+ readPages(h,{source:"plate"});
+ const raw=h.save();
+ h.bank.restore(raw);
+ for(const edit of [d=>d.pages.reverse(),d=>d.quality[0]="readable",
+    d=>d.automatic.feed.reverse(),d=>delete d.pages,d=>d.settings.sides="Recto"]){
+  const copy=structuredClone(raw);
+  edit(copy.pedagogicalTrace.entries[0].r2.detail033);
+  assert.throws(()=>h.bank.restore(copy),/continuité/);
+  assert.throws(()=>preparePark({mode:"import",raw:copy,storageV29:true}),/continuité/);
+  assert.deepEqual(h.save(),raw);
+ }
+});
+test("O12 • les feuilles déjà en sortie précèdent le lot entraîné dans son ordre",t=>{
+ const {scenario,device}=fixture(4);
+ device.initial.output=device.initial.adf.splice(0,2);
+ const h=lab(t,scenario);
+ assert.deepEqual(readPages(h).detail033.after.output,[-1,-2,-3,-4]);
+ const raw=h.save();
+ h.bank.restore(raw);
+ for(const order of [[1,0,2,3],[0,1,3,2],[2,3,0,1]]){
+  const copy=structuredClone(raw), proof=copy.pedagogicalTrace.entries[0].r2.detail033;
+  const pos=copy.assembly.modules.scanOriginals.devices[0].positions;
+  proof.after.output=order.map(i=>proof.after.output[i]);
+  pos.output=order.map(i=>pos.output[i]);
+  assert.throws(()=>h.bank.restore(copy),/continuité/);
+  assert.throws(()=>preparePark({mode:"import",raw:copy,storageV29:true}),/continuité/);
+  assert.deepEqual(h.save(),raw);
+ }
+});
+test("O12 • la vitre ne déplace aucune feuille, même lors d'une lecture à vide",t=>{
+ const {scenario}=fixture(),h=lab(t,scenario);
+ readPages(h,{source:"plate"});
+ const raw=h.save();
+ raw.pedagogicalTrace.entries[0].r2.detail033.after.adf.reverse();
+ raw.assembly.modules.scanOriginals.devices[0].positions.adf.reverse();
+ assert.throws(()=>h.bank.restore(raw),/continuité/);
+});
+test("O11/O12 • une lecture limitée ne masque pas une contradiction antérieure",t=>{
+ const {scenario}=fixture(100),h=lab(t,scenario);
+ readPages(h);
+ for(let i=0;i<80;i++)h.act("flip","output");
+ readPages(h,{source:"plate"});
+ const raw=h.save();
+ assert.ok(raw.pedagogicalTrace.entries.at(-1).r2.limite);
+ h.bank.restore(raw);
+ const corrupted=structuredClone(raw);
+ corrupted.pedagogicalTrace.entries[0].r2.detail033.quality[0]="blank";
+ assert.throws(()=>h.bank.restore(corrupted),/continuité/);
+ assert.deepEqual(h.save(),raw);
+});

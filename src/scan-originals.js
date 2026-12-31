@@ -196,7 +196,13 @@ export function checkOriginalsHistory(config,saved,trace){
       d.success===success&&d.changed===success&&Number.isSafeInteger(d.before?.revision)&&
       d.before.revision>=0&&d.after?.revision===d.before.revision+Number(success),"continuité du geste");
     check(d.before,prior);
-    if(reading&&success)acquisitions.set(id,d);
+    if(reading&&success){
+      // Valider chaque lecture avant de retenir la dernière pour la reprise.
+      const device=config?.devices.find(x=>x.scanner===id);
+      const positions=verifyAcquisition(device,d);
+      check(d.after,{revision:d.before.revision+1,faces:positions});
+      acquisitions.set(id,d);
+    }
     if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
     last.set(id,{revision:d.after.revision,faces:d.after});
   }
@@ -211,13 +217,33 @@ export function checkOriginalsHistory(config,saved,trace){
       requireValue(job?.revision===proof.after.revision&&
         Object.keys(job.settings).every(k=>proof.settings?.[k]===job.settings[k])&&
         JSON.stringify(job.input)===JSON.stringify(proof.before[job.settings.source]),"continuité de l’acquisition");
-      const pages=documentFor(device,job,{adfReadSide:device.adfReadSide??"up"}).pages;
-      const feed=job.settings.source==="adf"?job.input:[];
-      requireValue(JSON.stringify(proof.pages)===JSON.stringify(pages.map(p=>p.face))&&
-        JSON.stringify(proof.quality)===JSON.stringify(pages.map(p=>p.quality))&&
-        JSON.stringify(proof.automatic?.feed)===JSON.stringify(feed),"continuité du document");
     }
   }
+}
+
+// Reconstituer la lecture à partir de l’état antérieur, indépendamment
+// des valeurs annoncées dans after, automatic et la sauvegarde courante.
+function verifyAcquisition(device,proof){
+  const {before,settings}=proof;
+  const adf=settings?.source==="adf";
+  requireValue(device&&record(settings)&&(adf||settings.source==="plate")&&
+    Object.entries(options).every(([k,choices])=>choices.includes(settings[k]))&&
+    (adf||settings.sides==="Recto"),"continuité des réglages");
+  requireValue(zones.every(k=>Array.isArray(before[k]))&&before.plate.length<=1&&
+    (!adf||before.adf.length>0),"continuité des supports");
+  const remaining=new Set(device.sheets.map((_,i)=>i+1));
+  for(const k of zones)for(const n of before[k]){
+    requireValue(Number.isSafeInteger(n)&&remaining.delete(Math.abs(n)),"continuité des feuilles");
+  }
+  requireValue(!remaining.size,"continuité des feuilles");
+  const input=before[settings.source],feed=adf?input:[];
+  const pages=documentFor(device,{settings,input},{adfReadSide:device.adfReadSide??"up"}).pages;
+  const same=(values,expected)=>Array.isArray(values)&&values.length===expected.length&&
+    expected.every((value,i)=>value===values[i]);
+  requireValue(same(proof.pages,pages.map(p=>p.face))&&
+    same(proof.quality,pages.map(p=>p.quality))&&same(proof.automatic?.feed,feed),
+    "continuité du document");
+  return adf?{...before,adf:[],output:[...before.output,...feed]}:before;
 }
 
 // Les indices signés du document désignent cette fois la face lue.

@@ -64,3 +64,11 @@ Attribuer le lancement seulement à l'acteur confirmé par le contexte hôte. Le
 2. Lire la vitre, constater le recto lisible, retrouver la même feuille sur place. Réunir les trois sur le plan de travail, retourner puis inverser l'ordre et recharger. Relire les trois rectos, exporter et réimporter.
 3. Vérifier séparément la vitre vide, le chargeur vide, le duplex, un modèle à lecture inférieure, les réglages refusés et une copie dont les pages contredisent la preuve.
 4. Exécuter node --test tests/originals.test.mjs et node tests/originals-browser.mjs (Playwright, Chromium et Firefox). Le contrôle navigateur compare aussi les pixels du blanc, de l'imprimé et du verso dans les deux thèmes. Pour la suite générale, exécuter node --test tests/*.test.mjs et le workflow G5.
+
+## Reprise après plusieurs acquisitions (O11 et O12)
+
+Chaque lecture réussie disposant d'un détail est contrôlée dès son passage dans le journal. Le moteur reconstitue les faces, la qualité de chaque page et l'entraînement à partir des positions antérieures, du sens de lecture et des réglages. Il conserve séparément la comparaison du dernier travail avec la copie. Une lecture ultérieure, même limitée, ne dispense pas de contrôler les précédentes.
+
+Pour le chargeur, la sortie attendue conserve d'abord les feuilles déjà présentes, puis toutes les feuilles entraînées dans leur ordre et leur orientation. Le chargeur se vide. La vitre et le plan de travail restent inchangés. Sur vitre, les quatre supports restent identiques. Une inversion manuelle documentée après la lecture reste autorisée.
+
+Ces contrôles de cohérence s'appliquent à l'import autonome et à la reprise par l'hôte. Ils ne garantissent pas l'authenticité d'une réécriture cohérente de l'ensemble des données.
