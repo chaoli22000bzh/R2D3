@@ -1,4 +1,4 @@
-import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals} from "./scan-originals.js";
+import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,archivedDocument,validateAcquisition} from "./scan-originals.js";
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
@@ -386,6 +386,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const preset=id=>canonDefs.find(d=>d.scanner===id);
  const panel=id=>own(scanState,id)&&canon.isCanon(registry.getAdministrativeAsset(id),preset(id));
  let panels=canon.restoreCanon(savedState?.modules?.canonScan,scanState);
+ const materialize=(scanner,j)=>j.acquisition?{...j,document:archivedDocument(originalDef(scanner),j.acquisition)}:j;
+ for(const s of panels)for(const j of s.jobs){
+  if(own(j,"document"))throw Error("Contenu de fichier inattendu.");
+  if(j.acquisition===undefined)continue;
+  validateAcquisition(originalDef(s.scanner),j.acquisition,registry.getAdministrativeAsset(s.scanner),currentPaper(s.scanner)?.revision);
+  if(j.original!==materialize(s.scanner,j).document.pages.every(p=>p.quality==="readable")||
+    !Object.keys(canon.options).every(k=>j.settings[k]===j.acquisition.settings[k]))throw Error("Réglages du fichier incohérents.");
+ }
  const ccConfig=centerConfig(definition.controlCenter4);
  let center=restoreCenter(savedState?.modules?.controlCenter4,registry);
  function scannerModel(id){
@@ -600,13 +608,13 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "winprint.canonState":{
     if(!panel(q.targetId))return {status:"unavailable"};
     const d=preset(q.targetId);
-    return copy({status:"ok",contacts:d?.contacts??[],cloud:d?.cloud,...canon.current(panels,q.targetId,d),...(currentPaper(q.targetId)?{plate:!!currentPaper(q.targetId).positions.plate}:{})});
+    return copy({status:"ok",contacts:d?.contacts??[],cloud:d?.cloud,...canon.current(panels,q.targetId,d),...(currentPaper(q.targetId)?{jobs:canon.current(panels,q.targetId,d).jobs.map(j=>materialize(q.targetId,j)),plate:!!currentPaper(q.targetId).positions.plate}:{})});
    }
    case "winprint.canonFiles":{
     if(!windowsPC(q.targetId)||q.sessionId&&!profileFor(q.targetId,q.sessionId))return {status:"unavailable"};
     const files=[];
     for(const s of panels)for(const j of s.jobs){
-     if(canon.available(j,q.targetId,q.sessionId,query))files.push({...j,scanner:s.scanner});
+     if(canon.available(j,q.targetId,q.sessionId,query))files.push({...materialize(s.scanner,j),scanner:s.scanner});
     }
     return {status:"ok",enabled:Object.keys(scanState).some(panel),files:copy(files)};
    }
@@ -929,7 +937,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    const device=originalDef(c.type==="winprint.ccStart"?p.scanner:target);
    if(device&&["winprint.canonOriginal","winprint.ccOriginal"].includes(c.type))
     return reject("original_selection_required","Sélectionnez les feuilles dans les manipulations physiques.");
-   if(device&&["winprint.ccStart","winprint.canonStart","scan.submit"].includes(c.type))
+   if(device&&(c.type==="winprint.ccStart"||c.type==="scan.submit"&&!own(p,"canonId")))
     return reject("original_acquisition_unavailable","Lecture indisponible sur cet appareil.");
    if(device&&c.type==="asset.remove")return reject("original_device","Cet appareil est associé à des originaux.");
   }
@@ -968,7 +976,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      const fail=message=>{canonCandidate=undefined;return done(false,"canon_unavailable",message);};
      if(view){
       const j=s.jobs.find(j=>j.id===p.id);
+      if(j?.acquisition)Object.assign(d,{version:2,actorId:getScanActor()??null,pc:target,
+       acquisition:j.acquisition.revision,id:j.id,scanId:j.scanId,destination:j.destination,event:"attempt"});
       if(!j||!canon.available(j,target,p.sessionId,query))return fail("Document indisponible.");
+      if(j.acquisition){
+       const doc=materialize(scanner,j).document;
+       const page=own(p,"page")?p.page:0;
+       if(!Number.isSafeInteger(page)||page<0||page>=doc.pages.length)return fail("Page indisponible.");
+       Object.assign(d,{page:page+1,pageCount:doc.pages.length,quality:doc.pages[page].quality,
+        event:p.event==="page"?"page":"open"});
+      }
       Object.assign(d,{pc:target,id:j.id,scanId:j.scanId,safe:!!(j.ejected&&j.removed&&!j.unsafe&&j.mountedAt===target)});
       canonCandidate=undefined;
       return done(true,"document_opened");
@@ -990,10 +1007,23 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       s.ejected=d.spaceId=p.spaceId;
       for(const j of s.jobs)if(j.spaceId===p.spaceId&&j.status==="done"&&!j.removed)j.ejected=true;
      }else{
-      const j=canon.prepareJob(p,s,query);
+      const paper=currentPaper(scanner), acquisition=paper?.last;
+      if(paper&&(!acquisition||p.acquisition!==acquisition.revision||
+         !Object.keys(canon.options).every(k=>p.settings?.[k]===acquisition.settings[k])))
+       return fail("Lecture indisponible. Vérifiez les paramètres de numérisation.");
+      const j=canon.prepareJob(p,s,query,acquisition);
       if(!j)return fail("Réglages incorrects.");
       if(registry.getAsset(scanner).poweredOn===false||registry.getAsset(scanner).status!=="En service"){
        j.status="failed";j.error="Périphérique indisponible.";
+      }
+      if(acquisition){
+       j.acquisition=copy(acquisition);
+       const pages=materialize(scanner,j).document.pages;
+       j.original=pages.every(page=>page.quality==="readable");
+       Object.assign(d,{version:2,actorId:getScanActor()??null,acquisition:acquisition.revision,pageCount:pages.length});
+       if(pages.length>1&&j.settings.format==="JPEG"){
+        j.error="Choisissez PDF ou TIFF pour plusieurs pages.";j.status="failed";
+       }
       }
       j.startedBy=getScanActor();s.jobs.push(j);
       Object.assign(d,{changed:true,id:j.id,settings:j.settings,original:j.original,destination:j.destination});
@@ -1179,7 +1209,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(own(p,"canonId")){
      if(!panel(target)||Object.keys(p).length!==1)break;
      canonJob=editPanel(target).jobs.at(-1);
-     if(!canonJob||canonJob.status!=="pending"||canonJob.id!==p.canonId||canonJob.startedBy!==getScanActor())break;
+     if(!canonJob||(currentPaper(target)&&!canonJob.acquisition)||canonJob.status!=="pending"||canonJob.id!==p.canonId||canonJob.startedBy!==getScanActor())break;
      delete p.canonId;Object.assign(p,canon.requestFor(canonJob));
      if(p.destination==="cloud"&&!cloud?.has(target)||p.destination==="smtp"&&!mail?.has(target)||
         p.destination==="smb"&&!smb?.has(target)||registry.getAsset(target).poweredOn===false){
@@ -1612,6 +1642,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      result.detail033={operation:"canonSend",scanner:target,changed:true,id:j.id,scanId:j.scanId,
       success:result.success,destination:j.destination,settings:j.settings,original:j.original,
       code:result.code,...(j.spaceId?{spaceId:j.spaceId}:{}),...assessment};
+     if(j.acquisition){
+      const pages=materialize(target,j).document.pages;
+      Object.assign(result.detail033,{version:2,actorId:getScanActor()??null,acquisition:j.acquisition.revision,
+       pageCount:pages.length,quality:pages.map(p=>p.quality),received:result.success&&result.attempt?.status==="termine",
+       ...(j.folderId?{folderId:j.folderId}:{})});
+     }
     }
     // Le formulaire historique reste disponible. Un envoi réel depuis ce
     // formulaire ne doit pas faire disparaître une erreur de confidentialité.

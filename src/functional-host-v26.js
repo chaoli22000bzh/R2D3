@@ -99,7 +99,7 @@ export function createFunctionalHost({
     return provenance==="actor"||provenance==="student"?actorId:null;
    }
   });
-  checkOriginalsHistory(candidateDefinition.scanOriginals,saved?.assembly?.modules?.scanOriginals,saved?.pedagogicalTrace);
+  checkOriginalsHistory(candidateDefinition.scanOriginals,saved?.assembly?.modules?.scanOriginals,saved?.pedagogicalTrace,saved?.assembly?.modules?.canonScan);
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;

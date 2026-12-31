@@ -101,7 +101,7 @@ export function mounted(query, scanner) {
     type: "storage.usb.list"
   }).spaces?.find(s => s.mount?.assetId === scanner);
 }
-export function prepareJob(p, s, query) {
+export function prepareJob(p, s, query, acquisition) {
   if (!valid(p.settings) || !text(p.name) || p.name.length > 48 || /[\\/:*?"<>|,]/.test(p.name) || p.name.endsWith(".") || !Object.hasOwn(keys, p.destination)) return null;
   const ext = {
     PDF: "pdf",
@@ -128,7 +128,7 @@ export function prepareJob(p, s, query) {
     }).paths ?? [];
     j.path = paths.find(x => norm(x) === norm(value)) ?? value;
   }
-  if (!route(j)) j.error = "Destination non valide.";else if (j.settings.sides !== "Recto") j.error = "Placer les originaux recto verso dans le chargeur.";else if (k === "folderId" && j.settings.format === "PDF" && j.settings.dpi === 200) j.error = "Choisir 300 ou 600 ppp pour le PDF.";else if (k === "spaceId" && (mounted(query, s.scanner)?.id !== value || s.ejected === value)) j.error = "Support mémoire non disponible.";
+  if (!route(j)) j.error = "Destination non valide.";else if (!acquisition && j.settings.sides !== "Recto") j.error = "Placer les originaux recto verso dans le chargeur.";else if (k === "folderId" && j.settings.format === "PDF" && j.settings.dpi === 200) j.error = "Choisir 300 ou 600 ppp pour le PDF.";else if (k === "spaceId" && (mounted(query, s.scanner)?.id !== value || s.ejected === value)) j.error = "Support mémoire non disponible.";
   if (j.error) j.status = "failed";
   return j;
 }

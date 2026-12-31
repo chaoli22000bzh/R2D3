@@ -101,14 +101,7 @@ export function restoreOriginals(config,saved,assets) {
     const asset=assets.find(a=>a.id===d.scanner);
     checkPositions(current.positions,d,capabilities(d,asset));
     if(current.last!==undefined){
-      const job=current.last;
-      fields(job,["revision","settings","input"]);
-      const caps=capabilities({...d,settings:job.settings},asset);
-      requireValue(Number.isSafeInteger(job.revision)&&job.revision>0&&job.revision<=current.revision&&
-        Array.isArray(job.input)&&(job.settings.source==="plate"?job.input.length<=1:
-          job.input.length>0&&job.input.length<=caps.capacity)&&
-        new Set(job.input.map(Math.abs)).size===job.input.length&&
-        job.input.every(n=>Number.isSafeInteger(n)&&n!==0&&Math.abs(n)<=d.sheets.length),"acquisition");
+      validateAcquisition(d,current.last,asset,current.revision);
     }
   }
   return structuredClone(saved);
@@ -169,9 +162,9 @@ export function handleOriginals(device,current,asset,p,actorId) {
 
 // Seule une réussite limitée rend les faces et l'ordre inconnus. La révision
 // reste vérifiable, chaque commande réussie l'incrémente exactement une fois.
-export function checkOriginalsHistory(config,saved,trace){
+export function checkOriginalsHistory(config,saved,trace,panels=[]){
   if(!Array.isArray(trace?.entries))return;
-  const last=new Map(), acquisitions=new Map();
+  const last=new Map(), acquisitions=new Map(), readings=new Map();
   function check(actual,expected){
     if(!expected)return;
     requireValue(actual?.revision===expected.revision &&
@@ -202,9 +195,38 @@ export function checkOriginalsHistory(config,saved,trace){
       const positions=verifyAcquisition(device,d);
       check(d.after,{revision:d.before.revision+1,faces:positions});
       acquisitions.set(id,d);
+      readings.set(JSON.stringify([id,d.after.revision]),d);
     }
     if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
     last.set(id,{revision:d.after.revision,faces:d.after});
+  }
+  for(const panel of panels)for(const j of panel.jobs){
+    if(!j.acquisition)continue;
+    const job=j.acquisition, proof=readings.get(JSON.stringify([panel.scanner,job.revision]));
+    if(proof)requireValue(Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
+      JSON.stringify(job.input)===JSON.stringify(proof.before[job.settings.source]),"continuité du fichier");
+  }
+  for(const entry of trace.entries){
+    const d=entry?.r2?.detail033;
+    if(d?.version!==2||!["canonStart","canonSend","canonView"].includes(d.operation))continue;
+    const job=panels.find(x=>x.scanner===d.scanner)?.jobs[d.id-1];
+    requireValue(job?.acquisition&&job.acquisition.revision===d.acquisition&&job.destination===d.destination&&
+      (d.operation==="canonStart"||job.scanId===d.scanId)&&d.success===(entry.outcome?.status==="reussie"),
+      "continuité du transfert");
+    if(d.operation==="canonView"&&!d.success)continue;
+    const pages=archivedDocument(config.devices.find(x=>x.scanner===d.scanner),job.acquisition).pages;
+    requireValue(d.pageCount===pages.length,"continuité de la pagination");
+    if(d.operation==="canonView"){
+      requireValue(job.status==="done"&&Number.isSafeInteger(d.page)&&d.page>0&&d.page<=pages.length&&
+        d.quality===pages[d.page-1].quality&&["open","page"].includes(d.event),"continuité de la consultation");
+    }else{
+      requireValue(Object.keys(options).every(k=>d.settings?.[k]===job.settings[k])&&
+        d.original===job.original,"continuité des réglages du fichier");
+      if(d.operation==="canonSend"){
+        requireValue(d.received===(job.status==="done")&&d.received===d.success&&
+          JSON.stringify(d.quality)===JSON.stringify(pages.map(p=>p.quality)),"continuité de la réception");
+      }
+    }
   }
   for(const [id,expected] of last){
     const device=config?.devices.find(d=>d.scanner===id);
@@ -293,4 +315,21 @@ export function acquireOriginals(device,current,asset,p,actorId){
   return {success:true,code:"scan_acquired",detail033:{...detail,success:true,changed:true,
     after:snapshot(current,device),automatic:{feed:adf?input:[]},
     pages:doc.pages.map(page=>page.face),quality:doc.pages.map(page=>page.quality)}};
+}
+
+
+// Le travail mémorise uniquement la référence et les faces acquises.
+// Ne jamais reconstruire un ancien fichier depuis la dernière lecture.
+export function validateAcquisition(d,job,asset,revision){
+  requireValue(d&&Number.isSafeInteger(revision),"scanner de la lecture");
+  fields(job,["revision","settings","input"]);
+  const caps=capabilities({...d,settings:job.settings},asset);
+  requireValue(Number.isSafeInteger(job.revision)&&job.revision>0&&job.revision<=revision&&
+    Array.isArray(job.input)&&(job.settings.source==="plate"?job.input.length<=1:
+      job.input.length>0&&job.input.length<=caps.capacity)&&
+    new Set(job.input.map(Math.abs)).size===job.input.length&&
+    job.input.every(n=>Number.isSafeInteger(n)&&n!==0&&Math.abs(n)<=d.sheets.length),"acquisition");
+}
+export function archivedDocument(device,job){
+  return documentFor(device,job,{adfReadSide:device.adfReadSide??"up"});
 }

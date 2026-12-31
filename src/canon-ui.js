@@ -1,3 +1,4 @@
+import {scanViewer,paintScan} from "./scan-document.js";
 import { paper as brotherPaper } from "./controlcenter4-ui.js";
 import { style } from "./canon-style.js";
 import { options as choices, defaults, smbPath } from "./canon-scan.js";
@@ -48,6 +49,7 @@ const paths = {
 const icon = (k, c = 'currentColor') => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="' + paths[k] + '"/></svg>';
 const btn = (t, a, c = '', i = '') => '<button type="button" class="' + c + '" ' + (a ? 'data-action="' + a.replace(/[(]([^)]*)[)]$/, ":$1").replaceAll("'", "") + '"' : 'disabled') + '>' + (i ? icon(i) : '') + t + '</button>';
 function paper(f) {
+  if(f.document)return '<canvas class="paper" style="padding:0;height:auto" aria-label="Aperçu"></canvas>';
   if (!f.original) return '<div class="paper"></div>';
   return '<div class="paper ' + (["Noir et blanc", "Niveaux de gris"].includes(f.settings.color) ? "gray" : "") + '"><b>CYBERNET</b><h2>Bon de livraison</h2><p>Agence de Rennes · BL-1042</p>' + ["Commutateur 8 ports", "Cordon réseau", "Point d’accès", "Bloc d’alimentation"].map((x, i) => '<div>' + x + '<b style="float:right">0' + (i + 1) + '</b></div>').join("") + '<em>Page 1 / 1</em></div>';
 }
@@ -65,6 +67,7 @@ export function mountCanon({
   const state = () => query("winprint.canonState");
   const sharedOriginals = query("winprint.originals").status==="ok";
   const operation = (op, p) => send("winprint.canon" + op, p);
+  let source,selectedReading;
   let screen = "home",
     kind = "send",
     notice = "",
@@ -87,8 +90,11 @@ export function mountCanon({
     let name = "Bon_livraison",
       i = 1;
     while (names.includes(name)) name = "Bon_livraison_" + ++i;
+    const initial=sharedOriginals?query("winprint.originals").settings:defaults;
+    source=initial.source;
+    selectedReading=null;
     settings = {
-      ...defaults,
+      ...Object.fromEntries(Object.keys(choices).map(k=>[k,initial[k]])),
       name
     };
   }
@@ -232,6 +238,10 @@ export function mountCanon({
       title = isHome ? 'Accueil' : readOnly && ['browse', 'usb'].includes(screen) ? 'Accès fich. enregistrés' : screen === 'store' || screen === 'browse' || screen === 'usb' ? 'Lire et mémoriser' : screen === 'status' ? 'Suivi statut' : kind === 'cloud' ? 'Cloud Connector' : kind === 'usb' ? 'Lire et mémoriser' : 'Lire et Envoyer',
       idx = current();
     $('#moving').innerHTML = '<div class="bevel"><div id="screen"><div class="panel"><header>' + btn(title, 'home()', 'ttl', isHome ? 'home' : kind === 'usb' ? 'folder' : kind === 'cloud' ? 'cloud' : 'send') + (isHome ? btn('Réglages<br>personnels', '', 'mini', 'list') + btn('Réglages<br>partagés', '', 'mini', 'list') : btn('Accueil', 'home()', '', 'home')) + btn('Menu', isHome ? 'statusPanel()' : 'home()', 'mini', 'list') + btn('Éco. énergie', '', 'mini') + btn(auth ? 'Déconnexion' : 'Connexion', auth ? 'logout()' : '', 'mini') + '</header>' + display() + '<footer>' + btn('Suivi statut', 'statusPanel()', '', 'list') + '<span class="grow">' + esc(notice || 'Mode gestion du système.') + '</span>' + (idx >= 0 && !sticks[idx].safe ? btn('Retirer support', 'eject(' + idx + ')', '', 'eject') : '') + btn('Aide', 'brief()') + '</footer></div></div></div>';
+    if(screen==="preview"&&pending?.document){
+      const canvas=$("canvas.paper");
+      if(canvas)paintScan(canvas,pending.document.pages[0],pending.document.settings);
+    }
   }
   function statusPanel() {
     if (pending) return;
@@ -367,19 +377,50 @@ export function mountCanon({
   }
   function options() {
     operation('Options');
-    dialog('Options de lecture', Object.keys(choices).map((k, i) => '<label class="line">' + ['Choisir couleur', 'Résolution (ppp)', 'Format de lecture', 'Format de fichier', 'Original'][i] + '<select id="' + k + '">' + choices[k].map(x => '<option ' + (x === settings[k] ? 'selected' : '') + '>' + x + '</option>').join('') + '</select></label>').join('') + '<label class="line">Nom de fichier<input id="fname" maxlength="48" value="' + esc(settings.name) + '"></label>', btn('Annuler', 'modal.close()') + btn('OK', 'applyOptions()', 'primary'));
+    const originals=sharedOriginals?query("winprint.originals"):null;
+    const sources=originals?'<label class="line">Source<select id="scanSource">'+
+      (originals.capabilities.capacity?'<option value="adf">Chargeur</option>':'')+
+      (originals.capabilities.plate?'<option value="plate">Vitre</option>':'')+
+      (originals.last?'<option value="last">Dernière lecture ('+originals.document.pages.length+')</option>':'')+
+      '</select></label>':'';
+    dialog('Options de lecture', sources+Object.keys(choices).map((k, i) => '<label class="line">' + ['Choisir couleur', 'Résolution (ppp)', 'Format de lecture', 'Format de fichier', 'Original'][i] + '<select id="' + k + '">' + choices[k].map(x => '<option ' + (x === settings[k] ? 'selected' : '') + '>' + x + '</option>').join('') + '</select></label>').join('') + '<label class="line">Nom de fichier<input id="fname" maxlength="48" value="' + esc(settings.name) + '"></label>', btn('Annuler', 'modal.close()') + btn('OK', 'applyOptions()', 'primary'));
+    if(originals){
+      const picker=$("#scanSource");
+      picker.value=source;
+      const sync=()=>{
+        for(const k in choices){
+          const field=$("#"+k);
+          const locked=picker.value==="last";
+          if(locked)field.selectedIndex=choices[k].indexOf(originals.last.settings[k]);
+          const simplex=k==="sides"&&(picker.value==="plate"||!originals.capabilities.duplex);
+          if(simplex&&!locked)field.selectedIndex=0;
+          field.disabled=locked||simplex;
+          choices[k].forEach((value,i)=>field.options[i].disabled=
+            k==="dpi"&&value>originals.capabilities.maxDpi||k==="size"&&!originals.capabilities.sizes.includes(value));
+        }
+      };
+      picker.onchange=sync;sync();
+      picker.dataset.revision=originals.last?.revision??"";
+    }
   }
   function applyOptions() {
     let name = $('#fname').value.trim();
     if (!name || /[\\/:*?"<>|,]/.test(name) || name.endsWith('.')) return $('#fname').setCustomValidity('Nom de fichier incorrect.'), $('#fname').reportValidity(), $('#fname').oninput = () => $('#fname').setCustomValidity('');
     for (let k in choices) settings[k] = choices[k][$('#' + k).selectedIndex];
+    if(sharedOriginals){
+      source=$("#scanSource").value;
+      selectedReading=source==="last"?Number($("#scanSource").dataset.revision):null;
+    }
     settings.name = name;
     modal.close();
     canon();
   }
   function onDevice(id) {
     const j = jobs.find(j => j.id === id);
-    if (j) dialog(j.name, paper(j));
+    if(j?.document){
+      dialog(j.name,'<div class="scan-book"></div>');
+      scanViewer(modal.querySelector(".scan-book"),j.document);
+    }else if (j) dialog(j.name, paper(j));
   }
   function error(msg) {
     notice = msg || "Opération impossible.";
@@ -392,7 +433,15 @@ export function mountCanon({
       name,
       ...cfg
     } = settings;
+    let acquisition=selectedReading;
+    if(sharedOriginals&&source!=="last"){
+      const originals=query("winprint.originals");
+      const result=send("winprint.acquire",{revision:originals.revision,settings:{...cfg,source}});
+      if(!result.success)return error(result.message);
+      acquisition=result.detail033.after.revision;
+    }
     const r = operation("Start", {
+      ...(sharedOriginals?{acquisition}:{}),
       ...selected,
       settings: cfg,
       name
@@ -609,6 +658,18 @@ export function mountScanFiles({
     }));
   }
   function view(j, n) {
+    if(j.document){
+      section=j.name;
+      render('<div class="scan-book" style="min-width:0"></div>');
+      let opened=false;
+      scanViewer(body.querySelector(".scan-book"),j.document,page=>{
+        const result=send("winprint.canonView",{scanner:j.scanner,id:j.id,sessionId:session?.id,
+          page,event:opened?"page":"open"});
+        if(result?.success)opened=true;
+        return result?.success;
+      });
+      return;
+    }
     const r = j.local ? send("winprint.ccView", {
       scanner: j.scanner,
       id: j.id,

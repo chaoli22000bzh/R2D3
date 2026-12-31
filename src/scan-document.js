@@ -65,3 +65,36 @@ export function paintScan(canvas,page,settings){
   }
  }
 }
+
+// Même rendu dans l'aperçu du copieur et les applications du poste.
+// Les destinations revalident l'accès avant d'afficher chaque nouvelle page.
+export function scanViewer(root,documentData,allow=()=>true){
+ const doc=root.ownerDocument,canvas=doc.createElement("canvas"),bar=doc.createElement("div");
+ const label=doc.createElement("span"),stage=doc.createElement("div");
+ let page=0,large=false;
+ function button(name,action){
+  const b=doc.createElement("button");
+  b.type="button";b.textContent=name;b.onclick=action;return b;
+ }
+ const previous=button("Précédente",()=>show(page-1)),next=button("Suivante",()=>show(page+1));
+ const zoom=button("Agrandir",()=>{
+  large=!large;
+  canvas.style.width=large?"max(100%,850px)":"100%";
+  zoom.textContent=large?"Ajuster":"Agrandir";
+ });
+ function show(n){
+  if(n<0||n>=documentData.pages.length)return;
+  if(!allow(n)){root.textContent="Document indisponible.";return;}
+  page=n;
+  paintScan(canvas,documentData.pages[n],documentData.settings);
+  previous.disabled=!page;next.disabled=page+1===documentData.pages.length;
+  label.textContent="Page "+(page+1)+" sur "+documentData.pages.length;
+  stage.scrollTop=stage.scrollLeft=0;
+ }
+ bar.style.cssText="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:4px";
+ stage.style.cssText="overflow:auto;max-height:58vh;max-width:100%;margin:auto;width:min(100%,480px)";
+ canvas.style.cssText="display:block;width:100%;height:auto";
+ canvas.setAttribute("aria-label","Document numérisé");
+ bar.append(previous,label,next,zoom);stage.append(canvas);root.replaceChildren(bar,stage);
+ show(0);
+}
