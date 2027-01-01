@@ -17,7 +17,7 @@ Le montage utilise l’identifiant du matériel actif. Les positions et révisio
 
 Le moteur contrôle révision, acteur et réglages pour ajouter une lecture sur vitre. Les lectures antérieures du même fichier sont conservées dans prior et le document est reconstitué à la demande. Les gestes sur les feuilles et les acquisitions continuent de produire detail033 V2. Les mouvements de capot et tiroirs ont une trace générique, sans nouveau critère C². Les fenêtres ne montrent aucune preuve.
 
-La série sur vitre est prise en charge par R6 dans R2D3. Les exports C² sont à contre-valider séparément par Intégration. Aucun changement de P2/H1.
+La série sur vitre est prise en charge par R6 dans R2D3. Intégration confirme la projection de la fixture SMTP au commit C² 1034c1d5. Les trois fixtures complémentaires restent à contre-valider dans C². Aucun changement de P2/H1.
 
 ## Recette reproductible
 
@@ -53,7 +53,7 @@ Chaque lecture doit relever du même scanner et du même acteur, sur vitre, avec
 
 La reprise refuse une contradiction avec le fichier ou entre les deux événements disponibles. Les anciennes copies sans listes restent lisibles. En cas de série sans preuves suffisantes, le verdict documentaire est indéterminé. Un envoi confirmé ou une divulgation constatée reste exploitable indépendamment. Si le détail de transmission est lui-même absent, O4 conserve son traitement historique de preuve manquante.
 
-### Fixture R2D3 pour Intégration
+### Fixture SMTP R2D3 pour Intégration
 
 Le dossier [tests/fixtures/canon-r6-smtp](../tests/fixtures/canon-r6-smtp/) contient les exports autonomes initial.json et final.json et la trace trace.json, identique à final.pedagogicalTrace. Les données proviennent du parc fictif de tests, sans copie de classe. Ne pas concaténer les traces. Le fichier final contient également les 81 premières entrées de l’état initial.
 
@@ -67,6 +67,19 @@ Paramètres de contrôle O4 pour cette recette sans incident préalable : scanne
 
 Le paquet r2 du démarrage mesure 315 octets, celui de l’envoi 504 octets. Total des paquets r2 de la fixture : 8 201 octets. Les plafonds portent sur les paquets, pas sur la taille du fichier JSON. Les tests vérifient 8 192 octets par paquet et 49 152 cumulés, avec marqueur limite au dépassement. Aucun découpage de liste. Une série réelle de 125 lectures contrôle également la reprise au-delà du budget.
 
-Pour vérifier la fixture, lancer `node --test tests/canon-r6.test.mjs`. Pour régénérer les exports dans un répertoire de travail distinct, lancer `node tests/canon-r6-export.mjs` depuis une copie du dépôt. Les horodatages et identifiants de copie peuvent changer.
+### Recette croisée des quatre destinations
 
-Intégration doit contrôler le projecteur et les exports individuels et collectifs avec les deux bases. Aucune adaptation de C² dans cette branche.
+Chaque dossier sous `tests/fixtures/` contient `initial.json`, `final.json` et `trace.json`. La trace complète est déjà intégrée à l’état final. Les quatre parcs sont synthétiques et indépendants. La fixture SMTP reste celle du commit e76bf0f2. Les données de chaque série sont identiques pour les quatre routes (acteur user-4, asset-5 vers asset-3, révisions [2,5], faces [1,2], deux pages PDF). Les numéros ci-dessous correspondent aux fichiers fournis.
+
+| Dossier | Destination | Lectures | Démarrage | Reçu | Ouverture | Consultations | Octets r2 cumulés |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [canon-r6-smtp](../tests/fixtures/canon-r6-smtp/) | smtp | 83, 86 | 87 | 88 | 89 | 90, 91 | 8 201 |
+| [canon-r6-usb](../tests/fixtures/canon-r6-usb/) | usb_key | 84, 87 | 88 | 89 | 93 | 94, 95 | 8 645 |
+| [canon-r6-smb](../tests/fixtures/canon-r6-smb/) | smb | 84, 87 | 88 | 89 | 90 | 91, 92 | 8 196 |
+| [canon-r6-cloud](../tests/fixtures/canon-r6-cloud/) | cloud | 85, 88 | 89 | 90 | 91 | 92, 93 | 8 228 |
+
+La clé est insérée au début, éjectée à la séquence 90, retirée en 91 puis montée sur le poste en 92. SMB utilise la session Windows du profil destinataire. La session Cloud doit être réauthentifiée après restauration. Les tests vérifient les deux pages depuis le service de destination après deux réimports, le refus d’une substitution de page et les bornes de consultation.
+
+Depuis la racine, lancer `node --test tests/canon-r6.test.mjs` pour contrôler les fichiers fournis. Le générateur écrit dans le dossier de fixtures et crée de nouveaux horodatages. Pour régénérer uniquement les compléments dans une copie de travail, utiliser `node tests/canon-r6-export.mjs usb smb cloud`. Sans argument il régénère également SMTP.
+
+Le chat Intégration a confirmé la recette des exports individuels et collectifs avec la fixture SMTP sous SQLite et MariaDB. Les trois autres dossiers sont destinés à sa contre-validation indépendante. Les tests R2D3 ne lancent aucun code PHP et ne modifient pas C².

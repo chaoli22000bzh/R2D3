@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {open} from "./canon-fixture.mjs";
+import {open,cloudLogin} from "./canon-fixture.mjs";
 import {lab} from "./canon-lab.mjs";
 import {withOriginals} from "./originals-delivery.mjs";
 import {defaults} from "../src/canon-scan.js";
@@ -183,4 +183,51 @@ test("R6 • série réelle au-delà du budget cumulé, intégrité du fichier a
  assert.equal(raw.assembly.modules.canonScan[0].jobs[0].prior.length,124);
  assert.equal(verdict(trace).documentary,null);
  resume(raw);
+});
+
+for(const destination of ["smtp","usb","smb","cloud"])test("R6 • double reprise, pages et bornes "+destination,()=>{
+ const get=file=>JSON.parse(readFileSync(new URL("./fixtures/canon-r6-"+destination+"/"+file+".json",import.meta.url)));
+ const initial=get("initial"),final=get("final"),trace=get("trace");
+ assert.deepEqual(final.pedagogicalTrace,trace);
+ assert.deepEqual(trace.entries.slice(0,initial.pedagogicalTrace.entries.length),initial.pedagogicalTrace.entries);
+ resume(initial);
+ const read=trace.entries.filter(e=>e.r2?.detail033?.operation==="acquire");
+ assert.deepEqual(read.map(e=>e.r2.detail033.after.revision),[2,5]);
+ const events=trace.entries.map(e=>e.r2?.detail033).filter(d=>d?.version===2);
+ const transfer=events.filter(d=>["canonStart","canonSend"].includes(d.operation));
+ assert.equal(transfer.length,2);
+ for(const d of transfer){
+  assert.equal(d.destination,destination==="usb"?"usb_key":destination);
+  assert.deepEqual([d.acquisitions,d.acquisition,d.actorId,d.scanner,d.pageCount],[[2,5],5,rules.actorId,rules.scanner,2]);
+ }
+ const views=events.filter(d=>d.operation==="canonView");
+ assert.deepEqual(views.map(d=>[d.event,d.page]),[["open",1],["page",1],["page",2]]);
+ for(const d of views){
+  assert.deepEqual([d.id,d.scanId,d.pc,d.actorId,d.acquisition,d.pageCount],[transfer[1].id,transfer[1].scanId,rules.pc,rules.actorId,5,2]);
+  assert.ok(!Object.hasOwn(d,"acquisitions"));
+  if(destination==="usb")assert.equal(d.safe,true);
+ }
+ const p=verdict(trace);
+ assert.deepEqual([p.technical,p.documentary,p.verified,p.procedure],[true,true,true,true]);
+ const partial=verdict(trace,{from:read[0].sequence+1});
+ assert.deepEqual([partial.technical,partial.documentary],[true,null]);
+ assert.equal(verdict(trace,{through:trace.entries.at(-1).sequence-1}).verified,false);
+ const sizes=trace.entries.filter(e=>e.r2).map(e=>bytes(e.r2));
+ assert.ok(Math.max(...sizes)<=8192&&sizes.reduce((a,b)=>a+b,0)<=49152);
+ const modules=final.assembly.modules;
+ const sessionId=modules.identity.sessions.find(s=>s.active&&s.machineId===rules.pc&&modules.outlook[s.profileId]?.accounts.length)?.id;
+ assert.ok(sessionId);
+ let raw=final;
+ for(let i=0;i<2;i++){
+  const h=open({raw,pc:{id:rules.pc},mfc:{id:rules.scanner},sessionId});
+  try{
+   if(destination==="cloud")assert.ok(h.send("cloud.authenticate",cloudLogin,h.pc).success);
+   assert.deepEqual(h.files()[0].document.pages.map(p=>p.face),[1,2]);
+   raw=JSON.parse(JSON.stringify(h.save()));
+   assert.equal(verdict(raw.pedagogicalTrace).procedure,true);
+  }finally{h.bank.destroy()}
+ }
+ const corrupt=get("final");
+ corrupt.assembly.modules.canonScan[0].jobs[0].prior[0].input=[-3];
+ assert.throws(()=>resume(corrupt));
 });
