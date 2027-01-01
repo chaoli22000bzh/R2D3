@@ -292,7 +292,7 @@ try {
             await click("Clé USB · Libre");
             await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
             assert.equal(await root.getByText("Retirez le support mémoire.").count(),0);
-            assert.equal(await root.getByText("Retirer support",{exact:true}).count(),1);
+            assert.equal(await root.getByRole("button",{name:"Retirer support",exact:true}).count(),1);
           }
           await click("Lire et mémoriser");
           await click("Support mémoire");
@@ -371,7 +371,7 @@ try {
           await page.locator('.pw-gestures [data-action="removeKey:"]').click();
           await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
           await click("OK");await click("OK");
-          assert.equal(await root.getByText("Retirer support",{exact:true}).count(),0);
+          assert.equal(await root.getByRole("button",{name:"Retirer support",exact:true}).count(),0);
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({
           timeout: 12000
