@@ -64,6 +64,18 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  const paperLabel=node("strong");
  cassette.innerHTML=icon("tray");
  cassette.append(paperLabel,paper);
+ const trays=[1,2].map(tray=>{
+  const card=node("article",null,"pw-card pw-row"),label=node("strong");
+  const input=node("input");
+  input.type="number";input.min="0";input.step="1";input.style.width="6em";
+  input.setAttribute("aria-label","Feuilles dans la cassette "+tray);
+  function set(count){
+   const r=send("winprint.paper",{tray,count});
+   message.textContent=r.success?"":r.message;
+  }
+  card.append(label,input,action("Charger",()=>set(input.valueAsNumber)),action("Vider",()=>set(0)));
+  return {card,label,input};
+ });
  const netResult=node("p");netResult.setAttribute("role","status");
  network.append(ports,action("Configuration réseau",()=>{
   const r=send("winprint.network");
@@ -153,7 +165,17 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   const a=asset(),out=query("winprint.output");
   state.textContent=a.status;
   const capacity=a.values?.printer_bac1;
-  if(canon)cassette.hidden=!query("winprint.canonState").hardware?.one;
+  if(canon){
+   cassette.hidden=!!out.trays||!query("winprint.canonState").hardware?.one;
+   trays.forEach(({card,label,input},i)=>{
+    const bin=out.trays?.[i];
+    card.hidden=!bin?.open;
+    if(!bin)return;
+    label.textContent="Cassette "+(i+1)+" · "+bin.count+" / "+bin.capacity+" feuilles";
+    input.max=String(bin.capacity);
+    if(!input.value)input.value=input.max;
+   });
+  }
   paperLabel.textContent="Cassette 1 · "+(out.paper?"Papier présent":"Vide")+(capacity?" · "+capacity+" feuilles max.":"");
   paper.textContent=out.paper?"Retirer le papier":"Ajouter du papier";
   if(active==="network")ports.replaceChildren(...registry.listAssetNetworkInterfaces(id).map(p=>networkCard(a,p)));
@@ -165,7 +187,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   storage.className="pw-usb";
   if(canon){
    shell.append(detached);
-   body.append(gestures,cassette,storage,message);
+   body.append(gestures,cassette,...trays.map(t=>t.card),storage,message);
    gestures.style.display="block";
   }
   for(const [key,label,glyph] of tabs){

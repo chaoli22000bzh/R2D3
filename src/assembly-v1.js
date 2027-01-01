@@ -1,4 +1,4 @@
-import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobDocument,validateAcquisition,validateSeries} from "./scan-originals.js";
+import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobDocument,validateAcquisition,validateSeries,checkGlassIndex} from "./scan-originals.js";
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
@@ -388,6 +388,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  let panels=canon.restoreCanon(savedState?.modules?.canonScan,scanState);
  const materialize=(scanner,j)=>j.acquisition?{...j,document:jobDocument(originalDef(scanner),j)}:j;
  for(const s of panels){
+  checkGlassIndex(s,originalDef(s.scanner),currentPaper(s.scanner));
   if(s.hardware!==undefined)canon.validateHardware(s.hardware);
   if(s.series!==undefined){
    validateSeries(originalDef(s.scanner),s.series,registry.getAdministrativeAsset(s.scanner),currentPaper(s.scanner)?.revision);
@@ -429,6 +430,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  let printState=printStateFor(registry,restoredPrint);
  const webSessions=new Map(),noApipa=restoreWeb(savedState?.modules?.printerNoApipa,printState,registry);
  let spoolState=restoreSpool(savedState?.modules?.windowsSpool,windowsPrinters,registry,printState);
+ function trays(id){
+  return panel(id)?canon.trays(registry.getAsset(id),canon.current(panels,id,preset(id)),!spoolState.emptyTrays.includes(id)):null;
+ }
+ for(const s of panels)if(own(s,"paperStock")&&(!Array.isArray(s.paperStock)||!trays(s.scanner)))throw Error("Cassettes incompatibles.");
  function output(printerId){
   return Object.entries(spoolState.pcs).flatMap(([pc,s])=>s.jobs.filter(j=>j.receipt?.printerId===printerId).map(j=>({...j,pc})));
  }
@@ -654,7 +659,8 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    }
    case "winprint.output":{
     if(!own(printState,q.targetId))return {status:"unavailable"};
-    return {status:"ok",paper:!spoolState.emptyTrays.includes(q.targetId),jobs:copy(output(q.targetId))};
+    const bins=trays(q.targetId);
+    return {status:"ok",...(bins?{trays:bins}:{}),paper:bins?bins.some(t=>t.count>0&&!t.open):!spoolState.emptyTrays.includes(q.targetId),jobs:copy(output(q.targetId))};
    }
    case "winprint.state":{
     if(!windowsPC(q.targetId))return {status:"unavailable",code:"pc_unavailable"};
@@ -979,6 +985,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      if(isCanon&&r.success){
       const s=editPanel(target);
       if(p.settings.source==="plate"){
+       (s.glassIndex??=[]).push({revision:state.last.revision,face:state.last.input[0]??0,previous:appendTo??0});
        s.series=[...(own(p,"appendTo")?s.series:[]),copy(state.last)];
        s.seriesActor=getScanActor()??null;
       }else{delete s.series;delete s.seriesActor;}
@@ -1114,6 +1121,23 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       if(!j)return {success:false,code:"missing_page",message:"Page de test indisponible."};
       return {success:true,code:"page_viewed",detail033:{operation,printerId:target,pc:j.pc,id:j.id,jobId:j.jobId,nativeId:j.receipt.nativeId,changed:false}};
      }
+     const bins=trays(target);
+     if(bins){
+      const specific=own(p,"tray");
+      if(specific&&![1,2].includes(p.tray)||!specific&&typeof p.available!=="boolean")return {success:false,code:"invalid_paper"};
+      const i=specific?p.tray-1:0, bin=bins[i];
+      if(specific&&!bin.open)return {success:false,code:"tray_closed",message:"Cassette fermée."};
+      const count=specific?p.count:p.available?bin.capacity:0;
+      if(!Number.isSafeInteger(count)||count<0||count>bin.capacity)return {success:false,code:"invalid_paper",message:"Quantité incorrecte."};
+      const counts=bins.map(t=>t.count);
+      counts[i]=count;
+      if(!specific&&!p.available)counts[1]=0;
+      const changed=counts.some((v,n)=>v!==bins[n].count);
+      if(changed)editPanel(target).paperStock=counts;
+      const before=specific?bin.count>0:bins.some(t=>t.count>0);
+      return {success:true,code:"paper_status",detail033:{operation,printerId:target,before,after:count>0,changed}};
+     }
+     if(own(p,"tray"))return {success:false,code:"invalid_paper"};
      const before=!spoolState.emptyTrays.includes(target);
      if(typeof p.available!=="boolean")return {success:false,code:"invalid_paper"};
      if(before!==p.available)spoolCandidate={...spoolState,emptyTrays:p.available?spoolState.emptyTrays.filter(x=>x!==target):[...spoolState.emptyTrays,target]};
@@ -1135,7 +1159,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      // Transaction unique. Ne jamais avancer le travail d’un autre poste.
      function deliver(link,j,d){
       const printer=link.device.assetId;
-      if(spoolState.emptyTrays.includes(printer))return {success:false,code:"paper_empty"};
+      const bins=trays(printer);
+      const sheets=!j.test&&d.prefs.duplex?.startsWith("Recto verso")?Math.ceil(j.pages/2):j.pages;
+      const remaining=bins&&canon.supply(bins,sheets);
+      if(bins?!remaining:spoolState.emptyTrays.includes(printer))return {success:false,code:"paper_empty"};
       const engine=printEngine(printer,printState[printer],()=>({status:"ok",success:link.success}));
       if(engine.getJobs().some(x=>x.status==="en_cours"||x.status==="en_attente"&&x.security?.released!==false))
        return {success:false,code:"printer_busy"};
@@ -1145,6 +1172,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       if(!start.success)return start;
       const end=engine.advance();
       if(end.code!=="job_printed"||end.job?.id!==added.job.id)return {success:false,code:"not_printed"};
+      if(remaining)editPanel(printer).paperStock=remaining;
       printCandidate={...printState,[printer]:engine.exportState()};
       return end;
      }
@@ -1351,6 +1379,14 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       return address===undefined?commonReach(source,dest):addressedReach(source,dest,address);
      });
      const native=c.type==="print.submit"?spool.submit(p):c.type==="print.release"?spool.release(p.jobId,p.pin):c.type==="print.retry"?spool.retry(p.jobId):c.type==="print.setEnabled"?spool.setEnabled(p.enabled):spool.advance();
+     if(native.code==="job_printed"){
+      const bins=trays(target);
+      if(bins){
+       const remaining=canon.supply(bins,native.job.pages);
+       if(!remaining)return {success:false,code:"paper_empty",message:"Papier insuffisant."};
+       editPanel(target).paperStock=remaining;
+      }
+     }
      // Dernière utilisation seulement si une installation locale unique
      // correspond à la destination. Ne vaut pas confirmation d'impression.
      const local=own(windowsPrinters,p.sourceAssetId)?windowsPrinters[p.sourceAssetId]:null;

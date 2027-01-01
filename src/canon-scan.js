@@ -234,3 +234,23 @@ export function moveHardware(s,p,actorId){
  s.hardware={...s.hardware,[p.part]:p.open};
  return {success:true,code:"hardware_updated",part:p.part,before,after:p.open,actorId:actorId??null};
 }
+
+// Les parcs antérieurs ne décrivent que la présence de papier dans le premier bac.
+export function trays(asset,state,legacyPaper){
+ if(!/C3826i\b/i.test(asset?.model??""))return null;
+ const capacities=[1,2].map(n=>asset.values?.["printer_bac"+n]??550);
+ const stock=state.paperStock??[legacyPaper?capacities[0]:0,0];
+ if(!Array.isArray(stock)||stock.length!==2||capacities.some((max,i)=>
+   !Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(stock[i])||stock[i]<0||stock[i]>max))
+  throw Error("Stock de papier Canon incohérent.");
+ return capacities.map((capacity,i)=>({capacity,count:stock[i],open:!!state.hardware?.[i?"two":"one"]}));
+}
+export function supply(trays,sheets){
+ const counts=trays.map(t=>t.count);
+ for(const [i,t] of trays.entries()){
+  if(t.open)continue;
+  const used=Math.min(sheets,t.count);
+  counts[i]-=used;sheets-=used;
+ }
+ return sheets?null:counts;
+}

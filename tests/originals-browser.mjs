@@ -14,6 +14,7 @@ import {mountAssemblyAdmin} from "/src/assembly-network-admin-ui-v1.js";
 const {scenario,scanner}=fixture();
 const assembly=createAssembly({scenario,storageV29:true,getScanActor:()=>"user-1"});
 window.read=()=>assembly.query({type:"winprint.originals",targetId:scanner});
+window.bins=()=>assembly.query({type:"winprint.output",targetId:scanner}).trays;
 mountAssemblyAdmin({root:document.querySelector(".r2-admin-content"),fixedAssetId:scanner,assembly,commandId:()=>crypto.randomUUID()});
 </script>`;
 for(const engine of [chromium,firefox]){
@@ -48,6 +49,13 @@ for(const engine of [chromium,firefox]){
    const positions=()=>page.evaluate(()=>window.read().positions);
    assert.ok(await panel.isVisible());
    await board.locator("#one").click();
+   await board.locator("#two").click();
+   const tray2=page.getByLabel("Feuilles dans la cassette 2");
+   const capacity=await page.evaluate(()=>window.bins()[0].count);
+   await tray2.fill("27");
+   await tray2.locator("..").getByText("Charger",{exact:true}).click();
+   assert.deepEqual(await page.evaluate(()=>window.bins().map(t=>t.count)),[capacity,27]);
+   await board.locator("#two").click();
    await cover();
    assert.ok(await board.locator(".lift .pivot").count());
    assert.equal(await board.locator("#one").getAttribute("aria-expanded"),"true");
