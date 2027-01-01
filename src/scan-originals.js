@@ -435,3 +435,9 @@ export function checkGlassIndex(panel,device,current){
  if(panel.series)check(panel.series,true);
  for(const j of panel.jobs)if(j.acquisition)check([...(j.prior??[]),j.acquisition],!!j.prior);
 }
+
+// Les lectures sont celles du travail figé, jamais celles de la vitre courante.
+export function acquisitionRefs(job){
+ const acquisition=job.acquisition.revision;
+ return job.prior?.length ? {acquisition,acquisitions:[...job.prior.map(r=>r.revision),acquisition]} : {acquisition};
+}

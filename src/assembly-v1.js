@@ -1,4 +1,4 @@
-import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobDocument,validateAcquisition,validateSeries,checkGlassIndex} from "./scan-originals.js";
+import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobDocument,validateAcquisition,validateSeries,checkGlassIndex,acquisitionRefs} from "./scan-originals.js";
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
@@ -1068,7 +1068,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
        j.acquisition=copy(acquisition);
        const pages=materialize(scanner,j).document.pages;
        j.original=pages.every(page=>page.quality==="readable");
-       Object.assign(d,{version:2,actorId:getScanActor()??null,acquisition:acquisition.revision,pageCount:pages.length});
+       Object.assign(d,{version:2,actorId:getScanActor()??null,...acquisitionRefs(j),pageCount:pages.length});
        if(pages.length>1&&j.settings.format==="JPEG"){
         j.error="Choisissez PDF ou TIFF pour plusieurs pages.";j.status="failed";
        }
@@ -1721,7 +1721,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       code:result.code,...(j.spaceId?{spaceId:j.spaceId}:{}),...assessment};
      if(j.acquisition){
       const pages=materialize(target,j).document.pages;
-      Object.assign(result.detail033,{version:2,actorId:getScanActor()??null,acquisition:j.acquisition.revision,
+      Object.assign(result.detail033,{version:2,actorId:getScanActor()??null,...acquisitionRefs(j),
        pageCount:pages.length,quality:pages.map(p=>p.quality),received:result.success&&result.attempt?.status==="termine",
        ...(j.folderId?{folderId:j.folderId}:{})});
      }
