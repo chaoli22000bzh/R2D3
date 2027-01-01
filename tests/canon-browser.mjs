@@ -258,10 +258,20 @@ try {
           timeout: 4000
         });
         if (destination === "usb_key") {
-          await page.click('[data-key="physical"]');
+          await page.click('[data-hardware-open]');
           await page.locator(".pw-gestures").getByRole("button",{name:"Brancher",exact:true}).click();
           await click("Clé USB · Libre");
           await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+          if(!interruption){
+            await click("Retirer support");await click("Supprimer");
+            await page.click("[data-hardware-open]");
+            await page.locator('.pw-gestures [data-action="removeKey:"]').click();
+            await page.locator('.pw-gestures [data-action="chooseKey:"]').click();
+            await click("Clé USB · Libre");
+            await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+            assert.equal(await root.getByText("Retirez le support mémoire.").count(),0);
+            assert.equal(await root.getByText("Retirer support",{exact:true}).count(),1);
+          }
           await click("Lire et mémoriser");
           await click("Support mémoire");
           await click("Clé USB");
@@ -272,13 +282,13 @@ try {
               await click("Prévisualisation");await click("Fermer");
               await page.clock.install({time:new Date("2026-03-01T10:00:00Z")});
               await page.clock.pauseAt(new Date("2026-03-01T10:00:10Z"));
-              await click("Démarrer");
+              await click("Début");
               if(wrong!=="reading")await page.clock.runFor(700);
               if(wrong==="writing")await click("Début mémo.");
               if(wrong==="preview")await root.getByText(/Prévisualisation ·/).waitFor();
             }
-            await page.click('[data-key="physical"]');
-            await page.locator("[data-hardware] #port").click();
+            await page.click('[data-hardware-open]');
+            await page.locator(".pw-gestures [data-action^=removeKey]").click();
             await click("Retirer");
             if(wrong!=="options")await page.clock.runFor(2500);
             await root.getByText("Support retiré.",{exact:true}).first().waitFor();
@@ -303,7 +313,7 @@ try {
             await root.locator("#server").fill(smbLogin.server);
             await root.locator("#share").fill("Compta" + String.fromCharCode(92) + "bilite");
             await click("OK");
-            await click("Démarrer");
+            await click("Début");
             await click("OK");
             assert.equal(await page.evaluate(() => bank.exportState().assembly.modules.canonScan[0].jobs[0].status), "failed");
           }
@@ -311,7 +321,7 @@ try {
             await click("Lire et Envoyer");
             await click("Carnet d’adresses");
             await row(1);
-            await click("Démarrer");
+            await click("Début");
             await click("OK");
           }
           await click("Lire et Envoyer");
@@ -320,22 +330,22 @@ try {
         }
         // Le premier essai SMB a entraîné les feuilles malgré le chemin refusé.
         if(wrong==="originals"&&destination==="smb"){
-          await page.click('[data-key="physical"]');
-          const hw=page.locator("[data-hardware]");
-          await hw.locator('[data-zone="output"]').click();
-          await hw.getByText("Vers le chargeur",{exact:true}).click();
+          await page.click('[data-hardware-open]');
+          const hw=page.locator(".pw-table");
+          await hw.locator('[data-zone="output"] .pw-original-line button').click();
+          await hw.locator('[data-zone="adf"]').getByText("Déposer ici",{exact:true}).click();
           await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
         }
         await click("Options");
         await click("Prévisualisation");
         await click("Fermer");
-        await click("Démarrer");
+        await click("Début");
         await click(destination === "usb_key" ? "Début mémo." : "Début envoi");
         await click("OK");
         if (destination === "usb_key") {
           await click("Retirer support");
-          await click("Éjecter");
-          await page.click('[data-key="physical"]');
+          await click("Supprimer");
+          await page.click('[data-hardware-open]');
           await page.locator('.pw-gestures [data-action="removeKey:"]').click();
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({

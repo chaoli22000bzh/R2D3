@@ -53,6 +53,12 @@ function paper(f) {
   if (!f.original) return '<div class="paper"></div>';
   return '<div class="paper"><b>'+esc(f.name)+'</b></div>';
 }
+export function maskPrefix(value){
+  const octets=String(value).split(".");
+  if(octets.length!==4||octets.some(x=>!/^(0|[1-9][0-9]{0,2})$/.test(x)||Number(x)>255))return null;
+  const bits=octets.map(x=>Number(x).toString(2).padStart(8,"0")).join("");
+  return /^1*0*$/.test(bits)?bits.lastIndexOf("1")+1:null;
+}
 export function mountCanon({
   physical,
   root,
@@ -108,7 +114,7 @@ export function mountCanon({
   function home() {
     if (pending) return cancel();
     kind = "send";
-    group=null;preview=false;previewIndex=0;
+    showDigits=false;readOnly=false;group=null;preview=false;previewIndex=0;
     target = -1;
     selected = null;
     notice = "";
@@ -194,14 +200,15 @@ export function mountCanon({
     } else canon();
   }
   function eject() {
-    dialog("Retirer support", esc(sticks[current()]?.name), btn("Annuler", "modal.close()") + btn("Éjecter", "safe()", "primary"));
+    dialog("Retirer support", esc(sticks[current()]?.name), btn("Annuler", "modal.close()") + btn("Supprimer", "safe()", "primary"));
   }
   function safe() {
     modal.close();
     const r = operation("Eject", {
       spaceId: sticks[current()]?.id
     });
-    notice = r.success ? "Le support peut être retiré." : r.message;
+    if(r.success){notice="";selected=null;target=-1;return move("safe")}
+    notice=r.message;
     canon();
   }
   function brief() {
@@ -212,22 +219,161 @@ export function mountCanon({
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
   }
-  function tileIcon(k) {
-    const body = {
-      copy: '<path fill="#2182c4" d="M8 39 61 19 85 72 32 92Z"/><path fill="#94d5ff" d="M21 27 72 13 83 63 32 76Z"/><path stroke="#fff" stroke-width="3" d="m31 35 33-9M34 43l34-9M36 51l24-6"/>',
-      send: '<path fill="#76a42c" d="m8 42 86-27-33 69-13-26Z"/><path fill="#bbf153" d="m8 42 86-27-55 36Z"/><path fill="#477319" d="m39 51 55-36-46 43-8 20Z"/><path fill="#a2d63c" d="m48 58 46-43-33 69Z"/>',
-      save: '<path fill="#bb7712" d="M9 49 37 29 86 43 90 74 52 92 8 77Z"/><path fill="#ffe38b" d="m7 48 32-19 52 14-37 23Z"/><path fill="white" d="m16 49 34-17 33 12-29 17Z"/><path fill="#e99c14" d="m8 50 46 16 37-21-3 29-34 18-44-15Z"/><path fill="#6ba827" d="M43 5h20v24h15L53 54 28 29h15Z"/>',
-      access: '<path fill="#ffa91b" d="M8 32h31l6 9h43v42H8Z"/><path fill="white" d="M18 45h63v29H18Z"/><path fill="#ffd04d" d="M8 85l15-33h73L81 85Z"/><path fill="#7daf2a" d="M42 39V24H30L53 3l23 21H63v15Z"/>',
-      cloud: '<path fill="#218bdb" d="M22 79a20 20 0 0 1-3-39 31 31 0 0 1 60 0 20 20 0 0 1-1 39Z"/><path fill="#e8f5ff" d="M43 68V47H32l19-20 19 20H58v21Z"/>'
-    };
-    return '<svg viewBox="0 0 100 100">' + body[k] + '</svg>';
+function tileIcon(k){
+const paper='<path d="M10 15L50 9 57 53 18 61Z" fill="#ddd" stroke="#aaa"/><path d="M12 12L49 6 55 51 18 58Z" fill="url(#white)"/><path d="M17 20l28-5m-27 10 28-5m-27 11 28-5m-27 10 28-5m-27 10 25-5" stroke="#849aae" stroke-width="1.8"/>'
+const crate='<path d="M3 32L29 18 66 29 38 46Z" fill="#733d0d"/><path d="M3 32L38 44 38 67 5 54Z" fill="url(#gold)"/><path d="M38 44L66 29 63 50 38 67Z" fill="#ce8418"/><path stroke="#fff4af" stroke-width="2" fill="none" d="M3 32L38 44 66 29"/>'
+const plane='<path fill="#3c7411" d="M4 23L65 5 48 53 33 41 22 51 22 34Z"/><path fill="url(#green)" d="M3 22L65 5 47 50 30 35 63 7 22 32Z"/><path fill="#b0ea64" d="M3 22L65 5 22 32Z"/><path fill="#60a119" d="M22 32L64 6 28 35 22 51Z"/>'
+const monitor='<path fill="#7b848e" d="M20 61L31 52V41H42V53L52 61Z"/><rect x="7" y="12" width="56" height="36" rx="3" fill="url(#white)" stroke="#686f71" stroke-width="3"/><path d="M11 16H59V44H11Z" fill="#3881af"/><path d="M11 16H59L11 38Z" fill="#a2d4f5"/>'
+let shapes={
+copy:'<g transform="translate(9 -1) rotate(12 30 30)">'+paper+'</g><g transform="translate(1 5) rotate(-12 29 29)">'+paper+'<path d="M12 12L49 6 51 23 14 29Z" fill="#3981c9"/><path d="M14 15L47 10" stroke="#c4e7fc"/></g>',
+print:'<path d="M3 29L33 13 67 29V38L37 60 3 39Z" fill="#888"/><path d="M3 29L33 13 67 29 37 50Z" fill="url(#white)"/><path d="M16 28L36 18 56 28 35 40Z" fill="#39414a"/><path d="M19 11L43 4 54 28 31 37Z" fill="#f3f5f6" stroke="#bbb"/><path d="M22 40L42 31 61 43 40 56Z" fill="#eee" stroke="#aaa"/><path stroke="#999" d="M29 40L43 34M34 43L48 37M39 46L53 40"/>',
+send:plane,save:crate+'<g transform="translate(11 4) scale(.71) rotate(19 30 30)">'+paper+'</g><path fill="url(#green)" d="M41 3H51V16H59L46 29 33 16H41Z"/>',
+file:'<path fill="#c14d22" d="M10 10L50 4 57 37 15 43Z"/><path fill="#6aad29" d="M18 18L60 10 62 37 20 46Z"/><g transform="translate(6 7) scale(.72)">'+paper+'</g>'+crate,
+book:'<g transform="rotate(-22 36 36)"><rect x="14" y="11" width="42" height="53" rx="3" fill="#63321f"/><rect x="15" y="10" width="40" height="49" rx="3" fill="#fff"/><rect x="13" y="6" width="41" height="50" rx="3" fill="url(#red)"/><path d="M20 7V54M26 18H48M26 22H42" stroke="#e89c7a" stroke-width="2"/></g>',
+touch:'<rect x="6" y="32" width="38" height="25" rx="4" fill="url(#white)" stroke="#666"/><ellipse cx="25" cy="43" rx="11" ry="7" fill="#da4726"/><path d="M65 13L46 8Q39 7 34 14L18 37Q16 45 24 42L38 29Q39 41 49 34L64 24Z" fill="#efb570" stroke="#b27237" stroke-width="2"/>',
+mobile:'<g transform="rotate(18 32 30)"><rect x="14" y="3" width="36" height="62" rx="5" fill="#495765"/><rect x="17" y="9" width="30" height="46" fill="#8ec6e1"/><circle cx="32" cy="60" r="3" fill="white"/></g>',personal:crate+'<circle cx="48" cy="13" r="10" fill="#f3bd75"/><path d="M34 39Q33 20 47 23Q63 20 62 39Z" fill="#4284c3"/>',me:monitor,cloud:'<path fill="#62b5e3" d="M15 54C-4 49 0 26 15 26C18 1 50 3 52 26C72 25 76 54 54 54Z"/>'}
+let id='ico'+(++tileIcon.num)
+return '<svg viewBox="0 0 70 70" aria-hidden="true"><defs>'+Object.entries({white:['#fff','#b7c1c6'],gold:['#fff183','#e39a17'],red:['#ce5a34','#79311e'],green:['#c9ef49','#519607']}).map(([n,a])=>'<linearGradient id="'+id+n+'" x2="1" y2="1"><stop stop-color="'+a[0]+'"/><stop offset="1" stop-color="'+a[1]+'"/></linearGradient>').join('')+'</defs>'+shapes[k].replaceAll('url(#','url(#'+id)+'</svg>'
+}
+tileIcon.num=0
+  // Seuls le filtre et la sélection appartiennent à la vue.
+  let category="print",journal=false,chosen=null,filterPrint=false;
+  function printRows(){
+    const rows=query("print.jobs").jobs??[];
+    return rows.map((j,i)=>({...j,order:j.readyOrder??i})).filter(j=>journal?
+      ["imprime","annule","erreur"].includes(j.status):["en_cours","en_attente","erreur"].includes(j.status))
+      .sort((a,b)=>journal?b.order-a.order:
+        Number(b.status==="en_cours")-Number(a.status==="en_cours")||
+        Number(a.security?.released===false)-Number(b.security?.released===false)||a.order-b.order);
   }
-  const tile = (k, t, a) => btn(tileIcon(k) + '<span>' + t + '</span>', a, 'tile');
-  function homePanel() {
-    return '<div class="board"><div class="stack"><div class="homegrid">' + tile('copy', 'Copie', '') + tile('send', 'Lire et<br>Envoyer', "sendMenu()") + tile('save', 'Lire et<br>mémoriser', "move(\'store\')") + tile('access', 'Accès fich.<br>enregistrés', "browseUsb(true)") + tile('cloud', 'Cloud<br>Connector', "cloud()") + '</div><div class="dots">❮　 ● ○　 ❯</div></div><div class="rail">' + btn('Accueil', 'home()', 'blk', 'home') + btn('Réglages/<wbr>Enregistr.', '', 'blk', 'gear') + '<div class="row">Chronologie</div>' + jobs.slice(-3).reverse().map(j => '<div class="history"><b>' + esc(j.title) + '</b>' + esc(j.name) + '<br>' + j.settings.dpi + ' × ' + j.settings.dpi + ' ppp</div>').join('') + '<div class="grow"></div>' + btn('Arrêt', 'stopJob()', 'stop', 'stop') + '</div></div>';
+  function rows(){
+    return category==="print"?printRows():jobs.filter(j=>(category==="store")===!!j.spaceId).reverse();
+  }
+  function selectTask(i){chosen=rows()[i]?.id;canon()}
+  function section(i){category=["print","send","store"][i];journal=i!==0;chosen=null;move("status")}
+  function logView(i){journal=!!i;chosen=null;move("status")}
+  function taskStatus(j){
+    if(j.security?.released===false)return "En attente du PIN";
+    if(journal)return ["imprime","Terminé"].includes(j.status)?"OK":j.status==="En cours"?j.status:"NG";
+    return ({en_cours:"Impression",en_attente:"En attente",erreur:"Erreur"})[j.status]||j.status;
+  }
+  function taskAction(op){
+    const j=printRows().find(x=>x.id===chosen);
+    if(!j||journal||category!=="print")return move("status");
+    const r=send("print."+op,{jobId:j.id});
+    chosen=null;notice=r.success?"":r.message;move("status");
+  }
+  function monitor(){
+    const list=rows(),j=list.find(v=>v.id===chosen),printing=category==="print";
+    const active=printing&&!journal&&j&&!j.security?.protected||printing&&!journal&&j?.security?.released;
+    const cancellable=active&&["en_attente","en_cours"].includes(j.status);
+    const cancelButton=btn("Annuler",cancellable?"move('cancelTask')":"");
+    const close=btn("Fermer","move('status')");
+    if(screen!=="status"&&j){
+      const label=esc(j.document?.pages?j.name:j.document??j.name);
+      if(screen==="cancelTask")return menu("Annuler la tâche ?",label,btn("Non","move('status')")+btn("Oui","taskAction('cancel')"),"web");
+      if(screen==="priority"){
+        const current=list.find(x=>x.status==="en_cours");
+        return menu("Interruption/Imp. priorit.",btn("Interrompre et imprimer",current&&!current.interrupting?"taskAction('interrupt')":"")+btn("Impression avec priorité","taskAction('priority')"),close,"web");
+      }
+      return menu("Détails",label+"<br>"+esc(taskStatus(j))+"<br>"+esc(printing?j.pages+" page(s)":location(j))+"<br>"+esc(j.error), (cancellable?cancelButton:"")+close,"web");
+    }
+    const cat=["Copie/Impression","Envoi","Mémoriser"].map((t,i)=>btn(t,"section("+i+")",category===["print","send","store"][i]?"yellow":"")).join("");
+    const commands=(printing?btn("Statut tâches","logView(0)",!journal?"yellow":""):"")+btn("Journal des tâches","logView(1)",journal?"yellow":"")+
+      (printing&&!journal?'<select id="jobFilter" aria-label="Type de tâche"><option>Tous</option><option '+(filterPrint?'selected':'')+'>Imprimer</option></select>':'');
+    const items=list.map((v,i)=>btn("<span>"+esc(printing?v.document:v.name)+"</span><span>"+esc(taskStatus(v))+"</span>","selectTask("+i+")","fileRow task "+(v.id===chosen?"yellow":""))).join("");
+    return menu(cat,'<div class="row">'+commands+'</div><div class="tasks">'+(items||"Aucune tâche.")+'</div>',
+      btn("Détails",j?"move('task')":"")+(printing&&!journal?cancelButton+btn("Interruption/Imp. priorit.",active&&j.status==="en_attente"?"move('priority')":""):"")+btn("Fermer","home()"),"web");
+  }
+  const configMenus={
+    reg:["Réglages/Enregistrement","home","prefs","functions"],prefs:["Préférences","reg","net"],
+    net:["Réseau","prefs","tcp"],tcp:["Réglages TCP/IP","net","ip"],ip:["Réglages IPv4","tcp","address"],
+    address:["Réglages adresse IP","ip"],functions:["Réglages de fonction","reg","trans"],
+    trans:["Envoi","functions","mail"],mail:["Réglages E-mail","trans","smtp"],smtp:["Réglages de communication","mail"]
+  };
+  const maskText=n=>Number.isInteger(n)?[0,8,16,24].map(i=>256-2**(8-Math.max(0,Math.min(8,n-i)))).join("."):"";
+  function addressPort(){
+    const a=query("asset.get").asset;
+    return a.ports.find(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type)&&a.interfaceIpv4?.[p.id])??
+      a.ports.find(p=>["ethernet-rj45","ethernet-fibre","wifi"].includes(p.type));
+  }
+  function configPage(){
+    const [title,parent,...subs]=configMenus[screen];
+    const input=(key,label,value,type="text")=>'<label>'+label+'<input autocomplete="off" type="'+type+'" id="'+key+'" value="'+esc(value)+'"></label>';
+    let fields=subs.map(sub=>btn(configMenus[sub][0],"configOpen('"+sub+"')","fileRow")).join("");
+    if(screen==="address"){
+      const port=addressPort();
+      if(port){
+       const v=query("asset.get").asset.interfaceIpv4?.[port.id]??{};
+       fields='<label>DHCP<input id="dhcp" type="checkbox" '+(v.mode==="dhcp"?"checked":"")+'></label>'+
+        input("ip","Adresse IP",v.address)+input("mask","Masque de sous-réseau",maskText(v.prefix))+input("gateway","Adresse de passerelle",v.gateway);
+      }
+    }
+    if(screen==="smtp"){
+      const c=query("scan.smtp.config").config;
+      if(c)fields=input("host","Serveur SMTP",c.host)+input("sender","Adresse E-mail",c.email)+input("portNumber","Port",c.port)+input("user","Identifiant",c.username)+input("smtpPass","Mot de passe","","password")+
+       '<label>Sécurité<select id="security">'+["starttls","ssl","none"].map(v=>'<option '+(v===c.security?"selected":"")+'>'+v+'</option>').join("")+'</select></label>';
+    }
+    return menu(title,fields||"Indisponible",back(parent)+(!subs.length&&fields?btn("OK","applyConfig()","green"):""),"web");
+  }
+  function configOpen(k){
+    if(k==="address")send("winprint.network");
+    move(k);
+  }
+  function applyConfig(){
+    const value=k=>$("#"+k).value.trim();
+    let result;
+    if(screen==="address"){
+      const port=addressPort(),old=query("asset.get").asset.interfaceIpv4?.[port.id],dhcp=$("#dhcp").checked;
+      const prefix=maskPrefix(value("mask"));
+      if(!dhcp&&prefix===null)return dialog("Réglages IPv4","Masque de sous-réseau incorrect.");
+      const configuration={status:old?.status??(port.connectedCableIds?.length?"connected":"disconnected"),
+        mode:dhcp?"dhcp":"static",address:dhcp?null:value("ip"),prefix:dhcp?null:prefix,
+        gateway:dhcp?null:value("gateway")||null,dns:dhcp?[]:old?.dns??[]};
+      result=send("network.ipv4.set",{portId:port.id,configuration});
+    }else if(screen==="smtp"){
+      const config=query("scan.smtp.config").config;
+      result=send("scan.smtp.configure",{email:value("sender"),host:value("host"),port:value("portNumber"),
+       security:value("security"),username:value("user"),password:$("#smtpPass").value||config.password});
+    }else return;
+    if(!result.success)return dialog("Réglages",esc(result.message||"Configuration incorrecte."));
+    move(configMenus[screen][1]);
+  }
+  function keypad(){
+    return '<div class="digits">'+["1","2","3","4","5","6","7","8","9","*","0","#"].map((v,i)=>btn(v+"<small>"+(["","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ"][i]||"")+"</small>","digit("+i+")","blk")).join("")+'</div>';
+  }
+  let focusInput;
+  ui.shadow.addEventListener("focusin",e=>{if(e.target.matches("input:not([type=checkbox])"))focusInput=e.target});
+  ui.shadow.addEventListener("change",e=>{if(e.target.id==="jobFilter")filterPrint=!!e.target.selectedIndex});
+  function digit(i){
+    if(!focusInput?.isConnected||focusInput.disabled)return;
+    const v=focusInput;
+    if(i===12)v.value="";
+    else if(v.type==="email")v.value+="123456789*0#"[i];
+    else v.setRangeText("123456789*0#"[i],v.selectionStart,v.selectionEnd,"end");
+    v.focus();
+  }
+  let showDigits=false;
+  function rail(){
+    const home=screen==="home";
+    const header='<div class="headkeys">'+btn('⚙<br>Réglages/<br>Enregistr.',pending||group?"":"move('reg')","blk")+btn(auth?"Déconnexion":"Connexion",auth?"logout()":"","blk")+btn("Accueil","home()","blk","home")+'</div>';
+    const stop=btn('Arrêt <i>■</i>',pending||group?"cancel()":"","stop blk");
+    const history=jobs.slice(-4).reverse().map(j=>'<div class="entry"><div>'+esc(j.name)+'</div><div>'+tileIcon(j.spaceId?"save":"send")+esc(j.title)+'</div><div>'+esc(location(j))+'</div></div>').join("");
+    const start=screen==="more"?"nextPage()":["send","setup"].includes(screen)?"startScan()":"";
+    const body=home&&!showDigits?'<div class="timeline">Chronologie　⌃</div><div class="entries">'+history+'</div>'+stop:
+      keypad()+'<div class="clear">'+btn("C","digit(12)","blk")+btn("◩ Réinitialiser","home()","blk")+'</div><div class="actionkeys">'+btn("Début<span aria-hidden=true>◈</span>",start,"start")+stop+'</div>';
+    return '<div class="rail">'+header+body+'<div class="keyfoot">'+btn("123",home?"toggleKeys()":"")+'</div></div>';
+  }
+  function toggleKeys(){showDigits=!showDigits;canon()}
+
+  const tile=(k,t,a)=>btn(tileIcon(k)+'<span>'+t+'</span>',a,'tile');
+  function homePanel(){
+    return '<div class="homegrid home">'+tile("copy","Copie","")+tile("send","Lire et<br>Envoyer","sendMenu()")+
+      tile("save","Lire et<br>mémoriser","move('store')")+tile("file","Accès fich.<br>enregistrés","browseUsb(true)")+
+      tile("print","Imprimer","statusPanel()")+tile("cloud","Cloud<br>Connector","cloud()")+'<div class="dots">❮　 ● ○　 ❯</div></div>';
   }
   function sendMenu() {
-    kind = 'send';
+    selected=null;notice='';kind = 'send';
     target = -1;
     move('send');
   }
@@ -246,7 +392,17 @@ export function mountCanon({
     let isHome = screen === 'home',
       title = isHome ? 'Accueil' : readOnly && ['browse', 'usb'].includes(screen) ? 'Accès fich. enregistrés' : screen === 'store' || screen === 'browse' || screen === 'usb' ? 'Lire et mémoriser' : screen === 'status' ? 'Suivi statut' : kind === 'cloud' ? 'Cloud Connector' : kind === 'usb' ? 'Lire et mémoriser' : 'Lire et Envoyer',
       idx = current();
-    $('#moving').innerHTML = '<div class="bevel"><div id="screen"><div class="panel"><header>' + btn(title, 'home()', 'ttl', isHome ? 'home' : kind === 'usb' ? 'folder' : kind === 'cloud' ? 'cloud' : 'send') + (isHome ? btn('Réglages<br>personnels', '', 'mini', 'list') + btn('Réglages<br>partagés', '', 'mini', 'list') : btn('Accueil', 'home()', '', 'home')) + btn('Menu', isHome ? 'statusPanel()' : 'home()', 'mini', 'list') + btn('Éco. énergie', '', 'mini') + btn(auth ? 'Déconnexion' : 'Connexion', auth ? 'logout()' : '', 'mini') + '</header>' + display() + '<footer>' + btn('Suivi statut', 'statusPanel()', '', 'list') + '<span class="grow">' + esc(notice || 'Mode gestion du système.') + '</span>' + (idx >= 0 && !sticks[idx].safe ? btn('Retirer support', 'eject(' + idx + ')', '', 'eject') : '') + btn('Aide', 'brief()') + '</footer></div></div></div>';
+    if(Object.hasOwn(configMenus,screen))title="Réglages/Enregistrement";
+    if(["status","cancelTask","priority","task"].includes(screen))title="Suivi statut/Annulation";
+    if(["safe","safe2"].includes(screen))title="Support mémoire";
+    $('#moving').innerHTML = '<div class="bevel"><div id="screen"><div class="panel"><div class="face"><header class="top">'+
+      btn(title,'home()','ttl',isHome?'home':screen==='send'?'send':kind==='usb'?'folder':'list')+
+      (isHome?btn("Réglages<br>personnels","","mini","list")+btn("Réglages<br>partagés","","mini","list"):"")+
+      '<span class="hamb">☰</span></header>'+display()+'<footer>'+
+      btn('Suivi statut/Annulation',group||pending?'':'statusPanel()','','list')+
+      '<span class="grow">'+esc(notice)+'</span>'+
+      (idx>=0&&!sticks[idx].safe?btn('Retirer support',group||pending?'':'eject()','','eject'):'')+
+      '<span class="clock">'+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+'</span></footer></div>'+rail()+'</div></div></div>';
     if(screen==="preview"&&pending?.document){
       const canvas=$("canvas.paper");
       if(canvas)paintScan(canvas,pending.document.pages[previewIndex],pending.document.settings);
@@ -254,16 +410,20 @@ export function mountCanon({
   }
   function statusPanel() {
     if (pending) return;
-    move('status');
+    section(0);
   }
   function display() {
     let u = current(),
       ok = u >= 0 && !sticks[u].safe;
+    if(Object.hasOwn(configMenus,screen))return configPage();
+    if(["status","cancelTask","priority","task"].includes(screen))return monitor();
     switch (screen) {
       case 'home':
         return homePanel();
-      case 'status':
-        return menu('Journal des tâches', jobs.slice().reverse().map(j => '<div class="line"><span>' + esc(j.name) + ' · ' + esc(j.title) + '</span><b>' + esc(j.status) + '</b></div>').join('') || 'Aucune tâche.', btn('Fermer', 'home()'));
+      case 'safe':
+        return menu("Support mémoire","Retirez le support mémoire.",btn("OK",u<0?"move('safe2')":""));
+      case 'safe2':
+        return menu("Support mémoire","Le support mémoire a été retiré.",btn("OK","home()"));
       case 'store':
         return menu('Choisir un emplacement de mémorisation.', fr('Boîte aux lettres', '', 'mail') + fr('Réseau', '', 'net') + fr('Support mémoire', "browseUsb()", 'usb'), back(), 'mem');
       case 'browse':
@@ -299,7 +459,7 @@ export function mountCanon({
         return menu("Réglages précédents",historyRows()||"Aucun réglage précédent.",btn("Fermer","returnOptions()"));
       case 'more':
         return menu("Appuyer sur [Début] pour lire l’original suivant.",'<div class="center stack grow">Originaux lus · '+group.count+'</div>',
-          btn("Annuler","cancel()")+btn("Démarrer","nextPage()","start","start")+
+          btn("Annuler","cancel()")+
           btn(kind==="usb"?(preview?"Prévisualisation":"Début mémo."):(preview?"Prévis. et envoyer":"Début envoi"),"commitPages()","green"),tone());
       case 'running':
         return menu('Lecture de l’original', '<div class="center stack grow">' + icon('scan') + '<p>Lecture en cours…</p><progress></progress></div>', btn('Arrêt', 'cancel()', '', 'stop'),tone());
@@ -325,6 +485,7 @@ export function mountCanon({
     move("setup");
   }
   function choose(b) {
+    notice='';
     if (!b) return;
     target = 0;
     selected = b;
@@ -394,9 +555,12 @@ export function mountCanon({
   function setupPanel() {
     let send = screen === 'send',
       empty = target === -1;
-    let body = send && empty ? '<div class="choices">' + btn('Carnet<br>d’adresses', "move('book')", '', 'book') + btn('1 touche', 'selectDest(0)', '', 'mail') + btn('Nouv.<br>destinataire', "move('new')", '', 'send') + btn('Portail<br>mobile', '', '', 'pc') + btn('Dossier<br>personnel', '', '', 'folder') + btn('Me l’envoyer', '', '', 'mail') + '</div>' : '<div class="address"><div class="caption">' + (send ? 'Nom　　　Destinataire' : 'Emplacement') + '</div><div class="target">' + icon(kind === 'usb' ? 'usb' : selected?.to ? 'mail' : 'folder') + '　' + esc(location(selected)) + '</div></div>';
+    const dest=(k,label,action="")=>btn(tileIcon(k)+label,action);
+    let body=send&&empty?'<div class="choices">'+dest("book","Carnet<br>d’adresses","move('book')")+
+      dest("touch","1 touche","move('book')")+dest("send","Nouv.<br>destinataire","move('new')")+
+      dest("mobile","Portail<br>mobile")+dest("personal","Dossier<br>personnel")+dest("me","Me l’envoyer")+'</div>' : '<div class="address"><div class="caption">' + (send ? 'Nom　　　Destinataire' : 'Emplacement') + '</div><div class="target">' + icon(kind === 'usb' ? 'usb' : selected?.to ? 'mail' : 'folder') + '　' + esc(location(selected)) + '</div></div>';
     let opt = (t, v, i = 'file') => btn('<span><small>' + t + '</small>' + esc(v) + '</span>', 'pick('+Object.values(titles).indexOf(t)+')', 'option', i);
-    return '<section class="surface ' + (send ? 'send' : kind === 'usb' ? 'mem' : 'web') + '"><div class="row">' + (empty ? 'Spécifier les destinataires.' : 'Placer les originaux.') + '</div><div class="cols"><div class="stack">' + body + (send ? '<div class="row">' + btn('Spécifier destinataires', "move('book')", 'green') + btn('Détails', empty ? '' : 'details()') + btn('Suppr. dest.', empty ? '' : 'sendMenu()') + '</div>' : '') + btn('Nom de fichier　 ' + esc(settings.name), 'filename()') + '</div><div class="stack">' + opt('Choisir couleur', settings.color, 'eye') + opt('Résolution (ppp)', settings.dpi + ' × ' + settings.dpi + ' ppp', 'scan') + opt('Format de lecture', settings.size) + opt('Format de fichier', settings.format) + opt('Original', settings.sides, 'book') + btn('Options', 'options()', 'yellow') + '</div></div><div class="runbar">' + (send?btn('Réglages précédents','previous()'):'') + back() + btn('Démarrer', empty ? '' : 'startScan()', 'start', 'start') + '</div></section>';
+    return '<section class="surface ' + (send ? 'send' : kind === 'usb' ? 'mem' : 'web') + '"><div class="row">' + (empty ? 'Spécifier les destinataires.' : 'Placer les originaux.') + '</div><div class="cols"><div class="stack">' + body + (send ? '<div class="row">' + btn('Spécifier destinataires', "move('book')", 'green') + btn('Détails', empty ? '' : 'details()') + btn('Suppr. dest.', empty ? '' : 'sendMenu()') + '</div>' : '') + btn('Nom de fichier　 ' + esc(settings.name), 'filename()') + '</div><div class="stack">' + opt('Choisir couleur', settings.color, 'eye') + opt('Résolution (ppp)', settings.dpi + ' × ' + settings.dpi + ' ppp', 'scan') + opt('Format de lecture', settings.size) + opt('Format de fichier', settings.format) + opt('Original', settings.sides, 'book') + btn('Options', 'options()', 'yellow') + '</div></div><div class="runbar">' + (send?btn('Réglages précédents','previous()'):'') + back() + '</div></section>';
   }
   const titles={color:"Choisir couleur",dpi:"Résolution (ppp)",size:"Format de lecture",format:"Format de fichier",sides:"Original"};
   const tone=()=>kind==="usb"?"mem":kind==="cloud"?"web":"send";
@@ -453,7 +617,7 @@ export function mountCanon({
     pending = null;
     move("error");
   }
-  function startScan(){group=null;capture(false)}
+  function startScan(){if(!selected){notice="Spécifier les destinataires.";return canon()}notice="";group=null;capture(false)}
   function nextPage(){capture(true)}
   function capture(append){
     if(pending||!selected)return;
@@ -521,6 +685,7 @@ export function mountCanon({
     if (pending) cancel();else statusPanel();
   }
   const actions = {
+    section,selectTask,logView,taskAction,configOpen,applyConfig,toggleKeys,digit,
     home,
     move,
     statusPanel,
@@ -577,8 +742,13 @@ export function mountCanon({
     home();
   }
   const unsub = assembly.subscribe(e => {
+    if(e.type.startsWith("print.")&&screen==="status")canon();
     if (e.type.startsWith("storage.usb.")) {
       refresh();
+      if(["safe","safe2"].includes(screen)){
+        if(current()>=0&&!sticks[current()].safe)home();else canon();
+        return;
+      }
       if(!usbValid()&&screen!=="done")return removed();
       if (!pending && ["home", "browse", "usb"].includes(screen)) canon();
     }

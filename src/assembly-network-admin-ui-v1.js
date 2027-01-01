@@ -110,12 +110,12 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
    const usbRoot=document.createElement("section");let usbControls=null;
-   if(assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve)&&a.ports.some(p=>p.type==="usb-a")){
+   if(!isCanon&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve)&&a.ports.some(p=>p.type==="usb-a")){
     (layout?.storage??controls).append(usbRoot);
     usbControls=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:a.id,controlsOnly:true,deviceOnly:!!layout,onMounted:spaceId=>{refreshKeys();usbSelector.value=spaceId;mountedPrint.refresh();},onRemoved:()=>{refreshKeys();mountedPrint.refresh();}});
    }
    layout?.start();
-  return {refresh(){layout?.refresh();tray.refresh();refreshOriginals();refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){layout?.destroy();panel?.destroy();usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
+  return {openHardware:layout?.openHardware,refresh(){layout?.refresh();tray.refresh();refreshOriginals();refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){layout?.destroy();panel?.destroy();usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
   }
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
   layout?.start();
@@ -170,5 +170,5 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    for(const ui of mounted)(ui.refresh??ui.render)?.();
   }
  });refresh();if(fixedAssetId){picker.value=fixedAssetId;open();refreshClients();}
- return {async canLeave(){for(const m of mounted)if(m?.canLeave&&!await m.canLeave())return false;return true;},selectPort(id){return mounted.some(m=>m?.selectPort?.(id)===true);},selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
+ return {openHardware(id=selected){return id===selected&&mounted.some(m=>m?.openHardware?.()===true);},async canLeave(){for(const m of mounted)if(m?.canLeave&&!await m.canLeave())return false;return true;},selectPort(id){return mounted.some(m=>m?.selectPort?.(id)===true);},selectAsset(id){if(!Array.from(picker.options).some(o=>o.value===id))return false;if(selected!==id){picker.value=id;open();refreshClients();}return true;},destroy(){unsub();for(const m of mounted)m?.destroy?.();root.replaceChildren();}};
 }

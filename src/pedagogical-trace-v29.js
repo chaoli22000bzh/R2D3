@@ -32,6 +32,7 @@ export function traceWindowsCommand(command){
  return "commande_non_reconnue";
 }
 function cleanRequest(spec){
+ if(spec.source==="assembly"&&spec.action==="scan.contact.add")return {};
  if(spec.source==="assembly"&&spec.action?.startsWith("winprint."))return {params:{id:Number.isSafeInteger(spec.request?.params?.id)?spec.request.params.id:null}};
  if(spec.source==="assembly"&&spec.action==="identity.query")
   return {params:{request:{type:spec.request.params.request.type}}};
@@ -508,6 +509,9 @@ function capture295(spec,read){
  if(action==="storage.volume.layout"&&p.action==="create")
   return r=>packet({lot297:"volume",volume:r.result.volume.id,support:p.info.supportId});
 
+ if(source==="assembly"&&["print.priority","print.interrupt","print.cancel"].includes(action)){
+  return r=>packet({jobId:p.jobId,before:r.result?.before,after:r.result?.after});
+ }
  if(["print.submit","print.advance","print.retry","print.release"].includes(action)){
   return r=>{
    const job=r.result.job;

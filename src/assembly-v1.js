@@ -624,7 +624,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "winprint.canonState":{
     if(!panel(q.targetId))return {status:"unavailable"};
     const d=preset(q.targetId);
-    return copy({status:"ok",contacts:d?.contacts??[],cloud:d?.cloud,...canon.current(panels,q.targetId,d),...(currentPaper(q.targetId)?{jobs:canon.current(panels,q.targetId,d).jobs.map(j=>materialize(q.targetId,j)),plate:!!currentPaper(q.targetId).positions.plate}:{})});
+    return copy({status:"ok",contacts:[...(d?.contacts??[]),...(canon.current(panels,q.targetId,d).extraContacts??[])],cloud:d?.cloud,...canon.current(panels,q.targetId,d),...(currentPaper(q.targetId)?{jobs:canon.current(panels,q.targetId,d).jobs.map(j=>materialize(q.targetId,j)),plate:!!currentPaper(q.targetId).positions.plate}:{})});
    }
    case "winprint.canonFiles":{
     if(!windowsPC(q.targetId)||q.sessionId&&!profileFor(q.targetId,q.sessionId))return {status:"unavailable"};
@@ -994,6 +994,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      return r;
     };break;
    }
+   case "scan.contact.add":{
+    if(!panel(target)||Object.keys(p).length!==1||!canon.validContact(p.address))break;
+    run=()=>{
+     const state=canon.current(panels,target,preset(target));
+     const contacts=[...(preset(target)?.contacts??[]),...(state.extraContacts??[])];
+     if(contacts.some(x=>x.toLowerCase()===p.address.toLowerCase()))return {success:false,code:"duplicate_address",message:"Adresse déjà enregistrée."};
+     (editPanel(target).extraContacts??=[]).push(p.address);
+     return {success:true,code:"contact_added"};
+    };break;
+   }
    case "winprint.canonHardware":{
     if(!panel(target))break;
     run=()=>{
@@ -1360,6 +1370,17 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "print.setConsumables":
     if(!own(printState,target)||!obj(p.levels))break;
     run=()=>registry.setAssetPrinterConsumables(target,p.levels);break;
+   case "print.priority":
+   case "print.interrupt":
+   case "print.cancel":{
+    if(!panel(target)||!own(printState,target)||!id(p.jobId)||Object.keys(p).length!==1)break;
+    run=()=>{
+     const spool=printEngine(target,printState[target]);
+     const native=spool.schedule(p.jobId,c.type.slice(6));
+     if(native.success)printCandidate={...printState,[target]:spool.exportState()};
+     return publicPrintResult(native);
+    };break;
+   }
    case "print.submit":
    case "print.release":
    case "print.advance":

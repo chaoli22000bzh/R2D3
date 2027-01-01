@@ -74,9 +74,11 @@ export function smbPath(host, share) {
   const path = "\\\\" + server + "\\" + folder;
   return parseSmbUnc(path) ? path : null;
 }
+export const validContact=value=>email(value)&&value.length<=254;
 export function restoreCanon(saved = [], scans) {
   if (!Array.isArray(saved) || new Set(saved.map(s => s.scanner)).size !== saved.length) throw Error("Historique Canon invalide.");
   for (const s of saved) {
+    if(s.extraContacts!==undefined&&(!Array.isArray(s.extraContacts)||!s.extraContacts.every(validContact)||new Set(s.extraContacts.map(x=>x.toLowerCase())).size!==s.extraContacts.length))throw Error("Carnet incorrect.");
     const attempts = scans[s.scanner]?.attempts;
     if (!Array.isArray(attempts) || typeof s.plate !== "boolean" || !Array.isArray(s.jobs) || s.jobs.some((j, i) => {
       const a = attempts[Number(j.scanId?.split("-")[1]) - 1];

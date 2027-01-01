@@ -1,3 +1,4 @@
+import {smbPath} from "./canon-scan.js";
 const icons = {
   "monitor": "M2 4H22V18H2ZM8 21H16M12 18V21M6 8H10V11H6ZM14 8H18M14 11H18",
   "print": "M6 9V3H18V9M6 17H2V9H22V17H18M6 14H18V21H6ZM18 12H19",
@@ -76,11 +77,9 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   card.append(label,input,action("Charger",()=>set(input.valueAsNumber)),action("Vider",()=>set(0)));
   return {card,label,input};
  });
- const netResult=node("p");netResult.setAttribute("role","status");
- network.append(ports,action("Configuration réseau",()=>{
-  const r=send("winprint.network");
-  netResult.textContent=r.success?"Adresse IPv4 · "+(r.detail033.addresses.join(", ")||"Non configurée"):r.message;
- }),netResult);
+ network.append(ports);
+ const remote=node("section",null,"pw-remote"),features=node("section",null,"pw-card");
+ const portal=remotePortal(remote,asset,query,send);
  const dialog=node("dialog",null,"pw-page");
  const preview=html=>{
   const page=node("div");page.innerHTML=html;
@@ -89,20 +88,22 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  const all=action("Tout voir",()=>open("physical"));
  const history=action("Consulter le journal",()=>open("journal"));
  quick.append(quickTitle,gestures,storage);
- const settings=action("Paramètres et services du scanner",()=>open("scanner"));
+ const settings=node("span");
  grid.append(left,side);
  view.className="pw-view";
- shell.append(nav,heading,grid,network,settings,extra,view,history,message,dialog);
+ shell.append(nav,remote,features,heading,grid,network,settings,extra,view,history,message,dialog);
  controls.replaceChildren(shell);
  let active,canon,scan;
+ const launch=action("Matériel · "+asset().name,reveal);launch.dataset.hardwareOpen=id;
+ const canonTabs=[tabs[0],["remote","Interface distante","network"],["features","Caractéristiques","scan"],tabs[4],["queue","Exploitation","print"],tabs[3]];
  const detached=node("section",null,"pw-hardware-window");
  detached.setAttribute("popover","manual");
  detached.setAttribute("role","dialog");
- detached.setAttribute("aria-label",asset().name+" · Manipulations physiques");
+ detached.setAttribute("aria-label",asset().name+" · Matériel");
  const bar=node("div",null,"pw-row");
  const close=()=>{if(detached.matches(":popover-open"))detached.hidePopover()};
  const showPanel=()=>{close();open("home")};
- bar.append(node("strong",asset().name+" · Manipulations physiques"),action("Panneau",showPanel),action("Fermer",close));
+ bar.append(node("strong",asset().name+" · Matériel"),action("Panneau",showPanel),action("Fermer",close));
  const body=node("div");
  detached.append(bar,body);
  Object.assign(detached.style,{position:"fixed",inset:"auto",top:"6vh",right:"1vw",margin:"0",width:"min(540px,96vw,max(400px,65vh))",height:"min(820px,90vh)",maxWidth:"98vw",maxHeight:"95vh",resize:"both",overflow:"auto",boxSizing:"border-box",padding:"0 12px 12px",border:"1px solid var(--parc-line,#8392a5)",borderRadius:"10px",background:"var(--parc-surface,Canvas)",color:"var(--parc-text,CanvasText)",boxShadow:"0 12px 42px #0004"});
@@ -127,18 +128,21 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   else view.querySelector('[data-print-action="tab-'+sub+'"]').click();
  }
  function open(key){
-  if(canon&&key==="physical")return reveal();
+  if(canon&&key==="physical")return;
   active=key;shell.dataset.page=key;
   for(const b of nav.children)b.setAttribute("aria-pressed",String(b.dataset.key===key));
-  heading.textContent=key==="scanner"?(canon?"Paramètres et services du scanner":"Scanner"):tabs.find(t=>t[0]===key)[1];
+  heading.textContent=key==="scanner"?(canon?"Services":"Scanner"):(canon?canonTabs:tabs).find(t=>t[0]===key)[1];
   const home=key==="home",physical=key==="physical",queue=key==="queue";
   grid.style.display="";grid.hidden=!(home||physical||queue);
   network.hidden=key!=="network";
   history.hidden=!queue;
-  settings.hidden=!canon||key==="scanner";
+  settings.hidden=true;
   extra.hidden=key!=="scanner";
-  view.hidden=key==="network"||home;
-  message.textContent=netResult.textContent="";
+  view.hidden=key==="network"||home||key==="remote"||key==="features";
+  message.textContent="";
+  remote.hidden=key!=="remote";features.hidden=key!=="features";
+  if(!remote.hidden)portal();
+  if(key==="network")send("winprint.network");
   quickTitle.replaceChildren(home?"Gestes rapides":"Originaux et support USB");
   if(home)quickTitle.append(all);
   storage.hidden=!canon&&!physical;
@@ -186,11 +190,18 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
 
   storage.className="pw-usb";
   if(canon){
-   shell.append(detached);
+   // Lanceur du parc, extérieur à la navigation de l’administration.
+   const owner=host.closest(".r2-admin-window")?.querySelector(".r2-admin-titlebar");
+   if(owner)owner.append(launch);else host.before(launch);
+   shell.before(detached);
+   const a=asset(),v=a.scanner;
+   features.append(node("h3",a.model),node("p",[v.type,v.format,v.resolution,v.adfFeuilles?"Chargeur · "+v.adfFeuilles+" feuilles":"",v.rectoVerso?"Recto verso":""].filter(Boolean).join(" · ")));
+   const services=action("Services",()=>open("scanner"));features.append(services);
+
    body.append(gestures,cassette,...trays.map(t=>t.card),storage,message);
    gestures.style.display="block";
   }
-  for(const [key,label,glyph] of tabs){
+  for(const [key,label,glyph] of canon?canonTabs:tabs){
    if(!canon&&key==="home")continue;
    const b=action(label,()=>open(key));
    b.dataset.key=key;b.insertAdjacentHTML("afterbegin",icon(glyph));nav.append(b);
@@ -202,5 +213,56 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   }
   open(canon?"home":"queue");
  }
- return {start,refresh,showPanel,gestures,screen,storage,extra,tray,preview,destroy(){close();detached.remove();dialog.close();model.remove();state.remove();}};
+ return {start,refresh,openHardware:()=>{if(canon)reveal();return canon},showPanel,gestures,screen,storage,extra,tray,preview,destroy(){close();launch.remove();detached.remove();dialog.close();model.remove();state.remove();}};
+}
+
+// Portail de l’équipement sélectionné. Les commandes restent celles de l’assemblage.
+function remotePortal(root,asset,query,send){
+ let page="Portail";
+ function draw(next=page){
+  page=next;
+  const panel=query("winprint.canonState"),config=query("scan.smtp.config").config;
+  const paths=query("scan.smb.config").paths,article=node("article"),menu=node("nav");
+  const title=node("h3",page),body=node("div"),error=node("p");
+  const add=(name,value)=>{const line=node("div",null,"pw-row");line.append(node("strong",name),node("span",value));body.append(line)};
+  const link=name=>action(name,()=>draw(name));
+  for(const name of ["Portail","Suivi statut/Annulation","Réglages/Enregistrement","Carnet d’adresses"])menu.append(link(name));
+  const banner=node("div",null,"pw-row");
+  banner.append(node("strong","Canon"),node("span",asset().model+" · Interface utilisateur distante"));
+  const grid=node("div",null,"pw-remote-grid");grid.append(menu,article);
+  root.replaceChildren(banner,grid);article.append(title,body,error);
+  if(page==="Portail"){
+   add("Périphérique",asset().name);add("Statut",asset().status);add("N° de série",asset().serialNumber);
+  }else if(page==="Suivi statut/Annulation"){
+   for(const j of query("print.jobs").jobs)add(j.document,({imprime:"OK",annule:"Annulé",en_cours:"Impression",erreur:"NG",en_attente:"En attente"})[j.status]);
+   for(const j of panel.jobs)add(j.name,({done:"OK",failed:"NG",pending:"En cours",cancelled:"Annulé"})[j.status]);
+   if(!body.children.length)body.textContent="Aucune tâche.";
+  }else if(page==="Réglages/Enregistrement"){
+   add("Nom du périphérique",asset().name);
+   for(const v of Object.values(asset().interfaceIpv4??{}))add("Adresse IP",v.address||"");
+   if(config)add("Serveur SMTP",config.host);
+  }else if(page==="Carnet d’adresses")body.append(link("Liste d’adresses 01"));
+  else if(page==="Liste d’adresses 01"){
+   for(const address of panel.contacts)add("E-mail",address);
+   for(const path of paths??[])add("Fichier",path);
+   body.append(link("Mémoriser nouveau destinataire…"));
+  }else{
+   const kind=node("select");kind.append(new Option("E-mail","email"));
+   if(paths)kind.append(new Option("Fichier · Windows (SMB)","file"));
+   const field=(title,type)=>{const label=node("label",title),input=node("input");input.type=type;label.append(input);return {input,label}};
+   const mail=field("Adresse E-mail","email"),host=field("Nom d’hôte","text"),folder=field("Chemin du dossier","text");
+   kind.onchange=()=>{mail.label.hidden=kind.value==="file";host.label.hidden=folder.label.hidden=!mail.label.hidden};
+   kind.onchange();
+   body.append(kind,mail.label,host.label,folder.label,action("Annuler",()=>draw("Liste d’adresses 01")),action("OK",()=>{
+    let r;
+    if(kind.value==="file"){
+     const path=smbPath(host.input.value.trim(),folder.input.value.trim());
+     if(!path){error.textContent="Chemin incorrect.";return}
+     r=send("scan.smb.configure",{paths:[...query("scan.smb.config").paths,path]});
+    }else r=send("scan.contact.add",{address:mail.input.value.trim()});
+    if(r.success)draw("Liste d’adresses 01");else error.textContent=r.message||"Destination incorrecte.";
+   }));
+  }
+ }
+ return ()=>draw("Portail");
 }
