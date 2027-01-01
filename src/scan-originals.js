@@ -235,9 +235,16 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
     if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
     last.set(id,{revision:d.after.revision,faces:d.after});
   }
+  const preceding=new Map(),previous=new Map();
+  for(const proof of readings.values()){
+    preceding.set(proof,previous.get(proof.scanner));
+    previous.set(proof.scanner,proof.after.revision);
+  }
   function checkSeries(scanner,series,actor){
-    for(const job of series){
+    for(const [i,job] of series.entries()){
       const proof=readingFor(scanner,job.revision);
+      if(i&&proof&&preceding.get(proof)!==undefined)
+        requireValue(preceding.get(proof)<=series[i-1].revision,"lecture intermédiaire dans la série");
       if(proof)requireValue(proof.actorId===(actor??null)&&Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
         JSON.stringify(job.input)===JSON.stringify(proof.before.plate),"continuité des lectures sur vitre");
     }
@@ -250,8 +257,13 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
     if(proof)requireValue(Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
       JSON.stringify(job.input)===JSON.stringify(proof.before[job.settings.source]),"continuité du fichier");
   }
+  // L'absence de détail (plafond ou reprise historique) ne prouve rien.
+  // Une liste présente doit en revanche décrire exactement le travail archivé.
+  const starts=new Map(),sends=new Set(),latestReading=new Map();
   for(const entry of trace.entries){
     const d=entry?.r2?.detail033;
+    if(entry.source==="assembly"&&entry.action==="winprint.acquire"&&entry.outcome?.status==="reussie")
+      latestReading.set(entry.targetId,d?.after?.revision);
     if(entry.source==="assembly"&&entry.action==="scan.submit"&&entry.outcome?.status==="reussie"){
       const panel=panels.find(x=>x.scanner===entry.targetId);
       const sent=panel?.jobs[entry.request?.params?.id-1]??
@@ -268,6 +280,24 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
       d.actorId===traceActor(entry)&&
       (viewing?d.pc===entry.targetId&&d.id===entry.request?.params?.id:
         d.scanner===entry.targetId&&job.startedBy===d.actorId),"continuité de l’auteur ou du poste");
+    const listed=Object.hasOwn(d,"acquisitions");
+    if(listed){
+      const ids=acquisitionRefs(job).acquisitions;
+      requireValue(!viewing&&ids&&Array.isArray(d.acquisitions)&&d.acquisitions.length===ids.length&&
+        ids.every((id,i)=>d.acquisitions[i]===id),"continuité des références de la série");
+    }
+    if(!viewing&&job.prior){
+      if(sending){
+        requireValue(!sends.has(job)&&(!starts.has(job)||starts.get(job)===listed),"concordance de la série");
+        sends.add(job);
+      }else{
+        if(job.status==="pending")requireValue(listed===(job.seriesListed===true),"références de la tâche en attente");
+        const latest=latestReading.get(d.scanner);
+        requireValue(!starts.has(job)&&!sends.has(job)&&(!listed||latest===undefined||latest===d.acquisition),
+          "ordre de la série");
+        starts.set(job,listed);
+      }
+    }
     if(sending)requireValue(entry.request?.params?.id===job.id,"continuité de la référence du transfert");
     if(viewing&&!d.success)continue;
     const pages=jobDocument(config.devices.find(x=>x.scanner===d.scanner),job).pages;

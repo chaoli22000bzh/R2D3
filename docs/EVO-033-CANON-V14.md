@@ -17,7 +17,7 @@ Le montage utilise l’identifiant du matériel actif. Les positions et révisio
 
 Le moteur contrôle révision, acteur et réglages pour ajouter une lecture sur vitre. Les lectures antérieures du même fichier sont conservées dans prior et le document est reconstitué à la demande. Les gestes sur les feuilles et les acquisitions continuent de produire detail033 V2. Les mouvements de capot et tiroirs ont une trace générique, sans nouveau critère C². Les fenêtres ne montrent aucune preuve.
 
-**Limite à arbitrer avec Intégration.** Pour un fichier composé de plusieurs lectures successives sur vitre, V2 référence seulement la dernière acquisition. Les lectures individuelles restent tracées et le fichier contient toutes les pages. Le rapprochement O4 reste indéterminé lorsque la pagination ne correspond pas à cette lecture. Ne pas noter automatiquement cette série comme une acquisition unique. Une liste ordonnée de références demanderait un accord de contrat et une recette du projecteur. Aucun changement de P2/H1 ou de C².
+La série sur vitre est prise en charge par R6 dans R2D3. Les exports C² sont à contre-valider séparément par Intégration. Aucun changement de P2/H1.
 
 ## Recette reproductible
 
@@ -25,7 +25,7 @@ Depuis la racine avec Node 22 et Playwright 1.58.2, exécuter les commandes suiv
 
 ```sh
 npm test
-node --test tests/canon-v14.test.mjs tests/canon.test.mjs tests/originals*.test.mjs tests/evo033-root-importmap.test.mjs
+node --test tests/canon-r6.test.mjs tests/canon-v14.test.mjs tests/canon.test.mjs tests/originals*.test.mjs tests/evo033-root-importmap.test.mjs
 node tests/originals-browser.mjs
 node tests/originals-o4-browser.mjs
 node tests/canon-browser.mjs
@@ -45,11 +45,28 @@ R7. Les stocks du C3826i sont conservés dans canonScan.paperStock sous forme de
 
 Chaque tiroir doit être ouvert pour modifier sa quantité. Seuls les tiroirs fermés alimentent l’impression. Débit à la fin du travail, cassette 1 puis 2, en supposant un papier compatible. Si le total est insuffisant, le travail attend sans débit partiel. Les documents Windows recto verso utilisent une feuille pour deux pages. Le chemin natif sans attribut de duplex compte une feuille par page. L’ancienne commande paper avec available conserve l’usage global pour simuler une panne. Le détail de preuve paper conserve ses booléens historiques, sans nouveau champ C² pour la quantité ou le numéro du tiroir.
 
-## R6 • Proposition de contrat à arbitrer, non implémentée
+## R6 • Séries vitre et detail033 V2
 
-Conserver la version 2 et acquisition comme référence terminale. Ajouter seulement pour les séries vitre un champ facultatif acquisitions, tableau ordonné de révisions entières, dans canonStart et canonSend. Exemple pour deux lectures séparées par deux gestes physiques, acquisition vaut 5 et acquisitions vaut [2,5]. Les consultations canonView restent liées par scanner, id, scanId et acquisition terminale. La pagination est celle du fichier entier.
+Le dernier numéro de lecture reste dans `acquisition`. Uniquement pour plusieurs lectures vitre, `canonStart` et `canonSend` portent aussi la liste ordonnée `acquisitions`. Le moteur la construit à partir de `prior` et de la lecture terminale du travail. Le champ transitoire interne `seriesListed` permet de reprendre une attente entre démarrage et envoi. Un travail commencé avant R6 et repris pendant l’aperçu conserve son format historique aux deux étapes. La lecture unique, le chargeur et `canonView` n’ont pas de liste.
 
-- R2D3 produit la liste depuis les lectures validées du travail et conserve les preuves acquire individuelles. Aucun identifiant de feuille ni contenu du document supplémentaire dans la transmission.
-- R2D3 et C² vérifient, dans la même copie et le périmètre évalué, la concordance stricte des deux listes, l’ordre croissant sans doublons, la dernière référence, le scanner, l’acteur, la source vitre, les paramètres et la chronologie avant canonStart. Concaténer pages et quality dans cet ordre, puis comparer à pageCount et quality du transfert. Vérifier les consultations au moyen des indices globaux.
-- Sans liste, conserver le traitement historique. En cas de référence absente, bornée, limitée, incohérente ou de liste tronquée, ne pas déduire une résolution documentaire. Conserver séparément le résultat technique et les erreurs de confidentialité. Ne jamais substituer la dernière lecture à une série inconnue.
-- Contre-essais attendus en individuel et collectif, SQLite et MariaDB : deux pages distinctes, même feuille relue, page blanche, auteur différent, ordre inversé, doublon, révision de geste, borne from, ancienne copie, limite de taille et consultation partielle. Vérifier que le projecteur et les limites de trace acceptent le tableau avant activation coordonnée.
+Chaque lecture doit relever du même scanner et du même acteur, sur vitre, avec les mêmes paramètres. Les révisions sont strictement croissantes. Les manipulations entre deux lectures sont possibles, une lecture intermédiaire omise rompt la série. Relire la même face donne deux révisions différentes et deux pages. La consultation utilise toujours l’identifiant du travail, scanId, la référence terminale et la pagination globale.
+
+La reprise refuse une contradiction avec le fichier ou entre les deux événements disponibles. Les anciennes copies sans listes restent lisibles. En cas de série sans preuves suffisantes, le verdict documentaire est indéterminé. Un envoi confirmé ou une divulgation constatée reste exploitable indépendamment. Si le détail de transmission est lui-même absent, O4 conserve son traitement historique de preuve manquante.
+
+### Fixture R2D3 pour Intégration
+
+Le dossier [tests/fixtures/canon-r6-smtp](../tests/fixtures/canon-r6-smtp/) contient les exports autonomes initial.json et final.json et la trace trace.json, identique à final.pedagogicalTrace. Les données proviennent du parc fictif de tests, sans copie de classe. Ne pas concaténer les traces. Le fichier final contient également les 81 premières entrées de l’état initial.
+
+| Séquences | Résultat |
+| --- | --- |
+| 82 à 86 | Deux originaux distincts lus sur vitre, révisions 2 et 5 |
+| 87 et 88 | Démarrage puis envoi SMTP, acquisition 5, acquisitions [2,5], 2 pages lisibles |
+| 89 à 91 | Ouverture en page 1, consultation explicite des pages 1 puis 2 |
+
+Paramètres de contrôle O4 pour cette recette sans incident préalable : scanner asset-5, pc asset-3, actorId user-4, expectedPages [1,2], requireIncident false. Travail 1, scanId scan-1. Les trois verdicts et la vérification doivent être vrais. À partir de la séquence 84, le premier original ne peut plus être prouvé. Le verdict technique reste vrai, le documentaire devient indéterminé.
+
+Le paquet r2 du démarrage mesure 315 octets, celui de l’envoi 504 octets. Total des paquets r2 de la fixture : 8 201 octets. Les plafonds portent sur les paquets, pas sur la taille du fichier JSON. Les tests vérifient 8 192 octets par paquet et 49 152 cumulés, avec marqueur limite au dépassement. Aucun découpage de liste. Une série réelle de 125 lectures contrôle également la reprise au-delà du budget.
+
+Pour vérifier la fixture, lancer `node --test tests/canon-r6.test.mjs`. Pour régénérer les exports dans un répertoire de travail distinct, lancer `node tests/canon-r6-export.mjs` depuis une copie du dépôt. Les horodatages et identifiants de copie peuvent changer.
+
+Intégration doit contrôler le projecteur et les exports individuels et collectifs avec les deux bases. Aucune adaptation de C² dans cette branche.

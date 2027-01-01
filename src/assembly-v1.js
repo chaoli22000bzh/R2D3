@@ -1062,7 +1062,11 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
        if(own(p,"seriesEnd")){
         if(!s.series?.length||s.seriesActor!==(getScanActor()??null)||p.seriesEnd!==acquisition.revision||
            s.series.at(-1).revision!==p.seriesEnd)return fail("Série de lectures indisponible.");
-        if(s.series.length>1)j.prior=copy(s.series.slice(0,-1));
+        if(s.series.length>1){
+         j.prior=copy(s.series.slice(0,-1));
+         // Une ancienne tâche en attente n'a pas annoncé la liste au démarrage.
+         j.seriesListed=true;
+        }
         delete s.series;delete s.seriesActor;
        }
        j.acquisition=copy(acquisition);
@@ -1721,7 +1725,9 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       code:result.code,...(j.spaceId?{spaceId:j.spaceId}:{}),...assessment};
      if(j.acquisition){
       const pages=materialize(target,j).document.pages;
-      Object.assign(result.detail033,{version:2,actorId:getScanActor()??null,...acquisitionRefs(j),
+      const refs=j.seriesListed?acquisitionRefs(j):{acquisition:j.acquisition.revision};
+      delete j.seriesListed;
+      Object.assign(result.detail033,{version:2,actorId:getScanActor()??null,...refs,
        pageCount:pages.length,quality:pages.map(p=>p.quality),received:result.success&&result.attempt?.status==="termine",
        ...(j.folderId?{folderId:j.folderId}:{})});
      }
