@@ -1,3 +1,4 @@
+import {withOriginals} from "./originals-delivery.mjs";
 import { setup } from "./controlcenter4-fixture.mjs";
 import { initialUsers } from "./fixtures/diagnostic-product-v29.mjs";
 import { createRequire } from "node:module";
@@ -19,6 +20,14 @@ const cases = [["brother", {
 }], ...Object.keys(targets).map(k => [k, fixture(k)]), ["smtp", fixture("smtp"), "strict"], ["smtp", fixture("smtp", {
   confidentiality: "report"
 }), "report"]];
+const originals=Object.keys(targets).map(k=>{
+  const data=withOriginals(fixture(k));
+  const adf=data.raw.autonomous.definition.scanOriginals.devices[0].initial.adf;
+  adf[0].up=adf[2].up="front";
+  return [k,data,"originals"];
+});
+if(process.env.ORIGINALS_ONLY)cases.length=0;
+cases.push(...originals);
 const server = createServer((req, res) => {
   const path = resolve("." + req.url.split("?")[0]);
   if (!path.startsWith(process.cwd() + sep) || !/[.](css|js)$/.test(path)) {
@@ -50,6 +59,7 @@ try {
         mfc,
         sessionId
       }, wrong] of cases) {
+        if(process.env.DEST && process.env.DEST!==destination)continue;
         console.log(name, dark, destination, wrong ?? "nominal");
         const page = await browser.newPage({
           viewport: {
@@ -269,7 +279,7 @@ try {
             await click("OK");
             assert.equal(await page.evaluate(() => bank.exportState().assembly.modules.canonScan[0].jobs[0].status), "failed");
           }
-          if (wrong) {
+          if (wrong && wrong!=="originals") {
             await click("Lire et Envoyer");
             await click("Carnet d’adresses");
             await row(1);
@@ -282,6 +292,8 @@ try {
           await row(destination === "smtp" ? 0 : 2);
         }
         await click("Options");
+        // Le premier essai SMB a entraîné les feuilles malgré le chemin refusé.
+        if(wrong==="originals"&&destination==="smb")await root.locator("#scanSource").selectOption("last");
         await click("OK");
         await click("Démarrer");
         await click(destination === "usb_key" ? "Début mémo." : "Envoyer");
@@ -319,6 +331,38 @@ try {
           await file("/Accueil");
         }
         await file(/Bon_livraison.*pdf/);
+        if(wrong==="originals"){
+          const canvas=win.locator("canvas");
+          await canvas.waitFor();
+          const min=()=>canvas.evaluate(c=>{
+            const x=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+            let v=255;for(let i=0;i<x.length;i+=40)v=Math.min(v,x[i]);return v;
+          });
+          assert.ok(await min()<80);
+          await file("Suivante");
+          assert.ok(await min()>100);
+          await file("Suivante");
+          assert.ok(await min()<80);
+          const details=await page.evaluate(()=>bank.exportState().pedagogicalTrace.entries.map(e=>e.r2?.detail033).filter(d=>d?.version===2));
+          assert.deepEqual(details.filter(d=>d.operation==="canonView").map(d=>d.page),[1,2,3]);
+          assert.ok(details.some(d=>d.operation==="canonSend"&&d.received));
+          if(destination==="smtp"){
+            await page.evaluate(async({pc,sessionId})=>{
+              const {mountAssemblyOutlook}=await import("/src/assembly-outlook-ui-v1.js");
+              const root=document.createElement("section");root.id="nativeMail";document.body.append(root);
+              mountAssemblyOutlook({root,assembly:bank.assembly,assetId:pc.id,session:{id:sessionId},commandId:()=>crypto.randomUUID()});
+            },{pc,sessionId});
+            const mail=page.locator("#nativeMail");
+            await mail.locator("[data-message]").filter({hasText:/Document numérisé/i}).first().click();
+            await mail.locator('[data-action="preview-attachment"]').first().click();
+            await mail.locator("dialog canvas").waitFor();
+            await mail.getByRole("button",{name:"Suivante"}).click();
+            await mail.getByText("Page 2 sur 3").waitFor();
+          }
+          assert.deepEqual(errors,[]);
+          await page.close();
+          continue;
+        }
         await win.locator(".paper").waitFor({
           timeout: 3000
         });
