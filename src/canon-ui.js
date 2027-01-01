@@ -67,7 +67,7 @@ export function mountCanon({
   const state = () => query("winprint.canonState");
   const sharedOriginals = query("winprint.originals").status==="ok";
   const operation = (op, p) => send("winprint.canon" + op, p);
-  let source,selectedReading,preview=false,previewIndex=0,group=null;
+  let preview=false,previewIndex=0,group=null;
   let optionScreen="send",field,draft;
   function usbValid(){
     return kind!=="usb"||!selected?.spaceId||sticks.some(k=>k.id===selected.spaceId&&k.mount?.assetId===scanner&&!k.safe);
@@ -100,8 +100,6 @@ export function mountCanon({
       i = 1;
     while (names.includes(name)) name = "Document_" + ++i;
     const initial=sharedOriginals?query("winprint.originals").settings:defaults;
-    source=initial.source;
-    selectedReading=null;
     settings = {
       ...Object.fromEntries(Object.keys(choices).map(k=>[k,initial[k]])),
       name
@@ -463,7 +461,7 @@ export function mountCanon({
     if(state().hardware?.lid)return dialog("Lecture","Refermer le chargeur.");
     if(!sharedOriginals)return launch();
     const originals=query("winprint.originals");
-    source=append?"plate":originals.positions.adf.length||!originals.capabilities.plate?"adf":"plate";
+    const source=append?"plate":originals.positions.adf.length||!originals.capabilities.plate?"adf":"plate";
     const {name,...cfg}=settings;
     const r=send("winprint.acquire",{revision:originals.revision,settings:{...cfg,source},
       ...(append?{appendTo:group.revision}:{})});

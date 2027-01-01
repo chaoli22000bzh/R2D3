@@ -93,7 +93,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  bar.append(node("strong",asset().name+" · Manipulations physiques"),action("Panneau",showPanel),action("Fermer",close));
  const body=node("div");
  detached.append(bar,body);
- Object.assign(detached.style,{position:"fixed",inset:"auto",top:"6vh",right:"1vw",margin:"0",width:"min(540px,96vw)",height:"min(820px,90vh)",maxWidth:"98vw",maxHeight:"95vh",resize:"both",overflow:"auto",boxSizing:"border-box",padding:"0 12px 12px",border:"1px solid var(--parc-line,#8392a5)",borderRadius:"10px",background:"var(--parc-surface,Canvas)",color:"var(--parc-text,CanvasText)",boxShadow:"0 12px 42px #0004"});
+ Object.assign(detached.style,{position:"fixed",inset:"auto",top:"6vh",right:"1vw",margin:"0",width:"min(540px,96vw,max(400px,65vh))",height:"min(820px,90vh)",maxWidth:"98vw",maxHeight:"95vh",resize:"both",overflow:"auto",boxSizing:"border-box",padding:"0 12px 12px",border:"1px solid var(--parc-line,#8392a5)",borderRadius:"10px",background:"var(--parc-surface,Canvas)",color:"var(--parc-text,CanvasText)",boxShadow:"0 12px 42px #0004"});
  Object.assign(bar.style,{display:"flex",alignItems:"center",gap:"8px",position:"sticky",top:"0",background:"inherit",zIndex:12,padding:"10px 0",cursor:"move",touchAction:"none"});
  bar.firstChild.style.flex="1";
  bar.onpointerdown=e=>{
@@ -107,7 +107,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   bar.onlostpointercapture=()=>{bar.onpointermove=null};
  };
  function reveal(){
-  if(!detached.matches(":popover-open"))detached.showPopover();
+  if(!detached.matches(":popover-open")){detached.showPopover();detached.scrollTop=0;}
   refresh();
  }
  function select(sub){
@@ -167,8 +167,6 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
    shell.append(detached);
    body.append(gestures,cassette,storage,message);
    gestures.style.display="block";
-   const outputButton=action("Sortie des impressions",()=>open("queue"));
-   history.after(outputButton);
   }
   for(const [key,label,glyph] of tabs){
    if(!canon&&key==="home")continue;

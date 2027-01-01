@@ -52,6 +52,9 @@ for(const engine of [chromium,firefox]){
    assert.ok(await board.locator(".lift .pivot").count());
    assert.equal(await board.locator("#one").getAttribute("aria-expanded"),"true");
    assert.equal(await board.locator("#adf .sheet").count(),3);
+   await click("Feuille 2");await click("Retourner la feuille");
+   assert.equal((await positions()).adf[1].up,"front");
+   await click("Retourner la feuille");await click("Avant");await click("Après");
    await click("Feuille 1");
    await click("Vers la vitre");
    await click("Retourner la pile");

@@ -118,7 +118,9 @@ export function mountHardware({root,query,send,asset,physical,showPanel}){
   const index=items.findIndex(x=>x.sheet===sheet);
   const scene=dom.querySelector(".studio");
   scene.classList.toggle("lift",open);
-  function toggle(part){execute("winprint.canonHardware",{part,open:!mechanics[part]})}
+  function toggle(part){
+   if(execute("winprint.canonHardware",{part,open:!mechanics[part]})&&part==="lid")root.closest(".pw-hardware-window").scrollTop=0;
+  }
   el("open").onclick=el("lid").onclick=()=>toggle("lid");
   el("open").textContent=el("lid").title=open?"Refermer le capot":"Soulever le capot";
   for(const part of ["one","two"]){

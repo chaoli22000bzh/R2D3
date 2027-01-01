@@ -118,7 +118,7 @@ export function open({
   pc,
   mfc,
   srv,
-  sessionId
+  sessionId,actorId="user-4",storageV29=false
 }) {
   raw = JSON.parse(JSON.stringify(raw));
   const {
@@ -127,10 +127,10 @@ export function open({
   } = preparePark({
     mode: "import",
     raw,
-    identityModule
+    identityModule,storageV29
   });
   const context = {
-    actorId: "user-4",
+    actorId,
     provenance: "student"
   };
   const bank = createFunctionalHost({
@@ -138,7 +138,7 @@ export function open({
     initialAssembly,
     identityModule,
     resolveSmbCredential,
-    authoring: true,
+    authoring: true,storageV29,
     scope: raw.scope,
     clock: () => new Date().toISOString(),
     can: () => true,

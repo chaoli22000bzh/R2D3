@@ -28,6 +28,7 @@ const originals=Object.keys(targets).map(k=>{
 });
 if(process.env.ORIGINALS_ONLY)cases.length=0;
 cases.push(...originals);
+for(const phase of ["options","reading","preview","writing"])cases.push(["usb_key",originals.find(x=>x[0]==="usb_key")[1],phase]);
 const server = createServer((req, res) => {
   const path = resolve("." + req.url.split("?")[0]);
   if (!path.startsWith(process.cwd() + sep) || !/[.](css|js)$/.test(path)) {
@@ -59,6 +60,8 @@ try {
         mfc,
         sessionId
       }, wrong] of cases) {
+        const interruption=["options","reading","preview","writing"].includes(wrong);
+        if(process.env.REMOVAL_ONLY&&!interruption)continue;
         if(process.env.DEST && process.env.DEST!==destination)continue;
         console.log(name, dark, destination, wrong ?? "nominal");
         const page = await browser.newPage({
@@ -263,6 +266,29 @@ try {
           await click("Support mémoire");
           await click("Clé USB");
           await click("Lire");
+          if(interruption){
+            await click("Options");
+            if(wrong!=="options"){
+              await click("Prévisualisation");await click("Fermer");
+              await page.clock.install({time:new Date("2026-03-01T10:00:00Z")});
+              await page.clock.pauseAt(new Date("2026-03-01T10:00:10Z"));
+              await click("Démarrer");
+              if(wrong!=="reading")await page.clock.runFor(700);
+              if(wrong==="writing")await click("Début mémo.");
+              if(wrong==="preview")await root.getByText(/Prévisualisation ·/).waitFor();
+            }
+            await page.click('[data-key="physical"]');
+            await page.locator("[data-hardware] #port").click();
+            await click("Retirer");
+            if(wrong!=="options")await page.clock.runFor(2500);
+            await root.getByText("Support retiré.",{exact:true}).first().waitFor();
+            const states=await page.evaluate(()=>(bank.exportState().assembly.modules.canonScan??[]).flatMap(p=>p.jobs.map(j=>j.status)));
+            assert.equal(states.length,wrong==="options"?0:1);
+            assert.ok(states.every(status=>status==="failed"||status==="cancelled"));
+            assert.deepEqual(errors,[]);
+            await page.close();
+            continue;
+          }
         } else if (destination === "cloud") {
           await click("Cloud Connector");
           await root.locator("#pin").fill(cloudLogin.password);
@@ -286,7 +312,6 @@ try {
             await click("Carnet d’adresses");
             await row(1);
             await click("Démarrer");
-            
             await click("OK");
           }
           await click("Lire et Envoyer");
