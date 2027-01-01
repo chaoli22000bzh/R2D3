@@ -1,3 +1,4 @@
+import {mountHardware} from "./canon-hardware.js";
 import {mountPaper} from "./scan-originals-ui.js";
 import {mountPrinterWindow} from "./printer-window.js";
 import {mountCanon} from "./canon-ui.js";
@@ -54,22 +55,27 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    submit:req=>{if(!source.value||!destination.value)return {success:false,message:"Choisir les interfaces réseau."};const [sourceAssetId,sourcePortId]=JSON.parse(source.value);return send("print.submit",{...req,sourceAssetId,sourcePortId,targetPortId:destination.value});},
    advance:()=>send("print.advance"),release:(jobId,pin)=>send("print.release",{jobId,pin}),retry:jobId=>send("print.retry",{jobId}),setEnabled:enabled=>send("print.setEnabled",{enabled})};
   const printRegistry={...registry,setAssetPrinterConsumables:(id,levels)=>send("print.setConsumables",{levels},id),updateAsset:(id,info)=>send("asset.update",{info},id)};
-  const layout=fixedAssetId?mountPrinterWindow({host,controls,view,registry,id:a.id,query,send}):null;
+  const isCanon=query("winprint.canonState").status==="ok";
+  const layout=fixedAssetId||isCanon?mountPrinterWindow({host,controls,view,registry,id:a.id,query,send}):null;
   title.hidden=!!layout;
   const output=document.createElement("section");if(!layout)controls.append(output);
   const tray=mountOutput({root:output,send,layout,read:()=>query("winprint.output")});
   const advanced=query("winprint.originals").status==="ok";
-  const refreshOriginals=(advanced?mountPaper:mountOriginals)(layout?.gestures??controls,query,send);
+  let refreshOriginals=isCanon?()=>{}:(advanced?mountPaper:mountOriginals)(layout?.gestures??controls,query,send);
   const isScan=query("scan.attempts").status==="ok";
   let mountedPrint,usbSelector;
   if(isScan){
    let physical=layout?.gestures;
-   if(physical&&advanced){
+   if(physical&&isCanon){
     physical=document.createElement("div");
     physical.className="pw-original-usb";
     layout.gestures.append(physical);
    }
    const panel=query("winprint.canonState").status==="ok"?mountCanon({root:layout?.screen??controls,physical,assembly,scanner:a.id,query,send}):null;
+   if(panel){
+    const render=mountHardware({root:layout.gestures,asset:a,query,send,physical,showPanel:layout.showPanel});
+    refreshOriginals=()=>{panel.refresh();render()};
+   }
    usbSelector=document.createElement("select");usbSelector.name="scan-usb-space";(layout?.extra??controls).append(label("Support de numérisation",usbSelector));
    const refreshKeys=()=>{
     const old=usbSelector.value,keys=assembly.query({type:"storage.usb.list"}).spaces??[];

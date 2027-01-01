@@ -226,7 +226,16 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
     if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
     last.set(id,{revision:d.after.revision,faces:d.after});
   }
+  function checkSeries(scanner,series,actor){
+    for(const job of series){
+      const proof=readings.get(JSON.stringify([scanner,job.revision]));
+      if(proof)requireValue(proof.actorId===(actor??null)&&Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
+        JSON.stringify(job.input)===JSON.stringify(proof.before.plate),"continuité des lectures sur vitre");
+    }
+  }
+  for(const panel of panels)if(panel.series)checkSeries(panel.scanner,panel.series,panel.seriesActor);
   for(const panel of panels)for(const j of panel.jobs){
+    if(j.prior)checkSeries(panel.scanner,[...j.prior,j.acquisition],j.startedBy);
     if(!j.acquisition)continue;
     const job=j.acquisition, proof=readings.get(JSON.stringify([panel.scanner,job.revision]));
     if(proof)requireValue(Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
@@ -252,7 +261,7 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
         d.scanner===entry.targetId&&job.startedBy===d.actorId),"continuité de l’auteur ou du poste");
     if(sending)requireValue(entry.request?.params?.id===job.id,"continuité de la référence du transfert");
     if(viewing&&!d.success)continue;
-    const pages=archivedDocument(config.devices.find(x=>x.scanner===d.scanner),job.acquisition).pages;
+    const pages=jobDocument(config.devices.find(x=>x.scanner===d.scanner),job).pages;
     requireValue(d.pageCount===pages.length,"continuité de la pagination");
     if(d.operation==="canonView"){
       requireValue(job.status==="done"&&Number.isSafeInteger(d.page)&&d.page>0&&d.page<=pages.length&&
@@ -370,4 +379,20 @@ export function validateAcquisition(d,job,asset,revision){
 }
 export function archivedDocument(device,job){
   return documentFor(device,job,{adfReadSide:device.adfReadSide??"up"});
+}
+
+export function validateSeries(device,series,asset,revision){
+ requireValue(Array.isArray(series)&&series.length>0,"série de lectures");
+ let previous=0;
+ for(const job of series){
+  validateAcquisition(device,job,asset,revision);
+  requireValue(job.settings.source==="plate"&&job.revision>previous&&
+    Object.keys(options).every(k=>job.settings[k]===series[0].settings[k]),"ordre des lectures");
+  previous=job.revision;
+ }
+}
+export function jobDocument(device,job){
+ const doc=archivedDocument(device,job.acquisition);
+ if(job.prior)doc.pages=[...job.prior.flatMap(a=>archivedDocument(device,a).pages),...doc.pages];
+ return doc;
 }

@@ -83,34 +83,63 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  shell.append(nav,heading,grid,network,settings,extra,view,history,message,dialog);
  controls.replaceChildren(shell);
  let active,canon,scan;
+ const detached=node("section",null,"pw-hardware-window");
+ detached.setAttribute("popover","manual");
+ detached.setAttribute("role","dialog");
+ detached.setAttribute("aria-label",asset().name+" · Manipulations physiques");
+ const bar=node("div",null,"pw-row");
+ const close=()=>{if(detached.matches(":popover-open"))detached.hidePopover()};
+ const showPanel=()=>{close();open("home")};
+ bar.append(node("strong",asset().name+" · Manipulations physiques"),action("Panneau",showPanel),action("Fermer",close));
+ const body=node("div");
+ detached.append(bar,body);
+ Object.assign(detached.style,{position:"fixed",inset:"auto",top:"6vh",right:"1vw",margin:"0",width:"min(540px,96vw)",height:"min(820px,90vh)",maxWidth:"98vw",maxHeight:"95vh",resize:"both",overflow:"auto",boxSizing:"border-box",padding:"0 12px 12px",border:"1px solid var(--parc-line,#8392a5)",borderRadius:"10px",background:"var(--parc-surface,Canvas)",color:"var(--parc-text,CanvasText)",boxShadow:"0 12px 42px #0004"});
+ Object.assign(bar.style,{display:"flex",alignItems:"center",gap:"8px",position:"sticky",top:"0",background:"inherit",zIndex:12,padding:"10px 0",cursor:"move",touchAction:"none"});
+ bar.firstChild.style.flex="1";
+ bar.onpointerdown=e=>{
+  if(e.target.closest("button"))return;
+  const r=detached.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
+  bar.setPointerCapture(e.pointerId);
+  bar.onpointermove=v=>{
+   detached.style.left=Math.max(0,Math.min(innerWidth-detached.offsetWidth,v.clientX-dx))+"px";
+   detached.style.top=Math.max(0,Math.min(innerHeight-48,v.clientY-dy))+"px";
+  };
+  bar.onlostpointercapture=()=>{bar.onpointermove=null};
+ };
+ function reveal(){
+  if(!detached.matches(":popover-open"))detached.showPopover();
+  refresh();
+ }
  function select(sub){
   if(scan)view.querySelector('[data-mfc-tab="'+sub+'"]').click();
   else view.querySelector('[data-print-action="tab-'+sub+'"]').click();
  }
  function open(key){
+  if(canon&&key==="physical")return reveal();
   active=key;shell.dataset.page=key;
   for(const b of nav.children)b.setAttribute("aria-pressed",String(b.dataset.key===key));
   heading.textContent=key==="scanner"?(canon?"Paramètres et services du scanner":"Scanner"):tabs.find(t=>t[0]===key)[1];
   const home=key==="home",physical=key==="physical",queue=key==="queue";
-  grid.hidden=!(home||physical||queue);
+  grid.style.display="";grid.hidden=!(home||physical||queue);
   network.hidden=key!=="network";
   history.hidden=!queue;
-  settings.hidden=!(canon&&physical);
+  settings.hidden=!canon||key==="scanner";
   extra.hidden=key!=="scanner";
   view.hidden=key==="network"||home;
   message.textContent=netResult.textContent="";
   quickTitle.replaceChildren(home?"Gestes rapides":"Originaux et support USB");
   if(home)quickTitle.append(all);
-  storage.hidden=!physical;
+  storage.hidden=!canon&&!physical;
   screen.hidden=!home;
   const originals=scan||!!gestures.childElementCount;
   quick.hidden=!originals||queue;
   tray.hidden=physical;
-  cassette.hidden=!physical;
+  cassette.hidden=!canon&&!physical;
   side.hidden=queue;
   left.hidden=physical&&!originals;
   if(home){
    left.append(screen);side.append(quick,tray);
+   if(canon){grid.style.display="block";quick.hidden=true;side.hidden=true;}
   }else if(physical){
    left.append(quick);side.append(cassette);
   }else if(queue)left.append(tray);
@@ -124,6 +153,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   const a=asset(),out=query("winprint.output");
   state.textContent=a.status;
   const capacity=a.values?.printer_bac1;
+  if(canon)cassette.hidden=!query("winprint.canonState").hardware?.one;
   paperLabel.textContent="Cassette 1 · "+(out.paper?"Papier présent":"Vide")+(capacity?" · "+capacity+" feuilles max.":"");
   paper.textContent=out.paper?"Retirer le papier":"Ajouter du papier";
   if(active==="network")ports.replaceChildren(...registry.listAssetNetworkInterfaces(id).map(p=>networkCard(a,p)));
@@ -134,10 +164,11 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
 
   storage.className="pw-usb";
   if(canon){
-   // La sélection de clé ouvre une boîte de dialogue dans l’écran Canon.
-   gestures.addEventListener("click",event=>{
-    if(active==="physical"&&event.target.closest('[data-action="chooseKey:"],[data-action="removeKey:"]'))open("home");
-   },true);
+   shell.append(detached);
+   body.append(gestures,cassette,storage,message);
+   gestures.style.display="block";
+   const outputButton=action("Sortie des impressions",()=>open("queue"));
+   history.after(outputButton);
   }
   for(const [key,label,glyph] of tabs){
    if(!canon&&key==="home")continue;
@@ -151,5 +182,5 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   }
   open(canon?"home":"queue");
  }
- return {start,refresh,gestures,screen,storage,extra,tray,preview,destroy(){dialog.close();model.remove();state.remove();}};
+ return {start,refresh,showPanel,gestures,screen,storage,extra,tray,preview,destroy(){close();detached.remove();dialog.close();model.remove();state.remove();}};
 }

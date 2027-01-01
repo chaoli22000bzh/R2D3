@@ -255,8 +255,10 @@ try {
           timeout: 4000
         });
         if (destination === "usb_key") {
+          await page.click('[data-key="physical"]');
           await page.locator(".pw-gestures").getByRole("button",{name:"Brancher",exact:true}).click();
           await click("Clé USB · Libre");
+          await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
           await click("Lire et mémoriser");
           await click("Support mémoire");
           await click("Clé USB");
@@ -284,23 +286,31 @@ try {
             await click("Carnet d’adresses");
             await row(1);
             await click("Démarrer");
-            await click("Envoyer");
+            
             await click("OK");
           }
           await click("Lire et Envoyer");
           await click("Carnet d’adresses");
           await row(destination === "smtp" ? 0 : 2);
         }
-        await click("Options");
         // Le premier essai SMB a entraîné les feuilles malgré le chemin refusé.
-        if(wrong==="originals"&&destination==="smb")await root.locator("#scanSource").selectOption("last");
-        await click("OK");
+        if(wrong==="originals"&&destination==="smb"){
+          await page.click('[data-key="physical"]');
+          const hw=page.locator("[data-hardware]");
+          await hw.locator('[data-zone="output"]').click();
+          await hw.getByText("Vers le chargeur",{exact:true}).click();
+          await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+        }
+        await click("Options");
+        await click("Prévisualisation");
+        await click("Fermer");
         await click("Démarrer");
-        await click(destination === "usb_key" ? "Début mémo." : "Envoyer");
+        await click(destination === "usb_key" ? "Début mémo." : "Début envoi");
         await click("OK");
         if (destination === "usb_key") {
           await click("Retirer support");
           await click("Éjecter");
+          await page.click('[data-key="physical"]');
           await page.locator('.pw-gestures [data-action="removeKey:"]').click();
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({
@@ -330,7 +340,7 @@ try {
           await file("Cloud");
           await file("/Accueil");
         }
-        await file(/Bon_livraison.*pdf/);
+        await file(/Document.*pdf/);
         if(wrong==="originals"){
           const canvas=win.locator("canvas");
           await canvas.waitFor();

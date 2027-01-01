@@ -1,4 +1,4 @@
-import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,archivedDocument,validateAcquisition} from "./scan-originals.js";
+import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobDocument,validateAcquisition,validateSeries} from "./scan-originals.js";
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
@@ -386,8 +386,19 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  const preset=id=>canonDefs.find(d=>d.scanner===id);
  const panel=id=>own(scanState,id)&&canon.isCanon(registry.getAdministrativeAsset(id),preset(id));
  let panels=canon.restoreCanon(savedState?.modules?.canonScan,scanState);
- const materialize=(scanner,j)=>j.acquisition?{...j,document:archivedDocument(originalDef(scanner),j.acquisition)}:j;
+ const materialize=(scanner,j)=>j.acquisition?{...j,document:jobDocument(originalDef(scanner),j)}:j;
+ for(const s of panels){
+  if(s.hardware!==undefined)canon.validateHardware(s.hardware);
+  if(s.series!==undefined){
+   validateSeries(originalDef(s.scanner),s.series,registry.getAdministrativeAsset(s.scanner),currentPaper(s.scanner)?.revision);
+   if(JSON.stringify(s.series.at(-1))!==JSON.stringify(currentPaper(s.scanner)?.last))throw Error("Lecture en cours incohérente.");
+  }
+ }
  for(const s of panels)for(const j of s.jobs){
+  if(j.prior!==undefined){
+   if(!Array.isArray(j.prior)||!j.prior.length)throw Error("Série vide.");
+   validateSeries(originalDef(s.scanner),[...j.prior,j.acquisition],registry.getAdministrativeAsset(s.scanner),currentPaper(s.scanner)?.revision);
+  }
   if(own(j,"document"))throw Error("Contenu de fichier inattendu.");
   if(j.acquisition===undefined)continue;
   validateAcquisition(originalDef(s.scanner),j.acquisition,registry.getAdministrativeAsset(s.scanner),currentPaper(s.scanner)?.revision);
@@ -955,10 +966,34 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     if(!d)break;
     run=()=>{
      const state=copy(currentPaper(target));
-     const execute=c.type==="winprint.acquire"?acquireOriginals:handleOriginals;
-     const r=execute(d,state,registry.getAdministrativeAsset(target),p,getScanActor());
+     const reading=c.type==="winprint.acquire", isCanon=reading&&panel(target);
+     const previous=isCanon?canon.current(panels,target,preset(target)):null;
+     const {appendTo,...request}=p;
+     if(isCanon&&previous.hardware?.lid)return {success:false,code:"cover_open",message:"Refermer le chargeur."};
+     if(isCanon&&own(p,"appendTo")&&(!previous.series?.length||previous.series.at(-1).revision!==appendTo||
+        previous.seriesActor!==(getScanActor()??null)||p.settings?.source!=="plate"||
+        !Object.keys(canon.options).every(k=>previous.series[0].settings[k]===p.settings[k])))
+      return {success:false,code:"series_invalid",message:"Lecture précédente indisponible."};
+     const r=reading?acquireOriginals(d,state,registry.getAdministrativeAsset(target),isCanon?request:p,getScanActor()):
+        handleOriginals(d,state,registry.getAdministrativeAsset(target),p,getScanActor());
+     if(isCanon&&r.success){
+      const s=editPanel(target);
+      if(p.settings.source==="plate"){
+       s.series=[...(own(p,"appendTo")?s.series:[]),copy(state.last)];
+       s.seriesActor=getScanActor()??null;
+      }else{delete s.series;delete s.seriesActor;}
+     }
      if(r.success)paperCandidate=state;
      return r;
+    };break;
+   }
+   case "winprint.canonHardware":{
+    if(!panel(target))break;
+    run=()=>{
+     const s=editPanel(target);
+     const result=canon.moveHardware(s,p,getScanActor());
+     if(!result.success)canonCandidate=undefined;
+     return result;
     };break;
    }
    case "winprint.canonOriginal":
@@ -1017,6 +1052,12 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
        j.status="failed";j.error="Périphérique indisponible.";
       }
       if(acquisition){
+       if(own(p,"seriesEnd")){
+        if(!s.series?.length||s.seriesActor!==(getScanActor()??null)||p.seriesEnd!==acquisition.revision||
+           s.series.at(-1).revision!==p.seriesEnd)return fail("Série de lectures indisponible.");
+        if(s.series.length>1)j.prior=copy(s.series.slice(0,-1));
+        delete s.series;delete s.seriesActor;
+       }
        j.acquisition=copy(acquisition);
        const pages=materialize(scanner,j).document.pages;
        j.original=pages.every(page=>page.quality==="readable");

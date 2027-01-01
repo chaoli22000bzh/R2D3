@@ -219,3 +219,18 @@ export function transfer(state, type, spaceId, asset) {
     }
   }
 }
+
+// Les pièces mobiles sont indépendantes des positions des originaux.
+// Les commandes mécaniques gardent leur trace générique dans l’hôte.
+const parts=["lid","one","two"];
+export function validateHardware(h){
+ if(!h||typeof h!=="object"||Array.isArray(h)||Object.keys(h).some(k=>!parts.includes(k)||typeof h[k]!=="boolean"))
+  throw Error("État mécanique invalide.");
+}
+export function moveHardware(s,p,actorId){
+ if(!parts.includes(p.part)||typeof p.open!=="boolean"||p.part==="lid"&&s.jobs.at(-1)?.status==="pending")
+  return {success:false,code:"hardware_unavailable",message:"Manipulation indisponible."};
+ const before=s.hardware?.[p.part]??false;
+ s.hardware={...s.hardware,[p.part]:p.open};
+ return {success:true,code:"hardware_updated",part:p.part,before,after:p.open,actorId:actorId??null};
+}

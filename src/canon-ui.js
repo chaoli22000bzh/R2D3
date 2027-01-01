@@ -51,7 +51,7 @@ const btn = (t, a, c = '', i = '') => '<button type="button" class="' + c + '" '
 function paper(f) {
   if(f.document)return '<canvas class="paper" style="padding:0;height:auto" aria-label="Aperçu"></canvas>';
   if (!f.original) return '<div class="paper"></div>';
-  return '<div class="paper ' + (["Noir et blanc", "Niveaux de gris"].includes(f.settings.color) ? "gray" : "") + '"><b>CYBERNET</b><h2>Bon de livraison</h2><p>Agence de Rennes · BL-1042</p>' + ["Commutateur 8 ports", "Cordon réseau", "Point d’accès", "Bloc d’alimentation"].map((x, i) => '<div>' + x + '<b style="float:right">0' + (i + 1) + '</b></div>').join("") + '<em>Page 1 / 1</em></div>';
+  return '<div class="paper"><b>'+esc(f.name)+'</b></div>';
 }
 export function mountCanon({
   physical,
@@ -67,7 +67,16 @@ export function mountCanon({
   const state = () => query("winprint.canonState");
   const sharedOriginals = query("winprint.originals").status==="ok";
   const operation = (op, p) => send("winprint.canon" + op, p);
-  let source,selectedReading;
+  let source,selectedReading,preview=false,previewIndex=0,group=null;
+  let optionScreen="send",field,draft;
+  function usbValid(){
+    return kind!=="usb"||!selected?.spaceId||sticks.some(k=>k.id===selected.spaceId&&k.mount?.assetId===scanner&&!k.safe);
+  }
+  function removed(){
+    clearTimeout(timer);
+    pending=null;group=null;selected=null;target=-1;
+    modal.close();error("Support retiré.");
+  }
   let screen = "home",
     kind = "send",
     notice = "",
@@ -87,9 +96,9 @@ export function mountCanon({
   const location = j => j?.to || j?.path || j?.label || sticks.find(k => k.id === j?.spaceId)?.name || j?.folderId || "";
   function defaultsForJob() {
     const names = state().jobs.map(j => j.name.split(".")[0]);
-    let name = "Bon_livraison",
+    let name = "Document",
       i = 1;
-    while (names.includes(name)) name = "Bon_livraison_" + ++i;
+    while (names.includes(name)) name = "Document_" + ++i;
     const initial=sharedOriginals?query("winprint.originals").settings:defaults;
     source=initial.source;
     selectedReading=null;
@@ -101,6 +110,7 @@ export function mountCanon({
   function home() {
     if (pending) return cancel();
     kind = "send";
+    group=null;preview=false;previewIndex=0;
     target = -1;
     selected = null;
     notice = "";
@@ -141,11 +151,11 @@ export function mountCanon({
     const key = sticks[current()];
     if(physical){
       const row=(name,value,control)=>'<div class="pw-row"><span><strong>'+name+'</strong><small>'+esc(value)+'</small></span>'+control+'</div>';
-      physical.innerHTML=(sharedOriginals?"":row("Vitre du scanner",d.plate?"Bon de livraison":"Aucun original",btn(d.plate?"Retirer":"Poser le bon",pending?"":"toggleOriginal()")))+
+      physical.innerHTML=(sharedOriginals?"":row("Vitre du scanner",d.plate?"Original":"Aucun original",btn(d.plate?"Retirer":"Poser un original",pending?"":"toggleOriginal()")))+
         row(key?esc(key.name):"Clé USB",key?(key.safe?"Éjectée":"Insérée"):"Non insérée",key?btn("Retirer","removeKey()"):btn("Brancher","chooseKey()"));
       return;
     }
-    $("#physical").innerHTML = (sharedOriginals?"":btn(d.plate ? "Retirer le bon de la vitre" : "Poser le bon sur la vitre", pending ? "" : "toggleOriginal()")) + (key ? btn("Retirer la clé", "removeKey()") + esc(key.name) + (key.safe ? " · Éjectée" : "") : btn("Brancher une clé", "chooseKey()"));
+    $("#physical").innerHTML = (sharedOriginals?"":btn(d.plate ? "Retirer l’original de la vitre" : "Poser un original sur la vitre", pending ? "" : "toggleOriginal()")) + (key ? btn("Retirer la clé", "removeKey()") + esc(key.name) + (key.safe ? " · Éjectée" : "") : btn("Brancher une clé", "chooseKey()"));
   }
   function toggleOriginal() {
     operation("Original", {
@@ -177,12 +187,13 @@ export function mountCanon({
     if (k) send("storage.usb.remove", {
       spaceId: k.id
     });
+    if(screen==="error")return;
     if (pending?.spaceId) {
       clearTimeout(timer);
       pending = null;
       notice = "Support retiré.";
       move("error");
-    } else home();
+    } else canon();
   }
   function eject() {
     dialog("Retirer support", esc(sticks[current()]?.name), btn("Annuler", "modal.close()") + btn("Éjecter", "safe()", "primary"));
@@ -196,7 +207,7 @@ export function mountCanon({
     canon();
   }
   function brief() {
-    dialog("Aide", "Placer l’original sur la vitre puis choisir une fonction.");
+    dialog("Aide", esc(query("asset.get").asset?.model));
   }
   function dialog(title, html, actions = btn('Fermer', 'modal.close()', 'primary')) {
     modal.innerHTML = '<article><h2>' + esc(title) + '</h2>' + html + '</article><footer>' + actions + '</footer>';
@@ -240,7 +251,7 @@ export function mountCanon({
     $('#moving').innerHTML = '<div class="bevel"><div id="screen"><div class="panel"><header>' + btn(title, 'home()', 'ttl', isHome ? 'home' : kind === 'usb' ? 'folder' : kind === 'cloud' ? 'cloud' : 'send') + (isHome ? btn('Réglages<br>personnels', '', 'mini', 'list') + btn('Réglages<br>partagés', '', 'mini', 'list') : btn('Accueil', 'home()', '', 'home')) + btn('Menu', isHome ? 'statusPanel()' : 'home()', 'mini', 'list') + btn('Éco. énergie', '', 'mini') + btn(auth ? 'Déconnexion' : 'Connexion', auth ? 'logout()' : '', 'mini') + '</header>' + display() + '<footer>' + btn('Suivi statut', 'statusPanel()', '', 'list') + '<span class="grow">' + esc(notice || 'Mode gestion du système.') + '</span>' + (idx >= 0 && !sticks[idx].safe ? btn('Retirer support', 'eject(' + idx + ')', '', 'eject') : '') + btn('Aide', 'brief()') + '</footer></div></div></div>';
     if(screen==="preview"&&pending?.document){
       const canvas=$("canvas.paper");
-      if(canvas)paintScan(canvas,pending.document.pages[0],pending.document.settings);
+      if(canvas)paintScan(canvas,pending.document.pages[previewIndex],pending.document.settings);
     }
   }
   function statusPanel() {
@@ -278,12 +289,26 @@ export function mountCanon({
         return menu("Stockage Cloud　 /　" + esc(auth?.label), folders.map((f, i) => fr(esc(f.path) + "　 ›", "cloudFolder(" + i + ")", "folder")).join("") || "Aucun dossier disponible.", btn("Fermer la session", "logout()"), "web");
       case "cfolder":
         return menu("Stockage Cloud　 /　" + esc(selected.label), jobs.filter(j => j.accountId === auth?.accountId && j.folderId === selected.folderId && j.status === "Terminé").map(j => fr(esc(j.name), "onDevice(" + j.id + ")", "file")).join("") || "Dossier vide.", back("cloud") + btn("Numériser ici", "setup()", "green", "scan"), "web");
+      case 'options':
+        return tactile("Options",btn("Prévisualisation","togglePreview()",preview?"yellow":"")+settingKeys(),btn("Fermer","returnOptions()"));
+      case 'choice':
+        return tactile(titles[field],choices[field].map((x,i)=>btn(esc(x),allowed(field,x)?"chooseSetting("+i+")":"",draft===x?"yellow":"")).join(""),
+          btn("Annuler","returnOptions()")+btn("OK","saveChoice()","green"));
+      case 'filename':
+        return menu("Nom de fichier",'<input id="fname" maxlength="48" value="'+esc(settings.name)+'">',
+          btn("Annuler","returnOptions()")+btn("OK","saveName()","green"),tone());
+      case 'previous':
+        return menu("Réglages précédents",historyRows()||"Aucun réglage précédent.",btn("Fermer","returnOptions()"));
+      case 'more':
+        return menu("Appuyer sur [Début] pour lire l’original suivant.",'<div class="center stack grow">Originaux lus · '+group.count+'</div>',
+          btn("Annuler","cancel()")+btn("Démarrer","nextPage()","start","start")+
+          btn(kind==="usb"?(preview?"Prévisualisation":"Début mémo."):(preview?"Prévis. et envoyer":"Début envoi"),"commitPages()","green"),tone());
       case 'running':
-        return menu('Lecture de l’original', '<div class="center stack grow">' + icon('scan') + '<p>Lecture en cours…</p><progress></progress></div>', btn('Arrêt', 'cancel()', '', 'stop'));
+        return menu('Lecture de l’original', '<div class="center stack grow">' + icon('scan') + '<p>Lecture en cours…</p><progress></progress></div>', btn('Arrêt', 'cancel()', '', 'stop'),tone());
       case 'preview':
-        return menu('Aperçu', '<div class="preview grow">' + paper(pending, 0) + '<div class="space">' + esc(pending.name) + '<p>' + esc(location(selected)) + '</p></div></div>', btn('Annuler', 'cancel()') + btn(kind === 'usb' ? 'Début mémo.' : 'Envoyer', 'deliver()', 'green'), kind === 'cloud' ? 'web' : kind === 'usb' ? 'mem' : 'send');
+        return menu('Prévisualisation · '+(previewIndex+1)+' / '+(pending.document?.pages.length??1), '<div class="preview grow">' + paper(pending, 0) + '<div class="space">' + esc(pending.name) + '<p>' + esc(location(selected)) + '</p></div></div>', btn('Annuler', 'cancel()') + btn('Précédente',previewIndex?'previewPage(-1)':'')+btn('Suivante',previewIndex+1<(pending.document?.pages.length??1)?'previewPage(1)':'')+btn(kind === 'usb' ? 'Début mémo.' : 'Début envoi', 'deliver()', 'green'), kind === 'cloud' ? 'web' : kind === 'usb' ? 'mem' : 'send');
       case 'writing':
-        return menu('Traitement en cours', '<div class="center stack grow">' + icon('file') + '<p>' + esc(pending.name) + '</p><progress></progress></div>', btn('Arrêt', 'cancel()', '', 'stop'));
+        return menu('Traitement en cours', '<div class="center stack grow">' + icon('file') + '<p>' + esc(pending.name) + '</p><progress></progress></div>', btn('Arrêt', 'cancel()', '', 'stop'),tone());
       case 'done':
       case 'error':
         return menu(screen === 'done' ? 'Tâche terminée' : 'Erreur', '<div class="center stack grow">' + icon(screen === 'done' ? 'file' : 'stop') + '<h2>' + esc(notice) + '</h2><p>' + esc(lastAttempt?.name) + '</p></div>', btn('OK', 'home()', 'green'), kind === 'cloud' ? 'web' : kind === 'usb' ? 'mem' : 'send');
@@ -371,49 +396,52 @@ export function mountCanon({
   function setupPanel() {
     let send = screen === 'send',
       empty = target === -1;
-    let body = send && empty ? '<div class="choices">' + btn('Carnet<br>d’adresses', "move('book')", '', 'book') + btn('1 touche', 'selectDest(0)', '', 'mail') + btn('Nouv.<br>destinataire', "move('new')", '', 'send') + btn('Portail<br>mobile', '', '', 'pc') + btn('Dossier<br>personnel', '', '', 'folder') + btn('Envoi<br>personnel', '', '', 'mail') + '</div>' : '<div class="address"><div class="caption">' + (send ? 'Nom　　　Destinataire' : 'Emplacement') + '</div><div class="target">' + icon(kind === 'usb' ? 'usb' : selected?.to ? 'mail' : 'folder') + '　' + esc(location(selected)) + '</div></div>';
-    let opt = (t, v, i = 'file') => btn('<span><small>' + t + '</small>' + esc(v) + '</span>', 'options()', 'option', i);
-    return '<section class="surface ' + (send ? 'send' : kind === 'usb' ? 'mem' : 'web') + '"><div class="row">' + (empty ? 'Spécifier les destinataires.' : 'Placer les originaux.') + '</div><div class="cols"><div class="stack">' + body + (send ? '<div class="row">' + btn('Spécifier destinataires', "move('book')", 'green') + btn('Détails', empty ? '' : 'details()') + btn('Suppr. dest.', empty ? '' : 'sendMenu()') + '</div>' : '') + btn('Nom de fichier　 ' + esc(settings.name), 'options()') + '</div><div class="stack">' + opt('Choisir couleur', settings.color, 'eye') + opt('Résolution', settings.dpi + ' × ' + settings.dpi + ' ppp', 'scan') + opt('Format de lecture', settings.size) + opt('Format de fichier', settings.format) + opt('Original', settings.sides, 'book') + btn('Options', 'options()', 'yellow') + '</div></div><div class="runbar">' + back() + btn('Démarrer', empty ? '' : 'startScan()', 'start', 'start') + '</div></section>';
+    let body = send && empty ? '<div class="choices">' + btn('Carnet<br>d’adresses', "move('book')", '', 'book') + btn('1 touche', 'selectDest(0)', '', 'mail') + btn('Nouv.<br>destinataire', "move('new')", '', 'send') + btn('Portail<br>mobile', '', '', 'pc') + btn('Dossier<br>personnel', '', '', 'folder') + btn('Me l’envoyer', '', '', 'mail') + '</div>' : '<div class="address"><div class="caption">' + (send ? 'Nom　　　Destinataire' : 'Emplacement') + '</div><div class="target">' + icon(kind === 'usb' ? 'usb' : selected?.to ? 'mail' : 'folder') + '　' + esc(location(selected)) + '</div></div>';
+    let opt = (t, v, i = 'file') => btn('<span><small>' + t + '</small>' + esc(v) + '</span>', 'pick('+Object.values(titles).indexOf(t)+')', 'option', i);
+    return '<section class="surface ' + (send ? 'send' : kind === 'usb' ? 'mem' : 'web') + '"><div class="row">' + (empty ? 'Spécifier les destinataires.' : 'Placer les originaux.') + '</div><div class="cols"><div class="stack">' + body + (send ? '<div class="row">' + btn('Spécifier destinataires', "move('book')", 'green') + btn('Détails', empty ? '' : 'details()') + btn('Suppr. dest.', empty ? '' : 'sendMenu()') + '</div>' : '') + btn('Nom de fichier　 ' + esc(settings.name), 'filename()') + '</div><div class="stack">' + opt('Choisir couleur', settings.color, 'eye') + opt('Résolution (ppp)', settings.dpi + ' × ' + settings.dpi + ' ppp', 'scan') + opt('Format de lecture', settings.size) + opt('Format de fichier', settings.format) + opt('Original', settings.sides, 'book') + btn('Options', 'options()', 'yellow') + '</div></div><div class="runbar">' + (send?btn('Réglages précédents','previous()'):'') + back() + btn('Démarrer', empty ? '' : 'startScan()', 'start', 'start') + '</div></section>';
   }
-  function options() {
-    operation('Options');
-    const originals=sharedOriginals?query("winprint.originals"):null;
-    const sources=originals?'<label class="line">Source<select id="scanSource">'+
-      (originals.capabilities.capacity?'<option value="adf">Chargeur</option>':'')+
-      (originals.capabilities.plate?'<option value="plate">Vitre</option>':'')+
-      (originals.last?'<option value="last">Dernière lecture ('+originals.document.pages.length+')</option>':'')+
-      '</select></label>':'';
-    dialog('Options de lecture', sources+Object.keys(choices).map((k, i) => '<label class="line">' + ['Choisir couleur', 'Résolution (ppp)', 'Format de lecture', 'Format de fichier', 'Original'][i] + '<select id="' + k + '">' + choices[k].map(x => '<option ' + (x === settings[k] ? 'selected' : '') + '>' + x + '</option>').join('') + '</select></label>').join('') + '<label class="line">Nom de fichier<input id="fname" maxlength="48" value="' + esc(settings.name) + '"></label>', btn('Annuler', 'modal.close()') + btn('OK', 'applyOptions()', 'primary'));
-    if(originals){
-      const picker=$("#scanSource");
-      picker.value=source;
-      const sync=()=>{
-        for(const k in choices){
-          const field=$("#"+k);
-          const locked=picker.value==="last";
-          if(locked)field.selectedIndex=choices[k].indexOf(originals.last.settings[k]);
-          const simplex=k==="sides"&&(picker.value==="plate"||!originals.capabilities.duplex);
-          if(simplex&&!locked)field.selectedIndex=0;
-          field.disabled=locked||simplex;
-          choices[k].forEach((value,i)=>field.options[i].disabled=
-            k==="dpi"&&value>originals.capabilities.maxDpi||k==="size"&&!originals.capabilities.sizes.includes(value));
-        }
-      };
-      picker.onchange=sync;sync();
-      picker.dataset.revision=originals.last?.revision??"";
-    }
+  const titles={color:"Choisir couleur",dpi:"Résolution (ppp)",size:"Format de lecture",format:"Format de fichier",sides:"Original"};
+  const tone=()=>kind==="usb"?"mem":kind==="cloud"?"web":"send";
+  function tactile(title,keys,actions){
+    return menu(title,'<div class="choices">'+keys+'</div>',actions,tone());
   }
-  function applyOptions() {
-    let name = $('#fname').value.trim();
-    if (!name || /[\\/:*?"<>|,]/.test(name) || name.endsWith('.')) return $('#fname').setCustomValidity('Nom de fichier incorrect.'), $('#fname').reportValidity(), $('#fname').oninput = () => $('#fname').setCustomValidity('');
-    for (let k in choices) settings[k] = choices[k][$('#' + k).selectedIndex];
-    if(sharedOriginals){
-      source=$("#scanSource").value;
-      selectedReading=source==="last"?Number($("#scanSource").dataset.revision):null;
+  function allowed(k,v){
+    if(!sharedOriginals)return k!=="sides"||v==="Recto";
+    const {capabilities:c}=query("winprint.originals");
+    return !(k==="dpi"&&v>c.maxDpi||k==="size"&&!c.sizes.includes(v)||k==="sides"&&v!=="Recto"&&!c.duplex);
+  }
+  function settingKeys(){
+    return Object.keys(choices).map((k,i)=>btn(titles[k]+"<br>"+esc(settings[k]),"pick("+i+")")).join("");
+  }
+  function options(){operation("Options");optionScreen=screen;move("options")}
+  function returnOptions(){move(optionScreen)}
+  function togglePreview(){preview=!preview;canon()}
+  function pick(i){
+    if(screen!=="options")optionScreen=screen;
+    field=Object.keys(choices)[i];draft=settings[field];move("choice");
+  }
+  function chooseSetting(i){draft=choices[field][i];canon()}
+  function saveChoice(){if(allowed(field,draft))settings[field]=draft;returnOptions()}
+  function filename(){optionScreen=screen;move("filename")}
+  function saveName(){
+    const input=$("#fname"),value=input.value.trim();
+    if(!value||/[\/:*?"<>|,]/.test(value)||value.endsWith(".")){
+      input.setCustomValidity("Nom de fichier incorrect.");input.reportValidity();input.oninput=()=>input.setCustomValidity("");return;
     }
-    settings.name = name;
-    modal.close();
-    canon();
+    settings.name=value;returnOptions();
+  }
+  function previous(){optionScreen=screen;move("previous")}
+  function historyRows(){
+    return jobs.filter(j=>j.to||j.path).slice(-3).reverse().map(j=>
+      fr(esc(location(j))+" · "+esc(j.settings.format)+" · "+j.settings.dpi+" ppp","recall("+j.id+")",j.to?"mail":"folder")).join("");
+  }
+  function recall(id){
+    const j=jobs.find(x=>x.id===id);if(!j)return;
+    settings={...j.settings,name:settings.name};
+    choose(j.to?{destination:"smtp",to:j.to}:{destination:"smb",path:j.path});
+  }
+  function previewPage(step){
+    previewIndex=Math.max(0,Math.min(previewIndex+step,(pending.document?.pages.length??1)-1));canon();
   }
   function onDevice(id) {
     const j = jobs.find(j => j.id === id);
@@ -427,21 +455,32 @@ export function mountCanon({
     pending = null;
     move("error");
   }
-  function startScan() {
-    if (pending || !selected) return;
-    const {
-      name,
-      ...cfg
-    } = settings;
-    let acquisition=selectedReading;
-    if(sharedOriginals&&source!=="last"){
-      const originals=query("winprint.originals");
-      const result=send("winprint.acquire",{revision:originals.revision,settings:{...cfg,source}});
-      if(!result.success)return error(result.message);
-      acquisition=result.detail033.after.revision;
+  function startScan(){group=null;capture(false)}
+  function nextPage(){capture(true)}
+  function capture(append){
+    if(pending||!selected)return;
+    if(!usbValid())return removed();
+    if(state().hardware?.lid)return dialog("Lecture","Refermer le chargeur.");
+    if(!sharedOriginals)return launch();
+    const originals=query("winprint.originals");
+    source=append?"plate":originals.positions.adf.length||!originals.capabilities.plate?"adf":"plate";
+    const {name,...cfg}=settings;
+    const r=send("winprint.acquire",{revision:originals.revision,settings:{...cfg,source},
+      ...(append?{appendTo:group.revision}:{})});
+    if(!r.success)return error(r.message);
+    const revision=r.detail033.after.revision;
+    if(source==="plate"){
+      group={revision,count:(group?.count??0)+1};move("more");return;
     }
+    launch(revision);
+  }
+  function commitPages(){if(group)launch(group.revision)}
+  function launch(acquisition){
+    if(!usbValid())return removed();
+    const {name,...cfg}=settings;
+    const series=group;group=null;previewIndex=0;
     const r = operation("Start", {
-      ...(sharedOriginals?{acquisition}:{}),
+      ...(sharedOriginals?{acquisition}:{}),...(series?{seriesEnd:series.revision}:{}),
       ...selected,
       settings: cfg,
       name
@@ -450,12 +489,14 @@ export function mountCanon({
     if (!r.success) return error(r.message);
     pending = lastAttempt;
     move("running");
-    timer = setTimeout(() => move("preview"), 640);
+    timer=setTimeout(()=>{if(!usbValid())return removed();if(preview)move("preview");else deliver()},640);
   }
   function deliver() {
-    if (!pending || screen !== "preview") return;
+    if(!pending||!["running","preview"].includes(screen))return;
+    if(!usbValid())return removed();
     move("writing");
     timer = setTimeout(() => {
+      if(!pending||!usbValid())return removed();
       const r = send("scan.submit", {
         canonId: pending.id
       });
@@ -499,7 +540,7 @@ export function mountCanon({
     logout,
     details,
     options,
-    applyOptions,
+    togglePreview,returnOptions,pick,chooseSetting,saveChoice,filename,saveName,previous,recall,nextPage,commitPages,previewPage,
     onDevice,
     startScan,
     deliver,
@@ -518,7 +559,7 @@ export function mountCanon({
   function handleAction(event) {
     const action = event.target.closest("button")?.dataset.action;
     if (!action) return;
-    if (pending && !["home:", "stopJob:", "deliver:", "cancel:", "unplug:", "removeKey:", "modal.close:", "brief:"].includes(action)) return;
+    if (pending && !["home:", "stopJob:", "deliver:", "previewPage:1","previewPage:-1", "cancel:", "unplug:", "removeKey:", "modal.close:", "brief:"].includes(action)) return;
     const [op, arg] = action.split(":");
     if (Object.hasOwn(actions, op)) actions[op](arg === "true" ? true : arg && !isNaN(arg) ? Number(arg) : arg);
   }
@@ -540,6 +581,7 @@ export function mountCanon({
   const unsub = assembly.subscribe(e => {
     if (e.type.startsWith("storage.usb.")) {
       refresh();
+      if(!usbValid()&&screen!=="done")return removed();
       if (!pending && ["home", "browse", "usb"].includes(screen)) canon();
     }
   });

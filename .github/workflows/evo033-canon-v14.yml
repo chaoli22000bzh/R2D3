@@ -1,0 +1,26 @@
+name: Canon V1.4
+on:
+  push:
+    branches: [feat/evo-033-canon-v14]
+permissions:
+  contents: read
+jobs:
+  recette:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --ignore-scripts playwright
+      - run: npx playwright install --with-deps "$BROWSER"
+      - run: node tests/originals-browser.mjs
+      - run: node tests/originals-o4-browser.mjs
+      - run: node tests/canon-browser.mjs
