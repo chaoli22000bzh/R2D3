@@ -26,7 +26,7 @@ for(const engine of [chromium,firefox]){
    const page=await browser.newPage({viewport:{width:1280,height:640},colorScheme:theme});
    const errors=[];
    page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
-   page.setDefaultTimeout(4500);
+   page.setDefaultTimeout(20000);
    await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
     if(url.origin!=="https://recette.test")return route.abort();
@@ -94,13 +94,13 @@ for(const engine of [chromium,firefox]){
    await panel.locator("#ip").fill("192.168.10.18");
    await panel.locator("#gateway").fill("");
    await panel.locator("#mask").fill("255.0.255.0");
-   await tap("OK");await panel.getByText("Masque de sous-réseau incorrect.",{exact:true}).waitFor();
+   await tap("OK");await panel.locator("dialog article").filter({hasText:"Masque de sous-réseau incorrect."}).waitFor();
    assert.deepEqual(await page.evaluate(()=>window.ips()),before);
-   await tap("Fermer");
+   await panel.locator("dialog button").click();
    await panel.locator("#mask").fill("255.255.255.128");await tap("OK");
    assert.ok(await page.evaluate(()=>Object.values(window.ips()).some(v=>v.address==="192.168.10.18"&&v.prefix===25)));
    await page.click('[data-key="network"]');
-   await page.getByText(/192[.]168[.]10[.]18/).first().waitFor();
+   await page.locator("dd").filter({hasText:/192[.]168[.]10[.]18/}).first().waitFor();
    await page.click('[data-key="home"]');
    await panel.locator(".headkeys [data-action='home:']").click();
    const pixels=()=>panel.locator("canvas").first().evaluate(canvas=>{

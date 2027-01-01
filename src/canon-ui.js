@@ -254,7 +254,7 @@ tileIcon.num=0
   function logView(i){journal=!!i;chosen=null;move("status")}
   function taskStatus(j){
     if(j.security?.released===false)return "En attente du PIN";
-    if(journal)return ["imprime","Terminé"].includes(j.status)?"OK":j.status==="En cours"?j.status:"NG";
+    if(journal)return ["imprime","Terminé"].includes(j.status)?"OK":j.status==="En cours"?j.status:j.status==="annule"?"Annulé":"NG";
     return ({en_cours:"Impression",en_attente:"En attente",erreur:"Erreur"})[j.status]||j.status;
   }
   function taskAction(op){
@@ -265,12 +265,12 @@ tileIcon.num=0
   }
   function monitor(){
     const list=rows(),j=list.find(v=>v.id===chosen),printing=category==="print";
-    const active=printing&&!journal&&j&&!j.security?.protected||printing&&!journal&&j?.security?.released;
+    const active=printing&&!journal&&j&&j.security?.released!==false;
     const cancellable=active&&["en_attente","en_cours"].includes(j.status);
     const cancelButton=btn("Annuler",cancellable?"move('cancelTask')":"");
     const close=btn("Fermer","move('status')");
     if(screen!=="status"&&j){
-      const label=esc(j.document?.pages?j.name:j.document??j.name);
+      const label=esc(printing?j.document:j.name);
       if(screen==="cancelTask")return menu("Annuler la tâche ?",label,btn("Non","move('status')")+btn("Oui","taskAction('cancel')"),"web");
       if(screen==="priority"){
         const current=list.find(x=>x.status==="en_cours");
@@ -560,7 +560,7 @@ tileIcon.num=0
       dest("touch","1 touche","move('book')")+dest("send","Nouv.<br>destinataire","move('new')")+
       dest("mobile","Portail<br>mobile")+dest("personal","Dossier<br>personnel")+dest("me","Me l’envoyer")+'</div>' : '<div class="address"><div class="caption">' + (send ? 'Nom　　　Destinataire' : 'Emplacement') + '</div><div class="target">' + icon(kind === 'usb' ? 'usb' : selected?.to ? 'mail' : 'folder') + '　' + esc(location(selected)) + '</div></div>';
     let opt = (t, v, i = 'file') => btn('<span><small>' + t + '</small>' + esc(v) + '</span>', 'pick('+Object.values(titles).indexOf(t)+')', 'option', i);
-    return '<section class="surface ' + (send ? 'send' : kind === 'usb' ? 'mem' : 'web') + '"><div class="row">' + (empty ? 'Spécifier les destinataires.' : 'Placer les originaux.') + '</div><div class="cols"><div class="stack">' + body + (send ? '<div class="row">' + btn('Spécifier destinataires', "move('book')", 'green') + btn('Détails', empty ? '' : 'details()') + btn('Suppr. dest.', empty ? '' : 'sendMenu()') + '</div>' : '') + btn('Nom de fichier　 ' + esc(settings.name), 'filename()') + '</div><div class="stack">' + opt('Choisir couleur', settings.color, 'eye') + opt('Résolution (ppp)', settings.dpi + ' × ' + settings.dpi + ' ppp', 'scan') + opt('Format de lecture', settings.size) + opt('Format de fichier', settings.format) + opt('Original', settings.sides, 'book') + btn('Options', 'options()', 'yellow') + '</div></div><div class="runbar">' + (send?btn('Réglages précédents','previous()'):'') + back() + '</div></section>';
+    return '<section class="surface ' + (send ? 'send' : kind === 'usb' ? 'mem' : 'web') + '"><div class="row">' + (empty ? 'Spécifier les destinataires.' : 'Placer les originaux.') + '</div><div class="cols"><div class="stack">' + body + (send ? '<div class="row">' + btn('Spécifier destinataires', "move('book')", empty?'yellow':'') + btn('Détails', empty ? '' : 'details()') + btn('Suppr. dest.', empty ? '' : 'sendMenu()') + '</div>' : '') + btn('Nom de fichier　 ' + esc(settings.name), 'filename()') + '</div><div class="stack">' + (send?'<div class="row favorites">'+btn('Réglages précédents','previous()')+btn("Réglages favoris","")+'</div>':'') + opt('Choisir couleur', settings.color, 'eye') + opt('Résolution (ppp)', settings.dpi + ' × ' + settings.dpi + ' ppp', 'scan') + opt('Format de lecture', settings.size) + opt('Format de fichier', settings.format) + opt('Original', settings.sides, 'book') + btn('Options', 'options()', 'green') + '</div></div><div class="runbar">' + back() + '</div></section>';
   }
   const titles={color:"Choisir couleur",dpi:"Résolution (ppp)",size:"Format de lecture",format:"Format de fichier",sides:"Original"};
   const tone=()=>kind==="usb"?"mem":kind==="cloud"?"web":"send";

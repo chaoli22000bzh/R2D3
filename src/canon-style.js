@@ -286,4 +286,13 @@ button:disabled{cursor:default}
 .panel .box input{min-width:0}
 .panel .face footer button{font-size:1.3cqw}
 .panel .top .ttl{white-space:nowrap}
+
+.panel .favorites button{font-size:1.3cqw;padding:.24cqw}
+.panel .cols .stack{gap:.42cqw}
+.panel .cols .option{line-height:1.05}
+.panel .rail .start{display:flex;flex-direction:column;justify-content:center}
+.panel .start span{font-size:3cqw}
+.panel .task{flex-wrap:wrap;overflow-wrap:anywhere}
+.panel .task span:first-child{flex:1}
+.panel .home .dots{align-self:center}
 `;

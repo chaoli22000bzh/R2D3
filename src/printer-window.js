@@ -101,7 +101,14 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  detached.setAttribute("role","dialog");
  detached.setAttribute("aria-label",asset().name+" · Matériel");
  const bar=node("div",null,"pw-row");
- const close=()=>{if(detached.matches(":popover-open"))detached.hidePopover()};
+ const close=()=>{if(detached.matches(":popover-open"))detached.hidePopover();shell.style.maxWidth=""};
+ function fit(){
+  if(!detached.matches(":popover-open"))return;
+  const available=detached.getBoundingClientRect().left-shell.getBoundingClientRect().left-12;
+  shell.style.maxWidth=available>=492?Math.floor(available)+"px":"";
+ }
+ const observer=new ResizeObserver(fit);
+ observer.observe(detached);
  const showPanel=()=>{close();open("home")};
  bar.append(node("strong",asset().name+" · Matériel"),action("Panneau",showPanel),action("Fermer",close));
  const body=node("div");
@@ -117,10 +124,10 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
    detached.style.left=Math.max(0,Math.min(innerWidth-detached.offsetWidth,v.clientX-dx))+"px";
    detached.style.top=Math.max(0,Math.min(innerHeight-48,v.clientY-dy))+"px";
   };
-  bar.onlostpointercapture=()=>{bar.onpointermove=null};
+  bar.onlostpointercapture=()=>{bar.onpointermove=null;fit()};
  };
  function reveal(){
-  if(!detached.matches(":popover-open")){detached.showPopover();detached.scrollTop=0;}
+  if(!detached.matches(":popover-open")){detached.showPopover();detached.scrollTop=0;fit();}
   refresh();
  }
  function select(sub){
@@ -137,7 +144,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   network.hidden=key!=="network";
   history.hidden=!queue;
   settings.hidden=true;
-  extra.hidden=key!=="scanner";
+  extra.hidden=!!canon||key!=="scanner";
   view.hidden=key==="network"||home||key==="remote"||key==="features";
   message.textContent="";
   remote.hidden=key!=="remote";features.hidden=key!=="features";
@@ -190,12 +197,13 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
 
   storage.className="pw-usb";
   if(canon){
+   shell.classList.add("pw-canon");
    // Lanceur du parc, extérieur à la navigation de l’administration.
    const owner=host.closest(".r2-admin-window")?.querySelector(".r2-admin-titlebar");
    if(owner)owner.append(launch);else host.before(launch);
    shell.before(detached);
    const a=asset(),v=a.scanner;
-   features.append(node("h3",a.model),node("p",[v.type,v.format,v.resolution,v.adfFeuilles?"Chargeur · "+v.adfFeuilles+" feuilles":"",v.rectoVerso?"Recto verso":""].filter(Boolean).join(" · ")));
+   features.append(node("h3",a.model),node("p",[a.serialNumber,v.type,v.format,v.resolution,query("winprint.canonState").cloud?.url,v.adfFeuilles?"Chargeur · "+v.adfFeuilles+" feuilles":"",v.rectoVerso?"Recto verso":""].filter(Boolean).join(" · ")));
    const services=action("Services",()=>open("scanner"));features.append(services);
 
    body.append(gestures,cassette,...trays.map(t=>t.card),storage,message);
@@ -213,7 +221,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   }
   open(canon?"home":"queue");
  }
- return {start,refresh,openHardware:()=>{if(canon)reveal();return canon},showPanel,gestures,screen,storage,extra,tray,preview,destroy(){close();launch.remove();detached.remove();dialog.close();model.remove();state.remove();}};
+ return {start,refresh,openHardware:()=>{if(canon)reveal();return canon},showPanel,gestures,screen,storage,extra,tray,preview,destroy(){observer.disconnect();close();launch.remove();detached.remove();dialog.close();model.remove();state.remove();}};
 }
 
 // Portail de l’équipement sélectionné. Les commandes restent celles de l’assemblage.
@@ -258,7 +266,7 @@ function remotePortal(root,asset,query,send){
     if(kind.value==="file"){
      const path=smbPath(host.input.value.trim(),folder.input.value.trim());
      if(!path){error.textContent="Chemin incorrect.";return}
-     r=send("scan.smb.configure",{paths:[...query("scan.smb.config").paths,path]});
+     r=send("scan.smb.configure",{paths:[...(query("scan.smb.config").paths??[]),path]});
     }else r=send("scan.contact.add",{address:mail.input.value.trim()});
     if(r.success)draw("Liste d’adresses 01");else error.textContent=r.message||"Destination incorrecte.";
    }));

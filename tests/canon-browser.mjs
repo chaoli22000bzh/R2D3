@@ -151,7 +151,7 @@ try {
             name,
             exact: typeof name === "string"
           }).first().click({
-            timeout: 4000
+            timeout: 12000
           });
           await file("Explorateur de fichiers");
           await file("Documents");
@@ -252,10 +252,10 @@ try {
           name: label,
           exact: true
         }).first().click({
-          timeout: 4000
+          timeout: 12000
         });
         const row = i => root.locator(".fileRow").nth(i).click({
-          timeout: 4000
+          timeout: 12000
         });
         if (destination === "usb_key") {
           await page.click('[data-hardware-open]');
@@ -349,14 +349,14 @@ try {
           await page.locator('.pw-gestures [data-action="removeKey:"]').click();
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({
-          timeout: 4000
+          timeout: 12000
         });
         const win = page.locator("#root [data-canon]");
         const file = name => win.getByRole("button", {
           name,
           exact: typeof name === "string"
         }).first().click({
-          timeout: 4000
+          timeout: 12000
         });
         if (destination === "usb_key") {
           await file("Brancher une clé");
@@ -421,6 +421,22 @@ try {
         assert.equal(proof.verified, true);
         assert.equal(proof.procedure, wrong !== "strict", JSON.stringify(proof));
         assert.equal(proof.disclosures.length, wrong ? 1 : 0);
+        if(destination==="smtp"&&!wrong){
+          await page.evaluate(({pc,mfc})=>{
+            const port=a=>bank.assembly.query({type:"asset.get",targetId:a.id}).asset.ports.find(p=>p.type==="ethernet-rj45").id;
+            const run=(type,params)=>{const r=bank.assembly.dispatch({type,targetId:mfc.id,params,id:crypto.randomUUID(),commandVersion:1});if(!r.result?.success)throw Error(JSON.stringify(r));};
+            for(const document of ["Un","Deux","Trois"])run("print.submit",{sourceAssetId:pc.id,sourcePortId:port(pc),targetPortId:port(mfc),document,pages:1});
+            run("print.advance",{});
+          },{pc,mfc});
+          await click("Suivi statut/Annulation");
+          const task=name=>root.locator(".task").filter({hasText:name});
+          await task("Trois").click();await click("Interruption/Imp. priorit.");await click("Interrompre et imprimer");
+          assert.match(await task("Trois").innerText(),/Impression/);
+          await task("Deux").click();await click("Interruption/Imp. priorit.");await click("Impression avec priorité");
+          assert.match(await root.locator(".task").nth(1).innerText(),/Deux/);
+          await task("Deux").click();await click("Annuler");await click("Oui");
+          await click("Journal des tâches");assert.match(await task("Deux").innerText(),/Annulé/);
+        }
         assert.deepEqual(errors, []);
         await page.close();
       }

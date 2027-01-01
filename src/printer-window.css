@@ -123,3 +123,10 @@ dialog.pw-scan-preview::backdrop{background:#121c2880}
 .pw-hardware-window .pw-original-usb span{display:grid;flex:1}
 .pw-hardware-window .pw-row[hidden]{display:none!important}
 @container(max-width:600px){.pw-remote-grid{display:block}}
+
+.pw-canon[data-page=home]>h2{display:none}
+.pw-canon [data-canon]{display:block;max-width:clamp(530px,calc(155vh - 230px),1080px);margin:auto}
+.pw-canon [data-mfc-section=scanner] :is(.mfc-usb-scan:has([data-mfc-form=usb-scan]),form[data-mfc-form$="-scan"]){display:none}
+.pw-canon .pw-remote-grid label[hidden]{display:none}
+.pw-hardware-window .pw-original-line button[aria-pressed=true]{outline:2px solid var(--parc-accent,#1873b8)}
+.pw-hardware-window .pw-original-strip:empty{min-height:2em}
