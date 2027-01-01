@@ -24,6 +24,7 @@ jobs:
       - run: node tests/originals-browser.mjs
       - run: node tests/originals-o4-browser.mjs
       - run: node tests/canon-browser.mjs
+      - run: node tests/canon-r15-browser.mjs
   node:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

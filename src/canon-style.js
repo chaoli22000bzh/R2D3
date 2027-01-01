@@ -281,7 +281,8 @@ button:disabled{cursor:default}
 .panel .rail .digits{grid-template-columns:repeat(3,1fr);height:23cqw}
 .panel .rail .digits button{padding:.2cqw;display:block;font-size:2cqw}
 .panel .digits small{display:block;font-size:.85cqw}
-.panel .task{justify-content:space-between}
+.panel .tasks .task{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;margin:0;overflow-wrap:anywhere}
+.panel .tasks .task span:last-child{text-align:right}
 .panel .box label{display:grid;grid-template-columns:44% 56%;align-items:center;margin:.45cqw}
 .panel .box input{min-width:0}
 .panel .face footer button{font-size:1.3cqw}
@@ -292,7 +293,6 @@ button:disabled{cursor:default}
 .panel .cols .option{line-height:1.05}
 .panel .rail .start{display:flex;flex-direction:column;justify-content:center}
 .panel .start span{font-size:3cqw}
-.panel .task{flex-wrap:wrap;overflow-wrap:anywhere}
-.panel .task span:first-child{flex:1}
+
 .panel .home .dots{align-self:center}
 `;

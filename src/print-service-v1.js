@@ -76,6 +76,10 @@ export function createPrintServiceV1({registry,printerAssetId,saved,now,observeI
  };
  const journal=createDeviceJournal({saved:state.journal??[],now});
  let nextReadyOrder=Math.max(state.jobs.length,...state.jobs.map((j,i)=>securePending(j)?-1:orderOf(j,i)+1),0);
+ // Même ensemble et même ordre pour le traitement et la preuve de priorité.
+ const readyJobs=()=>state.jobs.map((job,index)=>({job,index}))
+  .filter(({job})=>job.status==="en_attente"&&!securePending(job))
+  .sort((a,b)=>orderOf(a.job,a.index)-orderOf(b.job,b.index));
  const getJobs=()=>state.jobs.map(j=>{
   const visible=copy(j);
   if(visible.security)visible.security={protected:true,released:j.security.released};
@@ -129,8 +133,7 @@ export function createPrintServiceV1({registry,printerAssetId,saved,now,observeI
   const printerState=syncPrinterState();
   if(!printerState.success)return printerState;
   const inProgress=state.jobs.find(j=>j.status==="en_cours");
-  const candidates=state.jobs.map((job,index)=>({job,index})).filter(x=>x.job.status==="en_attente"&&!securePending(x.job));
-  candidates.sort((a,b)=>orderOf(a.job,a.index)-orderOf(b.job,b.index));
+  const candidates=readyJobs();
   const supplies=registry.getAsset(printerAssetId)?.printerConsumables??{toner:100,drum:100};
   const colorAvailable=!colorPrinter||["cyan","magenta","yellow"].every(k=>supplies[k]>0);
   const job=inProgress??candidates.find(x=>!isColor(x.job)||colorAvailable)?.job??candidates[0]?.job;
@@ -166,16 +169,18 @@ export function createPrintServiceV1({registry,printerAssetId,saved,now,observeI
   if(!job||securePending(job)||!["en_attente","en_cours"].includes(job.status))
    return error("not_ready","Travail indisponible.");
   const current=state.jobs.find(j=>j.status==="en_cours");
-  const ready=state.jobs.map((j,i)=>({j,order:orderOf(j,i)}))
-    .filter(x=>x.j.status==="en_attente"&&!securePending(x.j)).sort((a,b)=>a.order-b.order);
-  const position=()=>({status:job.status,rank:orderOf(job,state.jobs.indexOf(job)),running:state.jobs.find(j=>j.status==="en_cours")?.id??null});
+  const position=()=>({
+   status:job.status,rank:orderOf(job,state.jobs.indexOf(job)),
+   running:state.jobs.find(j=>j.status==="en_cours")?.id??null,
+   ...(action==="priority"&&job.status==="en_attente"?{position:readyJobs().findIndex(x=>x.job===job)+1}:{})
+  });
   const before=position();
   if(action==="cancel"){
    job.status="annule";delete job.interrupting;
   }else{
    if(job===current||!["priority","interrupt"].includes(action)||!state.enabled||registry.getAsset(printerAssetId)?.status!=="En service")
     return error("priority_unavailable","Priorité indisponible.");
-   const ordered=ready.map(x=>x.j).filter(j=>j!==job);
+   const ordered=readyJobs().map(x=>x.job).filter(j=>j!==job);
    if(action==="interrupt"){
     if(!current||current.interrupting)return error("cannot_interrupt","Interruption impossible.");
     current.status="en_attente";

@@ -271,7 +271,9 @@ try {
           await task("Deux").click();await click("Interruption/Imp. priorit.");await click("Impression avec priorité");
           assert.match(await root.locator(".task").nth(1).innerText(),/Deux/);
           await task("Deux").click();await click("Annuler");await click("Oui");
-          await click("Journal des tâches");assert.match(await task("Deux").innerText(),/Annulé/);
+          await click("Journal des tâches");assert.equal(await task("Deux").locator("span:last-child").innerText(),"NG");
+          await task("Deux").click();await click("Détails");
+          await root.getByText(/Impression annulée/).waitFor();await click("Fermer");
           await click("Fermer");
         }
         if (destination === "usb_key") {

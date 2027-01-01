@@ -55,3 +55,58 @@ test("Canon • carnet distant, identité de l’équipement et persistance",t=>
  const q=again().bank.assembly.query({type:"winprint.canonState",targetId:h.mfc.id});
  assert.deepEqual(q.contacts.filter(x=>x===address),[address]);
 });
+test("R15 • position effective, PIN, refus, maintien du travail en cours et reprise",t=>{
+ const {h,submit,again}=device(t);
+ const running=submit("X"),locked=submit("Confidentiel",{secure:true,pin:"0000"});
+ const first=submit("Facture.pdf"),second=submit("A-2027.pdf"),last=submit("B-2027.pdf");
+ h.send("print.advance");
+ const jobs=ctx=>ctx.bank.assembly.query({type:"print.jobs",targetId:h.mfc.id}).jobs;
+ function priority(ctx,jobId,position){
+  const r=ctx.send("print.priority",{jobId});
+  assert.equal(r.before.position,position);assert.equal(r.after.position,1);
+  assert.notEqual(r.before.rank,r.after.rank);
+  for(const s of [r.before,r.after]){
+   assert.equal(s.running,running);assert.equal(s.status,"en_attente");
+  }
+  assert.equal(jobs(ctx).find(j=>j.status==="en_cours").id,running);
+  const event=ctx.save().pedagogicalTrace.entries.at(-1);
+  assert.deepEqual(event.r2.detail295,{jobId,before:r.before,after:r.after});
+ }
+ priority(h,first,1);
+ priority(h,last,3);
+ const stable=jobs(h);
+ for(const id of [locked,running]){
+  assert.throws(()=>h.send("print.priority",{jobId:id}),/not_ready|priority_unavailable/);
+  const e=h.save().pedagogicalTrace.entries.at(-1);
+  assert.equal(e.outcome.status,"refusee");
+  assert.equal(e.request.params.jobId,id);
+  assert.equal(e.r2?.detail295,undefined);
+  assert.deepEqual(jobs(h),stable);
+ }
+ const restored=again();
+ assert.deepEqual(jobs(restored),stable);
+ priority(restored,last,1);
+ restored.send("print.release",{jobId:locked,pin:"0000"});
+ priority(restored,locked,4);
+ for(const id of [running,locked,last,first,second]){
+  let result=restored.send("print.advance");
+  if(result.code==="job_processing")result=restored.send("print.advance");
+  assert.equal(result.job.id,id);assert.equal(result.job.status,"imprime");
+ }
+});
+test("R13 • une annulation reste distincte d’une erreur de service après réimport",t=>{
+ const {h,submit,again}=device(t);
+ const a=submit("Facture.pdf"),b=submit("X");
+ h.send("print.cancel",{jobId:b});
+ h.send("print.advance");
+ h.send("print.setEnabled",{enabled:false});
+ const r=h.send("print.advance");
+ assert.equal(r.job.status,"erreur");
+ const next=again();
+ const jobs=next.bank.assembly.query({type:"print.jobs",targetId:h.mfc.id}).jobs;
+ assert.deepEqual(jobs.map(j=>[j.id,j.status]),[[a,"erreur"],[b,"annule"]]);
+ assert.ok(jobs[0].error);assert.equal(jobs[1].error,null);
+ const proof=next.save().pedagogicalTrace.entries.find(e=>e.action==="print.cancel").r2.detail295;
+ assert.equal(proof.after.status,"annule");assert.equal(proof.jobId,b);
+ assert.ok(!("position" in proof.after));
+});

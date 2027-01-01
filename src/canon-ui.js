@@ -256,7 +256,7 @@ tileIcon.num=0
   function logView(i){journal=!!i;chosen=null;move("status")}
   function taskStatus(j){
     if(j.security?.released===false)return "En attente du PIN";
-    if(journal)return ["imprime","Terminé"].includes(j.status)?"OK":j.status==="En cours"?j.status:j.status==="annule"?"Annulé":"NG";
+    if(journal)return ["imprime","Terminé"].includes(j.status)?"OK":j.status==="En cours"?j.status:"NG";
     return ({en_cours:"Impression",en_attente:"En attente",erreur:"Erreur"})[j.status]||j.status;
   }
   function taskAction(op){
@@ -279,7 +279,7 @@ tileIcon.num=0
         const current=list.find(x=>x.status==="en_cours");
         return menu("Interruption/Imp. priorit.",btn("Interrompre et imprimer",current&&!current.interrupting?"taskAction('interrupt')":"")+btn("Impression avec priorité","taskAction('priority')"),close,"web");
       }
-      return menu("Détails",label+"<br>"+esc(taskStatus(j))+"<br>"+esc(printing?j.pages+" page(s) · "+(querySource(j.sourceAssetId)??""):location(j))+"<br>"+esc(j.error), (cancellable?cancelButton:"")+close,"web");
+      return menu("Détails",label+"<br>"+esc(taskStatus(j))+"<br>"+esc(printing?j.pages+" page(s) · "+(querySource(j.sourceAssetId)??""):location(j))+"<br>"+(printing&&j.status==="annule"?"Impression annulée.":esc(j.error)), (cancellable?cancelButton:"")+close,"web");
     }
     const cat=["Copie/Impression","Envoi","Mémoriser"].map((t,i)=>btn(t,"section("+i+")",category===["print","send","store"][i]?"yellow":"")).join("");
     const commands=(printing?btn("Statut tâches","logView(0)",!journal?"yellow":""):"")+btn("Journal des tâches","logView(1)",journal?"yellow":"")+

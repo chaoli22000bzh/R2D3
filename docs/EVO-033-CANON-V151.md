@@ -39,3 +39,29 @@ node tests/canon-v151-park-browser.mjs "$PARC" "$SCANNER"
 ~~~
 
 Le dernier test utilise le vrai lecteur Outlook simulé et les composants du parc montés hors hôte C². Il ouvre quatre messages distincts et vérifie les faces et leur ordre. Le test Node contrôle aussi l’export autonome après retournement puis après transmission. Les contrôles dans le TP embarqué avec bandeau, les exports C² des nouvelles copies et les droits en séance restent à contre-valider. La chronologie est alimentée par les travaux enregistrés. Les pictogrammes sont redessinés et les fonctions indisponibles restent grisées. La simulation ne prétend pas reproduire chaque écran du micrologiciel.
+
+## Correctifs R12 à R15
+
+La file et le journal ont des lignes à deux colonnes. Le nom peut occuper plusieurs lignes sans empiéter sur le résultat. Selon le [guide Canon 85H8-09R](https://oip.manual.canon/USRMA-6101-zz-CS-3800-frFR/contents/devu-prt-pc-check_status_log.html), une annulation comme un échec produit NG. Détails affiche le motif. Les statuts internes annule et erreur restent distincts.
+
+Dans la fenêtre Matériel, le numéro et le format se placent sous chaque vignette. Le chargeur et la table conservent le défilement horizontal des grandes piles. Le test vérifie les quatre premières feuilles puis la sélection et le retournement de la douzième sur une pile plus grande.
+
+### Preuve de priorité
+
+Pour print.priority réussi, r2.detail295.before et after ajoutent position, entier à partir de 1. La position suit la clé rank parmi les travaux en attente libérés. Le travail en cours et les travaux bloqués par PIN ne comptent pas. Une augmentation de rank ne prouve aucun déplacement. Pour reconnaître un passage effectif en tête, contrôler le succès, le travail et son auteur, before.position > 1, after.position = 1 et l’identité de running avant et après. Une position absente dans une ancienne preuve ne permet pas de déduire le déplacement. Une priorité refusée conserve la demande et le résultat refusee sans position inventée. Les actions print.cancel et print.interrupt gardent leur structure antérieure.
+
+### Données de contre-validation
+
+Les fichiers initial.json, final.json et trace.json dans tests/fixtures/canon-r15 proviennent du même parcours autonome fictif. La trace est intégrale et identique à final.pedagogicalTrace. Les champs d’authentification des deux états contiennent des substituts de recette. Les deux états ont été réimportés.
+
+| Séquence | Action attendue |
+|---|---|
+| 88 | job-3 reste premier, malgré le changement de clé interne |
+| 89 | job-5 passe de 3 à 1 |
+| 90 et 91 | Refus sur job-1 en cours puis job-2 verrouillé |
+| 92 | Après reprise, job-5 reste premier |
+| 93 et 94 | Libération de job-2 puis passage de 4 à 1 |
+| 95 | Annulation de job-4 |
+| 96 | Interruption par job-3, distincte des priorités simples |
+
+La commande `node tests/canon-r15-export.mjs` régénère les trois fichiers. Les dates d’exécution changent. La commande `CAPTURES=/tmp/recette-canon node tests/canon-r15-browser.mjs` enregistre les captures de la file, du journal, des détails et du matériel sous Chromium et Firefox, en clair et sombre, à 1366 × 768 et 1920 × 1080.
