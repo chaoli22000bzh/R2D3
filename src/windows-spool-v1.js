@@ -50,7 +50,7 @@ export function restoreSpool(raw,locals,registry,print){
   for(const j of s.jobs)if(j.receipt&&print[j.receipt.printerId]){
    const native=print[j.receipt.printerId].jobs.find(x=>x.id===j.receipt.nativeId);
    if(!native||(j.status==="printed"?native.status!=="imprime":j.status==="cancelled"?native.status!=="annule":!["en_attente","en_cours","erreur"].includes(native.status))||
-      j.options&&(j.options.mode!==native.printMode||j.options.protected!==!!native.security||j.options.driver!==j.receipt.driver)||
+      j.options&&(j.options.mode!==native.printMode||j.options.protected!==!!native.security||(!j.test&&j.options.driver!==j.receipt.driver))||
       native.sourceAssetId!==pc||native.document!==j.name||native.pages!==j.pages||receipts.has(native))invalid();
    receipts.add(native);
   }
@@ -143,7 +143,8 @@ export function operate({state,local,pc,op,p,identify,deliver,computer,now}){
  const before=summary(j),found=identify(endpoint);
  Object.assign(proof,proofOptions(j),{automatic:true,jobId:j.jobId,test:j.test,endpoint,driver:d.driver,device:found.device??null});
  let reason=!found.device?found.code:!compatible(d.driver,found.device)?"incompatible_driver":null;
- if(!reason&&j.options&&j.options.driver!==d.driver)reason="incompatible_driver";
+ // La page de test Windows peut repartir avec le pilote corrigé. Les documents gardent leur billet initial.
+ if(!reason&&!j.test&&j.options&&j.options.driver!==d.driver)reason="incompatible_driver";
  if(!reason&&j.status==="processing"){
   const out=deliver(found,j,d);
   if(out.success){

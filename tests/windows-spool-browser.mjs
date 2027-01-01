@@ -73,7 +73,9 @@ try{
  await page.waitForFunction(()=>physical().jobs.length===1,null,{timeout:15000});
  await page.evaluate(()=>showPrinter());
  await page.locator('.pw [data-key="network"]').click();
- await page.getByRole("button",{name:"Configuration réseau",exact:true}).last().click();
+ const card=page.locator(".pw .pw-card:visible").filter({hasText:"IMP01"}).first();
+ assert.equal(await card.locator("dd").first().innerText(),"192.168.10.12");
+ assert.equal(await page.getByRole("button",{name:"Configuration réseau",exact:true}).count(),0);
  await page.locator('.pw [data-key="queue"]').click();
  await page.locator('[data-spool^="preview:"]').first().click();
  assert.match(await page.locator(".pw-page article").innerText(),/IP_ancienne/);
