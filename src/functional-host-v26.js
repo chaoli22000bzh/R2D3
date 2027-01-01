@@ -1,3 +1,4 @@
+import {checkOriginalsHistory} from "./scan-originals.js";
 import {createAssembly} from "./assembly-v1.js";
 import {startStorageRaidClock} from "./storage-raid-clock-v29.js";
 import {prepareServiceChange,serviceDefinitions,withServiceDefinitions} from "./service-authoring-v27.js";
@@ -98,6 +99,7 @@ export function createFunctionalHost({
     return provenance==="actor"||provenance==="student"?actorId:null;
    }
   });
+  checkOriginalsHistory(candidateDefinition.scanOriginals,saved?.assembly?.modules?.scanOriginals,saved?.pedagogicalTrace,saved?.assembly?.modules?.canonScan);
   const readIdentity = request => native.query({type:"identity.query", request});
   function getAgdlpSession() {
    const sessionId = getContext().identitySessionId;
