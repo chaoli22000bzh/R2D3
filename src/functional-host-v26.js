@@ -505,7 +505,7 @@ export function createFunctionalHost({
     const {pc,id,jobId,status}=task;
     if(!current.native.query({type:"winprint.pending"}).items.some(j=>j.pc===pc&&j.id===id&&j.jobId===jobId&&j.status===status))continue;
     wake.delete(key(task));
-    const c={commandVersion:1,targetId:pc,type:"winprint.advance",params:{id,jobId},id:commandId()};
+    const c={commandVersion:1,targetId:pc,type:task.hardware?"print.advance":"winprint.advance",params:task.hardware?{}:{id,jobId},id:commandId()};
     current.trace.run({source:"assembly",action:c.type,operationId:c.id,targetId:pc,request:c,provenance:"system",ticketId:null},()=>dispatchNative(c,true));
    }
    schedulePrint();

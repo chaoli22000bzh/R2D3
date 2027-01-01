@@ -435,7 +435,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
  }
  for(const s of panels)if(own(s,"paperStock")&&(!Array.isArray(s.paperStock)||!trays(s.scanner)))throw Error("Cassettes incompatibles.");
  function output(printerId){
-  return Object.entries(spoolState.pcs).flatMap(([pc,s])=>s.jobs.filter(j=>j.receipt?.printerId===printerId).map(j=>({...j,pc})));
+  return Object.entries(spoolState.pcs).flatMap(([pc,s])=>s.jobs.filter(j=>j.status==="printed"&&j.receipt?.printerId===printerId).map(j=>({...j,pc})));
  }
  if(Object.keys(printState).length)printVersion=true;
  let busy=false;
@@ -658,6 +658,19 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const job=queueHead(s,id);
       if(job)items.push({pc,id,jobId:job.jobId,status:job.status});
      }
+    // Une tâche protégée déjà transmise ne dépend plus du PC.
+    for(const [printer,engine] of Object.entries(printState)){
+     if(!engine.enabled||spoolState.emptyTrays.includes(printer))continue;
+     const asset=registry.getAsset(printer),levels=asset?.printerConsumables;
+     if(!levels||asset.status!=="En service"||asset.poweredOn===false||!levels.toner||!levels.drum)continue;
+     const canRun=j=>j.printMode!=="color"||[levels.cyan,levels.magenta,levels.yellow].every(n=>n>0);
+     const job=engine.jobs.find(j=>j.status==="en_cours")??engine.jobs
+      .filter(j=>j.status==="en_attente"&&j.security?.released!==false&&canRun(j))
+      .sort((a,b)=>(a.readyOrder??engine.jobs.indexOf(a))-(b.readyOrder??engine.jobs.indexOf(b)))[0];
+     if(job?.security?.released&&canRun(job)&&spoolState.pcs[job.sourceAssetId]?.jobs.some(j=>
+      j.status==="transferred"&&j.receipt.printerId===printer&&j.receipt.nativeId===job.id))
+      items.push({pc:printer,id:0,jobId:job.id,status:job.status,hardware:true});
+    }
     return {status:"ok",items};
    }
    case "winprint.output":{
@@ -668,7 +681,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
    case "winprint.state":{
     if(!windowsPC(q.targetId))return {status:"unavailable",code:"pc_unavailable"};
     const state=copy(windowsPrinters[q.targetId]??empty());
-    return {status:"ok",state,revision,spool:copy(spoolState.pcs[q.targetId]??fresh()),devices:state.devices.map(d=>identifyPrinter(q.targetId,state.ports.find(t=>t.name===d.port)).device??null)};
+    return {status:"ok",state,revision,spool:JSON.parse(JSON.stringify(spoolState.pcs[q.targetId]??fresh(),(key,value)=>key==="verifier"?undefined:value)),devices:state.devices.map(d=>identifyPrinter(q.targetId,state.ports.find(t=>t.name===d.port)).device??null)};
    }
    case "winprint.discovery":{
     if(!windowsPC(q.targetId))return {status:"unavailable",code:"pc_unavailable"};
@@ -1177,14 +1190,18 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      function deliver(link,j,d){
       const printer=link.device.assetId;
       const bins=trays(printer);
-      const sheets=!j.test&&d.prefs.duplex?.startsWith("Recto verso")?Math.ceil(j.pages/2):j.pages;
+      const sheets=!j.test&&(j.options?.duplex??d.prefs.duplex)?.startsWith("Recto verso")?Math.ceil(j.pages/2):j.pages;
       const remaining=bins&&canon.supply(bins,sheets);
-      if(bins?!remaining:spoolState.emptyTrays.includes(printer))return {success:false,code:"paper_empty"};
+      if(!j.options?.protected&&(bins?!remaining:spoolState.emptyTrays.includes(printer)))return {success:false,code:"paper_empty"};
       const engine=printEngine(printer,printState[printer],()=>({status:"ok",success:link.success}));
-      if(engine.getJobs().some(x=>x.status==="en_cours"||x.status==="en_attente"&&x.security?.released!==false))
+      if(!j.options?.protected&&engine.getJobs().some(x=>x.status==="en_cours"||x.status==="en_attente"&&x.security?.released!==false))
        return {success:false,code:"printer_busy"};
-      const added=engine.submit({sourceAssetId:target,document:j.name,pages:j.pages,printMode:!j.test&&d.prefs.mode==="Couleur"?"color":"mono"});
+      const added=engine.submit({sourceAssetId:target,document:j.name,pages:j.pages,printMode:j.options?.mode??(!j.test&&d.prefs.mode==="Couleur"?"color":"mono"),secure:!!j.options?.protected},j.verifier);
       if(!added.success)return added;
+      if(j.options?.protected){
+       printCandidate={...printState,[printer]:engine.exportState()};
+       return added;
+      }
       const start=engine.advance();
       if(!start.success)return start;
       const end=engine.advance();
@@ -1195,7 +1212,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
      }
      const {state:next,...r}=operate({state,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
       computer:registry.getAsset(target).name,now:new Date().toISOString()});
-     if(op==="advance"&&r.detail033?.device&&r.detail033.after?.status==="printed"){
+     if(op==="advance"&&r.detail033?.device&&["printed","transferred"].includes(r.detail033.after?.status)){
       const proof=r.detail033,found=identifyPrinter(target,proof.endpoint);
       const assetId=proof.device.assetId,portId=found.targetPortId;
       const ip=assemblyInterfaceIp(registry,{assetId,portId});
@@ -1237,7 +1254,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const identification=probe(p.endpoint);
       return {...identification,detail033:{operation:op,endpoint:p.endpoint,identification}};
      }
-     if(op==="remove"&&spoolState.pcs[target]?.jobs.some(j=>j.id===p.id&&!["printed","cancelled"].includes(j.status)))
+     if(op==="remove"&&spoolState.pcs[target]?.jobs.some(j=>j.id===p.id&&!["printed","cancelled","transferred"].includes(j.status)))
       return {success:false,code:"queue_in_use",message:"Annulez les documents de la file avant de supprimer cette imprimante."};
      const {state:next,...r}=editPrinters(state,op,p,probe);
      if(op==="remove"&&r.success&&spoolState.pcs[target]?.paused.includes(p.id)){
@@ -1406,6 +1423,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const address=p.targetVpnAddress??p.targetAddress??serviceAddress(source,dest);
       return address===undefined?commonReach(source,dest):addressedReach(source,dest,address);
      });
+     if(c.type==="print.advance"&&spoolState.emptyTrays.includes(target))return {success:false,code:"paper_empty",message:"Papier insuffisant."};
      const native=c.type==="print.submit"?spool.submit(p):c.type==="print.release"?spool.release(p.jobId,p.pin):c.type==="print.retry"?spool.retry(p.jobId):c.type==="print.setEnabled"?spool.setEnabled(p.enabled):spool.advance();
      if(native.code==="job_printed"){
       const bins=trays(target);
@@ -1788,6 +1806,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       }
      }
      printCandidate=next;
+    }
+    // Réconcilier la réception et la sortie par le couple imprimante / travail.
+    if(printCandidate&&["print.advance","print.cancel"].includes(c.type)){
+     for(const [pc,state] of Object.entries(spoolState.pcs)){
+      for(const j of state.jobs){
+       if(j.status!=="transferred"||j.receipt.printerId!==target)continue;
+       const native=printCandidate[target]?.jobs.find(n=>n.id===j.receipt.nativeId);
+       if(!["imprime","annule"].includes(native?.status))continue;
+       spoolCandidate??=copy(spoolState);
+       const local=spoolCandidate.pcs[pc].jobs.find(x=>x.jobId===j.jobId);
+       local.status=native.status==="imprime"?"printed":"cancelled";
+       if(local.status==="printed")local.receipt.completed=new Date().toISOString();
+      }
+     }
     }
     const printChanged=printCandidate!==undefined&&JSON.stringify(printCandidate)!==JSON.stringify(printState);
     const storageChanged=storageCandidate!==undefined&&JSON.stringify(storageCandidate)!==JSON.stringify(storageState);

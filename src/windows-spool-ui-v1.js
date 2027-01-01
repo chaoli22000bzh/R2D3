@@ -1,3 +1,4 @@
+import {secureDriver,colorDriver} from "./windows-spool-v1.js";
 // Les fenêtres utilisent le bureau commun. Aucun état de file ne vit dans le DOM.
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const button=(label,action,off=false)=>'<button type="button" data-spool="'+action+'" '+(off?'disabled':'')+'>'+esc(label)+'</button>';
@@ -193,17 +194,64 @@ export function mountDocument({root,assembly,assetId,commandId,name,close,show})
  const frameUI=frame(root),{shadow,main,notice}=frameUI;
  const q=assembly.query({type:"winprint.state",targetId:assetId});
  if(!q.state?.devices.length){notice.textContent="Aucune imprimante installée.";return frameUI}
- main.innerHTML='<div class="dialog"><h2>'+esc(name)+'</h2><label>Imprimante　<select id="destination">'+
-  q.state.devices.map(d=>'<option value="'+d.id+'" '+(q.state.defaultId===d.id?'selected':'')+'>'+esc(d.name)+'</option>').join("")+
-  '</select></label><p>Pages à imprimer　 Tout</p><footer>'+button("Imprimer","print")+button("Annuler","back")+'</footer></div>';
+ const devices=q.state.devices;
+ let device=devices.find(d=>d.id===q.state.defaultId)??devices[0],ticket={},draft={};
+ const get=id=>shadow.getElementById(id);
+ const dialog=(title,body,buttons)=>{
+  notice.textContent="";
+  main.innerHTML='<section class="dialog"><h2>'+esc(title)+'</h2>'+body+'<footer>'+buttons+'</footer></section>';
+ };
+ function print(){
+  dialog(name,'<label>Imprimante　<select id="destination">'+devices.map(d=>'<option value="'+d.id+'" '+(device.id===d.id?'selected':'')+'>'+esc(d.name)+'</option>').join("")+
+   '</select></label> '+button("Propriétés","properties",!secureDriver(device.driver)&&!colorDriver(device.driver))+
+   '<p>Pages à imprimer　 Tout</p>'+(ticket.mode?'<p>Mode couleur　'+(ticket.mode==="color"?"Couleur":"Noir et blanc")+'</p>':'')+
+   (ticket.secure?'<p>Impression sécurisée</p>':''),button("Imprimer","print")+button("Annuler","back"));
+  get("destination").onchange=e=>{device=devices.find(d=>d.id===Number(e.target.value));ticket={};draft={};print()};
+ }
+ function properties(advanced=false){
+  const color=colorDriver(device.driver),secure=secureDriver(device.driver);
+  const tabs='<div class="tools">'+button("Élémentaire","basic",!advanced)+(secure?button("Avancé","advanced",advanced):"")+'</div>';
+  const content=advanced?'<h3>Impression sécurisée</h3>'+button("Paramètres…","settings")+' '+(draft.secure?"Activée":"Désactivée"):
+   '<label>Mode couleur　<select id="mode" '+(color?'':'disabled')+'><option value="mono">Noir et blanc</option>'+(color?'<option value="color">Couleur</option>':'')+'</select></label>';
+  dialog("Propriétés de "+device.driver,tabs+content,button("OK","accept")+button("Annuler","discard"));
+  if(!advanced){
+   get("mode").value=draft.mode??(device.prefs.mode==="Couleur"?"color":"mono");
+   get("mode").onchange=e=>{draft.mode=e.target.value};
+  }
+ }
+ function settings(){
+  dialog("Impression sécurisée",'<label><input id="secure" type="checkbox"> Impression sécurisée</label><p><label>Mot de passe　<input id="pin" type="password" maxlength="4" inputmode="numeric" autocomplete="off"></label></p>'+
+   '<label>Confirmer le mot de passe　<input id="confirm" type="password" maxlength="4" inputmode="numeric" autocomplete="off"></label>',button("OK","saveSecure")+button("Annuler","advanced"));
+  get("secure").checked=!!draft.secure;
+  get("pin").value=get("confirm").value=draft.pin??"";
+  const update=()=>{get("pin").disabled=get("confirm").disabled=!get("secure").checked};
+  get("secure").onchange=update;update();
+ }
  shadow.addEventListener("click",e=>{
-  const action=e.target.dataset.spool;
-  if(action==="back")return close();
-  if(action!=="print")return;
-  const id=Number(shadow.getElementById("destination").value);
-  const r=assembly.dispatch({type:"winprint.document",commandVersion:1,id:commandId(),targetId:assetId,params:{id,name,pages:1}});
-  if(!r.result?.success){notice.textContent=r.result?.message||"Impression impossible.";return}
-  close();show(id);
+  switch(e.target.dataset.spool){
+   case "back":ticket={};draft={};return close();
+   case "properties":draft={...ticket};return properties();
+   case "basic":return properties();
+   case "advanced":return properties(true);
+   case "settings":return settings();
+   case "saveSecure":{
+    const pin=get("pin").value;
+    if(get("secure").checked){
+     if(!/^\d{4}$/.test(pin)||pin!==get("confirm").value){notice.textContent="Saisissez deux fois le même mot de passe à quatre chiffres.";return}
+     Object.assign(draft,{secure:true,pin});
+    }else{delete draft.pin;delete draft.secure}
+    return properties(true);
+   }
+   case "accept":ticket={...draft};draft={};return print();
+   case "discard":draft={};return print();
+   case "print":{
+    const id=device.id,current=assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.find(d=>d.id===id);
+    if(!current||current.driver!==device.driver){notice.textContent="Le pilote a changé. Rouvrez la fenêtre d’impression.";return}
+    const r=assembly.dispatch({type:"winprint.document",commandVersion:1,id:commandId(),targetId:assetId,params:{id,name,pages:1,...ticket}});
+    if(!r.result?.success){notice.textContent=r.result?.message||"Impression impossible.";return}
+    ticket={};draft={};close();show(id);
+   }
+  }
  });
- return frameUI;
+ print();return frameUI;
 }

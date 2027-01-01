@@ -512,6 +512,16 @@ function capture295(spec,read){
  if(source==="assembly"&&["print.priority","print.interrupt","print.cancel"].includes(action)){
   return r=>packet({jobId:p.jobId,before:r.result?.before,after:r.result?.after});
  }
+ if(action==="print.release"&&source==="assembly"){
+  const capture=r=>{
+   const job=r.result?.job;
+   if(!job)return packet({jobId:p.jobId,refused:true});
+   return packet({jobId:job.id,sourceAssetId:job.sourceAssetId,pages:job.pages,mode:job.printMode,
+    status:job.status,protected:true,released:job.security?.released===true});
+  };
+  capture.includeFailure=true;
+  return capture;
+ }
  if(["print.submit","print.advance","print.retry","print.release"].includes(action)){
   return r=>{
    const job=r.result.job;
