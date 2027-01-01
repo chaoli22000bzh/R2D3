@@ -247,7 +247,7 @@ try {
           smbLogin,
           cloudLogin
         });
-        const root = page.locator("[data-canon]").first();
+        const root = page.locator(".pw [data-canon]").first();
         const click = label => root.getByRole("button", {
           name: label,
           exact: true
@@ -257,6 +257,23 @@ try {
         const row = i => root.locator(".fileRow").nth(i).click({
           timeout: 12000
         });
+        if(destination==="smtp"&&!wrong){
+          await page.evaluate(({pc,mfc})=>{
+            const port=a=>bank.assembly.query({type:"asset.get",targetId:a.id}).asset.ports.find(p=>p.type==="ethernet-rj45").id;
+            const run=(type,params)=>{const r=bank.assembly.dispatch({type,targetId:mfc.id,params,id:crypto.randomUUID(),commandVersion:1});if(!r.result?.success)throw Error(JSON.stringify(r));};
+            for(const document of ["Un","Deux","Trois"])run("print.submit",{sourceAssetId:pc.id,sourcePortId:port(pc),targetPortId:port(mfc),document,pages:1});
+            run("print.advance",{});
+          },{pc,mfc});
+          await click("Suivi statut/Annulation");
+          const task=name=>root.locator(".task").filter({hasText:name});
+          await task("Trois").click();await click("Interruption/Imp. priorit.");await click("Interrompre et imprimer");
+          assert.match(await task("Trois").innerText(),/Impression/);
+          await task("Deux").click();await click("Interruption/Imp. priorit.");await click("Impression avec priorité");
+          assert.match(await root.locator(".task").nth(1).innerText(),/Deux/);
+          await task("Deux").click();await click("Annuler");await click("Oui");
+          await click("Journal des tâches");assert.match(await task("Deux").innerText(),/Annulé/);
+          await click("Fermer");
+        }
         if (destination === "usb_key") {
           await page.click('[data-hardware-open]');
           await page.locator(".pw-gestures").getByRole("button",{name:"Brancher",exact:true}).click();
@@ -266,6 +283,11 @@ try {
             await click("Retirer support");await click("Supprimer");
             await page.click("[data-hardware-open]");
             await page.locator('.pw-gestures [data-action="removeKey:"]').click();
+            if(wrong==="originals"){
+              await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+              await click("OK");
+              await page.click("[data-hardware-open]");
+            }
             await page.locator('.pw-gestures [data-action="chooseKey:"]').click();
             await click("Clé USB · Libre");
             await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
@@ -320,13 +342,13 @@ try {
           if (wrong && wrong!=="originals") {
             await click("Lire et Envoyer");
             await click("Carnet d’adresses");
-            await row(1);
+            await row(1);await click("OK");
             await click("Début");
             await click("OK");
           }
           await click("Lire et Envoyer");
           await click("Carnet d’adresses");
-          await row(destination === "smtp" ? 0 : 2);
+          await row(destination === "smtp" ? 0 : 2);await click("OK");
         }
         // Le premier essai SMB a entraîné les feuilles malgré le chemin refusé.
         if(wrong==="originals"&&destination==="smb"){
@@ -347,6 +369,9 @@ try {
           await click("Supprimer");
           await page.click('[data-hardware-open]');
           await page.locator('.pw-gestures [data-action="removeKey:"]').click();
+          await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+          await click("OK");await click("OK");
+          assert.equal(await root.getByText("Retirer support",{exact:true}).count(),0);
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({
           timeout: 12000
@@ -421,22 +446,6 @@ try {
         assert.equal(proof.verified, true);
         assert.equal(proof.procedure, wrong !== "strict", JSON.stringify(proof));
         assert.equal(proof.disclosures.length, wrong ? 1 : 0);
-        if(destination==="smtp"&&!wrong){
-          await page.evaluate(({pc,mfc})=>{
-            const port=a=>bank.assembly.query({type:"asset.get",targetId:a.id}).asset.ports.find(p=>p.type==="ethernet-rj45").id;
-            const run=(type,params)=>{const r=bank.assembly.dispatch({type,targetId:mfc.id,params,id:crypto.randomUUID(),commandVersion:1});if(!r.result?.success)throw Error(JSON.stringify(r));};
-            for(const document of ["Un","Deux","Trois"])run("print.submit",{sourceAssetId:pc.id,sourcePortId:port(pc),targetPortId:port(mfc),document,pages:1});
-            run("print.advance",{});
-          },{pc,mfc});
-          await click("Suivi statut/Annulation");
-          const task=name=>root.locator(".task").filter({hasText:name});
-          await task("Trois").click();await click("Interruption/Imp. priorit.");await click("Interrompre et imprimer");
-          assert.match(await task("Trois").innerText(),/Impression/);
-          await task("Deux").click();await click("Interruption/Imp. priorit.");await click("Impression avec priorité");
-          assert.match(await root.locator(".task").nth(1).innerText(),/Deux/);
-          await task("Deux").click();await click("Annuler");await click("Oui");
-          await click("Journal des tâches");assert.match(await task("Deux").innerText(),/Annulé/);
-        }
         assert.deepEqual(errors, []);
         await page.close();
       }

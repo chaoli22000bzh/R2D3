@@ -619,7 +619,10 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
   switch(q.type){
    case "winprint.originals":{
     const d=originalDef(q.targetId);
-    return d?describeOriginals(d,currentPaper(q.targetId),registry.getAdministrativeAsset(q.targetId)):{status:"unavailable"};
+    if(!d)return {status:"unavailable"};
+    const result=describeOriginals(d,currentPaper(q.targetId),registry.getAdministrativeAsset(q.targetId));
+    if(q.thumbnails===true&&d.documents)result.documents=copy(d.documents);
+    return result;
    }
    case "winprint.canonState":{
     if(!panel(q.targetId))return {status:"unavailable"};

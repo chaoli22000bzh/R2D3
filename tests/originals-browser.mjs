@@ -103,6 +103,16 @@ for(const engine of [chromium,firefox]){
    await page.locator("dd").filter({hasText:/192[.]168[.]10[.]18/}).first().waitFor();
    await page.click('[data-key="home"]');
    await panel.locator(".headkeys [data-action='home:']").click();
+   await page.click('[data-key="remote"]');
+   const remote=page.locator(".pw-remote");
+   for(const name of ["Carnet d’adresses","Liste d’adresses 01","Mémoriser nouveau destinataire…"])await remote.getByRole("button",{name,exact:true}).click();
+   await remote.locator("input[type=email]").fill("direction@example.org");
+   await remote.getByRole("button",{name:"OK"}).click();
+   await remote.getByText("direction@example.org",{exact:true}).waitFor();
+   await page.click('[data-key="home"]');
+   await tap("Lire et Envoyer");await tap("Carnet d’adresses");await tap("direction@example.org");await tap("OK");
+   await panel.locator(".target").filter({hasText:"direction@example.org"}).waitFor();
+   await panel.locator(".headkeys [data-action='home:']").click();
    const pixels=()=>panel.locator("canvas").first().evaluate(canvas=>{
     const data=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
     let min=255,max=0;

@@ -121,7 +121,9 @@ export function mountCanon({
     defaultsForJob();
     move("home");
   }
+  let picked=null;
   function move(s) {
+    if(s==="book")picked=null;
     screen = s;
     canon();
   }
@@ -263,6 +265,7 @@ tileIcon.num=0
     const r=send("print."+op,{jobId:j.id});
     chosen=null;notice=r.success?"":r.message;move("status");
   }
+  function querySource(id){return assembly.query({type:"asset.get",targetId:id}).asset?.name}
   function monitor(){
     const list=rows(),j=list.find(v=>v.id===chosen),printing=category==="print";
     const active=printing&&!journal&&j&&j.security?.released!==false;
@@ -276,7 +279,7 @@ tileIcon.num=0
         const current=list.find(x=>x.status==="en_cours");
         return menu("Interruption/Imp. priorit.",btn("Interrompre et imprimer",current&&!current.interrupting?"taskAction('interrupt')":"")+btn("Impression avec priorité","taskAction('priority')"),close,"web");
       }
-      return menu("Détails",label+"<br>"+esc(taskStatus(j))+"<br>"+esc(printing?j.pages+" page(s)":location(j))+"<br>"+esc(j.error), (cancellable?cancelButton:"")+close,"web");
+      return menu("Détails",label+"<br>"+esc(taskStatus(j))+"<br>"+esc(printing?j.pages+" page(s) · "+(querySource(j.sourceAssetId)??""):location(j))+"<br>"+esc(j.error), (cancellable?cancelButton:"")+close,"web");
     }
     const cat=["Copie/Impression","Envoi","Mémoriser"].map((t,i)=>btn(t,"section("+i+")",category===["print","send","store"][i]?"yellow":"")).join("");
     const commands=(printing?btn("Statut tâches","logView(0)",!journal?"yellow":""):"")+btn("Journal des tâches","logView(1)",journal?"yellow":"")+
@@ -326,7 +329,7 @@ tileIcon.num=0
     if(screen==="address"){
       const port=addressPort(),old=query("asset.get").asset.interfaceIpv4?.[port.id],dhcp=$("#dhcp").checked;
       const prefix=maskPrefix(value("mask"));
-      if(!dhcp&&prefix===null)return dialog("Réglages IPv4","Masque de sous-réseau incorrect.");
+      if(!dhcp&&(prefix===null||prefix<1||prefix>30))return dialog("Réglages IPv4","Masque de sous-réseau incorrect.");
       const configuration={status:old?.status??(port.connectedCableIds?.length?"connected":"disconnected"),
         mode:dhcp?"dhcp":"static",address:dhcp?null:value("ip"),prefix:dhcp?null:prefix,
         gateway:dhcp?null:value("gateway")||null,dns:dhcp?[]:old?.dns??[]};
@@ -368,9 +371,10 @@ tileIcon.num=0
 
   const tile=(k,t,a)=>btn(tileIcon(k)+'<span>'+t+'</span>',a,'tile');
   function homePanel(){
-    return '<div class="homegrid home">'+tile("copy","Copie","")+tile("send","Lire et<br>Envoyer","sendMenu()")+
+    const cloud=state().cloud;
+    return '<div class="homegrid home">'+tile("copy","Copie","")+tile("print","Imprimer","")+tile("send","Lire et<br>Envoyer","sendMenu()")+
       tile("save","Lire et<br>mémoriser","move('store')")+tile("file","Accès fich.<br>enregistrés","browseUsb(true)")+
-      tile("print","Imprimer","statusPanel()")+tile("cloud","Cloud<br>Connector","cloud()")+'<div class="dots">❮　 ● ○　 ❯</div></div>';
+      (cloud?tile("cloud","Cloud<br>Connector","cloud()"):tile("book","Carnet<br>d’adresses",""))+'<div class="dots">‹　　 ━━━　　 ›</div></div>';
   }
   function sendMenu() {
     selected=null;notice='';kind = 'send';
@@ -434,7 +438,8 @@ tileIcon.num=0
       case 'setup':
         return setupPanel();
       case "book":
-        return menu("Carnet d’adresses", book.map((b, i) => fr(esc(location(b)), "selectDest(" + i + ")", b.to ? "mail" : "folder")).join("") || "Aucun destinataire.", back("send"));
+        return menu("Carnet d’adresses",book.map((b,i)=>btn(esc(location(b)),"selectDest("+i+")","fileRow"+(location(b)===picked?" yellow":""),b.to?"mail":"folder")).join("")||"Aucun destinataire.",
+          back("send")+btn("OK",picked?"confirmDest()":""));
       case 'new':
         return menu('Nouveau destinataire', fr('E-mail', "move('email')", 'mail') + fr('Fichier', "move('smb')", 'folder'), back('send'));
       case 'email':
@@ -492,7 +497,10 @@ tileIcon.num=0
     move("send");
   }
   function selectDest(i) {
-    choose(book[i]);
+    picked=location(book[i]);canon();
+  }
+  function confirmDest(){
+    choose(book.find(b=>location(b)===picked));
   }
   function enterMail() {
     const a = $("#address");
@@ -693,7 +701,7 @@ tileIcon.num=0
     browseUsb,
     selectUSB,
     readUSB,
-    selectDest,
+    selectDest,confirmDest,
     enterMail,
     enterShare,
     setup,

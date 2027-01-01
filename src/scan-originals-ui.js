@@ -19,6 +19,7 @@ export function mountPaper(root,query,send,{physical=false,plateOpen=()=>true}={
  status.setAttribute("role","status");
  root.append(host);
  let source,sheet=null,drag,settings,animation;
+ const thumbnails=new Map();
  function preview(doc){
   const dialog=el("dialog",null,"pw-scan-preview"),canvas=el("canvas");
   const bar=el("div",null,"pw-original-line"),body=el("div",null,"pw-scan-view"),info=el("span");
@@ -160,8 +161,13 @@ export function mountPaper(root,query,send,{physical=false,plateOpen=()=>true}={
     if(physical){
      item.setAttribute("aria-label","Feuille "+(i+1));
      item.title=labels[k]+" · Feuille "+(i+1);
-     const canvas=el("canvas");
-     paintScan(canvas,{ref:visible||other,quality:visible?"readable":other?"showThrough":"blank",opacity:doc.opacity??.86,content:state.documents?.find(v=>v.id===(visible||other))},{dpi:100,color:"Auto"});
+     const key=JSON.stringify([doc.id,f.up,visible,other]);
+     let canvas=thumbnails.get(key);
+     if(!canvas){
+      canvas=el("canvas");
+      paintScan(canvas,{ref:visible||other,quality:visible?"readable":other?"showThrough":"blank",opacity:doc.opacity??.86,content:state.documents?.find(v=>v.id===(visible||other))},{dpi:24,color:"Auto"});
+      thumbnails.set(key,canvas);
+     }
      item.replaceChildren(canvas,el("small",(i+1)+" · "+doc.size));
      item.ondrop=e=>{
       if(!drag||drag.k!==k||drag.id===null)return;

@@ -29,7 +29,7 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
   const label=(title,select)=>{const l=document.createElement("label");l.textContent=title+" ";l.append(select);return l;};
   if(!fixedAssetId)controls.append(label("Poste et interface source",source),label("Interface imprimante",destination));
   host.append(controls,view);
-  const query=type=>assembly.query({type,targetId:a.id});
+  const query=type=>assembly.query({type,targetId:a.id,...(type==="winprint.originals"?{thumbnails:true}:{})});
   const send=(type,params={},targetId=a.id)=>{
    const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
    return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};
