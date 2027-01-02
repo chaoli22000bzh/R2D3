@@ -53,7 +53,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  function openApplication(id,host){
   if(id==="scan-files"&&!appMap.has(id))return mountScanFiles({root:host,assembly,assetId,commandId,session,remote});
   if(id==="controlcenter4"&&!appMap.has(id))return mountControlCenter({root:host,assembly,assetId,commandId,remote,close:()=>desktop.close(id)});
-  if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,name:fileToPrint,
+  if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,...fileToPrint,
    close:()=>desktop.close(id),show:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
   if(!appMap.has(id)&&(id==="services"||id==="run"||id.startsWith("print-queue-")))
    return mountSpool({root:host,assembly,assetId,commandId,kind:id.startsWith("print-queue-")?"queue":id,
@@ -75,7 +75,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
    const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
     onPrint:environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.length?
-     name=>{fileToPrint=name;desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer")}:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+     (name,source)=>{fileToPrint={name,source};desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer")}:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
    const usbRoot=doc.createElement("div");
    const hasUsb=asset()?.ports.some(p=>p.type==="usb-a")&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve);
    let usbView=null;

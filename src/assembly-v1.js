@@ -2,7 +2,7 @@ import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobD
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
-import {fresh,operate,queueHead,restoreSpool} from "./windows-spool-v1.js";
+import {fresh,operate,resolvedMode,queueHead,restoreSpool} from "./windows-spool-v1.js";
 import {empty,editPrinters,restorePrinters,validPort} from "./windows-printers-v1.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {legacyServer} from "./asset-profiles.js";
@@ -778,7 +778,11 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const storage=storageFor(registry,definition,storageState,storageV29);
     const hideLetter=nativeProfileName(registry.getProfile(registry.getAsset(q.targetId).profileId))==="Photocopieur multifonction laser couleur";
     if(q.type==="storage.readers")return {status:"ok",readers:storage.listReaders(q.targetId).map(r=>hideLetter?{...r,displayLetter:false}:r)};
-    return storage.listFiles({assetId:q.targetId,letter:q.letter});
+    const list=storage.listFiles({assetId:q.targetId,letter:q.letter});
+    const reader=storage.listReaders(q.targetId).find(r=>r.letter===q.letter&&r.available);
+    const sources=reader&&storageState.spaces.find(s=>s.id===reader.spaceId)?.printSources;
+    if(list.success&&Array.isArray(sources))list.versions=sources.filter(f=>list.files.includes(f?.name)&&Number.isSafeInteger(f.version)).map(({name,version})=>({name,version}));
+    return list;
    }
    case "print.status":
    case "print.jobs":
@@ -1196,7 +1200,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const engine=printEngine(printer,printState[printer],()=>({status:"ok",success:link.success}));
       if(!j.options?.protected&&engine.getJobs().some(x=>x.status==="en_cours"||x.status==="en_attente"&&x.security?.released!==false))
        return {success:false,code:"printer_busy"};
-      const added=engine.submit({sourceAssetId:target,document:j.name,pages:j.pages,printMode:j.options?.mode??(!j.test&&d.prefs.mode==="Couleur"?"color":"mono"),secure:!!j.options?.protected},j.verifier);
+      const added=engine.submit({sourceAssetId:target,document:j.name,pages:j.pages,printMode:j.options?resolvedMode(j.options):(!j.test&&d.prefs.mode==="Couleur"?"color":"mono"),secure:!!j.options?.protected},j.verifier);
       if(!added.success)return added;
       if(j.options?.protected){
        printCandidate={...printState,[printer]:engine.exportState()};
@@ -1210,7 +1214,20 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       printCandidate={...printState,[printer]:engine.exportState()};
       return end;
      }
-     const {state:next,...r}=operate({state,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
+     // Le client ne fournit jamais le résultat de l'analyse. Un nom seul ne décrit aucun contenu.
+     let contentMode=null;
+     if(op==="document"&&storageEnabled&&p.source){
+      const {letter,spaceId,version}=p.source;
+      const reader=query({type:"storage.readers",targetId:target}).readers?.find(r=>r.available&&r.letter===letter&&r.spaceId===spaceId);
+      const space=reader&&storageState.spaces.find(s=>s.id===spaceId);
+      const records=space&&Array.isArray(space.printSources)&&space.printSources.filter(f=>f?.name===p.name);
+      const file=records?.length===1&&records[0];
+      if(file&&space.files.includes(p.name)&&Number.isSafeInteger(version)&&version>0&&file.version===version&&
+         Array.isArray(file.inks)&&file.inks.length&&file.inks.every(v=>typeof v==="string"&&/^#[a-f0-9]{6}$/i.test(v))){
+       contentMode=file.inks.some(v=>!/^#([a-f0-9]{2})\1\1$/i.test(v))?"color":"mono";
+      }
+     }
+     const {state:next,...r}=operate({state,contentMode,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
       computer:registry.getAsset(target).name,now:new Date().toISOString()});
      if(op==="advance"&&r.detail033?.device&&["printed","transferred"].includes(r.detail033.after?.status)){
       const proof=r.detail033,found=identifyPrinter(target,proof.endpoint);
