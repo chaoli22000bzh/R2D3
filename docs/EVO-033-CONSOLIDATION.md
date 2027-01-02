@@ -2,6 +2,8 @@
 
 Référence du moteur [89dbf61c](https://github.com/chaoli22000bzh/R2D3/commit/89dbf61c347e4df6e22501603af4144ce2b8914c). Ce commit de consolidation met uniquement la documentation à jour. La branche C² associée est `integration/evo-033-finale-v08`. Aucun déploiement.
 
+Consulter le [bilan technique EVO-033](EVO-033-BILAN-TECHNIQUE.md) pour le périmètre complet, les preuves et les contrôles restant en séance.
+
 ## Périmètre vérifié
 
 - [Canon Services V1.0.1](EVO-033-CANON-SERVICES.md) avec S1 à S4, [Canon V1.5.1](EVO-033-CANON-V151.md), lectures successives R6, originaux O1 à O4 et [Brother V1.1 avec R21 Auto](EVO-033-BROTHER-R21-AUTO.md).
@@ -11,7 +13,7 @@ Référence du moteur [89dbf61c](https://github.com/chaoli22000bzh/R2D3/commit/8
 
 ## Limites de diffusion
 
-Conserver le contrat detail033 V2 et les références R21. R19 est bornée au parcours Brother documenté. R20 reste reportée. D302-07 et la notation restent à vérifier avec le paquet approuvé en séance. Attendre la décision de Charles avant fusion ou installation.
+Conserver le contrat detail033 V2 et les références R21. [R19 est levée sur le parcours Brother documenté](EVO-033-IMPRESSION-R16-R21.md). R20 reste reportée. D302-07 et la notation restent à vérifier avec le paquet approuvé en séance. Attendre la décision de Charles avant fusion ou installation.
 
 ## Historique de la consolidation des originaux
 
