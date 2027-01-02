@@ -1,4 +1,20 @@
-# EVO-033 • Consolidation Originaux O1 à O4
+# EVO-033 • Candidat final du 2 janvier 2027
+
+Référence du moteur [89dbf61c](https://github.com/chaoli22000bzh/R2D3/commit/89dbf61c347e4df6e22501603af4144ce2b8914c). Ce commit de consolidation met uniquement la documentation à jour. La branche C² associée est `integration/evo-033-finale-v08`. Aucun déploiement.
+
+## Périmètre vérifié
+
+- [Canon Services V1.0.1](EVO-033-CANON-SERVICES.md) avec S1 à S4, [Canon V1.5.1](EVO-033-CANON-V151.md), lectures successives R6, originaux O1 à O4 et [Brother V1.1 avec R21 Auto](EVO-033-BROTHER-R21-AUTO.md).
+- Sur 89dbf61c, 1 486 tests Node réussis. Sur CyberNet V07 et V08, huit parcours Services sous Firefox et Chromium, en thèmes clair et sombre, dont 272 contrôles SMTP. Contrôles Outlook et reprise autonome réussis.
+- Sur le portail C² isolé, Alex N1 a modifié MFC02 depuis la fiche et les composants. La capacité, la destination SMB et le serveur SMTP persistent après reprise. Une politique de refus simulée bloque les écritures. L’export distingue le rôle imposé d’un acteur incohérent.
+- Le passage à la vitre seule exige une définition et un historique compatibles. Sur V08, vider le chargeur de MFC02 ne suffit pas. Sur un cas adapté à la vitre sans acquisition ADF, les capacités 0, 100 et 200 ont été vérifiées après réimport. La capacité ne prouve pas la référence commerciale.
+
+## Limites de diffusion
+
+Conserver le contrat detail033 V2 et les références R21. R19 est bornée au parcours Brother documenté. R20 reste reportée. D302-07 et la notation restent à vérifier avec le paquet approuvé en séance. Attendre la décision de Charles avant fusion ou installation.
+
+## Historique de la consolidation des originaux
+
 
 Candidat au 1 janvier 2027, sans fusion dans main ni installation NAS.
 

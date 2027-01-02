@@ -1,3 +1,4 @@
+import {feederChoices,feederChange} from "./scanner-feeders.js?v=1";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {legacyServer} from "./asset-profiles.js";
 import {confirmC2} from "./c2-modal-v1.js?v=1.0.0";
@@ -208,14 +209,20 @@ export function mountParkView({root,assembly,mode="inventory",commandId,allowPro
     const current=items.find(c=>c.id===componentId);
     const item=select("component-id",[...((p?.netcamProfile||mfc)&&items.length?[]:[["","Nouveau"]]),...items.map(c=>[c.id,[c.marque,c.modele,c.capaciteGo?c.capaciteGo+" Go":"",c.resolution].filter(Boolean).join(" ")||c.id])],current?.id??"");item.onchange=()=>{componentId=item.value;render();};
     const section=el("section");section.append(el("h3","Composants"),label("Type",kind),label("Composant",item));const fields=el("div");fields.className="park-fields";const controls=[];
-    for(const [key,title,format] of specs[componentKind]){
+    const feeders=componentKind==="scanner"&&current&&feederChoices(a);
+    const accessory=feeders?select("feeder",feeders,""):null;
+    if(accessory){
+     accessory.disabled=!canComponent("component.update",a.id);
+     fields.append(label("Chargeur installé",accessory));
+    }else for(const [key,title,format] of specs[componentKind]){
      const v=current?.[key],display=typeof v==="boolean"?(v?"Oui":"Non"):String(v??"");
      const control=Array.isArray(format)?select(key,[["","Non renseigné"],...format.map(x=>[x,x])],display):input(key,display);
      if(format===true)control.inputMode="decimal";
      controls.push([key,control,format]);fields.append(label(title,control));
     }
     if(canComponent(current?"component.update":"component.add",a.id))fields.append(btn(current?"Modifier le composant":"Ajouter le composant",()=>{
-     const info=Object.fromEntries(controls.map(([key,n])=>[key,["tactile","microphone","rectoVerso"].includes(key)?n.value===""?null:n.value==="Oui":n.value]));
+     const info=accessory?feederChange(a,accessory.value):Object.fromEntries(controls.map(([key,n])=>[key,["tactile","microphone","rectoVerso"].includes(key)?n.value===""?null:n.value==="Oui":n.value]));
+     if(!info||!canComponent(current?"component.update":"component.add",a.id))return;
      const result=act(current?"component.update":"component.add",a.id,{kind:componentKind,...(current?{componentId:current.id}:{}),info});
      if(result.status==="applied"){componentId=result.result.component?.id??result.result.processor?.id??"";render();}
     }));

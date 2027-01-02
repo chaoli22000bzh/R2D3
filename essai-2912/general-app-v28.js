@@ -532,7 +532,7 @@ async function start(mode,raw,stillAllowed=()=>true,pedagogical=null){
      }
      if(detail.asset.netCamera)return mountAssemblyNetCam({...options(root),assetId:id});
      if(!detail.asset.routerConfig&&!detail.asset.vlanConfig&&(detail.asset.dnsServerConfig||detail.asset.dhcpServerConfig))return mountAssemblyStandaloneServices({...options(root),assetId:id});
-     const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;
+     const handle=mountAssemblyAdmin({...options(root),permits,mountIdentityLogin,fixedAssetId:id});handle.selectAsset(id);return handle;
     }
    },
    technical:{key:detail=>computerEnvironment(detail.asset,detail.profile),mount:({root,id,detail})=>{

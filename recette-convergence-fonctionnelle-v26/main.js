@@ -214,7 +214,7 @@ async function start() {
    },
    administration:{
     available:({asset:a})=>!!(a.boxConfig||a.routerConfig||a.wifiConfig||a.vlanConfig||a.printerConsumables||a.netCamera),
-    mount:({root,id})=>{const handle=mountAssemblyAdmin({...options(root),mountIdentityLogin});handle.selectAsset(id);return handle;}
+    mount:({root,id})=>{const handle=mountAssemblyAdmin({...options(root),permits,mountIdentityLogin});handle.selectAsset(id);return handle;}
    },
    technical:{mount:({root,id,detail})=>{
     const details=element("details"), panel=element("div");

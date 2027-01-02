@@ -5,6 +5,7 @@ import {mountCanon} from "./canon-ui.js";
 import {mountOriginals} from "./controlcenter4-ui.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
+import {mountServiceConsole,validSmtpHost} from "./scanner-services.js?v=29.14.5";
 import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
 import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
 import {mountOutput} from "./windows-spool-ui-v1.js";
@@ -15,7 +16,7 @@ import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
 import {mountRouterAdmin} from "./router-admin-ui-v1.js?v=1.4.0";
 import {mountWifiAdmin} from "./wifi-admin-ui-v1.js?v=1.4.0";
 import {mountSwitchAccessPolicy} from "./inter-vlan-policy-ui-v1.js?v=1.4.0";
-export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,fixedAssetId=null}){
+export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,permits,fixedAssetId=null}){
  const registry=createAssemblyAdminRegistry({assembly,commandId});
  const title=document.createElement("h2");title.textContent="Administration réseau";
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
@@ -31,6 +32,8 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
   host.append(controls,view);
   const query=type=>assembly.query({type,targetId:a.id,...(type==="winprint.originals"?{thumbnails:true}:{})});
   const send=(type,params={},targetId=a.id)=>{
+   if(type==="scan.smtp.configure"&&isCanon&&!validSmtpHost(params.host))
+    return {success:false,message:"Nom de serveur ou adresse IPv4 non valide."};
    const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
    return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};
   };
@@ -107,18 +110,22 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    const smtp=query("scan.smtp.config");
    const sharedSmtp=smtp.status==="ok"?{getConfig:()=>query("scan.smtp.config").config,configure:config=>send("scan.smtp.configure",config)}:undefined;
    const cloudClient=query("cloud.status").status==="ok"?{authenticate:credentials=>send("cloud.authenticate",credentials),disconnect:()=>send("cloud.disconnect"),listFolders:()=>query("cloud.folders"),getIdentity:()=>query("cloud.status").identity}:undefined;
-   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
+   if(isCanon){
+    mountedPrint=mountServiceConsole({root:view,registry:mfcRegistry,id:a.id,spool,getAttempts:sharedScan.getAttempts,
+     sharedSmb,sharedSmtp,smbClient,cloudClient,mountIdentityLogin,permits,
+     cloudUrl:query("winprint.canonState").cloud?.url,showSheet:layout.registerSheet});
+   }else mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
    const usbRoot=document.createElement("section");let usbControls=null;
    if(!isCanon&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve)&&a.ports.some(p=>p.type==="usb-a")){
     (layout?.storage??controls).append(usbRoot);
     usbControls=mountAssemblyStorage({root:usbRoot,assembly,commandId,fixedAssetId:a.id,controlsOnly:true,deviceOnly:!!layout,onMounted:spaceId=>{refreshKeys();usbSelector.value=spaceId;mountedPrint.refresh();},onRemoved:()=>{refreshKeys();mountedPrint.refresh();}});
    }
-   layout?.start();
+   layout?.start(mountedPrint.select);
   return {openHardware:layout?.openHardware,refresh(){layout?.refresh();tray.refresh();refreshOriginals();refreshPorts();refreshKeys();mountedPrint.refresh();},destroy(){layout?.destroy();panel?.destroy();usbControls?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
   }
   mountedPrint=mountPrinterAdmin({root:view,registry:printRegistry,printerAssetId:a.id,sharedSpool:spool,showJournal:true});
-  layout?.start();
+  layout?.start(mountedPrint.select);
   return {refresh(){layout?.refresh();tray.refresh();refreshOriginals();refreshPorts();mountedPrint.refresh();},destroy(){layout?.destroy();mountedPrint.destroy();controls.remove();view.remove();}};
  }
  let opening=false,pendingRefresh=false;

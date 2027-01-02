@@ -133,3 +133,57 @@ dialog.pw-scan-preview::backdrop{background:#121c2880}
 .pw-canon .pw-remote-grid label[hidden]{display:none}
 .pw-hardware-window .pw-original-line button[aria-pressed=true]{outline:2px solid var(--parc-accent,#1873b8)}
 .pw-hardware-window .pw-original-strip:empty{min-height:2em}
+
+/* Services du multifonction, dans l'administration du parc uniquement. */
+.parc-ui .pw [data-mfc-section].pw-services,.pw-services dialog{
+ color:var(--parc-text);background:var(--parc-surface);border:1px solid var(--parc-line);border-radius:11px;padding:18px;
+}
+.pw-services dialog{width:min(92vw,480px);margin:auto}
+.pw-services dialog::backdrop{background:#10264165}
+.pw-services [role=tablist],.pw-services .svc-grid,.pw-services .svc-pair{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;
+}
+.pw-services [role=tablist]{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:16px;border-radius:10px;background:var(--parc-surface-alt)}
+.pw-services article{min-width:0;padding:16px 18px;border:1px solid var(--parc-line);border-radius:10px;overflow-wrap:anywhere}
+.pw-services article+article,.pw-services [data-service=scanner] article:first-child{background:var(--parc-surface-alt)}
+.pw-services [data-service=scanner] article+article{background:var(--parc-surface)}
+.parc-ui .pw-services :is(h2,h3,button),.pw-services li,.pw-services figure,.pw-services .svc-line,.pw-services .svc-actions{
+ display:flex;align-items:center;gap:8px;
+}
+.parc-ui .pw .pw-services :is(h2,h3){font-size:16px;margin:0 0 14px;justify-content:flex-start}
+.parc-ui .pw-services button{min-height:34px;justify-content:center;padding:6px 12px;border:1px solid var(--parc-line);border-radius:7px;background:var(--parc-surface);color:inherit;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
+.parc-ui .pw-services [role=tab]{padding:7px 3px;border-color:transparent;background:transparent}
+.parc-ui .pw-services [role=tab][aria-selected=true]{color:var(--parc-accent);background:var(--parc-surface);box-shadow:0 1px 5px #10264122}
+.parc-ui .pw-services button:hover:enabled{border-color:var(--parc-accent)}
+.parc-ui .pw-services button:disabled{cursor:default}
+.parc-ui .pw-services form button:last-child{background:#1566be;color:white;border:1px solid transparent}
+.pw-services .svc-line,.pw-services li{border-top:1px solid var(--parc-line);padding:11px 0;justify-content:space-between}
+.pw-services .svc-line b{text-align:right}
+.pw-services figure{margin:0 0 12px;gap:18px}
+.pw-services figure svg{width:42%;height:auto;max-height:175px}
+.pw-services figcaption b{display:block;font-size:16px;margin:5px 0 10px}
+.pw-services figcaption span{display:inline-block;background:color-mix(in srgb,#19ab72 14%,transparent);padding:3px 10px;border-radius:18px}
+.pw-services .svc-actions{margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
+.pw-services .svc-actions span,.pw-services li span{flex:1}
+.pw-services ul{padding:0;max-height:150px;overflow:auto}
+.pw-services li button{font-weight:400}
+.parc-ui .pw-services label{font-size:13px;font-weight:600;display:block;margin:0 0 12px}
+.parc-ui .pw-services :is(input,select){display:block;font:14px "Segoe UI",sans-serif;color:var(--parc-text);width:100%;margin:5px 0 0;border-radius:6px;background:var(--parc-surface);padding:7px 10px;border:1px solid var(--parc-line);min-height:35px}
+.pw-services input[aria-invalid=true]{outline:1px solid #d85142}
+.pw-services small,.pw-services [role=status]{font-size:13px}
+.pw-services .identity-login,.pw-services [data-login-form]{display:block;background:transparent;border:none;color:inherit;padding:0;margin:0}
+.pw-services [data-login-form] button{margin-left:auto}
+@container(max-width:850px){
+ .pw-services [role=tablist]{grid-template-columns:repeat(2,1fr)}
+ .pw-services .svc-grid{grid-template-columns:1fr}
+}
+@container(max-width:470px){
+ .pw-services [role=tablist],.pw-services .svc-pair{grid-template-columns:1fr}
+}
+.parc-ui .pw .pw-services .identity-login{max-width:none;--il-error:var(--parc-bad);--il-success:var(--parc-good)}
+.parc-ui .pw .pw-services :is(input,select){border-color:var(--parc-field-line);background:var(--parc-field);color:var(--parc-field-text)}
+.parc-ui .pw .pw-services li button{background:transparent;color:var(--parc-accent);border-color:transparent}
+.parc-ui .pw .pw-services [role=tab]:not([aria-selected=true]) svg{color:inherit}
+.parc-ui .pw .pw-services [data-mail]:has([aria-invalid=true]) [role=status]{color:var(--parc-bad)}
+.parc-ui .r2-admin-titlebar:has(.pw-model){font:14px "Segoe UI",sans-serif}
+.parc-ui .r2-admin-titlebar:has(.pw-model) button{font:inherit}
