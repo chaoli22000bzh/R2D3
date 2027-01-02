@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {open} from './canon-fixture.mjs';
@@ -99,4 +100,78 @@ test('B2 / refus des secrets persistés et des paramètres hors profil',()=>{
  const profile=profiles[1],d=defaults(profile);
  for(const invalid of [{pin:'0001'},{mode:'Auto'},{mode:'Couleur'},{media:'Enveloppes'},{copies:0},{other:'Bac2'}])
   assert.equal(validSettings({...d,...invalid},profile),false);
+});
+
+const fixtureFile=k=>JSON.parse(readFileSync(new URL('./fixtures/brother-r21/r19-resubmit-mono/'+k+'.json',import.meta.url)));
+test('R19 / le même original couleur est réimprimé explicitement en Mono',()=>{
+ const initial=fixtureFile('initial'),final=fixtureFile('final'),trace=fixtureFile('trace');
+ const restored=open({raw:final}).save();
+ assert.deepEqual(restored.pedagogicalTrace.entries,trace.entries);
+ const m=restored.assembly.modules;
+ assert.deepEqual(m.windowsSpool,final.assembly.modules.windowsSpool);
+ const [first,second]=jobs(restored);
+ const ref=initial.assembly.modules.storage.spaces[0].printSources[0].documentRef;
+ assert.ok(ref);
+ assert.equal(first.status,'cancelled');
+ assert.equal(first.receipt,null);
+ assert.notEqual(first.jobId,second.jobId);
+ assert.equal(first.id,second.id);
+ assert.equal(second.status,'printed');
+ const r=second.receipt;
+ assert.ok(r.completed);
+ const asset=m.registry.assets.find(a=>a.id===r.printerId);
+ assert.equal(asset.printerConsumables.magenta,0);
+ assert.ok(asset.printerConsumables.toner>0);
+ const native=m.print[r.printerId].jobs;
+ assert.equal(native.length,1);
+ assert.equal(native[0].id,r.nativeId);
+ assert.equal(native[0].status,'imprime');
+ assert.equal(native[0].printMode,'mono');
+ const pc=native[0].sourceAssetId;
+ assert.deepEqual(m.windowsPrinters[pc].devices,initial.assembly.modules.windowsPrinters[pc].devices);
+ const evidence=trace.entries.map(e=>e.r2?.detail033).filter(Boolean);
+ assert.ok(evidence.some(d=>d.jobId===first.jobId&&d.after?.reason==='color_toner_empty'));
+ assert.ok(evidence.some(d=>d.scope==='individual'&&d.action==='cancel'&&d.after[0].jobId===first.jobId));
+ for(const [j,mode] of [[first,'color'],[second,'mono']]){
+  assert.equal(j.options.documentRef,ref);
+  assert.equal(j.options.contentMode,'color');
+  assert.equal(j.options.origin,'job');
+  assert.equal(j.options.mode,mode);
+  const chain=evidence.filter(d=>d.jobId===j.jobId);
+  assert.equal(chain.length,3);
+  for(const d of chain){
+   assert.equal(d.documentRef,ref);
+   assert.equal(d.preferenceMode,'auto');
+   assert.equal(d.requestedMode,mode);
+   assert.equal(d.contentMode,'color');
+   assert.equal(d.modeOrigin,'job');
+   assert.equal(d.device.assetId,r.printerId);
+   if(d.after.status==='printed')assert.equal(d.actualMode,'mono');
+   else assert.ok(!Object.hasOwn(d,'actualMode'));
+  }
+ }
+});
+
+test('R21 / version opaque vérifiée, indépendante des noms, absente si périmée ou ambiguë',()=>{
+ const raw=fixtureFile('initial'),space=raw.assembly.modules.storage.spaces[0];
+ const {name,version,documentRef}=space.printSources[0];
+ const pc={id:Object.keys(raw.assembly.modules.windowsPrinters)[0]};
+ const send=source=>open({raw,pc}).send('winprint.document',{
+  id:1,name,pages:1,mode:'mono',documentRef,source:{letter:'E:',spaceId:space.id,version,documentRef,...source}
+ },pc).detail033;
+ assert.equal(send({}).documentRef,documentRef);
+ for(const args of [{letter:'X:'},{version:2},{documentRef:'secret'},{spaceId:'inconnu'}]){
+  const d=send(args);
+  assert.equal(d.contentMode,null);
+  assert.ok(!('documentRef' in d));
+ }
+ space.printSources.push({...space.printSources[0],name:'copie.bin'});
+ assert.ok(!('documentRef' in send({})));
+ space.printSources.pop();
+ const next='dd352858-5177-4e27-ba41-59f9a930921d';
+ Object.assign(space.printSources[0],{version:2,documentRef:next,inks:['#777777']});
+ assert.ok(!('documentRef' in send({})));
+ const changed=send({version:2,documentRef:next});
+ assert.equal(changed.documentRef,next);
+ assert.equal(changed.contentMode,'mono');
 });

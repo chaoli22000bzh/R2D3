@@ -2,7 +2,7 @@ import {restoreOriginals,describeOriginals,handleOriginals,acquireOriginals,jobD
 import * as canon from "./canon-scan.js";
 import {centerConfig,restoreCenter,local,originals,operateCenter,connection,assessment} from "./controlcenter4-v1.js";
 import {brotherModel,restoreWeb,parsePrinterIPv4} from "./printer-web-v1.js";
-import {fresh,operate,resolvedMode,queueHead,restoreSpool} from "./windows-spool-v1.js";
+import {fresh,operate,resolvedMode,validDocumentRef,queueHead,restoreSpool} from "./windows-spool-v1.js";
 import {empty,editPrinters,restorePrinters,validPort} from "./windows-printers-v1.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {legacyServer} from "./asset-profiles.js";
@@ -781,7 +781,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
     const list=storage.listFiles({assetId:q.targetId,letter:q.letter});
     const reader=storage.listReaders(q.targetId).find(r=>r.letter===q.letter&&r.available);
     const sources=reader&&storageState.spaces.find(s=>s.id===reader.spaceId)?.printSources;
-    if(list.success&&Array.isArray(sources))list.versions=sources.filter(f=>list.files.includes(f?.name)&&Number.isSafeInteger(f.version)).map(({name,version})=>({name,version}));
+    if(list.success&&Array.isArray(sources))list.versions=sources.filter(f=>list.files.includes(f?.name)&&Number.isSafeInteger(f.version)).map(({name,version,documentRef})=>({name,version,...(validDocumentRef(documentRef)?{documentRef}:{})}));
     return list;
    }
    case "print.status":
@@ -1215,7 +1215,7 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       return end;
      }
      // Le client ne fournit jamais le résultat de l'analyse. Un nom seul ne décrit aucun contenu.
-     let contentMode=null;
+     let contentMode=null,documentRef;
      if(op==="document"&&storageEnabled&&p.source){
       const {letter,spaceId,version}=p.source;
       const reader=query({type:"storage.readers",targetId:target}).readers?.find(r=>r.available&&r.letter===letter&&r.spaceId===spaceId);
@@ -1223,11 +1223,16 @@ export function createAssembly({scenario,savedState,identityModule,resolveSmbCre
       const records=space&&Array.isArray(space.printSources)&&space.printSources.filter(f=>f?.name===p.name);
       const file=records?.length===1&&records[0];
       if(file&&space.files.includes(p.name)&&Number.isSafeInteger(version)&&version>0&&file.version===version&&
-         Array.isArray(file.inks)&&file.inks.length&&file.inks.every(v=>typeof v==="string"&&/^#[a-f0-9]{6}$/i.test(v))){
-       contentMode=file.inks.some(v=>!/^#([a-f0-9]{2})\1\1$/i.test(v))?"color":"mono";
+         p.source.documentRef===file.documentRef){
+       // Une identité de version appartient au stockage. Ignorer les collisions, même entre supports.
+       if(validDocumentRef(file.documentRef)&&storageState.spaces.reduce((n,s)=>n+
+         (Array.isArray(s.printSources)?s.printSources.filter(f=>f?.documentRef===file.documentRef).length:0),0)===1)
+        documentRef=file.documentRef;
+       if(Array.isArray(file.inks)&&file.inks.length&&file.inks.every(v=>typeof v==="string"&&/^#[a-f0-9]{6}$/i.test(v)))
+        contentMode=file.inks.some(v=>!/^#([a-f0-9]{2})\1\1$/i.test(v))?"color":"mono";
       }
      }
-     const {state:next,...r}=operate({state,contentMode,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
+     const {state:next,...r}=operate({state,contentMode,documentRef,local,pc:target,op,p,identify:ep=>identifyPrinter(target,ep),deliver,
       computer:registry.getAsset(target).name,now:new Date().toISOString()});
      if(op==="advance"&&r.detail033?.device&&["printed","transferred"].includes(r.detail033.after?.status)){
       const proof=r.detail033,found=identifyPrinter(target,proof.endpoint);

@@ -80,8 +80,8 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
     renderReaderExplorer({explorer:{select:explorer.select,snapshot:()=>snapshot},readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
     onPrint:environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.length?
      name=>{
-      const version=snapshot.files?.versions?.find(v=>v.name===name)?.version??null;
-      fileToPrint={name,source:{letter,spaceId,version}};
+      const {version,documentRef}=snapshot.files?.versions?.find(v=>v.name===name)??{};
+      fileToPrint={name,source:{letter,spaceId,version,documentRef}};
       desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer");
      }:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
    };

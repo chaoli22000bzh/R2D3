@@ -15,12 +15,17 @@ export const secureDriver=driver=>[drivers[0],drivers[1]].includes(driver);
 export const colorDriver=driver=>[drivers[1],drivers[2]].includes(driver);
 const validMode=(mode,driver)=>mode==="mono"||mode==="color"&&colorDriver(driver)||mode==="auto"&&driver===drivers[1];
 export const resolvedMode=o=>o?.mode==="auto"?o.contentMode:o?.mode;
-const proofOptions=j=>j.options?{...("preferenceMode" in j.options?{preferenceMode:j.options.preferenceMode,contentMode:j.options.contentMode}:{}),requestedMode:j.options.mode,modeOrigin:j.options.origin,protected:j.options.protected,duplex:j.options.duplex}:{};
+export const validDocumentRef=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
+const proofOptions=j=>j.options?{
+ ...(j.options.documentRef?{documentRef:j.options.documentRef}:{}),
+ ...("preferenceMode" in j.options?{preferenceMode:j.options.preferenceMode,contentMode:j.options.contentMode}:{}),requestedMode:j.options.mode,modeOrigin:j.options.origin,protected:j.options.protected,duplex:j.options.duplex}:{};
 function validJob(j,s,local){
  const o=j.options;
  if(Object.hasOwn(j,"options")){
   const legacy=shape(o,"mode origin protected duplex driver");
-  if(legacy?o.mode==="auto":!shape(o,"mode origin protected duplex driver preferenceMode contentMode")||
+  const ref=o&&Object.hasOwn(o,"documentRef");
+  if(ref&&(j.test||!validDocumentRef(o.documentRef)))return false;
+  if(legacy?o.mode==="auto":!shape(o,"mode origin protected duplex driver preferenceMode contentMode"+(ref?" documentRef":""))||
     !validMode(o.preferenceMode,o.driver)||![null,"color","mono"].includes(o.contentMode)||
     o.origin==="driver"&&o.mode!==o.preferenceMode||j.test&&o.contentMode!==null)return false;
   if(!validMode(o.mode,o.driver)||!drivers.includes(o.driver)||typeof o.protected!=="boolean"||
@@ -77,7 +82,7 @@ export function queueHead(s,id){
  const ready=j=>j.id===id&&active(j)&&j.status!=="paused";
  return s.jobs.find(j=>ready(j)&&j.status==="processing")??s.jobs.find(ready);
 }
-export function operate({state,local,pc,op,p,identify,deliver,computer,now,contentMode=null}){
+export function operate({state,local,pc,op,p,identify,deliver,computer,now,contentMode=null,documentRef}){
  const s=structuredClone(state),d=local.devices.find(x=>x.id===p.id);
  const endpoint=d&&local.ports.find(t=>t.name===d.port);
  const proof={operation:op,pc,id:d?.id??null,changed:false};
@@ -117,7 +122,7 @@ export function operate({state,local,pc,op,p,identify,deliver,computer,now,conte
    return fail("invalid_pin","Vérifiez le pilote et le code à quatre chiffres.");
   if(p.mode!==undefined&&(test||!validMode(p.mode,d.driver)))
    return fail("invalid_print_mode","Mode couleur indisponible.");
-  const options={driver:d.driver,mode:test?"mono":p.mode??preferenceMode,preferenceMode,contentMode:test?null:contentMode,
+  const options={...(!test&&validDocumentRef(documentRef)?{documentRef}:{}),driver:d.driver,mode:test?"mono":p.mode??preferenceMode,preferenceMode,contentMode:test?null:contentMode,
    origin:test?"test":p.mode===undefined?"driver":"job",protected:secure,duplex:test?"Recto simple":settings?duplexName(settings):d.prefs.duplex};
   if(!text(name)||!positive(pages)||pages>9999)return fail("invalid_document","Document ou nombre de pages invalide.");
   if(jobs.length>=48||s.jobs.length>=256&&s.jobs.every(active)||!positive(s.next+1))return fail("queue_full","File d’impression pleine.");
