@@ -2,10 +2,12 @@
 
 Base RC5 54fb4848. Le nouvel accès Services remplace Caractéristiques pour les multifonctions reconnus par winprint.canonState. La fenêtre s'ouvre toujours sur le panneau tactile. Services ouvre directement le scanner. Les flèches, Début et Fin naviguent dans le groupe de quatre onglets.
 
+Le module src/scanner-services.js compose les vues impression, services et journal avec les composants existants mountPrinterAdmin, mountDeviceJournal et mountIdentityLogin. Le composant multifonction historique et ses empreintes G5 restent inchangés. La fiche utilise les cinq champs du registre et conserve la validation des contraintes liées aux originaux.
+
 ## Périmètre
 
 - L'administration du parc possède les sous-onglets. Le panneau Canon conserve les acquisitions et l'interface distante conserve son carnet. La fenêtre Matériel reste indépendante.
-- Scanner intégré affiche le composant du registre. La fiche du bandeau réemploie les cinq champs matériels existants. La modification dépend de la permission component.update sur l'actif et passe par le coordinateur. Sans fournisseur de droits, la fiche est en lecture seule. La capacité nulle et l'absence de valeur restent distinctes. Aucun accessoire n'est déduit du modèle.
+- Scanner intégré affiche le composant du registre. La fiche du bandeau présente les cinq champs matériels existants. La modification dépend de la permission component.update sur l'actif et passe par le coordinateur. Sans fournisseur de droits, la fiche est en lecture seule. La capacité nulle et l'absence de valeur restent distinctes. Aucun accessoire n'est déduit du modèle.
 - SMB reprend les chemins UNC du client existant, limités à un serveur et un partage. Le choix du serveur dépend des destinations configurées. La suppression nécessite confirmation.
 - SMTP reprend les six paramètres existants. Les noms DNS ASCII et IPv4 décimales sont contrôlés à la saisie et à la soumission. Le contrôle syntaxique ne garantit ni la résolution ni la disponibilité. Une configuration ancienne peut toujours être chargée. Une saisie vide conserve le secret existant sans le remettre dans le HTML. Le formulaire refuse d'écraser une modification simultanée des champs publics.
 - Cloud utilise le connecteur HTTPS simulé du parc. L'adresse initiale vient du profil Canon si disponible. La session appartient au client partagé. L'URL saisie pour une connexion ne reconfigure pas le fournisseur du parc. Les comptes et licences uniFLOW réels ne sont pas simulés.

@@ -97,6 +97,14 @@ try{
    await host.fill("smtp.recette.test");
    await click("[data-mail] button:last-child");
    assert.equal(await page.evaluate(()=>read("scan.smtp.config").config.host),"smtp.recette.test");
+   await click('[data-key="remote"]');
+   await page.getByRole("button",{name:"Réglages/Enregistrement",exact:true}).click();
+   assert.ok((await q(".pw-remote").innerText()).includes("smtp.recette.test"));
+   await click('[data-key="queue"]');
+   assert.ok(await q('[data-mfc-section="printing"]').isVisible());
+   await click('[data-key="journal"]');
+   assert.ok(await q('[data-mfc-section="journal"] table').isVisible());
+   await services();
    await tab(1);
    await click("[data-path] button");
    assert.ok(await page.evaluate(()=>read("scan.smb.config").paths.includes("\\\\server\\partage")));

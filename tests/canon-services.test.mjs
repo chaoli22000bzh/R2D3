@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validSmtpHost} from "../src/mfc-admin-ui-v1.js";
+import {validSmtpHost} from "../src/scanner-services.js";
 import {lab} from "./canon-lab.mjs";
 import {open} from "./canon-fixture.mjs";
 

@@ -93,7 +93,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  view.className="pw-view";
  shell.append(nav,remote,heading,grid,network,settings,extra,view,history,message,dialog);
  controls.replaceChildren(shell);
- let active,canon,scan;
+ let active,canon,scan,selectService;
  const launch=action("Matériel · "+asset().name,reveal);launch.dataset.hardwareOpen=id;
  const sheet=action("Fiche équipement",()=>showSheet?.());
  let showSheet;
@@ -134,6 +134,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   refresh();
  }
  function select(sub){
+  if(selectService)return selectService(sub);
   if(scan)view.querySelector('[data-mfc-tab="'+sub+'"]').click();
   else view.querySelector('[data-print-action="tab-'+sub+'"]').click();
  }
@@ -196,7 +197,8 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   if(active==="network")ports.replaceChildren(...registry.listAssetNetworkInterfaces(id).map(p=>networkCard(a,p)));
 
  }
- function start(){
+ function start(onSelect){
+  selectService=onSelect;
   canon=!!screen.childElementCount;scan=!!view.querySelector(".mfc-tabs");
 
   storage.className="pw-usb";
