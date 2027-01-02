@@ -5,7 +5,7 @@ import {mountCanon} from "./canon-ui.js";
 import {mountOriginals} from "./controlcenter4-ui.js";
 import {nativeProfileName} from "./profile-kind-v28.js?v=28.1";
 import {byAssetName} from "./asset-name-order.js";
-import {mountMfcAdmin} from "./mfc-admin-ui-v1.js";
+import {mountMfcAdmin,validSmtpHost} from "./mfc-admin-ui-v1.js";
 import {mountAssemblyStorage} from "./assembly-storage-ui-v1.js";
 import {mountOutput} from "./windows-spool-ui-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
@@ -15,7 +15,7 @@ import {mountSwitchAdmin} from "./switch-admin-ui-v1.js?v=1.4.0";
 import {mountRouterAdmin} from "./router-admin-ui-v1.js?v=1.4.0";
 import {mountWifiAdmin} from "./wifi-admin-ui-v1.js?v=1.4.0";
 import {mountSwitchAccessPolicy} from "./inter-vlan-policy-ui-v1.js?v=1.4.0";
-export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,fixedAssetId=null}){
+export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,permits,fixedAssetId=null}){
  const registry=createAssemblyAdminRegistry({assembly,commandId});
  const title=document.createElement("h2");title.textContent="Administration réseau";
  const picker=document.createElement("select");picker.name="admin-asset";picker.setAttribute("aria-label","Équipement à administrer");
@@ -31,6 +31,8 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
   host.append(controls,view);
   const query=type=>assembly.query({type,targetId:a.id,...(type==="winprint.originals"?{thumbnails:true}:{})});
   const send=(type,params={},targetId=a.id)=>{
+   if(type==="scan.smtp.configure"&&isCanon&&!validSmtpHost(params.host))
+    return {success:false,message:"Nom de serveur ou adresse IPv4 non valide."};
    const r=assembly.dispatch({commandVersion:1,id:commandId(),type,targetId,params,expectedRevision:assembly.getSnapshot().revision});
    return r.status==="applied"?r.result:{success:false,code:r.code,message:r.message};
   };
@@ -107,7 +109,9 @@ export function mountAssemblyAdmin({root,assembly,commandId,mountIdentityLogin,f
    const smtp=query("scan.smtp.config");
    const sharedSmtp=smtp.status==="ok"?{getConfig:()=>query("scan.smtp.config").config,configure:config=>send("scan.smtp.configure",config)}:undefined;
    const cloudClient=query("cloud.status").status==="ok"?{authenticate:credentials=>send("cloud.authenticate",credentials),disconnect:()=>send("cloud.disconnect"),listFolders:()=>query("cloud.folders"),getIdentity:()=>query("cloud.status").identity}:undefined;
-   mountedPrint=mountMfcAdmin({root:view,registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
+   mountedPrint=mountMfcAdmin({root:view,
+    services:isCanon?{permits,cloudUrl:query("winprint.canonState").cloud?.url,showSheet:layout.registerSheet}:null,
+    registry:mfcRegistry,mfcAssetId:a.id,sharedSpool:spool,sharedScan,sharedSmb,sharedSmtp,smbClient,cloudClient,sharedCloud:!!cloudClient,savedSmbConfig:config.status==="ok"?{paths:config.paths}:undefined,mountIdentityLogin});
    usbSelector.onchange=()=>mountedPrint.refresh();
    const usbRoot=document.createElement("section");let usbControls=null;
    if(!isCanon&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve)&&a.ports.some(p=>p.type==="usb-a")){

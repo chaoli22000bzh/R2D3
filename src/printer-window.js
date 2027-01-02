@@ -78,7 +78,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   return {card,label,input};
  });
  network.append(ports);
- const remote=node("section",null,"pw-remote"),features=node("section",null,"pw-card");
+ const remote=node("section",null,"pw-remote");
  const portal=remotePortal(remote,asset,query,send);
  const dialog=node("dialog",null,"pw-page");
  const preview=html=>{
@@ -91,11 +91,14 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
  const settings=node("span");
  grid.append(left,side);
  view.className="pw-view";
- shell.append(nav,remote,features,heading,grid,network,settings,extra,view,history,message,dialog);
+ shell.append(nav,remote,heading,grid,network,settings,extra,view,history,message,dialog);
  controls.replaceChildren(shell);
  let active,canon,scan;
  const launch=action("Matériel · "+asset().name,reveal);launch.dataset.hardwareOpen=id;
- const canonTabs=[tabs[0],["remote","Interface distante","network"],["features","Caractéristiques","scan"],tabs[4],["queue","Exploitation","print"],tabs[3]];
+ const sheet=action("Fiche équipement",()=>showSheet?.());
+ let showSheet;
+ function registerSheet(openSheet){showSheet=openSheet;}
+ const canonTabs=[tabs[0],["remote","Interface distante","network"],["scanner","Services","scan"],tabs[4],["queue","Exploitation","print"],tabs[3]];
  const detached=node("section",null,"pw-hardware-window");
  detached.setAttribute("popover","manual");
  detached.setAttribute("role","dialog");
@@ -138,6 +141,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   if(canon&&key==="physical")return;
   active=key;shell.dataset.page=key;
   for(const b of nav.children)b.setAttribute("aria-pressed",String(b.dataset.key===key));
+  heading.hidden=canon&&key==="scanner";
   heading.textContent=key==="scanner"?(canon?"Services":"Scanner"):(canon?canonTabs:tabs).find(t=>t[0]===key)[1];
   const home=key==="home",physical=key==="physical",queue=key==="queue";
   grid.style.display="";grid.hidden=!(home||physical||queue);
@@ -145,9 +149,9 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   history.hidden=!queue;
   settings.hidden=true;
   extra.hidden=!!canon||key!=="scanner";
-  view.hidden=key==="network"||home||key==="remote"||key==="features";
+  view.hidden=key==="network"||home||key==="remote";
   message.textContent="";
-  remote.hidden=key!=="remote";features.hidden=key!=="features";
+  remote.hidden=key!=="remote";
   if(!remote.hidden)portal();
   if(key==="network")send("winprint.network");
   quickTitle.replaceChildren(home?"Gestes rapides":"Originaux et support USB");
@@ -200,12 +204,8 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
    shell.classList.add("pw-canon");
    // Lanceur du parc, extérieur à la navigation de l’administration.
    const owner=host.closest(".r2-admin-window")?.querySelector(".r2-admin-titlebar");
-   if(owner)owner.append(launch);else host.before(launch);
+   if(owner)owner.append(sheet,launch);else host.before(sheet,launch);
    shell.before(detached);
-   const a=asset(),v=a.scanner;
-   features.append(node("h3",a.model),node("p",[a.serialNumber,v.type,v.format,v.resolution,query("winprint.canonState").cloud?.url,v.adfFeuilles?"Chargeur · "+v.adfFeuilles+" feuilles":"",v.rectoVerso?"Recto verso":""].filter(Boolean).join(" · ")));
-   const services=action("Services",()=>open("scanner"));features.append(services);
-
    body.append(gestures,cassette,...trays.map(t=>t.card),storage,message);
    gestures.style.display="block";
   }
@@ -221,7 +221,7 @@ export function mountPrinterWindow({host,controls,view,registry,id,query,send}){
   }
   open(canon?"home":"queue");
  }
- return {start,refresh,openHardware:()=>{if(canon)reveal();return canon},showPanel,gestures,screen,storage,extra,tray,preview,destroy(){observer.disconnect();close();launch.remove();detached.remove();dialog.close();model.remove();state.remove();}};
+ return {start,refresh,registerSheet,openHardware:()=>{if(canon)reveal();return canon},showPanel,gestures,screen,storage,extra,tray,preview,destroy(){observer.disconnect();close();sheet.remove();launch.remove();detached.remove();dialog.close();model.remove();state.remove();}};
 }
 
 // Portail de l’équipement sélectionné. Les commandes restent celles de l’assemblage.
