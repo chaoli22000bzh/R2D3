@@ -117,3 +117,18 @@ test("R7 • cassettes indépendantes, consommation réelle et double reprise",t
  raw.assembly.modules.canonScan[0].paperStock[1]=-1;
  assert.throws(()=>h.resume(raw));
 });
+
+test("Canon • preuve mécanique distincte des originaux, état inchangé et reprise",t=>{
+ const h=device(t);
+ for(const part of ["one","lid","two","lid"])
+  h.send("winprint.canonHardware",{part,open:true});
+ const next=h.resume(h.save());
+ next.send("winprint.canonHardware",{part:"lid",open:false});
+ const events=next.save().pedagogicalTrace.entries.filter(e=>e.action==="winprint.canonHardware");
+ assert.equal(events.length,5);
+ for(const [i,e] of events.entries()){
+  assert.deepEqual(e.r2.detail033,{version:2,operation:"canonHardware",scanner:h.mfc.id,
+   part:["one","lid","two","lid","lid"][i],before:i>=3,after:i!==4,changed:i!==3,
+   success:true,actorId:e.context.actorId});
+ }
+});

@@ -461,6 +461,19 @@ function capture295(spec,read){
   return r=>({v:1,detail033:{operation:"scan",changed:false,pc:id,
    found:r.rows.filter(row=>read("asset295",row.assetId)?.printerConsumables).map(({assetId,portId,ip,mac})=>({assetId,portId,ip,mac}))}});
  }
+ // Le mécanisme est identifié par le résultat du moteur, jamais par un libellé libre.
+ if(source==="assembly"&&action==="winprint.canonHardware"){
+  const capture=r=>{
+   const m=r?.result;
+   if(r?.status!=="applied"||m?.success!==true||m.code!=="hardware_updated"||
+      !["lid","one","two"].includes(m.part)||typeof m.before!=="boolean"||typeof m.after!=="boolean")
+    return {v:1,detail033:{operation:"canonHardware",changed:false}};
+   return {v:1,detail033:{version:2,operation:"canonHardware",scanner:id,part:m.part,
+    before:m.before,after:m.after,changed:m.before!==m.after,success:true,actorId:m.actorId??null}};
+  };
+  capture.includeFailure=true;
+  return capture;
+ }
  if(source==="assembly"&&action.startsWith("winprint.")){
   const capture=r=>r?.result?.detail033?{v:1,detail033:clone(r.result.detail033)}:{v:1,detail033:{operation:action.slice(9),changed:false}};
   capture.includeFailure=true;
