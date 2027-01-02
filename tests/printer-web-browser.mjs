@@ -125,7 +125,9 @@ try {
         await page.waitForFunction(() => physical().jobs.length === 2, null, { timeout: 15000 });
         await page.evaluate(() => showPrinter());
         await page.locator('.pw [data-key="network"]').click();
-        await page.getByRole("button",{name:"Configuration réseau",exact:true}).last().click();
+        const networkCard=page.locator(".pw .pw-card:visible").filter({hasText:"Adresse IPv4"}).first();
+        assert.equal(await networkCard.locator("dd").first().innerText(),"192.168.1.3");
+        assert.equal(await page.getByRole("button",{name:"Configuration réseau",exact:true}).count(),0);
         await page.locator('.pw [data-key="queue"]').click();
 
         await page.locator('[data-spool^="preview:"]').first().click();

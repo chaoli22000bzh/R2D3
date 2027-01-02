@@ -7,7 +7,7 @@ import {mountDeviceJournal} from "./device-journal-v1.js?v=1.10.2";
 import {createPrintServiceV1} from "./print-service-v1.js?v=1.10.2";
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const labelStatus=s=>({en_attente:"En attente",en_cours:"En cours",imprime:"Imprimé",erreur:"Erreur"}[s]??s);
+const labelStatus=s=>({en_attente:"En attente",en_cours:"En cours",imprime:"Imprimé",annule:"Annulé",erreur:"Erreur"}[s]??s);
 const levelLabel=n=>n===0?"À remplacer":n<=10?"Niveau faible":"Normal";
 const supplyLabels={toner:"Noir",cyan:"Cyan",magenta:"Magenta",yellow:"Jaune",drum:"Tambour"};
 const swatches={toner:"#222222",cyan:"#00b8dc",magenta:"#d82a95",yellow:"#e7be00"};
@@ -36,7 +36,7 @@ export function mountPrinterAdmin({root,registry,printerAssetId,sourceAssetId,sa
    const lvl=levels[key];
    return '<label class="r2-print-level">'+swatch+'<span>'+supplyLabels[key]+'<small>'+levelLabel(lvl)+'</small></span><input name="'+key+'" type="number" min="0" max="100" step="1" value="'+lvl+'" required aria-label="'+supplyLabels[key]+' en pourcentage"></label>';
   }).join("");
-  const rows=jobs.filter(j=>!sharedSpool?.deviceOnly||j.status!=="imprime").map(job=>{
+  const rows=jobs.filter(j=>!sharedSpool?.deviceOnly||!["imprime","annule"].includes(j.status)).map(job=>{
    const state=job.security?.released===false?"En attente du PIN":labelStatus(job.status);
    const action=job.security?.released===false?
     '<label class="r2-print-pin">PIN <input type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" aria-label="PIN du travail '+esc(job.id)+'" data-pin="'+esc(job.id)+'"></label><button type="button" data-print-action="release" data-job="'+esc(job.id)+'">Libérer</button>':

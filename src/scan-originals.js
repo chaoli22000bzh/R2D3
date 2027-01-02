@@ -189,7 +189,12 @@ function checkReceipt(entry,job){
 // reste vérifiable, chaque commande réussie l'incrémente exactement une fois.
 export function checkOriginalsHistory(config,saved,trace,panels=[]){
   if(!Array.isArray(trace?.entries))return;
-  const last=new Map(), acquisitions=new Map(), readings=new Map();
+  const last=new Map(), acquisitions=new Map(), readings=new Map(), movements=new Set();
+  function readingFor(scanner,revision){
+    const key=JSON.stringify([scanner,revision]);
+    requireValue(!movements.has(key),"un déplacement ne constitue pas une lecture");
+    return readings.get(key);
+  }
   function check(actual,expected){
     if(!expected)return;
     requireValue(actual?.revision===expected.revision &&
@@ -206,7 +211,10 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
     if(success||d?.changed)requireValue(saved,"état physique manquant");
     if(entry.r2?.limite===true){
       if(success&&reading)acquisitions.delete(id);
-      if(success&&prior)last.set(id,{revision:prior.revision+1});
+      if(success&&prior){
+        if(!reading)movements.add(JSON.stringify([id,prior.revision+1]));
+        last.set(id,{revision:prior.revision+1});
+      }
       continue;
     }
     if(!success&&!d?.before&&!d?.after)continue; // refus avant exécution
@@ -215,6 +223,7 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
       d.before.revision>=0&&d.after?.revision===d.before.revision+Number(success),"continuité du geste");
     requireValue(d.actorId===traceActor(entry),"continuité de l’auteur du geste");
     check(d.before,prior);
+    if(success&&!reading)movements.add(JSON.stringify([id,d.after.revision]));
     if(reading&&success){
       // Valider chaque lecture avant de retenir la dernière pour la reprise.
       const device=config?.devices.find(x=>x.scanner===id);
@@ -226,14 +235,35 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
     if(!success)check(d.after,{revision:d.before.revision,faces:d.before});
     last.set(id,{revision:d.after.revision,faces:d.after});
   }
+  const preceding=new Map(),previous=new Map();
+  for(const proof of readings.values()){
+    preceding.set(proof,previous.get(proof.scanner));
+    previous.set(proof.scanner,proof.after.revision);
+  }
+  function checkSeries(scanner,series,actor){
+    for(const [i,job] of series.entries()){
+      const proof=readingFor(scanner,job.revision);
+      if(i&&proof&&preceding.get(proof)!==undefined)
+        requireValue(preceding.get(proof)<=series[i-1].revision,"lecture intermédiaire dans la série");
+      if(proof)requireValue(proof.actorId===(actor??null)&&Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
+        JSON.stringify(job.input)===JSON.stringify(proof.before.plate),"continuité des lectures sur vitre");
+    }
+  }
+  for(const panel of panels)if(panel.series)checkSeries(panel.scanner,panel.series,panel.seriesActor);
   for(const panel of panels)for(const j of panel.jobs){
+    if(j.prior)checkSeries(panel.scanner,[...j.prior,j.acquisition],j.startedBy);
     if(!j.acquisition)continue;
-    const job=j.acquisition, proof=readings.get(JSON.stringify([panel.scanner,job.revision]));
+    const job=j.acquisition, proof=readingFor(panel.scanner,job.revision);
     if(proof)requireValue(Object.keys(job.settings).every(k=>proof.settings[k]===job.settings[k])&&
       JSON.stringify(job.input)===JSON.stringify(proof.before[job.settings.source]),"continuité du fichier");
   }
+  // L'absence de détail (plafond ou reprise historique) ne prouve rien.
+  // Une liste présente doit en revanche décrire exactement le travail archivé.
+  const starts=new Map(),sends=new Set(),latestReading=new Map();
   for(const entry of trace.entries){
     const d=entry?.r2?.detail033;
+    if(entry.source==="assembly"&&entry.action==="winprint.acquire"&&entry.outcome?.status==="reussie")
+      latestReading.set(entry.targetId,d?.after?.revision);
     if(entry.source==="assembly"&&entry.action==="scan.submit"&&entry.outcome?.status==="reussie"){
       const panel=panels.find(x=>x.scanner===entry.targetId);
       const sent=panel?.jobs[entry.request?.params?.id-1]??
@@ -250,9 +280,27 @@ export function checkOriginalsHistory(config,saved,trace,panels=[]){
       d.actorId===traceActor(entry)&&
       (viewing?d.pc===entry.targetId&&d.id===entry.request?.params?.id:
         d.scanner===entry.targetId&&job.startedBy===d.actorId),"continuité de l’auteur ou du poste");
+    const listed=Object.hasOwn(d,"acquisitions");
+    if(listed){
+      const ids=acquisitionRefs(job).acquisitions;
+      requireValue(!viewing&&ids&&Array.isArray(d.acquisitions)&&d.acquisitions.length===ids.length&&
+        ids.every((id,i)=>d.acquisitions[i]===id),"continuité des références de la série");
+    }
+    if(!viewing&&job.prior){
+      if(sending){
+        requireValue(!sends.has(job)&&(!starts.has(job)||starts.get(job)===listed),"concordance de la série");
+        sends.add(job);
+      }else{
+        if(job.status==="pending")requireValue(listed===(job.seriesListed===true),"références de la tâche en attente");
+        const latest=latestReading.get(d.scanner);
+        requireValue(!starts.has(job)&&!sends.has(job)&&(!listed||latest===undefined||latest===d.acquisition),
+          "ordre de la série");
+        starts.set(job,listed);
+      }
+    }
     if(sending)requireValue(entry.request?.params?.id===job.id,"continuité de la référence du transfert");
     if(viewing&&!d.success)continue;
-    const pages=archivedDocument(config.devices.find(x=>x.scanner===d.scanner),job.acquisition).pages;
+    const pages=jobDocument(config.devices.find(x=>x.scanner===d.scanner),job).pages;
     requireValue(d.pageCount===pages.length,"continuité de la pagination");
     if(d.operation==="canonView"){
       requireValue(job.status==="done"&&Number.isSafeInteger(d.page)&&d.page>0&&d.page<=pages.length&&
@@ -370,4 +418,56 @@ export function validateAcquisition(d,job,asset,revision){
 }
 export function archivedDocument(device,job){
   return documentFor(device,job,{adfReadSide:device.adfReadSide??"up"});
+}
+
+export function validateSeries(device,series,asset,revision){
+ requireValue(Array.isArray(series)&&series.length>0,"série de lectures");
+ let previous=0;
+ for(const job of series){
+  validateAcquisition(device,job,asset,revision);
+  requireValue(job.settings.source==="plate"&&job.revision>previous&&
+    Object.keys(options).every(k=>job.settings[k]===series[0].settings[k]),"ordre des lectures");
+  previous=job.revision;
+ }
+}
+export function jobDocument(device,job){
+ const doc=archivedDocument(device,job.acquisition);
+ if(job.prior)doc.pages=[...job.prior.flatMap(a=>archivedDocument(device,a).pages),...doc.pages];
+ return doc;
+}
+
+// Index mécanique indépendant du fichier, y compris sans trace pédagogique.
+// Chaque lecture sur vitre mémorise une face signée (0 si vide) et son prédécesseur.
+export function checkGlassIndex(panel,device,current){
+ const index=panel.glassIndex;
+ if(index===undefined)return; // anciennes copies
+ requireValue(Array.isArray(index)&&index.length&&device&&current,"index des lectures");
+ const entries=new Map();
+ let previous=0;
+ for(const entry of index){
+  fields(entry,["revision","face","previous"]);
+  requireValue(Number.isSafeInteger(entry.revision)&&entry.revision>previous&&entry.revision<=current.revision&&
+   Number.isSafeInteger(entry.face)&&Math.abs(entry.face)<=device.sheets.length&&
+   (entry.previous===0||entry.previous===previous||(!previous&&Number.isSafeInteger(entry.previous)&&entry.previous>0&&entry.previous<entry.revision)),"index de la vitre");
+  previous=entry.revision;
+  entries.set(previous,entry);
+ }
+ function check(list,linked){
+  for(const [i,job] of list.entries()){
+   if(job.revision<index[0].revision)continue;
+   const entry=entries.get(job.revision);
+   if(job.settings.source!=="plate"){requireValue(!entry,"source de lecture");continue;}
+   requireValue(entry&&entry.face===(job.input[0]??0)&&
+    (!linked||entry.previous===(list[i-1]?.revision??0)),"référence de page sur vitre");
+  }
+ }
+ if(current.last)check([current.last],false);
+ if(panel.series)check(panel.series,true);
+ for(const j of panel.jobs)if(j.acquisition)check([...(j.prior??[]),j.acquisition],!!j.prior);
+}
+
+// Les lectures sont celles du travail figé, jamais celles de la vitre courante.
+export function acquisitionRefs(job){
+ const acquisition=job.acquisition.revision;
+ return job.prior?.length ? {acquisition,acquisitions:[...job.prior.map(r=>r.revision),acquisition]} : {acquisition};
 }

@@ -147,7 +147,7 @@ test("EVO033 B : spouleur arrêté, mode désactivé, pause, papier et vraie pag
  assert.equal(send("preview",{pc:pc.id,jobId:1},imp.id).detail033.nativeId,output()[0].receipt.nativeId);
 });
 test("EVO033 B : mauvais TCP puis pilote incompatible, identification indépendante",()=>{
- const {send,advance,output,imp}=localQueue();
+ const {send,advance,output,imp,assembly,scenario,pc}=localQueue();
  const prop=(driver,number)=>send("properties",{id:1,driver,port:endpoint.name,ports:[{...endpoint,number}]});
  ok(prop(drivers[2],9101));ok(send("test",{id:1}));
  assert.equal(advance().code,"tcp_port_unavailable");
@@ -158,6 +158,23 @@ test("EVO033 B : mauvais TCP puis pilote incompatible, identification indépenda
  ok(prop(drivers[3],9100));ok(advance());ok(advance());
  assert.equal(output()[0].receipt.driver,drivers[3]);
  assert.notEqual(output()[0].receipt.model,drivers[2]);
+ const saved=assembly.exportState();
+ const restored=createAssembly({scenario,savedState:saved}).exportState();
+ const page=restored.modules.windowsSpool.pcs[pc.id].jobs[0];
+ assert.equal(page.options.driver,drivers[2]);
+ assert.equal(page.receipt.driver,drivers[3]);
+ assert.equal(page.options.mode,"mono");
+});
+test("R18 : un document en attente conserve le pilote initial après correction du port",()=>{
+ const {send,advance,output,read}=localQueue();
+ const configure=(driver,number)=>send("properties",{id:1,driver,port:endpoint.name,ports:[{...endpoint,number}]});
+ ok(configure(drivers[2],9101));
+ ok(send("document",{id:1,name:"image.png",mode:"color",pages:1}));
+ assert.equal(advance().code,"tcp_port_unavailable");
+ ok(configure(drivers[3],9100));
+ assert.equal(advance().code,"incompatible_driver");
+ assert.equal(read().jobs[0].options.mode,"color");
+ assert.equal(output().length,0);
 });
 
 import {readPrintEvidence} from "../src/windows-print-evidence-v1.js";

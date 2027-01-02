@@ -1,3 +1,6 @@
+import {brotherDialog} from "./brother-driver-ui.js";
+import {profileFor} from "./brother-driver.js";
+import {secureDriver,colorDriver} from "./windows-spool-v1.js";
 // Les fenêtres utilisent le bureau commun. Aucun état de file ne vit dans le DOM.
 const esc=v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const button=(label,action,off=false)=>'<button type="button" data-spool="'+action+'" '+(off?'disabled':'')+'>'+esc(label)+'</button>';
@@ -8,7 +11,7 @@ const css=':host{display:flex;height:100%;min-height:0;flex-direction:column;con
 const names=["Service hôte WDIServiceHost","Service Initiateur iSCSI de Microsoft","Service Interface du magasin réseau","Service de profil utilisateur","Service de stratégie de diagnostic","Shared PC Account Manager","SMP de l’espace de stockage Microsoft","Spouleur d’impression","Station de travail","Stockage des données utilisateur","Stratégie de retrait de la carte à puce","SysMain","Téléphonie","Temps Windows","Thèmes","Windows Audio","Windows Installer","Windows Update"];
 const modes={auto:"Automatique",delayed:"Automatique (début différé)",manual:"Manuel",disabled:"Désactivé"};
 const labels={queued:"En attente",processing:"Impression",paused:"En pause",blocked:"Impression, Erreur"};
-const reasons={paper_empty:"Bac à papier vide",printer_busy:"Imprimante occupée",consumable_empty:"Vérifiez les consommables",color_toner_empty:"Toner couleur épuisé",incompatible_driver:"Pilote incompatible",service_disabled:"Service d’impression indisponible"};
+const reasons={content_mode_unknown:"Mode couleur indéterminé",paper_empty:"Bac à papier vide",printer_busy:"Imprimante occupée",consumable_empty:"Vérifiez les consommables",color_toner_empty:"Toner couleur épuisé",incompatible_driver:"Pilote incompatible",service_disabled:"Service d’impression indisponible"};
 const fileIcon='<svg viewBox="0 0 42 50" fill="none" stroke="currentColor" stroke-width="2.8" stroke-dasharray="11 5"><path d="M5 46V5Q5 2 9 2H23L37 16V44Q37 47 34 47H5Z"/><path stroke-dasharray="none" d="M22 2V17H37"/></svg>';
 function frame(root){
  const doc=root.ownerDocument,host=doc.createElement("div");
@@ -189,21 +192,53 @@ export function mountOutput({root,read,send,layout}){
  return {refresh};
 }
 
-export function mountDocument({root,assembly,assetId,commandId,name,close,show}){
+export function mountDocument({root,assembly,assetId,commandId,name,source,close,show}){
  const frameUI=frame(root),{shadow,main,notice}=frameUI;
  const q=assembly.query({type:"winprint.state",targetId:assetId});
  if(!q.state?.devices.length){notice.textContent="Aucune imprimante installée.";return frameUI}
- main.innerHTML='<div class="dialog"><h2>'+esc(name)+'</h2><label>Imprimante　<select id="destination">'+
-  q.state.devices.map(d=>'<option value="'+d.id+'" '+(q.state.defaultId===d.id?'selected':'')+'>'+esc(d.name)+'</option>').join("")+
-  '</select></label><p>Pages à imprimer　 Tout</p><footer>'+button("Imprimer","print")+button("Annuler","back")+'</footer></div>';
- shadow.addEventListener("click",e=>{
-  const action=e.target.dataset.spool;
-  if(action==="back")return close();
-  if(action!=="print")return;
-  const id=Number(shadow.getElementById("destination").value);
-  const r=assembly.dispatch({type:"winprint.document",commandVersion:1,id:commandId(),targetId:assetId,params:{id,name,pages:1}});
+ const devices=q.state.devices;
+ let device=devices.find(d=>d.id===q.state.defaultId)??devices[0],ticket={},draft={};
+ const get=id=>shadow.getElementById(id);
+ const dialog=(title,body,buttons)=>{
+  notice.textContent="";
+  main.innerHTML='<section class="dialog"><h2>'+esc(title)+'</h2>'+body+'<footer>'+buttons+'</footer></section>';
+ };
+ function print(){
+  dialog(name,'<label>Imprimante　<select id="destination">'+devices.map(d=>'<option value="'+d.id+'" '+(device.id===d.id?'selected':'')+'>'+esc(d.name)+'</option>').join("")+
+   '</select></label> '+button("Propriétés","properties",!secureDriver(device.driver)&&!colorDriver(device.driver))+
+   '<p>Pages à imprimer　 Tout</p>'+(ticket.mode?'<p>Mode couleur　'+(ticket.mode==="auto"?"Auto":ticket.mode==="color"?"Couleur":"Noir et blanc")+'</p>':'')+
+   ((ticket.secure??device.prefs.brother?.secure)?'<p>Impression sécurisée</p>':''),button("Imprimer","print")+button("Annuler","back"));
+  get("destination").onchange=e=>{device=devices.find(d=>d.id===Number(e.target.value));ticket={};draft={};print()};
+ }
+ function properties(){
+  if(profileFor(device.driver))return brotherDialog(shadow,device,{...ticket,commit:next=>{ticket=next;print()}});
+  draft={...ticket};
+  dialog("Propriétés de "+device.driver,'<label>Mode couleur　<select id="mode"><option value="mono">Noir et blanc</option><option value="color">Couleur</option></select></label>',button("OK","accept")+button("Annuler","discard"));
+  get("mode").value=draft.mode??(device.prefs.mode==="Couleur"?"color":"mono");
+  get("mode").onchange=e=>{draft.mode=e.target.value};
+ }
+ function submit(){
+  const id=device.id,current=assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.find(d=>d.id===id);
+  if(!current||current.driver!==device.driver||JSON.stringify(current.prefs)!==JSON.stringify(device.prefs)){
+   notice.textContent="Le pilote ou ses préférences ont changé. Rouvrez la fenêtre d’impression.";return
+  }
+  if((ticket.secure??current.prefs.brother?.secure)&&!ticket.pin){
+   return brotherDialog(shadow,device,{...ticket,prompt:true,commit:next=>{ticket=next;submit()}});
+  }
+  const pages=ticket.settings?.copies??current.prefs.brother?.copies??1;
+  const r=assembly.dispatch({type:"winprint.document",commandVersion:1,id:commandId(),targetId:assetId,params:{id,name,pages,source,...ticket}});
+  delete ticket.pin;
   if(!r.result?.success){notice.textContent=r.result?.message||"Impression impossible.";return}
-  close();show(id);
+  ticket={};draft={};close();show(id);
+ }
+ shadow.addEventListener("click",e=>{
+  switch(e.target.dataset.spool){
+   case "back":ticket={};draft={};return close();
+   case "properties":return properties();
+   case "accept":ticket={...draft};draft={};return print();
+   case "discard":draft={};return print();
+   case "print":return submit();
+  }
  });
- return frameUI;
+ print();return frameUI;
 }

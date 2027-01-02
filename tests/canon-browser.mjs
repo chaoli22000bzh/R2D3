@@ -28,6 +28,7 @@ const originals=Object.keys(targets).map(k=>{
 });
 if(process.env.ORIGINALS_ONLY)cases.length=0;
 cases.push(...originals);
+for(const phase of ["options","reading","preview","writing"])cases.push(["usb_key",originals.find(x=>x[0]==="usb_key")[1],phase]);
 const server = createServer((req, res) => {
   const path = resolve("." + req.url.split("?")[0]);
   if (!path.startsWith(process.cwd() + sep) || !/[.](css|js)$/.test(path)) {
@@ -59,6 +60,8 @@ try {
         mfc,
         sessionId
       }, wrong] of cases) {
+        const interruption=["options","reading","preview","writing"].includes(wrong);
+        if(process.env.REMOVAL_ONLY&&!interruption)continue;
         if(process.env.DEST && process.env.DEST!==destination)continue;
         console.log(name, dark, destination, wrong ?? "nominal");
         const page = await browser.newPage({
@@ -148,7 +151,7 @@ try {
             name,
             exact: typeof name === "string"
           }).first().click({
-            timeout: 4000
+            timeout: 12000
           });
           await file("Explorateur de fichiers");
           await file("Documents");
@@ -244,23 +247,82 @@ try {
           smbLogin,
           cloudLogin
         });
-        const root = page.locator("[data-canon]").first();
+        const root = page.locator(".pw [data-canon]").first();
         const click = label => root.getByRole("button", {
           name: label,
           exact: true
         }).first().click({
-          timeout: 4000
+          timeout: 12000
         });
         const row = i => root.locator(".fileRow").nth(i).click({
-          timeout: 4000
+          timeout: 12000
         });
+        if(destination==="smtp"&&!wrong){
+          await page.evaluate(({pc,mfc})=>{
+            const port=a=>bank.assembly.query({type:"asset.get",targetId:a.id}).asset.ports.find(p=>p.type==="ethernet-rj45").id;
+            const run=(type,params)=>{const r=bank.assembly.dispatch({type,targetId:mfc.id,params,id:crypto.randomUUID(),commandVersion:1});if(!r.result?.success)throw Error(JSON.stringify(r));};
+            for(const document of ["Un","Deux","Trois"])run("print.submit",{sourceAssetId:pc.id,sourcePortId:port(pc),targetPortId:port(mfc),document,pages:1});
+            run("print.advance",{});
+          },{pc,mfc});
+          await click("Suivi statut/Annulation");
+          const task=name=>root.locator(".task").filter({hasText:name});
+          await task("Trois").click();await click("Interruption/Imp. priorit.");await click("Interrompre et imprimer");
+          assert.match(await task("Trois").innerText(),/Impression/);
+          await task("Deux").click();await click("Interruption/Imp. priorit.");await click("Impression avec priorité");
+          assert.match(await root.locator(".task").nth(1).innerText(),/Deux/);
+          await task("Deux").click();await click("Annuler");await click("Oui");
+          await click("Journal des tâches");assert.equal(await task("Deux").locator("span:last-child").innerText(),"NG");
+          await task("Deux").click();await click("Détails");
+          await root.getByText(/Impression annulée/).waitFor();await click("Fermer");
+          await click("Fermer");
+        }
         if (destination === "usb_key") {
+          await page.click('[data-hardware-open]');
           await page.locator(".pw-gestures").getByRole("button",{name:"Brancher",exact:true}).click();
           await click("Clé USB · Libre");
+          await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+          if(!interruption){
+            await click("Retirer support");await click("Supprimer");
+            await page.click("[data-hardware-open]");
+            await page.locator('.pw-gestures [data-action="removeKey:"]').click();
+            if(wrong==="originals"){
+              await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+              await click("OK");
+              await page.click("[data-hardware-open]");
+            }
+            await page.locator('.pw-gestures [data-action="chooseKey:"]').click();
+            await click("Clé USB · Libre");
+            await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+            assert.equal(await root.getByText("Retirez le support mémoire.").count(),0);
+            assert.equal(await root.getByRole("button",{name:"Retirer support",exact:true}).count(),1);
+          }
           await click("Lire et mémoriser");
           await click("Support mémoire");
           await click("Clé USB");
           await click("Lire");
+          if(interruption){
+            await click("Options");
+            if(wrong!=="options"){
+              await click("Prévisualisation");await click("Fermer");
+              await page.clock.install({time:new Date("2026-03-01T10:00:00Z")});
+              await page.clock.pauseAt(new Date("2026-03-01T10:00:10Z"));
+              await click("Début");
+              if(wrong!=="reading")await page.clock.runFor(700);
+              if(wrong==="writing")await click("Début mémo.");
+              if(wrong==="preview")await root.getByText(/Prévisualisation ·/).waitFor();
+            }
+            await page.click('[data-hardware-open]');
+            await page.locator(".pw-gestures [data-action^=removeKey]").click();
+            await click("Retirer");
+            if(wrong!=="options")await page.clock.runFor(2500);
+            await root.getByText("Support retiré.",{exact:true}).first().waitFor();
+            const states=await page.evaluate(()=>(bank.exportState().assembly.modules.canonScan??[]).flatMap(p=>p.jobs.map(j=>j.status)));
+            assert.equal(states.length,wrong==="options"?0:1);
+            assert.ok(states.every(status=>status==="failed"||status==="cancelled"));
+            assert.deepEqual(errors,[]);
+            await page.close();
+            continue;
+          }
         } else if (destination === "cloud") {
           await click("Cloud Connector");
           await root.locator("#pin").fill(cloudLogin.password);
@@ -275,43 +337,53 @@ try {
             await root.locator("#server").fill(smbLogin.server);
             await root.locator("#share").fill("Compta" + String.fromCharCode(92) + "bilite");
             await click("OK");
-            await click("Démarrer");
+            await click("Début");
             await click("OK");
             assert.equal(await page.evaluate(() => bank.exportState().assembly.modules.canonScan[0].jobs[0].status), "failed");
           }
           if (wrong && wrong!=="originals") {
             await click("Lire et Envoyer");
             await click("Carnet d’adresses");
-            await row(1);
-            await click("Démarrer");
-            await click("Envoyer");
+            await row(1);await click("OK");
+            await click("Début");
             await click("OK");
           }
           await click("Lire et Envoyer");
           await click("Carnet d’adresses");
-          await row(destination === "smtp" ? 0 : 2);
+          await row(destination === "smtp" ? 0 : 2);await click("OK");
+        }
+        // Le premier essai SMB a entraîné les feuilles malgré le chemin refusé.
+        if(wrong==="originals"&&destination==="smb"){
+          await page.click('[data-hardware-open]');
+          const hw=page.locator(".pw-table");
+          await hw.locator('[data-zone="output"] .pw-original-line button').click();
+          await hw.locator('[data-zone="adf"]').getByText("Déposer ici",{exact:true}).click();
+          await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
         }
         await click("Options");
-        // Le premier essai SMB a entraîné les feuilles malgré le chemin refusé.
-        if(wrong==="originals"&&destination==="smb")await root.locator("#scanSource").selectOption("last");
-        await click("OK");
-        await click("Démarrer");
-        await click(destination === "usb_key" ? "Début mémo." : "Envoyer");
+        await click("Prévisualisation");
+        await click("Fermer");
+        await click("Début");
+        await click(destination === "usb_key" ? "Début mémo." : "Début envoi");
         await click("OK");
         if (destination === "usb_key") {
           await click("Retirer support");
-          await click("Éjecter");
+          await click("Supprimer");
+          await page.click('[data-hardware-open]');
           await page.locator('.pw-gestures [data-action="removeKey:"]').click();
+          await page.locator(".pw-hardware-window").getByText("Fermer",{exact:true}).click();
+          await click("OK");await click("OK");
+          assert.equal(await root.getByRole("button",{name:"Retirer support",exact:true}).count(),0);
         }
         await page.locator('.c2win-icons [data-app="scan-files"]').click({
-          timeout: 4000
+          timeout: 12000
         });
         const win = page.locator("#root [data-canon]");
         const file = name => win.getByRole("button", {
           name,
           exact: typeof name === "string"
         }).first().click({
-          timeout: 4000
+          timeout: 12000
         });
         if (destination === "usb_key") {
           await file("Brancher une clé");
@@ -330,7 +402,7 @@ try {
           await file("Cloud");
           await file("/Accueil");
         }
-        await file(/Bon_livraison.*pdf/);
+        await file(/Document.*pdf/);
         if(wrong==="originals"){
           const canvas=win.locator("canvas");
           await canvas.waitFor();

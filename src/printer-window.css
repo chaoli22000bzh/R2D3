@@ -98,3 +98,38 @@ dialog.pw-scan-preview::backdrop{background:#121c2880}
 .pw-scan-view{height:min(76vh,950px);overflow:auto;background:#747a81;padding:10px}
 .pw-scan-view canvas{display:block;width:auto;height:100%;max-width:100%;object-fit:contain;margin:auto}
 .pw-scan-view.zoom canvas{height:auto;max-width:none;width:max(100%,900px)}
+
+/* Table du matériel, indépendante du panneau et du thème de l’écran tactile. */
+.pw-hardware-window [hidden]{display:none!important}
+.pw-table{color:var(--parc-text,CanvasText);margin:8px 0}
+.pw-table .pw-original-grid{display:block}
+.pw-table .pw-original-zone{display:grid;grid-template-columns:30% minmax(0,1fr);align-items:center;margin:5px 0;min-height:44px;background:var(--parc-bg,Canvas)}
+.pw-table .pw-original-strip{height:auto;min-height:40px;justify-content:start}
+.pw-table .pw-original-strip button,.pw-table .pw-original-line button,.pw-hardware-window button{background:var(--parc-surface,Canvas);color:var(--parc-text,CanvasText);border:1px solid var(--parc-line,#888);border-radius:5px;padding:5px;cursor:pointer}
+.pw-table .pw-originals button:disabled{opacity:1;cursor:default;border-style:dashed}
+.pw-table .pw-originals button[aria-pressed=true]{outline:2px solid var(--parc-accent,#388fff)}
+.pw-table .pw-original-strip button.pw-original-sheet{
+ display:flex;flex-direction:column;align-items:center;gap:3px;flex:0 0 auto;
+ padding:4px;cursor:grab;white-space:nowrap;line-height:1.15
+}
+.pw-table canvas{display:block;width:40px;height:56px;box-shadow:0 1px 5px #0003;pointer-events:none}
+.pw-table small{font-size:11px}
+.pw-original-usb{border-top:1px solid var(--parc-line,#888);padding:10px 0}
+.pw-remote{background:var(--parc-surface);padding:12px}
+.pw-remote>.pw-row{border-bottom:4px solid #bd1624;margin-bottom:12px}
+.pw-remote>.pw-row strong{color:#d92728;font:bold 29px Georgia}
+.pw-remote-grid{display:grid;grid-template-columns: minmax(168px,25%) 1fr;gap:12px}
+.pw-remote-grid nav button{width:100%;text-align:left;margin-bottom:5px}
+.pw-remote-grid .pw-row,.pw-remote-grid label{padding:10px;border-bottom:1px solid var(--parc-line);display:flex;justify-content:space-between;overflow-wrap:anywhere;flex-wrap:wrap}
+.pw-hardware-window .pw-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pw-hardware-window .pw-row strong{flex:1}
+.pw-hardware-window .pw-original-usb span{display:grid;flex:1}
+.pw-hardware-window .pw-row[hidden]{display:none!important}
+@container(max-width:600px){.pw-remote-grid{display:block}}
+
+.pw-canon[data-page=home]>h2{display:none}
+.pw-canon [data-canon]{display:block;max-width:clamp(530px,calc(155vh - 230px),1080px);margin:auto}
+.pw-canon [data-mfc-section=scanner] :is(.mfc-usb-scan:has([data-mfc-form=usb-scan]),form[data-mfc-form$="-scan"]){display:none}
+.pw-canon .pw-remote-grid label[hidden]{display:none}
+.pw-hardware-window .pw-original-line button[aria-pressed=true]{outline:2px solid var(--parc-accent,#1873b8)}
+.pw-hardware-window .pw-original-strip:empty{min-height:2em}

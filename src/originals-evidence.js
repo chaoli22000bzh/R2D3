@@ -2,10 +2,37 @@
 // La consigne appartient au concepteur, jamais au poste élève ou au document reçu.
 const zones = ["plate", "adf", "output", "desk"];
 const signed = n => Number.isSafeInteger(n) && n !== 0;
-const same = (a,b) => Array.isArray(a) && a.length === b.length && a.every((v,i)=>v===b[i]);
+const same = (a,b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v,i)=>v===b[i]);
 const succeeded = e => e.outcome?.status === "reussie";
 const eligible = (e,actor) => e.context?.actorId === actor && ["student","actor"].includes(e.context.provenance);
 const ref = d => JSON.stringify([d.id,d.scanId,d.acquisition]);
+// La dernière référence ne suffit pas pour qualifier plusieurs lectures sur vitre.
+function qualifyReading(start,send,readings,sequence){
+  if(!start||start.sequence>=sequence||start.destination!==send.destination||
+     start.acquisition!==send.acquisition||start.pageCount!==send.pageCount)return null;
+  const last=readings.get(send.acquisition);
+  if(!last||last.sequence>=start.sequence)return null;
+  if(!Object.hasOwn(start,"acquisitions")&&!Object.hasOwn(send,"acquisitions"))
+    return send.pageCount===last.pages?.length&&same(send.quality,last.quality)?last:null;
+  const ids=send.acquisitions;
+  if(!same(ids,start.acquisitions)||ids.length<2||ids.length!==send.pageCount||
+     ids.at(-1)!==send.acquisition||start.readNumber!==last.readNumber)return null;
+  const pages=[],quality=[];
+  let prev=null;
+  for(const id of ids){
+    const a=readings.get(id);
+    if(!Number.isSafeInteger(id)||id<1||!a||a.settings?.source!=="plate"||
+       a.settings.sides!=="Recto"||a.before?.revision!==id-1||a.after?.revision!==id||
+       !Array.isArray(a.before.plate)||a.before.plate.length>1||!same(a.before.plate,a.after.plate)||
+       !same(a.automatic?.feed,[])||!same(a.pages,[-(a.before.plate[0]??0)])||
+       !Array.isArray(a.quality)||a.quality.length!==1||
+       !["color","dpi","size","format","sides"].every(k=>a.settings[k]!=null&&
+         a.settings[k]===start.settings?.[k]&&a.settings[k]===send.settings?.[k])||
+       prev&&(id<=prev.after.revision||prev.sequence>=a.sequence||a.readNumber!==prev.readNumber+1))return null;
+    pages.push(a.pages[0]);quality.push(a.quality[0]);prev=a;
+  }
+  return same(send.quality,quality)?{...last,pages,quality}:null;
+}
 const signAt = (state,n) => zones.flatMap(z=>state?.[z]??[]).find(v=>Math.abs(v)===Math.abs(n));
 const has = (state,zone,n) => state?.[zone]?.some(v=>Math.abs(v)===Math.abs(n));
 
@@ -25,7 +52,7 @@ export function readOriginalsEvidence(trace, {
     verified:null,disclosures:[],confidentialityError:null,confidentiality,
     technicalSequence:null,documentSequence:null,sequence:null};
   if (!scanner || !pc || !actorId || !Array.isArray(expectedPages) || !expectedPages.length ||
-      !expectedPages.every(signed) || new Set(expectedPages).size!==expectedPages.length ||
+      !expectedPages.every(signed) ||
       !Number.isSafeInteger(from) || from<1 || !(through===Infinity||Number.isSafeInteger(through)&&through>=from) ||
       !["strict","report"].includes(confidentiality) || !Array.isArray(trace?.entries)) return missing;
   incidentPages ??= expectedPages.map(n=>-n);
@@ -34,12 +61,14 @@ export function readOriginalsEvidence(trace, {
   const match = (a,b) => ordered ? same(a,b) : same(a?.slice().sort((x,y)=>x-y),b.slice().sort((x,y)=>x-y));
   const acquisitions=new Map(), starts=new Map(), jobs=new Map(), deliveries=[], moves=[], disclosures=[], gaps=[];
   let latest=null, current=null, observed=false, limited=false, unknownReceipt=false, unknownDisclosure=false;
-  let lastSequence=0;
+  let lastSequence=0,readNumber=0;
   for (const e of trace.entries) {
     if (!Number.isSafeInteger(e.sequence)||e.sequence<=lastSequence) return missing;
     lastSequence=e.sequence;
     if(e.sequence<from||e.sequence>through||e.source!=="assembly") continue;
     const d=e.r2?.detail033, mine=eligible(e,actorId), ok=succeeded(e);
+    // Une lecture intermédiaire, même limitée ou effectuée par un tiers, rompt la série.
+    if(ok&&e.targetId===scanner&&e.action==="winprint.acquire")readNumber++;
     const selected=e.targetId===scanner || e.action==="winprint.canonView" && e.targetId===pc;
     if(!selected || !mine && e.action!=="winprint.originals") continue;
     const relevant=["winprint.originals","winprint.acquire","winprint.canonStart","winprint.canonView","scan.submit"].includes(e.action);
@@ -62,16 +91,15 @@ export function readOriginalsEvidence(trace, {
     }
     if(d.actorId!==actorId) {limited=true;gaps.push(e.sequence);continue;}
     observed=true;
-    const item={...d,sequence:e.sequence};
+    const item={...d,sequence:e.sequence,readNumber};
     if(e.action==="winprint.acquire"&&d.operation==="acquire"&&ok&&d.success&&d.changed) acquisitions.set(d.after?.revision,item);
     if(e.action==="winprint.canonStart"&&d.operation==="canonStart"&&ok&&d.success) starts.set(d.id,item);
     if(e.action==="scan.submit"&&d.operation==="canonSend"){
       latest=item;
       if(!ok||!d.success||!d.received||!d.scanId) continue;
       if(d.disclosed) disclosures.push({sequence:e.sequence,scanId:d.scanId});
-      const a=acquisitions.get(d.acquisition), s=starts.get(d.id);
-      const linked=!!(a&&s&&a.sequence<s.sequence&&s.sequence<e.sequence&&s.acquisition===d.acquisition&&
-        s.destination===d.destination&&d.pageCount===a.pages?.length&&same(d.quality,a.quality??[]));
+      const a=qualifyReading(starts.get(d.id),d,acquisitions,e.sequence);
+      const linked=!!a;
       const job={...item,acquire:linked?a:null,views:[],documentary:null};
       if(linked) job.documentary=!!(d.right&&d.correct&&match(a.pages,expectedPages)&&a.quality.every(q=>q==="readable"));
       jobs.set(ref(d),job);deliveries.push(job);
@@ -82,7 +110,7 @@ export function readOriginalsEvidence(trace, {
     }
     if(e.action==="winprint.canonView"&&d.operation==="canonView"&&ok&&d.success&&d.pc===pc&&["open","page"].includes(d.event)){
       const job=jobs.get(ref(d));
-      if(job&&d.destination===job.destination&&d.pageCount===job.pageCount&&Number.isSafeInteger(d.page)&&
+      if(job&&!Object.hasOwn(d,"acquisitions")&&d.destination===job.destination&&d.pageCount===job.pageCount&&Number.isSafeInteger(d.page)&&
         d.page>=1&&d.page<=job.pageCount&&d.quality===job.quality?.[d.page-1]&&(!job.spaceId||d.safe)) job.views.push(item);
     }
   }

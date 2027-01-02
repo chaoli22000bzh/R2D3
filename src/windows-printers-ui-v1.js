@@ -1,3 +1,5 @@
+import {brotherDialog} from "./brother-driver-ui.js";
+import {profileFor} from "./brother-driver.js";
 import {drivers,choices,validPort} from "./windows-printers-v1.js";
 
 // Une vue par fenêtre hébergée. Seul le moteur possède la configuration validée.
@@ -197,6 +199,16 @@ export function mountWindowsPrinters({root,assembly,assetId,commandId,openQueue}
     const r=send("pause",{id,paused:!data.spool.paused.includes(id)});
     if(r?.success)render("manage",false);else if(r)notice.textContent=r.message;
     return;
+   }
+   case "preferences":{
+    const device=current();
+    if(!profileFor(device.driver))return render("preferences");
+    send("view",{page:"preferences",id});
+    return brotherDialog(shadow,device,{context:"prefs",commit:prefs=>{
+     const result=send("preferences",{id,prefs},true);
+     if(!result?.success){notice.textContent=result?.message||notice.textContent;return false}
+     render("manage",false);
+    }});
    }
    case "open":expanded=false;id=j;return render("manage");
    case "default":return save("default",{id},"manage");

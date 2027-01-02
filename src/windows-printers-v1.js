@@ -1,3 +1,4 @@
+import {profileFor,sizes,validSettings,toWindows} from "./brother-driver.js";
 // Configuration Windows locale. Le périphérique et ses files restent dans modules.print.
 export const drivers=["Brother HL-L5210DN","Brother HL-L8260CDW","Canon imageRUNNER ADVANCE DX C3826i","Pilote générique PCL 6","Brother MFC-L5700DN series","Brother HL-L6410DN"];
 export const empty=()=>({version:1,auto:false,defaultId:null,lastId:null,next:1,ports:[],devices:[]});
@@ -10,13 +11,22 @@ export function validPort(p){
  p.ip.split(".").every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&+n<256)&&Number.isInteger(p.number)&&p.number>=1&&p.number<=65535;
 }
 export function choices(driver,device,format){
+ const profile=profileFor(driver);
+ if(profile)return {format:Object.keys(sizes),orientation:["Portrait","Paysage"],
+  mode:profile.color?["Noir et blanc","Couleur","Auto"]:["Noir et blanc"],
+  duplex:format==="A4"?["Recto simple","Recto verso, bord long","Recto verso, bord court"]:["Recto simple"]};
  const color=device?.color&&[drivers[1],drivers[2]].includes(driver);
  const a3=device?.a3&&driver===drivers[2];
  const duplex=device?.duplex&&driver!==drivers[3]&&(format!=="A5"||device.a3);
  return {format:a3?["A4","A3","A5","Lettre"]:["A4","A5","Lettre"],orientation:["Portrait","Paysage"],
  mode:color?["Noir et blanc","Couleur"]:["Noir et blanc"],duplex:duplex?["Recto simple","Recto verso, bord long","Recto verso, bord court"]:["Recto simple"]};
 }
-function validPreferences(v,opts){
+function validPreferences(v,opts,driver){
+ if(v?.brother!==undefined){
+  if(!shape(v,"format orientation mode duplex brother")||!validSettings(v.brother,profileFor(driver)))return false;
+  const mapped=toWindows(v.brother);
+  return Object.keys(opts).every(k=>mapped[k]===v[k]);
+ }
  return shape(v,"format orientation mode duplex")&&Object.keys(opts).every(k=>opts[k].includes(v[k]));
 }
 function validate(s){
@@ -25,7 +35,7 @@ function validate(s){
  !Number.isSafeInteger(s.next)||s.next<1||!s.ports.every(validPort)||!unique(s.ports.map(p=>key(p.name))))return false;
  const all=choices(drivers[2],{a3:true,color:true,duplex:true});
  return s.devices.every(d=>shape(d,"id name driver port prefs")&&Number.isSafeInteger(d.id)&&d.id>0&&d.id<s.next&&
- name(d.name)&&drivers.includes(d.driver)&&s.ports.some(p=>p.name===d.port)&&validPreferences(d.prefs,all))&&
+ name(d.name)&&drivers.includes(d.driver)&&s.ports.some(p=>p.name===d.port)&&validPreferences(d.prefs,profileFor(d.driver)?choices(d.driver,null,d.prefs?.format):all,d.driver))&&
  unique(s.devices.map(d=>key(d.name)))&&unique(s.devices.map(d=>d.id))&&
  [s.defaultId,s.lastId].every(id=>id===null||s.devices.some(d=>d.id===id))&&(!s.auto||s.lastId===null||s.lastId===s.defaultId);
 }
@@ -73,7 +83,8 @@ export function editPrinters(before,op,p,probe){
   if(!d||!Array.isArray(p.ports)||!p.ports.every(validPort)||!drivers.includes(p.driver))return invalid();
   if(s.devices.some(x=>!p.ports.some(t=>t.name===x.port)))return fail("port_in_use","Ce port est encore utilisé.");
   s.ports=p.ports;d.driver=p.driver;d.port=p.port;
-  if(!validate(s))return invalid();
+  if(!port(d))return invalid();
+  if(previous.driver!==d.driver)delete d.prefs.brother;
   const target=probe(port(d)).device;
   if(target||previous.driver!==d.driver||previous.port!==d.port){
   for(const k of ["format","orientation","mode","duplex"]){
@@ -84,8 +95,8 @@ export function editPrinters(before,op,p,probe){
   break;
  }
  case "preferences":
-  if(!d||!validPreferences(p.prefs,choices(d.driver,probe(port(d)).device,p.prefs?.format)))return invalid();
-  d.prefs=p.prefs;break;
+  if(!d||!validPreferences(p.prefs,choices(d.driver,probe(port(d)).device,p.prefs?.format),d.driver))return invalid();
+  d.prefs=structuredClone(p.prefs);break;
  default:return invalid();
  }
  if(!validate(s))return invalid();

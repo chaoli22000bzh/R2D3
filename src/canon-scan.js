@@ -74,9 +74,11 @@ export function smbPath(host, share) {
   const path = "\\\\" + server + "\\" + folder;
   return parseSmbUnc(path) ? path : null;
 }
+export const validContact=value=>email(value)&&value.length<=254;
 export function restoreCanon(saved = [], scans) {
   if (!Array.isArray(saved) || new Set(saved.map(s => s.scanner)).size !== saved.length) throw Error("Historique Canon invalide.");
   for (const s of saved) {
+    if(s.extraContacts!==undefined&&(!Array.isArray(s.extraContacts)||!s.extraContacts.every(validContact)||new Set(s.extraContacts.map(x=>x.toLowerCase())).size!==s.extraContacts.length))throw Error("Carnet incorrect.");
     const attempts = scans[s.scanner]?.attempts;
     if (!Array.isArray(attempts) || typeof s.plate !== "boolean" || !Array.isArray(s.jobs) || s.jobs.some((j, i) => {
       const a = attempts[Number(j.scanId?.split("-")[1]) - 1];
@@ -218,4 +220,39 @@ export function transfer(state, type, spaceId, asset) {
       if (type === "storage.usb.mount" && j.removed) j.mountedAt = asset;
     }
   }
+}
+
+// Les pièces mobiles sont indépendantes des positions des originaux.
+// Les commandes mécaniques gardent leur trace générique dans l’hôte.
+const parts=["lid","one","two"];
+export function validateHardware(h){
+ if(!h||typeof h!=="object"||Array.isArray(h)||Object.keys(h).some(k=>!parts.includes(k)||typeof h[k]!=="boolean"))
+  throw Error("État mécanique invalide.");
+}
+export function moveHardware(s,p,actorId){
+ if(!parts.includes(p.part)||typeof p.open!=="boolean"||p.part==="lid"&&s.jobs.at(-1)?.status==="pending")
+  return {success:false,code:"hardware_unavailable",message:"Manipulation indisponible."};
+ const before=s.hardware?.[p.part]??false;
+ s.hardware={...s.hardware,[p.part]:p.open};
+ return {success:true,code:"hardware_updated",part:p.part,before,after:p.open,actorId:actorId??null};
+}
+
+// Les parcs antérieurs ne décrivent que la présence de papier dans le premier bac.
+export function trays(asset,state,legacyPaper){
+ if(!/C3826i\b/i.test(asset?.model??""))return null;
+ const capacities=[1,2].map(n=>asset.values?.["printer_bac"+n]??550);
+ const stock=state.paperStock??[legacyPaper?capacities[0]:0,0];
+ if(!Array.isArray(stock)||stock.length!==2||capacities.some((max,i)=>
+   !Number.isSafeInteger(max)||max<1||!Number.isSafeInteger(stock[i])||stock[i]<0||stock[i]>max))
+  throw Error("Stock de papier Canon incohérent.");
+ return capacities.map((capacity,i)=>({capacity,count:stock[i],open:!!state.hardware?.[i?"two":"one"]}));
+}
+export function supply(trays,sheets){
+ const counts=trays.map(t=>t.count);
+ for(const [i,t] of trays.entries()){
+  if(t.open)continue;
+  const used=Math.min(sheets,t.count);
+  counts[i]-=used;sheets-=used;
+ }
+ return sheets?null:counts;
 }

@@ -1,7 +1,7 @@
 import {paintScan} from "./scan-document.js";
 import {options} from "./canon-scan.js";
 // Les sélections sont locales à la fenêtre. Seul l’assemblage déplace les feuilles.
-const labels={adf:"Chargeur",output:"Sortie des originaux",plate:"Vitre",desk:"Plan de travail"};
+const labels={adf:"Chargeur",output:"Sortie des originaux",plate:"Vitre",desk:"Table"};
 function el(type,text,cls){
  const node=document.createElement(type);
  if(text!=null)node.textContent=text;
@@ -13,12 +13,13 @@ function button(text,fn,disabled=false){
  b.type="button";b.onclick=fn;b.disabled=disabled;
  return b;
 }
-export function mountPaper(root,query,send){
+export function mountPaper(root,query,send,{physical=false,plateOpen=()=>true}={}){
  const host=el("div",null,"pw-originals");
  const status=el("div",null,"pw-original-status");
  status.setAttribute("role","status");
  root.append(host);
  let source,sheet=null,drag,settings,animation;
+ const thumbnails=new Map();
  function preview(doc){
   const dialog=el("dialog",null,"pw-scan-preview"),canvas=el("canvas");
   const bar=el("div",null,"pw-original-line"),body=el("div",null,"pw-scan-view"),info=el("span");
@@ -105,27 +106,44 @@ export function mountPaper(root,query,send){
   const catalog=new Map(sheets.map(s=>[s.id,s]));
   const stacks={...p,plate:p.plate?[p.plate]:[]};
   const keys=Object.keys(labels).filter(k=>k==="desk"||(k==="plate"?c.plate:c.capacity>0));
-  if(!stacks[source]?.length){source=keys.find(k=>stacks[k].length);sheet=null;}
+  if(physical&&source==="plate"&&!plateOpen()){source=null;sheet=null;}
+  if(!stacks[source]?.length){source=keys.find(k=>stacks[k].length&&(k!=="plate"||plateOpen()));sheet=null;}
   const current=stacks[source]??[];
   if(sheet!==null&&!current.some(f=>f.sheet===sheet))sheet=null;
   const count=sheet===null?current.length:1;
   function execute(action,to,from=source,id=sheet){
    const params={revision,action,source:from,sheet:id,...(to?{to}:{})};
    const r=send("winprint.originals",params);
-   if(r.success&&to){source=to;sheet=id;}
+   if(r.success&&to){source=to;sheet=physical?null:id;}
    refresh();
    status.textContent=r.success?"":r.message||"Manipulation impossible.";
   }
   const compact=el("div",keys.map(k=>labels[k]+" · "+stacks[k].length).join("   /   "),"pw-original-summary");
   const grid=el("div",null,"pw-original-grid");
   const blocked=k=>!count||source===k||k==="output"||
-   k==="plate"&&(p.plate!==null||count!==1)||k==="adf"&&count+p.adf.length>c.capacity;
+   k==="plate"&&(!plateOpen()||p.plate!==null||count!==1)||k==="adf"&&count+p.adf.length>c.capacity;
+  refresh.place=k=>{
+   if(!keys.includes(k)||k==="plate"&&!plateOpen())return;
+   if(!blocked(k))execute("move",k);
+   else if(stacks[k].length)select(k);
+  };
   for(const k of keys){
    const list=stacks[k],cell=el("div",null,"pw-original-zone");
    cell.dataset.zone=k;
    const head=el("div",null,"pw-original-line");
    head.append(el("strong",labels[k]),el("small",list.length+(k==="adf"?" / "+c.capacity:"")));
-   if(list.length>1){
+   if(physical&&k==="plate"&&!plateOpen()){
+    head.replaceChildren(el("strong",labels[k]),el("small","Capot fermé"));
+    cell.append(head);grid.append(cell);continue;
+   }
+   if(physical){
+    const stack=button(labels[k]+" · "+list.length+(k==="adf"?" / "+c.capacity:""),()=>select(k),!list.length);
+    stack.setAttribute("aria-pressed",String(source===k&&!sheet&&!!list.length));
+    stack.draggable=!!list.length;
+    stack.ondragstart=e=>{drag={k,id:null,revision};e.dataTransfer.setData("text/plain",labels[k]);};
+    stack.ondragend=()=>{drag=null;};
+    head.replaceChildren(stack);
+   }else if(list.length>1){
     const all=button("Toute la pile",()=>select(k));
     all.setAttribute("aria-pressed",String(source===k&&sheet===null));
     head.append(all);
@@ -140,6 +158,29 @@ export function mountPaper(root,query,send){
     item.title=labels[k]+" · Feuille "+(i+1)+" · "+(visible?"Texte visible":other?"Traces diffuses":"Feuille blanche");
     item.setAttribute("aria-label",item.title);
     item.append(el("span",visible||other?String(sheets.indexOf(doc)+1):""));
+    if(physical){
+     item.setAttribute("aria-label","Feuille "+(i+1));
+     item.title=labels[k]+" · Feuille "+(i+1);
+     const key=JSON.stringify([doc.id,f.up,visible,other]);
+     let canvas=thumbnails.get(key);
+     if(!canvas){
+      canvas=el("canvas");
+      paintScan(canvas,{ref:visible||other,quality:visible?"readable":other?"showThrough":"blank",opacity:doc.opacity??.86,content:state.documents?.find(v=>v.id===(visible||other))},{dpi:24,color:"Auto"});
+      thumbnails.set(key,canvas);
+     }
+     item.replaceChildren(canvas,el("small",(i+1)+" · "+doc.size));
+     item.ondrop=e=>{
+      if(!drag||drag.k!==k||drag.id===null)return;
+      e.stopPropagation();e.preventDefault();
+      const from=list.findIndex(f=>f.sheet===drag.id),picked=drag;drag=null;
+      if(from<0||picked.revision!==revision)return;
+      for(let j=0;j<Math.abs(from-i);j++){
+       const r=send("winprint.originals",{action:from<i?"later":"earlier",source:k,sheet:picked.id,revision:revision+j});
+       if(!r.success){status.textContent=r.message;break;}
+      }
+      select(k,picked.id);
+     };
+    }
     item.draggable=true;
     item.ondragstart=e=>{
      drag={k,id:f.sheet,revision};
@@ -148,12 +189,12 @@ export function mountPaper(root,query,send){
     item.ondragend=()=>{drag=null;};
     strip.append(item);
    }
-   if(!list.length)strip.append(button(blocked(k)?"Vide":"Déposer ici",()=>execute("move",k),blocked(k)));
+   if(!list.length||physical&&!blocked(k))strip.append(button(blocked(k)?"Vide":"Déposer ici",()=>execute("move",k),blocked(k)));
    cell.ondragover=e=>{if(drag&&k!=="output")e.preventDefault();};
    cell.ondrop=e=>{
     e.preventDefault();
     const picked=drag;drag=null;
-    if(!animation&&picked&&picked.k!==k&&picked.revision===revision)execute("move",k,picked.k,picked.id);
+    if(!animation&&picked&&picked.k!==k&&picked.revision===revision&&(k!=="plate"||plateOpen()))execute("move",k,picked.k,picked.id);
    };
    cell.append(head,strip);grid.append(cell);
   }
@@ -166,7 +207,12 @@ export function mountPaper(root,query,send){
   actions.children[2].title="Avancer dans la pile";actions.children[3].title="Reculer dans la pile";
   moves.append(el("strong","Déplacer vers"));
   for(const k of keys)if(k!=="output")moves.append(button(labels[k],()=>execute("move",k),blocked(k)));
-  host.replaceChildren(compact,grid,actions,moves,scanControls(state),status);
+  if(physical){
+   actions.children[1].textContent=sheet?"Retourner la feuille":"Retourner la pile";
+   actions.children[2].textContent="Avant";actions.children[3].textContent="Après";
+   actions.hidden=!count;
+   host.replaceChildren(grid,actions,status);
+  }else host.replaceChildren(compact,grid,actions,moves,scanControls(state),status);
   if(index>=0){
    const selected=grid.querySelector('[data-zone="'+source+'"] .pw-original-sheet[aria-pressed=true]');
    if(selected)selected.parentElement.scrollLeft=selected.offsetLeft-selected.parentElement.offsetLeft-4;

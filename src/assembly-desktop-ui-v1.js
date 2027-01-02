@@ -53,7 +53,7 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
  function openApplication(id,host){
   if(id==="scan-files"&&!appMap.has(id))return mountScanFiles({root:host,assembly,assetId,commandId,session,remote});
   if(id==="controlcenter4"&&!appMap.has(id))return mountControlCenter({root:host,assembly,assetId,commandId,remote,close:()=>desktop.close(id)});
-  if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,name:fileToPrint,
+  if(id==="windows-document"&&fileToPrint)return mountDocument({root:host,assembly,assetId,commandId,...fileToPrint,
    close:()=>desktop.close(id),show:n=>desktop.openHosted("print-queue-"+n,"File d’impression")});
   if(!appMap.has(id)&&(id==="services"||id==="run"||id.startsWith("print-queue-")))
    return mountSpool({root:host,assembly,assetId,commandId,kind:id.startsWith("print-queue-")?"queue":id,
@@ -73,9 +73,18 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const readers=doc.createElement("div"),files=doc.createElement("div");
    const explorerRoot=doc.createElement("div");explorerRoot.className="r2-usb-reader";readers.dataset.usbReaders="";files.dataset.usbFiles="";explorerRoot.append(readers,files);host.append(explorerRoot);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
-   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
+   const refresh=()=>{
+    // La sélection et la version correspondent au même instant que la liste affichée.
+    const snapshot=explorer.snapshot(),letter=snapshot.selected;
+    const spaceId=snapshot.readers.find(r=>r.letter===letter)?.spaceId;
+    renderReaderExplorer({explorer:{select:explorer.select,snapshot:()=>snapshot},readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
     onPrint:environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.length?
-     name=>{fileToPrint=name;desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer")}:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+     name=>{
+      const {version,documentRef}=snapshot.files?.versions?.find(v=>v.name===name)??{};
+      fileToPrint={name,source:{letter,spaceId,version,documentRef}};
+      desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer");
+     }:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+   };
    const usbRoot=doc.createElement("div");
    const hasUsb=asset()?.ports.some(p=>p.type==="usb-a")&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve);
    let usbView=null;
