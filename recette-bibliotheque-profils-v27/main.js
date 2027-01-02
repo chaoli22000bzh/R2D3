@@ -69,10 +69,10 @@ function mount(){
    section.append(el("summary",detail.asset.printerConsumables?"Impression et numérisation":"Bureau Windows"),surface);
    root.append(section,network);
    const h=mountAssemblyNetwork({...opts(network),fixedAssetId:id});let other;
-   section.ontoggle=()=>{if(section.open&&!other){if(detail.asset.printerConsumables){other=mountAssemblyAdmin({...opts(surface),fixedAssetId:id});other.selectAsset(id);}else other=mountAssemblyDesktop({...opts(surface),assetId:id});}else if(!section.open&&other){other.destroy();other=null;}};
+   section.ontoggle=()=>{if(section.open&&!other){if(detail.asset.printerConsumables){other=mountAssemblyAdmin({...opts(surface),permits:can,fixedAssetId:id});other.selectAsset(id);}else other=mountAssemblyDesktop({...opts(surface),assetId:id});}else if(!section.open&&other){other.destroy();other=null;}};
    return {async canLeave(){return !other?.canLeave||await other.canLeave();},destroy(){section.ontoggle=null;other?.destroy();h.destroy();root.replaceChildren();}};
   }
-  const h=mountAssemblyAdmin({...opts(root),fixedAssetId:id});h.selectAsset(id);return h;
+  const h=mountAssemblyAdmin({...opts(root),permits:can,fixedAssetId:id});h.selectAsset(id);return h;
  }},
  technical:{mount:({root,id})=>{let h;return {selectPort(portId){if(!h)h=mountAssemblyNetwork({...opts(root),fixedAssetId:id,selectedOnly:true});return h.selectPort(portId);},destroy(){h?.destroy();root.replaceChildren();}};}}});
  status.textContent="";

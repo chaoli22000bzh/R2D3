@@ -40,9 +40,13 @@ try{
      window.ui?.destroy();
      const {scenario,initialAssembly}=preparePark({mode:"import",raw,storageV29:true,identityModule});
      const actorId=raw.users.users[edit?0:1].id;
-     const bank=createFunctionalHost({scenario,initialAssembly,storageV29:true,identityModule,resolveSmbCredential,authoring:true,scope:raw.scope,initialUsers:raw.users,can:type=>edit||type!=="component.update",getContext:()=>({actorId,provenance:"student"}),clock:()=>new Date().toISOString()});
+     const bank=createFunctionalHost({scenario,initialAssembly,storageV29:true,identityModule,resolveSmbCredential,authoring:true,scope:raw.scope,initialUsers:raw.users,can:type=>edit||!["component.update","scan.smb.configure","scan.smtp.configure","scan.smb.authenticate"].includes(type),getContext:()=>({actorId,provenance:"student"}),clock:()=>new Date().toISOString()});
      bank.restore(raw);
      const assembly=bank.assembly;
+     window.rejected=type=>assembly.dispatch({commandVersion:1,id:crypto.randomUUID(),type,targetId:id,
+      expectedRevision:assembly.getSnapshot().revision,params:type==="scan.smtp.configure"?read("scan.smtp.config").config:
+       type==="scan.smb.configure"?{paths:[]}:{kind:"scanner",componentId:read("asset.get").asset.scanner.id,
+        info:{type:"Mixte",adfFeuilles:100,rectoVerso:true,resolution:"600 dpi",format:"A4 et A3"}}}).status;
      window.read=type=>assembly.query({type,targetId:id});
      window.save=()=>exportAutonomousPark(bank,scenario);
      const root=document.getElementById("root");
@@ -58,7 +62,7 @@ try{
    const sheet=page.getByRole("button",{name:"Fiche équipement",exact:true});
    const host=q("[data-mail] [name=host]");
    await sheet.click();
-   assert.ok(await q("dialog[open] [name=adfFeuilles]").isVisible());
+   assert.ok(await q("dialog[open] select[name=feeder]").isVisible());
    await q("dialog[open] button").first().click();
    await services();
    assert.equal(await sheet.count(),1);
@@ -110,13 +114,16 @@ try{
    assert.ok(await page.evaluate(()=>read("scan.smb.config").paths.includes("\\\\server\\partage")));
    await tab(3);assert.equal(await url.inputValue(),"https://recette.test");
    await sheet.click();
-   await q("dialog[open] [name=adfFeuilles]").fill("0");
+   assert.equal(await q("dialog[open] input").count(),0);
+   assert.equal(await q("dialog[open] select").inputValue(),"");
+   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+"/"+name+"-"+theme+"-edit.png"});
+   await q("dialog[open] select[name=feeder]").selectOption("none");
    await q("dialog[open] button").last().click();
    assert.ok(await q("dialog[open] [role=status]").innerText());
    const previous=await page.evaluate(()=>read("asset.get").asset.scanner.adfFeuilles);
    assert.ok(previous>0);
-   const capacity=previous===100?200:previous+1;
-   await q("dialog[open] [name=adfFeuilles]").fill(String(capacity));
+   const capacity=previous===100?200:100;
+   await q("dialog[open] select[name=feeder]").selectOption(capacity===200?"c1":"ba1");
    await q("dialog[open] button").last().click();
    assert.equal(await page.evaluate(()=>read("asset.get").asset.scanner.adfFeuilles),capacity);
    assert.equal(await q("[data-feeder]").count(),1);
@@ -125,7 +132,18 @@ try{
    assert.equal(await page.evaluate(()=>read("asset.get").asset.scanner.adfFeuilles),capacity);
    await sheet.click();
    assert.ok(await q("dialog[open]").innerText().then(s=>s.includes("Lecture seule")));
+   assert.equal(await q("dialog[open] :is(select,input)").count(),0);
+   if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+"/"+name+"-"+theme+"-readonly.png"});
    await q("dialog[open] button").click();
+   await tab(1);
+   assert.ok(await q("[data-path] input").isDisabled());
+   assert.ok(await q("[data-account=smb] [name=login]").isDisabled());
+   assert.ok(await q("[data-service=smb] li button").first().isDisabled());
+   await tab(2);
+   assert.ok(await host.isDisabled());
+   assert.ok(await q("[data-mail] button:last-child").isDisabled());
+   for(const action of ["component.update","scan.smb.configure","scan.smtp.configure"])
+    assert.equal(await page.evaluate(type=>rejected(type),action),"rejected");
    await tab(2);assert.equal(await host.inputValue(),"smtp.recette.test");
    assert.ok(await page.evaluate(()=>read("scan.smb.config").paths.includes("\\\\server\\partage")));
    assert.deepEqual(errors,[]);

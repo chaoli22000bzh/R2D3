@@ -44,7 +44,8 @@ export function mountDiagnosticTechnical({registerTarget,assembly,session,target
   const content=surface.ownerDocument.createElement("div");surface.append(content);const common={root:content,assembly:guarded,commandId,assetId:selected};
   try{
    if(target.view==="network")handle=mountAssemblyNetwork({...common,fixedAssetId:selected});
-   else if(target.view==="admin")handle=mountAssemblyAdmin({...common,fixedAssetId:selected,mountIdentityLogin});
+   else if(target.view==="admin")handle=mountAssemblyAdmin({...common,fixedAssetId:selected,mountIdentityLogin,
+    permits:(type,targetId)=>targetId===selected&&can(selected,{type,targetId})});
    else if(target.view==="services")handle=mountAssemblyStandaloneServices(common);
    else if(target.view==="cabling")handle=mountAssemblyCabling({...common,canInfrastructure:()=>false});
    else if(target.view==="computer"){

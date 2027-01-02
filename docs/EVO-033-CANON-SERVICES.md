@@ -7,7 +7,7 @@ Le module src/scanner-services.js compose les vues impression, services et journ
 ## Périmètre
 
 - L'administration du parc possède les sous-onglets. Le panneau Canon conserve les acquisitions et l'interface distante conserve son carnet. La fenêtre Matériel reste indépendante.
-- Scanner intégré affiche le composant du registre. La fiche du bandeau présente les cinq champs matériels existants. La modification dépend de la permission component.update sur l'actif et passe par le coordinateur. Sans fournisseur de droits, la fiche est en lecture seule. La capacité nulle et l'absence de valeur restent distinctes. Aucun accessoire n'est déduit du modèle.
+- Scanner intégré affiche le composant du registre. La fiche du bandeau propose les accessoires du profil si disponible et conserve les cinq champs génériques pour les autres modèles. La modification dépend de la permission component.update sur l'actif et passe par le coordinateur. Sans fournisseur de droits, la fiche est en lecture seule. La capacité nulle et l'absence de valeur restent distinctes. Aucun accessoire n'est déduit du modèle.
 - SMB reprend les chemins UNC du client existant, limités à un serveur et un partage. Le choix du serveur dépend des destinations configurées. La suppression nécessite confirmation.
 - SMTP reprend les six paramètres existants. Les noms DNS ASCII et IPv4 décimales sont contrôlés à la saisie et à la soumission. Le contrôle syntaxique ne garantit ni la résolution ni la disponibilité. Une configuration ancienne peut toujours être chargée. Une saisie vide conserve le secret existant sans le remettre dans le HTML. Le formulaire refuse d'écraser une modification simultanée des champs publics.
 - Cloud utilise le connecteur HTTPS simulé du parc. L'adresse initiale vient du profil Canon si disponible. La session appartient au client partagé. L'URL saisie pour une connexion ne reconfigure pas le fournisseur du parc. Les comptes et licences uniFLOW réels ne sont pas simulés.
@@ -37,3 +37,17 @@ S1 couvre les noms simples et complets, IPv4, caractères interdits, bornes et s
 6. [Canon C3826i, lancement de l’interface utilisateur distante](https://oip.manual.canon/USRMA-6101-zz-CS-3800-frFR/contents/devu-mcn_mng-rui-strt.html)
 7. [Canon C3826i, 85H8-0J2, enregistrement des destinations via l’interface distante](https://oip.manual.canon/USRMA-6101-zz-CS-3800-frFR/contents/devu-mcn_mng-rui-reg_desti.html)
 8. [uniFLOW Online, évolutions des flux de numérisation et destinations Cloud](https://www.uniflowonline.com/en/news/index.html)
+
+## S3 et S4 • Habilitations et chargeur
+
+Le site racine utilise essai-2912/general-app-v28.js via son importmap. Les deux lanceurs généraux transmettent bank.permits à l’administration et aux composants. Diagnostic applique en plus les restrictions de cible et de commande. Les deux bancs de convergence et de profils transmettent leur propre politique. Sans politique fournie, Services refuse les écritures. Chaque demande reste soumise au coordinateur, indépendamment de l’état visuel des boutons. Les commandes SMB, SMTP et de connexion conservent leurs habilitations propres. Le lanceur embarqué dans C² relève de sa recette indépendante.
+
+Le profil partagé src/scanner-feeders.js cible le Canon imageRUNNER ADVANCE DX C3826i. Les deux accès proposent le DADF-BA1 (100), le Single Pass DADF-C1 (200) et la vitre seule. Voir les [caractéristiques Canon, alimentation des originaux](https://www.canon-europe.com/business/products/office-printers/multifunction/colour/imagerunner-advance-dx-c3800-series/specifications/). Le choix configure les capacités physiques, sans ajouter de référence commerciale au schéma existant. Après réouverture, seule la capacité enregistrée est attestée. Conserver laisse intactes les valeurs anciennes, absentes ou atypiques. Les validations des originaux présents restent celles du registre. Les autres équipements gardent le formulaire générique.
+
+Recette complémentaire depuis le véritable index du site, servi localement avec Playwright Python et ses deux navigateurs. Indiquer un acteur N1 autorisé et un scanner Canon à 100 feuilles dont le chargeur accepte le changement. Les variables SHOTS et CHROMIUM_PATH sont facultatives.
+
+```sh
+ACTOR='<nom N1>' SCANNER='<id>' python tests/canon-services-site.py <parc1.json> <parc2.json>
+```
+
+Le parcours ouvre Composants puis la fiche, passe à 200 et revient à 100 depuis Composants. Le test canon-services-browser.mjs complète ce parcours par un refus imposé sur l’hôte fonctionnel, des tentatives directes d’écriture et une reprise.

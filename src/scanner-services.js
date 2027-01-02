@@ -1,3 +1,4 @@
+import {feederChoices,feederChange} from "./scanner-feeders.js?v=1";
 import {parseSmbUnc} from "./smb-scan-client-v1.js";
 import {mountDeviceJournal} from "./device-journal-v1.js";
 import {mountPrinterAdmin} from "./printer-admin-ui-v1.js";
@@ -88,7 +89,7 @@ let serviceNumber=0;
 function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,cloudClient,
  mountIdentityLogin,permits,showSheet,cloudUrl=""}){
  const get=s=>root.querySelector(s),asset=()=>registry.getAsset(id);
- const allowed=type=>permits?permits(type,id):type!=="component.update";
+ const allowed=type=>permits?.(type,id)===true;
  const title=(icon,text)=>`<h2>${serviceIcon(icon)}${text}</h2>`;
  const row=(label,value)=>`<div class="svc-line"><span>${label}</span><b>${esc(value||"Non renseigné")}</b></div>`;
  const tabs=[["scanner","Scanner intégré","scan"],["smb","Dossier réseau (SMB)","folder"],
@@ -179,6 +180,22 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
   const a=asset(),c=a.scanner;
   const header=`<h2>Fiche équipement · ${esc(a.name)}</h2><p>${esc(a.model)} · ${esc(a.serialNumber)}</p>`;
   if(!c||!allowed("component.update"))return ask(header+specs(a)+"<p>Lecture seule</p>");
+  const options=feederChoices(a);
+  if(options){
+   const menu=options.map(([key,label])=>`<option value="${key}">${esc(label)}</option>`).join("");
+   ask(header+'<label>Chargeur installé<select name="feeder">'+menu+'</select></label>'+
+    row("Recto verso",c.rectoVerso==null?"":c.rectoVerso?"Oui":"Non")+row("Résolution",c.resolution)+row("Formats",c.format),
+    "Enregistrer",form=>{
+     if(!allowed("component.update"))return {success:false};
+     if(!form.elements.feeder.value)return;
+     const live=asset();
+     if(JSON.stringify(live.scanner)!==JSON.stringify(c))return {success:false,message:"La fiche a changé. Rouvrez-la."};
+     const data=feederChange(live,form.elements.feeder.value);
+     if(!data)return {success:false};
+     return registry.updateAssetComponent(id,"scanner",c.id,data);
+    });
+   return;
+  }
   ask(header+scannerFields(c),"Enregistrer",form=>{
    if(!allowed("component.update"))return {success:false};
    const data=Object.fromEntries(new FormData(form));
@@ -194,12 +211,14 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
  let initial=null;
  const dirty=()=>!!mail.elements.password.value||keys.some(k=>mail.elements[k].value!==initial[k]);
  function validate(){
+  const editable=allowed("scan.smtp.configure");
+  for(const key of [...keys,"password"])mail.elements[key].disabled=!editable;
   const valid=validSmtpHost(host.value);
   const reason=valid?"":host.value?"Nom de serveur ou adresse IPv4 non valide.":"Serveur SMTP requis.";
   host.setCustomValidity(reason);host.setAttribute("aria-invalid",String(!valid));
   mail.querySelector("[role=status]").textContent=reason;
-  undo.disabled=!dirty();
-  save.disabled=undo.disabled||!allowed("scan.smtp.configure")||!valid||!mail.checkValidity()||!mail.elements.username.value.trim();
+  undo.disabled=!editable||!dirty();
+  save.disabled=undo.disabled||!valid||!mail.checkValidity()||!mail.elements.username.value.trim();
  }
  function loadMail(config=sharedSmtp.getConfig()){
   for(const key of keys)mail.elements[key].value=config[key];
@@ -223,7 +242,10 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
   mail.querySelector("[role=status]").textContent=r.success?"Configuration SMTP enregistrée.":"Configuration refusée.";
  };
  const pathForm=get("[data-path]"),path=pathForm.elements.path,list=get("ul"),feedback=pathForm.querySelector("span");
- function validatePath(){pathForm.querySelector("button").disabled=!path.value||!allowed("scan.smb.configure");}
+ function validatePath(){
+  path.disabled=!allowed("scan.smb.configure");
+  pathForm.querySelector("button").disabled=path.disabled||!path.value;
+ }
  path.oninput=validatePath;
  function configure(paths,message){
   if(!allowed("scan.smb.configure"))return {success:false};
@@ -234,6 +256,7 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
  }
  pathForm.onsubmit=e=>{
   e.preventDefault();
+  if(!allowed("scan.smb.configure"))return;
   const paths=sharedSmb.getConfig();
   if(!parseSmbUnc(path.value))feedback.textContent="Chemin UNC invalide.";
   else if(paths.some(p=>p.toLowerCase()===path.value.toLowerCase()))feedback.textContent="Destination déjà enregistrée.";
@@ -246,12 +269,14 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
   const slot=get("[data-account="+kind+"]");
   if(!client||!mountIdentityLogin){slot.textContent="Connexion indisponible.";return;}
   const cloud=kind==="cloud";
+  const prefix=cloud?"cloud.":"scan.smb.";
   const controller=mountIdentityLogin({root:slot,idleMs:0,getIdentity:()=>client.getIdentity(),
-   authenticate:credentials=>cloud?client.authenticate({...credentials,url:url.value}):
+   authenticate:credentials=>!allowed(prefix+"authenticate")?{success:false}:cloud?client.authenticate({...credentials,url:url.value}):
     client.authenticate(credentials,sharedSmb.getConfig(),slot.querySelector("select").value),
-   disconnect:()=>client.disconnect(),onChange:state=>{
+   disconnect:()=>allowed(prefix+"disconnect")?client.disconnect():{success:false},onChange:state=>{
+    slot.querySelector("[data-login-logout]").disabled=!allowed(prefix+"disconnect");
     if(cloud){
-     url.disabled=!!state.identity;
+     url.disabled=!!state.identity||!allowed(prefix+"authenticate");
      get("[data-service=cloud] .svc-line:last-child b").textContent=state.identity?"Connectée":"Non connectée";
     }
    }});
@@ -260,12 +285,14 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
   if(!cloud)form.insertAdjacentHTML("afterbegin",'<label>Serveur<select required data-smb-server></select></label>');
   slot.querySelector("h3").insertAdjacentHTML("afterbegin",serviceIcon("lock"));
   function ready(){
+   const enabled=allowed(prefix+"authenticate");
+   for(const input of form.querySelectorAll("input,select"))input.disabled=!enabled;
    let valid=true;
    if(cloud){
     try{const u=new URL(url.value);valid=u.protocol==="https:"&&!u.username&&!u.password;}catch{valid=false;}
     url.setCustomValidity(valid?"":"URL HTTPS requise.");
    }
-   form.querySelector("button").disabled=!valid||!form.checkValidity()||!form.elements.login.value.trim();
+   form.querySelector("button").disabled=!enabled||!valid||!form.checkValidity()||!form.elements.login.value.trim();
   }
   form.addEventListener("submit",e=>{
    ready();if(form.querySelector("button").disabled){e.preventDefault();e.stopImmediatePropagation();}
@@ -304,6 +331,7 @@ function mountScannerServices({root,registry,id,sharedSmtp,sharedSmb,smbClient,c
    const live=sharedSmtp.getConfig();
    if(!initial||keys.some(k=>live[k]!==initial[k]))loadMail(live);
   }
+  if(sharedSmtp&&initial&&mail.elements.host.disabled===allowed("scan.smtp.configure"))validate();
   if(sharedSmb)refreshSmb();
   for(const l of logins){l.controller.refresh();l.ready();}
  },destroy(){dialog.close();sheetHost.remove();for(const l of logins)l.controller.destroy();}};

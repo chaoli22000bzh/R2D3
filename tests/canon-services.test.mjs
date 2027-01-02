@@ -28,3 +28,36 @@ test("Services : persistance du serveur, destinations et confidentialité de la 
  for(const type of ["scan.smtp.configure","scan.smb.configure"])assert.ok(trace.some(e=>e.action===type));
  assert.doesNotMatch(JSON.stringify(trace),/login-canary|secret-canary/);
 });
+
+import {feederChoices,feederChange} from "../src/scanner-feeders.js";
+import {readFileSync} from "node:fs";
+
+test("S3 : lanceurs du parc et diagnostic, transmission du contrôle existant",()=>{
+ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const imports=JSON.parse(read("index.html").match(/<script type="importmap">(.*?)<\/script>/s)[1]).imports;
+ const entries=new Set(["src/general-app-v28.js",...Object.values(imports).filter(v=>v.includes("general-app-v28.js")).map(v=>v.split("?")[0])]);
+ for(const entry of entries){
+  assert.match(read(entry),/mountAssemblyAdmin\(\{[^}]*\bpermits\b/);
+  assert.match(read(entry),/canComponent:permits/);
+ }
+ assert.match(read("src/diagnostic-technical-v29.js"),/targetId===selected&&can\(selected,\{type,targetId\}\)/);
+});
+
+test("S4 : ancien inventaire, vitre seule et caractéristiques inconnues",()=>{
+ for(const capacity of [null,undefined,0,45,100,200]){
+  const asset={manufacturer:"Canon",model:"imageRUNNER ADVANCE DX C3826i",scanner:{
+   type:capacity===0?"À plat":"Mixte",adfFeuilles:capacity,rectoVerso:null,resolution:"",format:""}};
+  const old=structuredClone(asset);
+  const choices=feederChoices(asset);
+  assert.equal(choices[0][0],"");
+  assert.doesNotMatch(choices[0][1],/DADF/);
+  assert.equal(feederChange(asset,""),null);
+  assert.equal(feederChange(asset,"123"),null);
+  for(const [key,n] of [["ba1",100],["c1",200],["none",0]]){
+   assert.deepEqual(feederChange(asset,key),{adfFeuilles:n,type:n?"Mixte":"À plat",rectoVerso:n>0,resolution:"",format:""});
+  }
+  assert.deepEqual(asset,old);
+  assert.equal(feederChoices({...asset,model:"C3830i"}),null);
+  assert.equal(feederChoices({...asset,manufacturer:"Brother"}),null);
+ }
+});
