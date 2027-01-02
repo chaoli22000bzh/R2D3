@@ -73,9 +73,18 @@ export function mountAssemblyDesktop({root,assembly,assetId,applications=[],comm
    const readers=doc.createElement("div"),files=doc.createElement("div");
    const explorerRoot=doc.createElement("div");explorerRoot.className="r2-usb-reader";readers.dataset.usbReaders="";files.dataset.usbFiles="";explorerRoot.append(readers,files);host.append(explorerRoot);const identityRoot=doc.createElement("div");if(identityEnabled)host.append(identityRoot);
    const explorer=createReaderExplorer({getStorage:()=>storage,assetId});
-   const refresh=()=>renderReaderExplorer({explorer,readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
+   const refresh=()=>{
+    // La sélection et la version correspondent au même instant que la liste affichée.
+    const snapshot=explorer.snapshot(),letter=snapshot.selected;
+    const spaceId=snapshot.readers.find(r=>r.letter===letter)?.spaceId;
+    renderReaderExplorer({explorer:{select:explorer.select,snapshot:()=>snapshot},readersRoot:readers,filesRoot:files,showLetters:true,onChange:refresh,
     onPrint:environment!=="windows-server"&&asset()?.values?.type_ordinateur!=="Serveur"&&assembly.query({type:"winprint.state",targetId:assetId}).state?.devices.length?
-     (name,source)=>{fileToPrint={name,source};desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer")}:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+     name=>{
+      const version=snapshot.files?.versions?.find(v=>v.name===name)?.version??null;
+      fileToPrint={name,source:{letter,spaceId,version}};
+      desktop.close("windows-document");desktop.openHosted("windows-document","Imprimer");
+     }:null,onWrite:(!identityEnabled||session)?(letter,file)=>assembly.dispatch({commandVersion:1,id:commandId(),type:"storage.file.write",targetId:assetId,params:{letter,file},expectedRevision:assembly.getSnapshot().revision}):null});
+   };
    const usbRoot=doc.createElement("div");
    const hasUsb=asset()?.ports.some(p=>p.type==="usb-a")&&assembly.query({type:"storage.usb.list"}).spaces?.some(s=>s.reserve);
    let usbView=null;
